@@ -67,6 +67,15 @@ body,
   height: 100%;
 }
 
+/* Анімації «виїзду» збоку не повинні розширювати сторінку на телефоні */
+html,
+body {
+  overflow-x: clip;
+}
+#root {
+  overflow-x: clip;
+}
+
 body {
   @apply bg-night text-cream font-sans antialiased;
   -webkit-tap-highlight-color: transparent;
