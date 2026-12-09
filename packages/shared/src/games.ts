@@ -98,6 +98,18 @@ export const GAMES: GameInfo[] = [
     available: true,
     emoji: "🎯",
   },
+  {
+    id: "wisdom",
+    title: "Цитати мудрєців Водопоя",
+    tagline: "Допиши приказку смішніше за всіх",
+    description:
+      "На екрані — початок приказки: «Краще синиця в руці, ніж…». Кожен дописує своє закінчення, а потім усі голосують за найсмішніше. Хто зібрав найбільше голосів — найвеличніший мудрець Водопоя.",
+    minPlayers: 3,
+    maxPlayers: 8,
+    minutes: 10,
+    available: true,
+    emoji: "🦛",
+  },
 ];
 
 export function getGame(id: string): GameInfo | undefined {

@@ -62,6 +62,10 @@ const CloserSchema = z.object({
   ),
 });
 
+const WisdomSchema = z.object({
+  items: z.array(z.object({ start: z.string(), ending: z.string(), note: z.string() })),
+});
+
 const QuizSchema = z.object({
   items: z.array(
     z.object({
@@ -183,6 +187,22 @@ ${audience(input.pack)}`;
   return { system, schema: CloserSchema };
 }
 
+function wisdomPrompt(input: GenerateInput) {
+  const system = `${COMMON}
+
+Game "Цитати мудрєців Водопоя" (finish the saying). The TV shows only the FIRST part of a well-known saying, followed by "…"; every player writes their own funny ending on the phone, then everyone votes for the funniest. The real ending is shown afterwards.
+
+What makes a great item:
+- A real, widely known Ukrainian proverb, saying or catchphrase (прислів'я, приказка, крилатий вислів) that naturally splits into two parts: "Краще синиця в руці, ніж" + "журавель у небі". Most players should recognise it — that is what makes absurd endings funny. Never invent sayings; skip ones you are not sure are genuinely Ukrainian. No russisms and no calques from Russian sayings.
+- "start": the first part, exactly as people say it, without the trailing "…" (at most 80 characters). It should stop right before the punchline, so there is room for a joke.
+- "ending": the real second part, without leading dashes (at most 70 characters).
+- "note": one short sentence in Ukrainian explaining the meaning (shown after voting), or empty.
+- Vary themes; avoid near-duplicates of each other.
+
+${audience(input.pack)}`;
+  return { system, schema: WisdomSchema };
+}
+
 function userMessage(input: GenerateInput) {
   const parts = [`Write ${input.count} new items for the pack "${input.pack.title}".`];
   if (input.pack.description) parts.push(`Pack description: ${input.pack.description}`);
@@ -204,6 +224,7 @@ export const claudeGenerator: DraftGenerator = async (input) => {
     quiz: quizPrompt,
     alias: aliasPrompt,
     closer: closerPrompt,
+    wisdom: wisdomPrompt,
     duel: duelPrompt,
   };
   const { system, schema } = (prompts[input.pack.game] ?? duelPrompt)(input);

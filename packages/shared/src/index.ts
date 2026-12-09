@@ -8,3 +8,4 @@ export * from "./quiz";
 export * from "./chapaev";
 export * from "./alias";
 export * from "./closer";
+export * from "./wisdom";

@@ -15,6 +15,7 @@ import { DUEL_PROMPTS, SHOWDOWN_PROMPTS } from "../games/duel/content.ts";
 import { QUIZ_QUESTIONS } from "../games/quiz/content.ts";
 import { ALIAS_WORDS } from "../games/alias/content.ts";
 import { CLOSER_QUESTIONS } from "../games/closer/content.ts";
+import { WISDOM_SAYINGS } from "../games/wisdom/content.ts";
 
 export interface ContentItem<T = any> {
   id: string;
@@ -141,6 +142,15 @@ export class ContentStore {
         description: "Стартові питання з відповіддю-числом. Відповіді варто перевірити перед грою.",
         fill: (packId, now) => {
           for (const q of CLOSER_QUESTIONS) {
+            const { id, ...data } = q;
+            this.insertItem(packId, data, "approved", "seed", id, now);
+          }
+        },
+      },
+      wisdom: {
+        description: "Стартові приказки й прислів'я з двох частин.",
+        fill: (packId, now) => {
+          for (const q of WISDOM_SAYINGS) {
             const { id, ...data } = q;
             this.insertItem(packId, data, "approved", "seed", id, now);
           }

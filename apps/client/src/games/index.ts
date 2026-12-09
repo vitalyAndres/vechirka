@@ -13,6 +13,8 @@ import { AliasHost } from "./alias/AliasHost";
 import { AliasPlayer } from "./alias/AliasPlayer";
 import { CloserHost } from "./closer/CloserHost";
 import { CloserPlayer } from "./closer/CloserPlayer";
+import { WisdomHost } from "./wisdom/WisdomHost";
+import { WisdomPlayer } from "./wisdom/WisdomPlayer";
 
 export const GAME_VIEWS: Record<string, GameViews> = {
   bluff: { Host: BluffHost, Player: BluffPlayer },
@@ -22,4 +24,5 @@ export const GAME_VIEWS: Record<string, GameViews> = {
   chapaev: { Host: ChapaevHost, Player: ChapaevPlayer },
   alias: { Host: AliasHost, Player: AliasPlayer },
   closer: { Host: CloserHost, Player: CloserPlayer },
+  wisdom: { Host: WisdomHost, Player: WisdomPlayer },
 };

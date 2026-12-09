@@ -11,6 +11,7 @@ import { DUEL_PROMPTS, SHOWDOWN_PROMPTS } from "../src/games/duel/content.ts";
 import { QUIZ_QUESTIONS } from "../src/games/quiz/content.ts";
 import { ALIAS_WORDS } from "../src/games/alias/content.ts";
 import { CLOSER_QUESTIONS } from "../src/games/closer/content.ts";
+import { WISDOM_SAYINGS } from "../src/games/wisdom/content.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -28,12 +29,13 @@ test("сховище: нова гра отримує стартові питан
   const old = new ContentStore(file);
   // Імітуємо базу з попереднього етапу: квізу ще не було, був лише загальний прапорець
   const db = (old as unknown as { db: { exec(sql: string): void } }).db;
-  db.exec("DELETE FROM packs WHERE game IN ('quiz', 'alias', 'closer'); DELETE FROM meta; INSERT INTO meta (key, value) VALUES ('seeded', '1');");
+  db.exec("DELETE FROM packs WHERE game IN ('quiz', 'alias', 'closer', 'wisdom'); DELETE FROM meta; INSERT INTO meta (key, value) VALUES ('seeded', '1');");
   const upgraded = new ContentStore(file);
   assert.equal(upgraded.listPacks("quiz").length, 1);
   assert.equal(upgraded.listPacks("quiz")[0].counts.approved, QUIZ_QUESTIONS.length);
   assert.equal(upgraded.listPacks("alias")[0].counts.approved, ALIAS_WORDS.length);
   assert.equal(upgraded.listPacks("closer")[0].counts.approved, CLOSER_QUESTIONS.length);
+  assert.equal(upgraded.listPacks("wisdom")[0].counts.approved, WISDOM_SAYINGS.length);
   assert.equal(upgraded.listPacks("bluff").length, 1, "старі ігри не дублюються");
   // Видалений редактором базовий набір не повертається
   upgraded.deletePack(upgraded.listPacks("quiz")[0].id);
@@ -160,7 +162,7 @@ test("API: вхід, захист маршрутів, CSRF", async () => {
 
 test("API: набори, елементи, масові дії", async () => {
   const meta = await api("/meta");
-  assert.deepEqual(meta.body.games.map((g: { id: string }) => g.id), ["bluff", "duel", "quiz", "alias", "closer"]);
+  assert.deepEqual(meta.body.games.map((g: { id: string }) => g.id), ["bluff", "duel", "quiz", "alias", "closer", "wisdom"]);
   const { body: pack } = await api("/packs", { method: "POST", json: { game: "duel", title: "Офіс", adult: true } });
   assert.equal(pack.adult, true);
   const bad = await api(`/packs/${pack.id}/items`, { method: "POST", json: { data: { text: "", kind: "duel" } } });

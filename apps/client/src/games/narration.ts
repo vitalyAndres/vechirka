@@ -6,6 +6,8 @@
 import {
   ALIAS_LEVELS,
   CLOSER_TWISTS,
+  WISDOM_SAGES,
+  type WisdomPublic,
   isYearUnit,
   type CloserPublic,
   QUIZ_TWISTS,
@@ -278,6 +280,36 @@ export function closerLine(g: CloserPublic, byId: Names): Line | null {
     }
     case "scores":
       return { key: `scores-${g.index}`, text: pick(["Подивимось на рахунок.", "Хто в кого скільки корон?", "Проміжний рахунок."]) };
+    default:
+      return null;
+  }
+}
+
+// ---------- «Цитати мудрєців Водопоя» ----------
+
+export function wisdomLine(g: WisdomPublic, byId: Names): Line | null {
+  const r = g.round;
+  switch (g.phase) {
+    case "intro":
+      return { key: "intro", text: "Цитати мудрєців Водопоя! Мудрець починає приказку, а ви дописуєте кінцівку. Потім голосуємо за найсмішнішу." };
+    case "roundIntro":
+      return r ? { key: `round-${r.number}`, text: r.final ? "Фінальна мудрість! Голоси подвоюються." : `Раунд ${r.number}.` } : null;
+    case "write":
+      return r && g.start ? { key: `w-${r.number}`, text: `${WISDOM_SAGES[r.sage].name} каже: ${g.start}…` } : null;
+    case "vote": {
+      if (!r || !g.cards?.length) return null;
+      // Зачитуємо всі варіанти — у цьому половина веселощів
+      const variants = g.cards.map((c) => `${c.key}: ${g.start} ${c.text.replace(/^[.…]+/, "")}.`).join(" ");
+      return { key: `v-${r.number}`, text: `${pick(["Слухаємо мудрість!", "Отже, варіанти.", "Що ж ви понаписували…"])} ${variants} Голосуйте!` };
+    }
+    case "reveal": {
+      const rv = g.reveal;
+      if (!r || !rv) return null;
+      const who = rv.best.length ? `${pick(["Найсмішніше —", "Голос народу:", "Корона мудрості —"])} ${list(byId, rv.best)}.` : "Цього разу без переможця.";
+      return { key: `rv-${r.number}`, text: `${who} А насправді: ${g.start} ${rv.ending}.` };
+    }
+    case "scores":
+      return { key: `scores-${r?.number}`, text: "Подивимось, хто наймудріший." };
     default:
       return null;
   }

@@ -85,6 +85,16 @@ export function ItemPreview({ game, item }: { game: string; item: ItemView }) {
       </div>
     );
   }
+  if (game === "wisdom") {
+    return (
+      <div className="flex min-w-0 flex-col gap-1">
+        <div>
+          <span className="font-bold">{String(d.start)}…</span> <b className="text-mint">{String(d.ending)}</b>
+        </div>
+        {d.note ? <div className="truncate text-xs text-cream/45">📎 {String(d.note)}</div> : null}
+      </div>
+    );
+  }
   if (game === "closer") {
     const n = typeof d.answer === "number" ? d.answer : Number(d.answer);
     return (

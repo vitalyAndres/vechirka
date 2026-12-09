@@ -7,6 +7,7 @@ import { DUEL_ANSWER_MAX } from "./duel";
 import { QUIZ_OPTION_MAX, type QuizQuestionData } from "./quiz";
 import { normalizeGuess, stemOf, type AliasLevel, type AliasWordData } from "./alias";
 import { parseNumber, type CloserQuestionData } from "./closer";
+import type { WisdomSayingData } from "./wisdom";
 
 export type ItemStatus = "draft" | "approved";
 export type ItemSource = "seed" | "manual" | "import" | "ai";
@@ -346,12 +347,41 @@ export const closerSpec: GameContentSpec<CloserQuestionData> = {
   summary: (d) => `${d.text} → ${d.answer}${d.unit ? " " + d.unit : ""}`,
 };
 
+// ---------- «Цитати мудрєців Водопоя» ----------
+
+/** Прибираємо три крапки, кому й тире в кінці початку приказки (гра додасть «…») */
+export const trimSayingStart = (s: string) => s.replace(/[\s.,…—–-]+$/u, "").trim();
+
+export const wisdomSpec: GameContentSpec<WisdomSayingData> = {
+  game: "wisdom",
+  itemName: "приказка",
+  fields: [
+    { key: "start", label: "Початок", type: "text", required: true, max: 90, placeholder: "Краще синиця в руці, ніж", hint: "Без трьох крапок — гра додасть їх сама" },
+    { key: "ending", label: "Справжнє закінчення", type: "text", required: true, max: 80, placeholder: "журавель у небі", hint: "Показується після голосування" },
+    { key: "note", label: "Примітка", type: "text", max: 200, hint: "Пояснення значення — показується після голосування" },
+  ],
+  csvColumns: ["start", "ending", "note"],
+  validate(raw) {
+    const start = trimSayingStart(str(raw.start));
+    const ending = str(raw.ending).replace(/^[.…—–-]+\s*/u, "");
+    const note = str(raw.note);
+    if (!start) return { ok: false, error: "Вкажіть початок приказки" };
+    if (start.length > 90) return { ok: false, error: "Початок задовгий (до 90 символів)" };
+    if (!ending) return { ok: false, error: "Вкажіть справжнє закінчення" };
+    if (ending.length > 80) return { ok: false, error: "Закінчення задовге (до 80 символів)" };
+    if (note.length > 200) return { ok: false, error: "Примітка задовга (до 200 символів)" };
+    return { ok: true, data: { start, ending, note } };
+  },
+  summary: (d) => `${d.start}… ${d.ending}`,
+};
+
 export const CONTENT_SPECS: Record<string, GameContentSpec<any>> = {
   bluff: bluffSpec,
   duel: duelSpec,
   quiz: quizSpec,
   alias: aliasSpec,
   closer: closerSpec,
+  wisdom: wisdomSpec,
 };
 
 // ---------- Адмін API: допоміжні типи ----------

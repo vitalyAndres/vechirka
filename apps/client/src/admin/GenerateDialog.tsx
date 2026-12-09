@@ -46,10 +46,11 @@ export function GenerateDialog({
         </div>
       )}
       <p className="text-sm text-cream/75">
-        Claude напише нові {pack.game === "bluff" ? "факти" : pack.game === "alias" ? "слова з підказками" : pack.game === "closer" ? "питання з відповіддю-числом" : "питання"} з урахуванням уже наявних. Усе додається як{" "}
+        Claude напише нові {pack.game === "bluff" ? "факти" : pack.game === "alias" ? "слова з підказками" : pack.game === "closer" ? "питання з відповіддю-числом" : pack.game === "wisdom" ? "приказки" : "питання"} з урахуванням уже наявних. Усе додається як{" "}
         <b>чернетки</b> — перегляньте й схваліть.
         {(pack.game === "bluff" || pack.game === "quiz" || pack.game === "closer") && " Для фактів обов'язково перевірте джерела в примітках."}
         {pack.game === "alias" && " Рівень складності можна вказати в побажаннях: «лише легкі слова»."}
+        {pack.game === "wisdom" && " Перевірте, що приказки справжні й відомі — так жарти смішніші."}
         {pack.adult && " Набір позначено 18+ — тон буде відповідним."}
       </p>
       <label className="flex flex-col gap-1">
@@ -71,7 +72,7 @@ export function GenerateDialog({
         <input
           className="field"
           maxLength={200}
-          placeholder={pack.game === "duel" ? "офіс, кохання, подорожі…" : pack.game === "alias" ? "кухня, спорт, емоції…" : "космос, їжа, історія України…"}
+          placeholder={pack.game === "duel" ? "офіс, кохання, подорожі…" : pack.game === "alias" ? "кухня, спорт, емоції…" : pack.game === "wisdom" ? "праця, дружба, їжа…" : "космос, їжа, історія України…"}
           value={req.topic}
           onChange={(e) => setReq({ ...req, topic: e.target.value })}
         />
