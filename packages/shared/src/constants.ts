@@ -29,12 +29,18 @@ export const Msg = {
   StartGame: "startGame",
   Kick: "kick",
   Leave: "leave",
+  React: "react",
 } as const;
+
+/** Реакції, які гравці можуть надсилати на великий екран */
+export const REACTIONS = ["😂", "😱", "🔥", "👏", "🤔", "😈", "💀", "😍"] as const;
 
 /** Повідомлення сервер → клієнт */
 export const ServerMsg = {
   Kicked: "kicked",
   Notice: "notice",
+  /** { playerId, emoji } */
+  Reaction: "reaction",
 } as const;
 
 /** Коди помилок входу (передаються в тексті помилки) */
@@ -55,3 +61,17 @@ export const JOIN_ERROR_TEXT: Record<string, string> = {
   GAME_IN_PROGRESS: "Гра вже почалася. Дочекайтеся наступної",
   HOST_TAKEN: "Ця кімната вже має ведучий екран",
 };
+
+/** Повідомлення ігрового рушія */
+export const GameMsg = {
+  /** клієнт → сервер: дія в грі */
+  Action: "gameAction",
+  /** клієнт → сервер: зіграти ще раз (VIP/ведучий) */
+  PlayAgain: "playAgain",
+  /** клієнт → сервер: повернутися в лобі (VIP/ведучий) */
+  BackToLobby: "backToLobby",
+  /** клієнт → сервер: надішли мій приватний стан (після підписки на повідомлення) */
+  Sync: "gameSync",
+  /** сервер → гравець: приватний стан гри */
+  Private: "gamePrivate",
+} as const;

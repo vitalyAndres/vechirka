@@ -4,14 +4,18 @@ import {
   AVATARS,
   MAX_PLAYERS,
   NAME_MAX_LENGTH,
+  GameMsg,
   JoinError,
   Msg,
+  REACTIONS,
   ServerMsg,
   canStart,
   getGame,
 } from "@vechirka/shared";
 import { PartyState, Player } from "./state.ts";
 import { allocateRoomCode, releaseRoomCode } from "./codes.ts";
+import { GAME_DEFINITIONS } from "../games/registry.ts";
+import type { GameContext, GameInstance } from "../games/types.ts";
 
 /** Скільки секунд чекаємо на повернення після обриву зв'язку (автоперепідключення SDK). */
 const RECONNECT_SECONDS = 45;
@@ -46,6 +50,14 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
   private removalTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private emptySince: number | null = Date.now();
 
+  private game: GameInstance | null = null;
+  /** Останній приватний стан кожного гравця (JSON) — для повторного надсилання після перепідключення */
+  private privateViews = new Map<string, string>();
+  /** Контент, що вже траплявся в цій кімнаті */
+  private usedContent = new Set<string>();
+  /** Час останньої реакції гравця — обмеження частоти */
+  private lastReaction = new Map<string, number>();
+
   onCreate() {
     const code = allocateRoomCode();
     this.roomId = code;
@@ -53,6 +65,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       code,
       phase: "lobby",
       selectedGame: "",
+      game: "",
       hostConnected: false,
     });
 
@@ -60,6 +73,28 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     this.onMessage(Msg.SelectGame, (client, gameId: string) => this.handleSelectGame(client, gameId));
     this.onMessage(Msg.StartGame, (client) => this.handleStartGame(client));
     this.onMessage(Msg.Kick, (client, playerId: string) => this.handleKick(client, playerId));
+    this.onMessage(GameMsg.Action, (client, action: unknown) => {
+      const player = this.playerOf(client);
+      if (player && this.game) this.game.onAction(player.id, action);
+    });
+    this.onMessage(Msg.React, (client, emoji: string) => {
+      const player = this.playerOf(client);
+      if (!player || !(REACTIONS as readonly string[]).includes(emoji)) return;
+      const now = Date.now();
+      if (now - (this.lastReaction.get(player.id) ?? 0) < 400) return;
+      this.lastReaction.set(player.id, now);
+      this.broadcast(ServerMsg.Reaction, { playerId: player.id, emoji });
+    });
+    this.onMessage(GameMsg.Sync, (client) => {
+      const player = this.playerOf(client);
+      if (player) this.sendPrivate(player.id, client);
+    });
+    this.onMessage(GameMsg.PlayAgain, (client) => {
+      if (this.canControl(client) && this.state.phase === "playing") this.launchGame(this.state.selectedGame);
+    });
+    this.onMessage(GameMsg.BackToLobby, (client) => {
+      if (this.canControl(client) && this.state.phase === "playing") this.stopGame();
+    });
 
     this.clock.setInterval(() => this.checkIdle(), 30_000);
   }
@@ -105,6 +140,8 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       this.sessions.set(playerId, client.sessionId);
       client.userData = { role: "player", playerId };
       existing.connected = true;
+      this.sendPrivate(playerId, client);
+      this.game?.onConnectionChange?.(playerId);
       return;
     }
 
@@ -145,6 +182,8 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
 
   onReconnect(client: Client<{ userData: UserData }>) {
     this.markConnected(client, true);
+    const id = client.userData?.playerId;
+    if (id) this.sendPrivate(id, client);
   }
 
   onLeave(client: Client<{ userData: UserData }>, code?: number) {
@@ -163,6 +202,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       const player = this.state.players.get(data.playerId);
       if (player) {
         player.connected = false;
+        this.game?.onConnectionChange?.(player.id);
         if (this.state.phase === "lobby") {
           if (code === CloseCode.CONSENTED) this.removePlayer(data.playerId);
           else this.scheduleRemoval(data.playerId);
@@ -174,6 +214,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
   }
 
   onDispose() {
+    this.game?.dispose();
     releaseRoomCode(this.state.code);
     for (const t of this.removalTimers.values()) clearTimeout(t);
   }
@@ -185,7 +226,10 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       if (this.hostSessionId === client.sessionId) this.state.hostConnected = connected;
     } else if (data.playerId && this.sessions.get(data.playerId) === client.sessionId) {
       const p = this.state.players.get(data.playerId);
-      if (p) p.connected = connected;
+      if (p) {
+        p.connected = connected;
+        this.game?.onConnectionChange?.(p.id);
+      }
     }
   }
 
@@ -270,8 +314,67 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     if (!canStart(game, count)) {
       return client.send(ServerMsg.Notice, `Для «${game.title}» потрібно ${game.minPlayers}–${game.maxPlayers} гравців`);
     }
-    // Запуск ігор з'явиться на етапі 2.
+    this.launchGame(game.id);
+  }
+
+  // ---------- Ігри ----------
+
+  private launchGame(gameId: string) {
+    const def = GAME_DEFINITIONS[gameId];
+    if (!def) return;
+    this.game?.dispose();
+    this.privateViews.clear();
+    for (const p of this.state.players.values()) p.score = 0;
+
+    const room = this;
+    const ctx: GameContext<unknown, unknown> = {
+      players: () =>
+        [...room.state.players.values()]
+          .sort((a, b) => a.joinedAt - b.joinedAt)
+          .map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, connected: p.connected })),
+      setPublic: (view) => {
+        room.state.game = JSON.stringify(view);
+      },
+      setPrivate: (playerId, view) => {
+        const json = JSON.stringify(view);
+        if (room.privateViews.get(playerId) === json) return;
+        room.privateViews.set(playerId, json);
+        room.sendPrivate(playerId);
+      },
+      addScore: (playerId, points) => {
+        const p = room.state.players.get(playerId);
+        if (p) p.score += points;
+      },
+      schedule: (ms, fn) => {
+        const t = room.clock.setTimeout(fn, ms);
+        return () => t.clear();
+      },
+      now: () => Date.now(),
+      random: Math.random,
+      usedContent: this.usedContent,
+    };
+
+    this.state.selectedGame = gameId;
     this.state.phase = "playing";
+    this.game = def.create(ctx);
+    this.game.start();
+  }
+
+  private stopGame() {
+    this.game?.dispose();
+    this.game = null;
+    this.privateViews.clear();
+    this.state.game = "";
+    this.state.phase = "lobby";
+    // Ті, хто так і не повернувся за час гри, звільняють місця.
+    for (const p of [...this.state.players.values()]) if (!p.connected) this.scheduleRemoval(p.id);
+  }
+
+  private sendPrivate(playerId: string, client?: Client) {
+    const json = this.privateViews.get(playerId);
+    if (!json) return;
+    const target = client ?? this.clients.get(this.sessions.get(playerId) ?? "");
+    target?.send(GameMsg.Private, json);
   }
 
   private handleKick(client: Client<{ userData: UserData }>, playerId: string) {

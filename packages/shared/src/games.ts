@@ -23,7 +23,7 @@ export const GAMES: GameInfo[] = [
     minPlayers: 3,
     maxPlayers: 8,
     minutes: 15,
-    available: false,
+    available: true,
     emoji: "🤥",
   },
   {

@@ -20,6 +20,8 @@ export const PartyState = schema(
     /** "lobby" | "playing" */
     phase: t.string(),
     selectedGame: t.string(),
+    /** Публічний стан поточної гри (JSON); порожньо в лобі */
+    game: t.string(),
     hostConnected: t.boolean(),
     players: t.map(Player),
   },

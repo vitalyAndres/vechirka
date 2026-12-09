@@ -13,6 +13,8 @@ export interface PartyView {
   code: string;
   phase: "lobby" | "playing";
   selectedGame: string;
+  /** JSON публічного стану гри */
+  game: string;
   hostConnected: boolean;
   players: Record<string, PlayerView>;
 }

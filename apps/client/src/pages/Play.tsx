@@ -12,6 +12,11 @@ import { Avatar } from "../components/Avatar";
 import { ConnectionBanner, Toast } from "../components/Banner";
 import { GameCard, startBlocker } from "../components/GameCard";
 import { Buoy } from "../components/Logo";
+import { Backdrop } from "../components/Backdrop";
+import { ReactionBar } from "../components/Reactions";
+import { buzz } from "../lib/sfx";
+import { GAME_VIEWS } from "../games";
+import { useGamePrivate } from "../lib/useGame";
 
 /** Одна спроба перепідключення на завантаження сторінки (StrictMode викликає ефекти двічі). */
 let rejoinPromise: Promise<Room> | null = null;
@@ -23,6 +28,7 @@ export default function Play() {
   const [showAvatars, setShowAvatars] = useState(false);
   const leavingRef = useRef(false);
   const { state, status } = useRoom(room);
+  const priv = useGamePrivate<unknown>(room);
   useWakeLock(true);
   const playerId = getPlayerId();
 
@@ -90,8 +96,9 @@ export default function Play() {
 
   if (!state || !me) {
     return (
-      <div className="flex min-h-full flex-col items-center justify-center gap-4 text-xl text-cream/70">
-        <Buoy size={80} spin />
+      <div className="flex min-h-full flex-col items-center justify-center gap-4 text-xl font-bold text-cream/70">
+        <Backdrop />
+        <Buoy size={90} spin />
         Підключаємось…
       </div>
     );
@@ -103,33 +110,50 @@ export default function Play() {
   const vip = players.find((p) => p.isVip);
 
   return (
-    <div className="mx-auto flex min-h-full max-w-md flex-col px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+    <div className="mx-auto flex min-h-full max-w-md flex-col gap-4 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <Backdrop />
       <ConnectionBanner status={status} />
 
-      <header className="flex items-center gap-3 py-2">
+      <header className="sticker-sm flex items-center gap-3 bg-night-2 px-3 py-2">
         <button onClick={() => setShowAvatars((v) => !v)} aria-label="Змінити аватарку" disabled={state.phase !== "lobby"}>
-          <Avatar avatar={me.avatar} size={52} vip={me.isVip} />
+          <Avatar avatar={me.avatar} size={48} vip={me.isVip} />
         </button>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-xl font-black">{me.name}</div>
-          <div className="text-sm text-cream/50">Кімната {state.code}</div>
+          <div className="font-display truncate text-lg font-black">{me.name}</div>
+          <div className="text-sm text-cream/60">
+            Кімната <b className="text-cream">{state.code}</b>
+            {state.phase === "playing" && (
+              <>
+                {" · "}
+                <motion.b key={me.score} initial={{ scale: 1.6 }} animate={{ scale: 1 }} className="inline-block text-sun">
+                  {me.score.toLocaleString("uk")} балів
+                </motion.b>
+              </>
+            )}
+          </div>
         </div>
-        <button className="btn-ghost px-2" onClick={leave}>
+        <button className="btn-ghost px-2 text-sm" onClick={leave}>
           Вийти
         </button>
       </header>
 
       {state.phase === "playing" ? (
-        <Center>
-          <div className="text-5xl">{game?.emoji}</div>
-          <div className="text-2xl font-black">{game?.title}</div>
-          <p className="text-cream/60">Дивіться на великий екран 📺</p>
-        </Center>
+        (() => {
+          const View = GAME_VIEWS[state.selectedGame]?.Player;
+          return View ? (
+            <View room={room!} state={state} players={players} me={me} priv={priv} />
+          ) : (
+            <Center>
+              <div className="text-5xl">{game?.emoji}</div>
+              <p className="text-cream/60">Дивіться на великий екран 📺</p>
+            </Center>
+          );
+        })()
       ) : (
-        <div className="flex flex-1 flex-col gap-5 pt-4">
+        <div className="flex flex-1 flex-col gap-4">
           {showAvatars ? (
             <section className="card">
-              <h2 className="mb-4 text-lg font-bold">Обери свого персонажа</h2>
+              <h2 className="font-display mb-4 text-lg font-black">Обери свого персонажа</h2>
               <div className="grid grid-cols-4 gap-3">
                 {AVATARS.map((_, i) => (
                   <button
@@ -137,9 +161,10 @@ export default function Play() {
                     disabled={takenAvatars.has(i)}
                     onClick={() => {
                       room!.send(Msg.SetAvatar, i);
+                      buzz(20);
                       setShowAvatars(false);
                     }}
-                    className={`flex justify-center rounded-2xl p-1 ${i === me.avatar ? "ring-4 ring-sun" : ""}`}
+                    className={`flex justify-center rounded-2xl p-1 transition active:scale-90 ${i === me.avatar ? "bg-sun/30 ring-4 ring-sun" : ""}`}
                   >
                     <Avatar avatar={i} size={60} dimmed={takenAvatars.has(i)} />
                   </button>
@@ -147,45 +172,62 @@ export default function Play() {
               </div>
             </section>
           ) : (
-            <motion.section initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="card text-center">
-              <div className="text-4xl">🎉</div>
-              <div className="mt-2 text-2xl font-black">Ти в грі!</div>
-              <p className="mt-1 text-cream/60">Дивись на великий екран. Натисни на аватарку, щоб змінити персонажа.</p>
+            <motion.section
+              initial={{ scale: 0.6, rotate: -8, opacity: 0 }}
+              animate={{ scale: 1, rotate: -1, opacity: 1 }}
+              transition={{ type: "spring", stiffness: 200, damping: 12 }}
+              className="card flex flex-col items-center gap-2 text-center"
+            >
+              <button onClick={() => setShowAvatars(true)} className="active:scale-90">
+                <Avatar avatar={me.avatar} size={110} vip={me.isVip} bob />
+              </button>
+              <div className="font-display mt-2 text-3xl font-black">
+                Ти в грі! <span className="inline-block animate-wiggle">🎉</span>
+              </div>
+              <p className="text-cream/60">Тицьни на аватарку, щоб змінити персонажа</p>
             </motion.section>
           )}
 
           <div className="flex flex-wrap justify-center gap-2">
             {players.map((p) => (
-              <Avatar key={p.id} avatar={p.avatar} size={40} vip={p.isVip} offline={!p.connected} />
+              <Avatar key={p.id} avatar={p.avatar} size={38} vip={p.isVip} offline={!p.connected} bob seed={p.joinedAt} />
             ))}
           </div>
 
           {me.isVip ? (
             <section className="flex flex-col gap-3">
-              <h2 className="text-center text-sm font-bold tracking-wider text-sun uppercase">👑 Ти VIP — обирай гру</h2>
-              {GAMES.map((g) => (
+              <h2 className="font-display text-center text-sm font-black tracking-wider text-sun uppercase">👑 Ти VIP — обирай гру</h2>
+              {GAMES.map((g, i) => (
                 <GameCard
                   key={g.id}
                   game={g}
                   compact
+                  tilt={i % 2 ? 0.8 : -0.8}
                   selected={state.selectedGame === g.id}
-                  onSelect={() => room!.send(Msg.SelectGame, g.id)}
+                  onSelect={() => {
+                    buzz(15);
+                    room!.send(Msg.SelectGame, g.id);
+                  }}
                 />
               ))}
-              <button className="btn-primary mt-2 w-full text-xl" disabled={!!blocker} onClick={() => room!.send(Msg.StartGame)}>
+              <button className="btn-primary font-display mt-2 w-full text-lg" disabled={!!blocker} onClick={() => room!.send(Msg.StartGame)}>
                 {blocker ?? "Всі в зборі — почати! ▶"}
               </button>
             </section>
           ) : (
-            <p className="mt-auto text-center text-cream/60">
+            <p className="sticker-sm bg-night-2 px-4 py-3 text-center text-cream/70">
               {game ? (
                 <>
-                  Обрано: <b className="text-cream">{game.title}</b>.{" "}
+                  Обрано: <b className="text-cream">{game.emoji} {game.title}</b>.{" "}
                 </>
               ) : null}
-              Чекаємо, поки {vip ? <b className="text-cream">{vip.name}</b> : "VIP"} запустить гру…
+              Чекаємо, поки {vip ? <b className="text-sun">{vip.name}</b> : "VIP"} 👑 запустить гру…
             </p>
           )}
+          <div className="mt-auto">
+            <p className="mb-2 text-center text-xs font-bold tracking-wider text-cream/40 uppercase">Реакції на великий екран</p>
+            <ReactionBar room={room!} />
+          </div>
         </div>
       )}
       <Toast text={toast} />

@@ -1,7 +1,7 @@
 import { Client } from "@colyseus/sdk";
 import { JOIN_ERROR_TEXT } from "@vechirka/shared";
 
-function serverUrl() {
+export function serverUrl() {
   if (import.meta.env.VITE_SERVER_URL) return import.meta.env.VITE_SERVER_URL as string;
   // У розробці сервер працює на 2567 на тому ж хості (зручно тестувати з телефона в локальній мережі).
   if (import.meta.env.DEV) return `${location.protocol}//${location.hostname}:2567`;
