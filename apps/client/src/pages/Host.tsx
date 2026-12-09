@@ -6,6 +6,7 @@ import { GAMES, GameMsg, MAX_PLAYERS, Msg, ServerMsg, getGame } from "@vechirka/
 import { GAME_VIEWS } from "../games";
 import { client } from "../lib/colyseus";
 import { hostSession } from "../lib/storage";
+import { useJoinBase } from "../lib/joinBase";
 import { useRoom, useWakeLock } from "../lib/useRoom";
 import { sortedPlayers, type PlayerView } from "../lib/types";
 import { sfx } from "../lib/sfx";
@@ -68,6 +69,7 @@ export default function Host() {
   }, [room]);
 
   const players = useMemo(() => (state ? sortedPlayers(state) : []), [state]);
+  const displayHost = useJoinBase().replace(/^https?:\/\//, "");
 
   // Оголошуємо нових гравців у лобі
   const known = useRef<Set<string> | null>(null);
@@ -103,7 +105,6 @@ export default function Host() {
     );
   }
 
-  const displayHost = location.host;
   const game = getGame(state.selectedGame);
 
   if (state.phase === "playing") {
@@ -147,7 +148,7 @@ export default function Host() {
       </header>
 
       <div className="grid flex-1 gap-10 lg:grid-cols-[minmax(340px,0.75fr)_1.25fr]">
-        <JoinPanel code={state.code} host={displayHost} />
+        <JoinPanel code={state.code} />
 
         <div className="flex flex-col gap-8">
           <section>
@@ -207,8 +208,10 @@ export default function Host() {
   );
 }
 
-function JoinPanel({ code, host }: { code: string; host: string }) {
-  const joinUrl = `${location.origin}/?code=${code}`;
+function JoinPanel({ code }: { code: string }) {
+  const base = useJoinBase();
+  const host = base.replace(/^https?:\/\//, "");
+  const joinUrl = `${base}/?code=${code}`;
   return (
     <section className="card relative flex flex-col items-center justify-center gap-6 bg-night-2/90 text-center">
       <div className="font-display text-3xl font-black">
