@@ -13,7 +13,7 @@ import { RinkCanvas, SIDE_COLOR } from "./Rink";
 
 const RATIO = (RINK.w + 140) / (RINK.h + 140);
 /** Місце під полем: черга і нижній відступ сторінки, px */
-const BELOW = 96;
+const BELOW = 124;
 
 export function HockeyHost({ room, state, players }: HostGameProps) {
   const g = useGamePublic<HockeyPublic>(state);
