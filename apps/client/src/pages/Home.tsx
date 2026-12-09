@@ -110,9 +110,6 @@ export default function Home() {
         <Link to="/host" className="btn-ghost underline decoration-dotted underline-offset-4">
           📺 Створити кімнату
         </Link>
-        <Link to="/admin" className="text-xs text-cream/30 hover:text-cream/60">
-          ⚙️ Адмінка
-        </Link>
       </div>
     </main>
   );

@@ -185,10 +185,7 @@ export default function Host() {
           </section>
 
           <section>
-            <div className="mb-4 flex items-center justify-between gap-4">
-              <h2 className="font-display text-2xl font-black">Що граємо?</h2>
-              {state.adultAvailable && <AdultSwitch on={state.adult} onChange={(v) => room.send(Msg.SetAdult, v)} />}
-            </div>
+            <h2 className="font-display mb-4 text-2xl font-black">Що граємо?</h2>
             <div className="grid gap-5 md:grid-cols-2">
               {GAMES.map((g, i) => (
                 <GameCard
@@ -296,21 +293,6 @@ function WaitingLine({ count }: { count: number }) {
         {pick(LOBBY_WAITING, i)}
       </motion.span>
     </AnimatePresence>
-  );
-}
-
-function AdultSwitch({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      onClick={() => onChange(!on)}
-      title="Додає в гру набори, позначені 18+"
-      className={`sticker-sm flex items-center gap-2 px-3 py-1.5 font-black transition ${on ? "bg-buoy text-white" : "bg-night-2 text-cream/70 hover:bg-night-3"}`}
-    >
-      🔞 18+ {on ? "увімкнено" : "вимкнено"}
-    </button>
   );
 }
 

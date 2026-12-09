@@ -27,7 +27,7 @@ async function until(fn: () => boolean, ms = 3000) {
 }
 
 before(async () => {
-  proc = spawn("npx", ["tsx", "src/index.ts"], { env: { ...process.env, PORT: String(PORT), CONTENT_DB: ":memory:" }, stdio: "pipe" });
+  proc = spawn("npx", ["tsx", "src/index.ts"], { env: { ...process.env, PORT: String(PORT) }, stdio: "pipe" });
   await new Promise<void>((resolve, reject) => {
     proc.stdout!.on("data", (d) => String(d).includes("слухає") && resolve());
     proc.stderr!.on("data", (d) => !/^Error: [A-Z_]+\n/.test(String(d)) && process.stderr.write(d));

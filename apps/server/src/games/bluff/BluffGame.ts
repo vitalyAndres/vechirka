@@ -3,7 +3,6 @@ import {
   getGame,
   type BluffAction,
   type BluffAward,
-  type BluffQuestionData,
   type BluffPersonalResult,
   type BluffOption,
   type BluffPhase,
@@ -81,13 +80,10 @@ export class BluffGame implements GameInstance {
 
   private pickQuestions(): BluffQuestion[] {
     const total = BLUFF_ROUNDS.reduce((a, b) => a + b, 0);
-    const fromStore: BluffQuestion[] = this.ctx.content<BluffQuestionData>().map(({ id, data }) => ({ id, ...data }));
-    // Якщо в базі замало питань — доповнюємо вбудованим набором.
-    const all = fromStore.length >= total ? fromStore : [...fromStore, ...BLUFF_QUESTIONS.filter((q) => !fromStore.some((s) => s.id === q.id))];
-    const fresh = all.filter((q) => !this.ctx.usedContent.has(q.id));
+    const fresh = BLUFF_QUESTIONS.filter((q) => !this.ctx.usedContent.has(q.id));
     // Якщо свіжих питань забракло — починаємо набір спочатку.
-    const pool = fresh.length >= total ? fresh : all;
-    if (pool === all) for (const q of all) this.ctx.usedContent.delete(q.id);
+    const pool = fresh.length >= total ? fresh : BLUFF_QUESTIONS;
+    if (pool === BLUFF_QUESTIONS) for (const q of BLUFF_QUESTIONS) this.ctx.usedContent.delete(q.id);
     return shuffle(pool, this.ctx.random).slice(0, total);
   }
 

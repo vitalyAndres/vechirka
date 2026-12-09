@@ -21,8 +21,6 @@ export interface GameContext<Pub, Priv> {
   random(): number;
   /** Ідентифікатори контенту, що вже траплявся в цій кімнаті (щоб не повторюватися) */
   usedContent: Set<string>;
-  /** Схвалений контент гри з увімкнених наборів (з урахуванням «18+» кімнати) */
-  content<T>(): { id: string; data: T }[];
 }
 
 export interface GameInstance {
