@@ -38,7 +38,6 @@ const W = 1600, H = 900;
   await host.waitForTimeout(600);
   await host.screenshot({ path: S + '/hockey-03-versus.png' });
 
-  const pubOf = async () => JSON.parse((await host.evaluate(() => document.title)) && '{}');
   const frame = () => host.evaluate(() => window.__hockey ?? null);
 
   // Бот: для кожного телефону — де його тачпад і який бік
@@ -63,7 +62,6 @@ const W = 1600, H = 900;
   const t0 = Date.now();
   for (const p of phones) await p.mouse.down().catch(() => {});
   while (Date.now() - t0 < 150_000) {
-    if (await host.locator('text=Подіум, text=Переможець, h1:has-text("Фінал")').count().catch(() => 0)) break;
     const f = await frame();
     const goalNow = await host.locator('text=ГОЛ!').count();
     if (goalNow && !goalShot) {
@@ -74,7 +72,6 @@ const W = 1600, H = 900;
       await host.screenshot({ path: S + '/hockey-06-match-end.png' });
       endShot = true;
     }
-    if (await host.locator('text=Наші переможці, text=🏆 Переможець').count().catch(() => 0)) break;
     if (f) {
       const px = f[1], py = f[2];
       for (const p of phones) {
@@ -99,7 +96,7 @@ const W = 1600, H = 900;
         }
       }
     }
-    if (await host.locator('text=Сам собі суперник, text=Снайпер, text=Цар гори').count().catch(() => 0)) break;
+    if (await host.locator('text=Ще раз').count()) break;
     await host.waitForTimeout(40);
   }
   await host.waitForTimeout(2500);
@@ -113,7 +110,6 @@ const W = 1600, H = 900;
   console.log('удари бота:', shots, '| fps ТВ:', fps);
   console.log('errors:', errors.length ? errors : 'none');
   await browser.close();
-  void pubOf;
 })().catch((e) => {
   console.error(e);
   process.exit(1);

@@ -31,7 +31,8 @@ export function HockeyPlayer({ room, state, players, me, priv }: PlayerGameProps
   if (g.phase === "final") return <FinalPlayer players={players} me={me} room={room} awards={g.awards} />;
 
   const byId = new Map(players.map((p) => [p.id, p]));
-  const side = priv?.side ?? null;
+  // Приватний стан може прийти раніше за публічний — без матчу показуємо очікування
+  const side = g.match ? (priv?.side ?? null) : null;
 
   if (!side) {
     const m = g.match;
@@ -279,7 +280,7 @@ function TouchPad({ room, side }: { room: Room; side: HockeySide }) {
         style={{ top: "50%", [side === "left" ? "right" : "left"]: 0, transform: `translate(${side === "left" ? "50%" : "-50%"}, -50%)` }}
       />
       {!dot && (
-        <div className="absolute inset-0 grid place-items-center p-6 text-center font-display text-xl font-black text-ink/50">
+        <div className="absolute inset-x-0 top-[12%] p-6 text-center font-display text-lg font-black text-ink/45">
           Веди пальцем —<br />бита на ТВ повторює рух
         </div>
       )}

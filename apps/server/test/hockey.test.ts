@@ -70,11 +70,11 @@ test("фізика: нахил рухає биту, а без оновлень �
 
 // ---------- Гра ----------
 
-type Game = HockeyGame & { rink: Rink };
+type Game = Pick<HockeyGame, "start" | "onAction" | "dispose"> & { rink: Rink; onConnectionChange(id: string): void };
 
 function setup(names: string[]) {
   const f = fakeContext<HockeyPublic, HockeyPrivate>(names);
-  const game = new HockeyGame(f.ctx) as Game;
+  const game = new HockeyGame(f.ctx) as unknown as Game;
   game.start();
   return Object.assign(f, { game });
 }
@@ -189,7 +189,8 @@ test("дії: керують лише ті, хто грає; дані перев
   f.game.onAction("p0", { t: "pos", x: "NaN", y: 1 });
   assert.equal(f.game.rink.inputs.left, null);
   f.game.onAction("p0", { t: "pos", x: 99999, y: -5 });
-  assert.deepEqual([f.game.rink.inputs.left?.x, f.game.rink.inputs.left?.y], [W, 0]);
+  const inp = f.game.rink.inputs as Rink["inputs"];
+  assert.deepEqual([inp.left?.x, inp.left?.y], [W, 0]);
   f.game.onAction("p1", { t: "joy", x: 3, y: 4 });
   assert.ok(Math.abs(Math.hypot(f.game.rink.inputs.right!.x, f.game.rink.inputs.right!.y) - 1) < 1e-9);
 });
