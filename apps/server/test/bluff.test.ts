@@ -165,3 +165,29 @@ test("наступна гра в тій самій кімнаті бере но�
   const second = [...t.ctx.usedContent].filter((id) => !first.has(id));
   assert.equal(second.length, first.size);
 });
+
+test("особистий результат і нагороди", () => {
+  const t = setup();
+  t.game.start();
+  t.until("write");
+  t.game.onAction("p0", { type: "lie", text: "Олина" });
+  t.game.onAction("p1", { type: "lie", text: "Петрова" });
+  t.game.onAction("p2", { type: "lie", text: "Іванова" });
+  t.advance(BLUFF_TIMING.allDoneGrace);
+  const truth = t.pub.options.find((o) => o.text === answerOf(t).answer)!;
+  t.game.onAction("p0", { type: "choose", optionId: truth.id });
+  t.game.onAction("p1", { type: "choose", optionId: t.priv.p0.myOptionId! });
+  t.game.onAction("p2", { type: "choose", optionId: t.priv.p0.myOptionId! });
+  t.advance(BLUFF_TIMING.allDoneGrace);
+  assert.equal(t.pub.phase, "reveal");
+  assert.deepEqual(t.priv.p0.result, { gained: 1000 + 1000, foundTruth: true, pickedAuthors: [], pickedHouse: false, fooledCount: 2 });
+  assert.deepEqual(t.priv.p1.result!.pickedAuthors, ["p0"]);
+  t.until("scores");
+  assert.ok(t.priv.p1.result);
+  t.until("final");
+  const ids = Object.fromEntries(t.pub.awards.map((a) => [a.id, a.playerId]));
+  assert.equal(ids.liar, "p0");
+  assert.equal(ids.detective, "p0");
+  assert.ok(["p1", "p2"].includes(ids.gullible));
+  assert.equal(t.priv.p0.result, null);
+});

@@ -10,7 +10,7 @@ const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
   host.on('pageerror', (e) => errors.push('host: ' + e.message));
   await host.goto(`${BASE}/host`);
   await host.waitForSelector('text=Заходьте з телефонів');
-  const code = (await host.locator('header .text-cream.font-black.text-3xl:not(.leading-none)').innerText()).trim();
+  const code = (await host.locator('section .h-24').allInnerTexts()).join('').trim();
 
   const names = ['Оля', 'Петро', 'Іван'];
   const phones = [];
@@ -36,7 +36,7 @@ const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
       await host.screenshot({ path: S + '/bluff-2-write-host.png' });
       await phones[0].fill('input[placeholder="Вигадай відповідь…"]', 'Моя хитра брехня');
       await phones[0].click('text=Надіслати');
-      await phones[0].waitForSelector('text=Твоя брехня:');
+      await phones[0].waitForSelector('text=Чекаємо на інших');
       await phones[1].screenshot({ path: S + '/bluff-3-write-phone.png' });
     } else {
       await phones[0].fill('input[placeholder="Вигадай відповідь…"]', `Олина брехня ${q}`);
@@ -54,8 +54,8 @@ const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
       await phones[0].screenshot({ path: S + '/bluff-5-choose-phone.png' });
     }
     // Кожен обирає перший доступний варіант
-    for (const p of phones) await p.locator('button.bg-night-3:not([disabled])').first().click();
-    await host.waitForSelector('text=Обрали:', { timeout: 15000 });
+    for (const p of phones) await p.locator('button.sticker-sm:not([disabled])').first().click();
+    await host.waitForSelector('text=/✔ Правда|✘ Брехня/', { timeout: 15000 });
     if (!shotsTaken) {
       await host.waitForTimeout(700);
       await host.screenshot({ path: S + '/bluff-6-reveal.png' });
@@ -66,7 +66,7 @@ const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
     }
     console.log('питання', q + 1, 'пройдено');
   }
-  await host.waitForSelector('text=Переможець', { timeout: 60000 });
+  await host.waitForSelector('text=/Перемагає|Перемагають/', { timeout: 60000 });
   await host.waitForTimeout(2000);
   await host.screenshot({ path: S + '/bluff-8-final-host.png' });
   await phones[0].waitForSelector('text=місце');
@@ -76,7 +76,7 @@ const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
   await phones[0].click('text=Ще раз');
   await host.waitForSelector('h1:has-text("Вигадай!")');
   host.once('dialog', (d) => d.accept());
-  await host.click('text=Зупинити гру');
+  await host.click('text=⏹ Зупинити');
   await host.waitForSelector('text=Заходьте з телефонів');
 
   if (errors.length) throw new Error('Помилки на сторінках: ' + errors.join('; '));

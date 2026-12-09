@@ -1,0 +1,122 @@
+/**
+ * Звуки, синтезовані через Web Audio — без файлів.
+ * Браузер дозволяє звук лише після взаємодії, тому unlock() викликаємо на перший клік.
+ */
+let ctx: AudioContext | null = null;
+let muted = localStorage.getItem("vk.muted") === "1";
+
+function ac(): AudioContext | null {
+  if (muted) return null;
+  try {
+    ctx ??= new AudioContext();
+    if (ctx.state === "suspended") void ctx.resume();
+    return ctx;
+  } catch {
+    return null;
+  }
+}
+
+export function unlockAudio() {
+  ac();
+}
+
+export function isMuted() {
+  return muted;
+}
+
+export function setMuted(m: boolean) {
+  muted = m;
+  localStorage.setItem("vk.muted", m ? "1" : "0");
+  if (!m) unlockAudio();
+}
+
+interface ToneOpts {
+  freq: number;
+  to?: number;
+  dur: number;
+  type?: OscillatorType;
+  vol?: number;
+  delay?: number;
+}
+
+function tone({ freq, to, dur, type = "sine", vol = 0.2, delay = 0 }: ToneOpts) {
+  const a = ac();
+  if (!a) return;
+  const t = a.currentTime + delay;
+  const osc = a.createOscillator();
+  const gain = a.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  if (to) osc.frequency.exponentialRampToValueAtTime(to, t + dur);
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(gain).connect(a.destination);
+  osc.start(t);
+  osc.stop(t + dur + 0.05);
+}
+
+function noise(dur: number, vol = 0.15, delay = 0, filterFreq = 1200) {
+  const a = ac();
+  if (!a) return;
+  const t = a.currentTime + delay;
+  const buf = a.createBuffer(1, Math.ceil(a.sampleRate * dur), a.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+  const src = a.createBufferSource();
+  src.buffer = buf;
+  const filter = a.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.frequency.value = filterFreq;
+  const gain = a.createGain();
+  gain.gain.value = vol;
+  src.connect(filter).connect(gain).connect(a.destination);
+  src.start(t);
+}
+
+export const sfx = {
+  /** Гравець зайшов */
+  join: () => {
+    tone({ freq: 520, to: 880, dur: 0.12, type: "triangle", vol: 0.25 });
+    tone({ freq: 880, to: 1320, dur: 0.15, type: "triangle", vol: 0.2, delay: 0.09 });
+  },
+  /** Хтось відповів */
+  pop: () => tone({ freq: 700, to: 1100, dur: 0.08, type: "sine", vol: 0.25 }),
+  tick: () => tone({ freq: 1200, dur: 0.05, type: "square", vol: 0.06 }),
+  tickUrgent: () => tone({ freq: 1600, dur: 0.07, type: "square", vol: 0.1 }),
+  whoosh: () => noise(0.35, 0.25, 0, 900),
+  /** Барабанний дріб перед розкриттям */
+  drumroll: (dur = 1.2) => {
+    for (let i = 0; i < dur / 0.06; i++) noise(0.05, 0.12 + (i / (dur / 0.06)) * 0.15, i * 0.06, 300);
+  },
+  /** Правда! */
+  ding: () => {
+    [784, 988, 1175, 1568].forEach((f, i) => tone({ freq: f, dur: 0.35, type: "triangle", vol: 0.2, delay: i * 0.07 }));
+  },
+  /** Брехня — «бу-у-у» */
+  boing: () => {
+    tone({ freq: 300, to: 140, dur: 0.45, type: "sawtooth", vol: 0.12 });
+    tone({ freq: 200, to: 90, dur: 0.5, type: "sawtooth", vol: 0.1, delay: 0.05 });
+  },
+  /** Фанфари фіналу */
+  fanfare: () => {
+    const notes = [523, 523, 523, 659, 784, 659, 784];
+    const times = [0, 0.15, 0.3, 0.45, 0.75, 1.0, 1.15];
+    notes.forEach((f, i) => tone({ freq: f, dur: i === notes.length - 1 ? 0.8 : 0.18, type: "square", vol: 0.12, delay: times[i] }));
+  },
+  /** Новий раунд */
+  gong: () => {
+    tone({ freq: 110, dur: 1.4, type: "sine", vol: 0.35 });
+    tone({ freq: 220, dur: 1.0, type: "triangle", vol: 0.12 });
+  },
+  reaction: () => tone({ freq: 900 + Math.random() * 500, dur: 0.06, type: "sine", vol: 0.08 }),
+};
+
+/** Коротка вібрація на телефоні (де підтримується) */
+export function buzz(pattern: number | number[] = 30) {
+  try {
+    navigator.vibrate?.(pattern);
+  } catch {
+    /* немає вібрації — не біда */
+  }
+}

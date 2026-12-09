@@ -36,8 +36,30 @@ export interface BluffPublic {
   reveal: { steps: BluffRevealStep[]; current: number; answer: string } | null;
   /** Бали, отримані за останнє питання */
   gained: Record<string, number>;
+  /** Нагороди у фіналі */
+  awards: BluffAward[];
   /** Час сервера в момент публікації — для синхронізації таймерів */
   serverNow: number;
+}
+
+export interface BluffAward {
+  id: "liar" | "detective" | "gullible";
+  emoji: string;
+  title: string;
+  playerId: string;
+  text: string;
+}
+
+/** Особистий підсумок питання (у фазах розкриття й рахунку) */
+export interface BluffPersonalResult {
+  gained: number;
+  foundTruth: boolean;
+  /** Чию брехню обрав гравець (автори); порожньо — правда, нічого або брехня гри */
+  pickedAuthors: string[];
+  /** Обрав «брехню від гри» */
+  pickedHouse: boolean;
+  /** Скількох гравців обдурила його брехня */
+  fooledCount: number;
 }
 
 export interface BluffPrivate {
@@ -46,6 +68,7 @@ export interface BluffPrivate {
   myOptionId: string | null;
   myChoice: string | null;
   error: string | null;
+  result: BluffPersonalResult | null;
 }
 
 export type BluffAction = { type: "lie"; text: string } | { type: "choose"; optionId: string };

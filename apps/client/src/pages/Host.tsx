@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Room } from "@colyseus/sdk";
 import { QRCodeSVG } from "qrcode.react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -7,11 +7,16 @@ import { GAME_VIEWS } from "../games";
 import { client } from "../lib/colyseus";
 import { hostSession } from "../lib/storage";
 import { useRoom, useWakeLock } from "../lib/useRoom";
-import { sortedPlayers } from "../lib/types";
+import { sortedPlayers, type PlayerView } from "../lib/types";
+import { sfx } from "../lib/sfx";
+import { JOIN_LINES, LOBBY_WAITING, TIPS, pick } from "../lib/quips";
 import { Logo } from "../components/Logo";
 import { Avatar } from "../components/Avatar";
+import { Backdrop } from "../components/Backdrop";
 import { ConnectionBanner, Toast } from "../components/Banner";
 import { GameCard, startBlocker } from "../components/GameCard";
+import { MuteButton } from "../components/MuteButton";
+import { ReactionLayer } from "../components/Reactions";
 
 /** Одна спроба створення на вкладку (захист від подвійного запуску ефектів у StrictMode). */
 let hostRoomPromise: Promise<Room> | null = null;
@@ -31,12 +36,22 @@ async function openHostRoom(): Promise<Room> {
   return room;
 }
 
+/** Нахил «наліпки» гравця — сталий для кожного місця */
+const TILTS = [-3, 2, -1.5, 3, 1.5, -2.5, 2.5, -1];
+
 export default function Host() {
   const [room, setRoom] = useState<Room | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const { state, status } = useRoom(room);
   useWakeLock(true);
+
+  const showToast = (text: string, ms = 3000) => {
+    setToast(text);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), ms);
+  };
 
   useEffect(() => {
     hostRoomPromise ??= openHostRoom();
@@ -48,22 +63,29 @@ export default function Host() {
 
   useEffect(() => {
     if (!room) return;
-    let timer: ReturnType<typeof setTimeout>;
-    const off = room.onMessage(ServerMsg.Notice, (text: string) => {
-      setToast(text);
-      clearTimeout(timer);
-      timer = setTimeout(() => setToast(null), 3000);
-    });
-    return () => {
-      off();
-      clearTimeout(timer);
-    };
+    const off = room.onMessage(ServerMsg.Notice, (text: string) => showToast(text));
+    return () => off();
   }, [room]);
 
   const players = useMemo(() => (state ? sortedPlayers(state) : []), [state]);
 
+  // Оголошуємо нових гравців у лобі
+  const known = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!state) return;
+    const ids = new Set(players.map((p) => p.id));
+    if (known.current && state.phase === "lobby") {
+      const fresh = players.find((p) => !known.current!.has(p.id));
+      if (fresh) {
+        sfx.join();
+        showToast(pick(JOIN_LINES).replace("{name}", fresh.name));
+      }
+    }
+    known.current = ids;
+  }, [players, state]);
+
   if (error) return <Centered>{error}</Centered>;
-  if (!state) return <Centered>Створюємо кімнату…</Centered>;
+  if (!state || !room) return <Centered>Надуваємо кульки… 🎈</Centered>;
   if (status === "closed") {
     return (
       <Centered>
@@ -81,108 +103,79 @@ export default function Host() {
     );
   }
 
-  const joinUrl = `${location.origin}/?code=${state.code}`;
   const displayHost = location.host;
   const game = getGame(state.selectedGame);
-  const blocker = startBlocker(game, players.length);
 
   if (state.phase === "playing") {
     const View = GAME_VIEWS[state.selectedGame]?.Host;
     return (
-      <div className="flex min-h-full flex-col gap-6 p-8 lg:p-12">
+      <div className="flex min-h-full flex-col gap-4 p-6 lg:px-12 lg:py-8">
+        <Backdrop dense />
+        <ReactionLayer room={room} players={players} />
         <ConnectionBanner status={status} />
         <header className="flex items-center justify-between">
           <Logo size="sm" />
-          <div className="flex items-center gap-6 text-cream/50">
+          <div className="flex items-center gap-3">
             <button
               className="btn-ghost text-sm"
-              onClick={() => confirm("Зупинити гру і повернутися в лобі?") && room!.send(GameMsg.BackToLobby)}
+              onClick={() => confirm("Зупинити гру і повернутися в лобі?") && room.send(GameMsg.BackToLobby)}
             >
-              ⏹ Зупинити гру
+              ⏹ Зупинити
             </button>
-            <span>
-              {displayHost} · код <b className="text-xl text-cream">{state.code}</b>
-            </span>
+            <MuteButton />
+            <div className="sticker-sm bg-night-2 px-4 py-1.5 text-cream/70">
+              {displayHost} · код <b className="font-display text-xl text-sun">{state.code}</b>
+            </div>
           </div>
         </header>
-        {View ? <View room={room!} state={state} players={players} /> : <Centered>Гру не знайдено</Centered>}
+        {View ? <View room={room} state={state} players={players} /> : <Centered>Гру не знайдено</Centered>}
         <Toast text={toast} />
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-full flex-col gap-6 p-8 lg:p-12">
+    <div className="flex min-h-full flex-col gap-6 p-6 lg:px-12 lg:py-8">
+      <Backdrop dense />
+      <ReactionLayer room={room} players={players} />
       <ConnectionBanner status={status} />
       <header className="flex items-center justify-between">
         <Logo size="md" />
-        <div className="text-right text-cream/50">
-          <div className="text-sm tracking-widest uppercase">Кімната</div>
-          <div className="text-3xl font-black text-cream">{state.code}</div>
+        <div className="flex items-center gap-3">
+          <MuteButton />
         </div>
       </header>
 
-      <div className="grid flex-1 gap-8 lg:grid-cols-[minmax(320px,0.8fr)_1.2fr]">
-        {/* Як приєднатися */}
-        <section className="card flex flex-col items-center justify-center gap-6 text-center">
-          <div className="text-2xl font-bold text-cream/80">Заходьте з телефонів</div>
-          <div className="rounded-3xl bg-cream p-4">
-            <QRCodeSVG value={joinUrl} size={220} bgColor="#FFF8EC" fgColor="#1B1035" level="M" />
-          </div>
-          <div className="text-xl text-cream/70">
-            або відкрийте <span className="font-bold text-cream">{displayHost}</span> і введіть код
-          </div>
-          <div className="flex gap-3">
-            {state.code.split("").map((d, i) => (
-              <motion.span
-                key={i}
-                initial={{ y: -20, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ delay: i * 0.08 }}
-                className="flex h-24 w-20 items-center justify-center rounded-2xl bg-sun text-6xl font-black text-night shadow-[0_6px_0_#d48806]"
-              >
-                {d}
-              </motion.span>
-            ))}
-          </div>
-        </section>
+      <div className="grid flex-1 gap-10 lg:grid-cols-[minmax(340px,0.75fr)_1.25fr]">
+        <JoinPanel code={state.code} host={displayHost} />
 
         <div className="flex flex-col gap-8">
-          {/* Гравці */}
           <section>
-            <h2 className="mb-4 text-xl font-bold text-cream/70">
-              Гравці {players.length}/{MAX_PLAYERS}
-            </h2>
+            <div className="mb-4 flex items-baseline justify-between">
+              <h2 className="font-display text-2xl font-black">
+                Гравці <span className="text-sun">{players.length}</span>
+                <span className="text-cream/40">/{MAX_PLAYERS}</span>
+              </h2>
+              <WaitingLine count={players.length} />
+            </div>
             <div className="grid grid-cols-4 gap-4">
               <AnimatePresence>
                 {Array.from({ length: MAX_PLAYERS }, (_, i) => players[i]).map((p, i) =>
                   p ? (
-                    <motion.div
-                      key={p.id}
-                      layout
-                      initial={{ scale: 0.3, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      exit={{ scale: 0.3, opacity: 0 }}
-                      className="group relative flex flex-col items-center gap-2 rounded-3xl bg-night-2/80 p-4"
-                    >
-                      <Avatar avatar={p.avatar} size={72} vip={p.isVip} offline={!p.connected} />
-                      <div className="w-full truncate text-center text-lg font-bold">{p.name}</div>
-                      <button
-                        className="absolute top-2 right-2 hidden h-8 w-8 rounded-full bg-buoy text-white group-hover:block"
-                        title="Вигнати"
-                        onClick={() => {
-                          if (confirm(`Вигнати ${p.name}?`)) room!.send(Msg.Kick, p.id);
-                        }}
-                      >
-                        ✕
-                      </button>
-                    </motion.div>
+                    <PlayerSticker key={p.id} p={p} tilt={TILTS[i]} onKick={() => confirm(`Прибрати ${p.name} з кімнати?`) && room.send(Msg.Kick, p.id)} />
                   ) : (
                     <div
                       key={`empty-${i}`}
-                      className="flex min-h-[136px] items-center justify-center rounded-3xl border-2 border-dashed border-night-3 text-cream/25"
+                      className="flex min-h-[150px] flex-col items-center justify-center gap-1 rounded-3xl border-[3px] border-dashed border-cream/15 text-cream/25"
                     >
-                      {i === players.length ? "Чекаємо…" : ""}
+                      {i === players.length ? (
+                        <>
+                          <span className="animate-bob text-4xl">❔</span>
+                          <span className="text-sm font-bold">Чекаємо…</span>
+                        </>
+                      ) : (
+                        <span className="text-3xl">·</span>
+                      )}
                     </div>
                   ),
                 )}
@@ -190,37 +183,152 @@ export default function Host() {
             </div>
           </section>
 
-          {/* Вибір гри */}
           <section>
-            <h2 className="mb-4 text-xl font-bold text-cream/70">Оберіть гру</h2>
-            <div className="grid gap-4 md:grid-cols-2">
-              {GAMES.map((g) => (
+            <h2 className="font-display mb-4 text-2xl font-black">Що граємо?</h2>
+            <div className="grid gap-5 md:grid-cols-2">
+              {GAMES.map((g, i) => (
                 <GameCard
                   key={g.id}
                   game={g}
+                  tilt={i % 2 ? 1 : -1}
                   selected={state.selectedGame === g.id}
-                  onSelect={() => room!.send(Msg.SelectGame, g.id)}
+                  onSelect={() => room.send(Msg.SelectGame, g.id)}
                 />
               ))}
             </div>
           </section>
 
-          <div className="mt-auto flex items-center justify-end gap-6">
-            {blocker && <span className="text-lg text-cream/60">{blocker}</span>}
-            <button className="btn-primary px-10 text-2xl" disabled={!!blocker} onClick={() => room!.send(Msg.StartGame)}>
-              Почати гру ▶
-            </button>
-          </div>
+          <StartRow blocker={startBlocker(game, players.length)} onStart={() => room.send(Msg.StartGame)} />
         </div>
       </div>
+      <TipsTicker />
       <Toast text={toast} />
+    </div>
+  );
+}
+
+function JoinPanel({ code, host }: { code: string; host: string }) {
+  const joinUrl = `${location.origin}/?code=${code}`;
+  return (
+    <section className="card relative flex flex-col items-center justify-center gap-6 bg-night-2/90 text-center">
+      <div className="font-display text-3xl font-black">
+        Заходьте <span className="text-sun">з телефонів</span> 📱
+      </div>
+      <div className="relative -rotate-2">
+        <div className="sticker bg-cream p-4">
+          <QRCodeSVG value={joinUrl} size={210} bgColor="#FFF8EC" fgColor="#0D0720" level="M" />
+        </div>
+        <span className="sticker-sm absolute -top-4 -right-6 rotate-12 bg-buoy px-3 py-1 font-display text-sm font-black text-white">
+          Скануй!
+        </span>
+      </div>
+      <div className="text-xl text-cream/70">
+        або відкрийте <span className="font-bold text-cream underline decoration-sun decoration-wavy underline-offset-4">{host}</span>
+        <br />і введіть код:
+      </div>
+      <div className="flex gap-3">
+        {code.split("").map((d, i) => (
+          <motion.span
+            key={i}
+            initial={{ y: -30, opacity: 0, rotate: -20 }}
+            animate={{ y: [0, -10, 0], opacity: 1, rotate: [-4, 4, -4][i % 3] }}
+            transition={{
+              y: { repeat: Infinity, duration: 2.2, delay: i * 0.18, ease: "easeInOut" },
+              opacity: { delay: i * 0.1 },
+              rotate: { delay: i * 0.1 },
+            }}
+            className="sticker font-display flex h-24 w-20 items-center justify-center bg-sun text-6xl font-black text-ink"
+          >
+            {d}
+          </motion.span>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function PlayerSticker({ p, tilt, onKick }: { p: PlayerView; tilt: number; onKick: () => void }) {
+  return (
+    <motion.div
+      layout
+      initial={{ scale: 0, rotate: -30 }}
+      animate={{ scale: 1, rotate: tilt }}
+      exit={{ scale: 0, rotate: 30, opacity: 0 }}
+      transition={{ type: "spring", stiffness: 260, damping: 14 }}
+      className="sticker group relative flex min-h-[150px] flex-col items-center justify-center gap-2 bg-night-2 p-3"
+    >
+      <Avatar avatar={p.avatar} size={76} vip={p.isVip} offline={!p.connected} bob seed={p.joinedAt} />
+      <div className="font-display w-full truncate text-center text-lg font-black">{p.name}</div>
+      {p.isVip && <span className="absolute -bottom-3 rounded-full border-2 border-ink bg-sun px-2 text-xs font-black text-ink">VIP</span>}
+      <button
+        className="sticker-sm absolute -top-3 -right-3 hidden h-8 w-8 items-center justify-center bg-buoy font-black text-white group-hover:flex"
+        title="Прибрати з кімнати"
+        onClick={onKick}
+      >
+        ✕
+      </button>
+    </motion.div>
+  );
+}
+
+function WaitingLine({ count }: { count: number }) {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setI((x) => x + 1), 4000);
+    return () => clearInterval(t);
+  }, []);
+  if (count >= MAX_PLAYERS) return <span className="font-bold text-mint">Повний склад! 🎉</span>;
+  return (
+    <AnimatePresence mode="wait">
+      <motion.span
+        key={i}
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -8 }}
+        className="text-cream/50"
+      >
+        {pick(LOBBY_WAITING, i)}
+      </motion.span>
+    </AnimatePresence>
+  );
+}
+
+function StartRow({ blocker, onStart }: { blocker: string | null; onStart: () => void }) {
+  return (
+    <div className="mt-auto flex items-center justify-end gap-6">
+      {blocker && <span className="text-lg font-bold text-cream/60">{blocker}</span>}
+      <motion.button
+        className="btn-primary font-display px-10 py-5 text-2xl"
+        disabled={!!blocker}
+        onClick={onStart}
+        animate={blocker ? {} : { scale: [1, 1.05, 1] }}
+        transition={{ repeat: Infinity, duration: 1.6 }}
+      >
+        Почати гру ▶
+      </motion.button>
+    </div>
+  );
+}
+
+function TipsTicker() {
+  const text = TIPS.join("     ✦     ");
+  return (
+    <div className="sticker-sm -mx-1 overflow-hidden bg-sun py-2 font-bold whitespace-nowrap text-ink">
+      <motion.div
+        className="inline-block"
+        animate={{ x: ["0%", "-50%"] }}
+        transition={{ repeat: Infinity, duration: 45, ease: "linear" }}
+      >
+        {text}     ✦     {text}     ✦     
+      </motion.div>
     </div>
   );
 }
 
 function Centered({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-full flex-col items-center justify-center p-8 text-center text-2xl">
+    <div className="flex min-h-full flex-col items-center justify-center p-8 text-center text-2xl font-bold">
+      <Backdrop dense />
       <div className="mb-8">
         <Logo size="lg" />
       </div>

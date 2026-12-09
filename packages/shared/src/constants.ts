@@ -29,12 +29,18 @@ export const Msg = {
   StartGame: "startGame",
   Kick: "kick",
   Leave: "leave",
+  React: "react",
 } as const;
+
+/** Реакції, які гравці можуть надсилати на великий екран */
+export const REACTIONS = ["😂", "😱", "🔥", "👏", "🤔", "😈", "💀", "😍"] as const;
 
 /** Повідомлення сервер → клієнт */
 export const ServerMsg = {
   Kicked: "kicked",
   Notice: "notice",
+  /** { playerId, emoji } */
+  Reaction: "reaction",
 } as const;
 
 /** Коди помилок входу (передаються в тексті помилки) */

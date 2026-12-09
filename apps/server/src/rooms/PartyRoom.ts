@@ -7,6 +7,7 @@ import {
   GameMsg,
   JoinError,
   Msg,
+  REACTIONS,
   ServerMsg,
   canStart,
   getGame,
@@ -54,6 +55,8 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
   private privateViews = new Map<string, string>();
   /** Контент, що вже траплявся в цій кімнаті */
   private usedContent = new Set<string>();
+  /** Час останньої реакції гравця — обмеження частоти */
+  private lastReaction = new Map<string, number>();
 
   onCreate() {
     const code = allocateRoomCode();
@@ -73,6 +76,14 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     this.onMessage(GameMsg.Action, (client, action: unknown) => {
       const player = this.playerOf(client);
       if (player && this.game) this.game.onAction(player.id, action);
+    });
+    this.onMessage(Msg.React, (client, emoji: string) => {
+      const player = this.playerOf(client);
+      if (!player || !(REACTIONS as readonly string[]).includes(emoji)) return;
+      const now = Date.now();
+      if (now - (this.lastReaction.get(player.id) ?? 0) < 400) return;
+      this.lastReaction.set(player.id, now);
+      this.broadcast(ServerMsg.Reaction, { playerId: player.id, emoji });
     });
     this.onMessage(GameMsg.Sync, (client) => {
       const player = this.playerOf(client);

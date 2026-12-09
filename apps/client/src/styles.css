@@ -1,8 +1,56 @@
 @import "tailwindcss";
 @import "@fontsource-variable/rubik";
+@import "@fontsource-variable/unbounded";
 
 @theme {
   --font-sans: "Rubik Variable", system-ui, sans-serif;
+  --font-display: "Unbounded Variable", "Rubik Variable", system-ui, sans-serif;
+  --color-ink: #0d0720;
+  --color-grape: #9254de;
+  --color-sky: #40a9ff;
+  --color-pink: #f759ab;
+  --color-lime: #a0d911;
+  --color-tangerine: #ff9c3a;
+
+  --animate-bob: bob 2.4s ease-in-out infinite;
+  --animate-wiggle: wiggle 0.5s ease-in-out infinite;
+  --animate-float-up: float-up 3.2s ease-out forwards;
+  --animate-drift: drift 22s linear infinite;
+  --animate-blob: blob 18s ease-in-out infinite alternate;
+  --animate-shake: shake 0.35s ease-in-out infinite;
+  --animate-pop: pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  @keyframes bob {
+    0%, 100% { transform: translateY(0) rotate(-2deg); }
+    50% { transform: translateY(-6px) rotate(2deg); }
+  }
+  @keyframes wiggle {
+    0%, 100% { transform: rotate(-8deg); }
+    50% { transform: rotate(8deg); }
+  }
+  @keyframes float-up {
+    0% { transform: translateY(0) scale(0.4); opacity: 0; }
+    12% { transform: translateY(-40px) scale(1.15); opacity: 1; }
+    100% { transform: translateY(-62vh) scale(1) rotate(var(--spin, 12deg)); opacity: 0; }
+  }
+  @keyframes drift {
+    from { transform: translateY(110vh) rotate(0deg); }
+    to { transform: translateY(-15vh) rotate(360deg); }
+  }
+  @keyframes blob {
+    0% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(8vw, -6vh) scale(1.15); }
+    100% { transform: translate(-6vw, 8vh) scale(0.95); }
+  }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0) rotate(0); }
+    25% { transform: translateX(-3px) rotate(-3deg); }
+    75% { transform: translateX(3px) rotate(3deg); }
+  }
+  @keyframes pop {
+    0% { transform: scale(0.3); }
+    100% { transform: scale(1); }
+  }
   --color-night: #1b1035;
   --color-night-2: #2a1a52;
   --color-night-3: #3b2873;
@@ -21,32 +69,54 @@ body,
 
 body {
   @apply bg-night text-cream font-sans antialiased;
-  background-image:
-    radial-gradient(circle at 15% 10%, rgb(255 77 79 / 0.18), transparent 40%),
-    radial-gradient(circle at 85% 90%, rgb(92 219 211 / 0.14), transparent 45%);
-  background-attachment: fixed;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
 }
 
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-2xl px-6 py-4 text-lg font-bold transition
-    active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40;
+  @apply inline-flex items-center justify-center gap-2 rounded-2xl px-6 py-4 text-lg font-extrabold transition
+    select-none hover:-translate-y-0.5 active:translate-x-[3px] active:translate-y-[4px] disabled:cursor-not-allowed
+    disabled:opacity-40 disabled:hover:translate-y-0;
 }
 @utility btn-primary {
-  @apply btn bg-buoy text-white shadow-[0_6px_0_var(--color-buoy-dark)] hover:brightness-110
-    active:shadow-[0_2px_0_var(--color-buoy-dark)];
+  @apply btn border-[3px] border-ink bg-buoy text-white shadow-[4px_5px_0_var(--color-ink)] hover:brightness-110
+    active:shadow-[1px_1px_0_var(--color-ink)];
 }
 @utility btn-secondary {
-  @apply btn bg-night-3 text-cream shadow-[0_6px_0_#140b29] hover:brightness-125 active:shadow-[0_2px_0_#140b29];
+  @apply btn border-[3px] border-ink bg-night-3 text-cream shadow-[4px_5px_0_var(--color-ink)] hover:brightness-125
+    active:shadow-[1px_1px_0_var(--color-ink)];
 }
 @utility btn-ghost {
   @apply btn bg-transparent py-2 text-base font-medium text-cream/70 hover:text-cream;
 }
 @utility input {
-  @apply w-full rounded-2xl border-2 border-night-3 bg-night-2 px-5 py-4 text-xl font-semibold text-cream
-    outline-none placeholder:text-cream/30 focus:border-sun;
+  @apply w-full rounded-2xl border-[3px] border-ink bg-cream px-5 py-4 text-xl font-bold text-ink
+    shadow-[inset_0_3px_0_rgb(0_0_0/0.08)] outline-none placeholder:text-ink/30 focus:ring-4 focus:ring-sun;
 }
 @utility card {
-  @apply rounded-3xl bg-night-2/80 p-6 shadow-xl ring-1 ring-white/5 backdrop-blur;
+  @apply rounded-3xl border-[3px] border-ink bg-night-2 p-6 shadow-[5px_6px_0_var(--color-ink)];
+}
+
+/* «Наліпка»: товстий контур і тверда тінь — основна мова інтерфейсу */
+@utility sticker {
+  border: 3px solid var(--color-ink);
+  box-shadow: 5px 6px 0 var(--color-ink);
+  border-radius: 1.5rem;
+}
+@utility sticker-sm {
+  border: 2.5px solid var(--color-ink);
+  box-shadow: 3px 4px 0 var(--color-ink);
+  border-radius: 1rem;
+}
+@utility font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+@utility text-outline {
+  -webkit-text-stroke: 0.06em var(--color-ink);
+  paint-order: stroke fill;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }

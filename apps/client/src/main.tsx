@@ -5,6 +5,11 @@ import "./styles.css";
 import Home from "./pages/Home";
 import Host from "./pages/Host";
 import Play from "./pages/Play";
+import { unlockAudio } from "./lib/sfx";
+
+// Браузери вмикають звук лише після першої взаємодії користувача.
+document.addEventListener("pointerdown", unlockAudio);
+document.addEventListener("keydown", unlockAudio);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

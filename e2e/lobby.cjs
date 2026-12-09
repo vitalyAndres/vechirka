@@ -9,7 +9,7 @@ const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
   host.on('pageerror', e => errors.push('host: ' + e.message));
   await host.goto(`${BASE}/host`);
   await host.waitForSelector('text=Заходьте з телефонів');
-  const code = (await host.locator('header .text-cream.font-black.text-3xl:not(.leading-none)').innerText()).trim();
+  const code = (await host.locator('section .h-24').allInnerTexts()).join('').trim();
   console.log('code', code);
 
   const names = ['Оля', 'Петро', 'Іван'];
@@ -36,7 +36,7 @@ const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
 
   // VIP selects game
   await phones[0].click('text=Хто смішніше?');
-  await host.waitForSelector('.bg-sun >> text=Хто смішніше?');
+  await host.waitForSelector('button:has-text("Хто смішніше?"):has-text("ОБРАНО")');
   // reload phone 2 -> should come back
   await phones[1].reload();
   await phones[1].waitForTimeout(300);
@@ -52,7 +52,7 @@ const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
   // host reload keeps same room
   await host.reload();
   await host.waitForSelector('text=Заходьте з телефонів');
-  const code2 = (await host.locator('header .text-cream.font-black.text-3xl:not(.leading-none)').innerText()).trim();
+  const code2 = (await host.locator('section .h-24').allInnerTexts()).join('').trim();
   console.log('code after reload', code2, 'players', await host.locator('section .group').count());
   const home = await (await browser.newContext({ ...devices['iPhone 13'] })).newPage();
   await home.goto(`${BASE}/`);

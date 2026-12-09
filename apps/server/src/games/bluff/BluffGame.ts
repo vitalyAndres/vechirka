@@ -2,6 +2,8 @@ import {
   BLUFF_LIE_MAX,
   getGame,
   type BluffAction,
+  type BluffAward,
+  type BluffPersonalResult,
   type BluffOption,
   type BluffPhase,
   type BluffPrivate,
@@ -56,6 +58,10 @@ export class BluffGame implements GameInstance {
   private options: Option[] = [];
   private reveal: { steps: BluffRevealStep[]; current: number } | null = null;
   private gained: Record<string, number> = {};
+  private results = new Map<string, BluffPersonalResult>();
+  /** Статистика за гру для нагород */
+  private stats = new Map<string, { fooled: number; truths: number; gotFooled: number }>();
+  private awards: BluffAward[] = [];
 
   constructor(private ctx: GameContext<BluffPublic, BluffPrivate>) {}
 
@@ -127,6 +133,7 @@ export class BluffGame implements GameInstance {
     this.options = [];
     this.reveal = null;
     this.gained = {};
+    this.results.clear();
     if (this.isFirstInRound() && this.qIndex > 0) {
       this.enter("roundIntro", BLUFF_TIMING.roundIntro, () => this.startWrite());
     } else {
@@ -192,6 +199,26 @@ export class BluffGame implements GameInstance {
     this.gained = {};
     for (const s of steps) for (const [pid, pts] of Object.entries(s.points)) this.gained[pid] = (this.gained[pid] ?? 0) + pts;
 
+    this.results.clear();
+    for (const p of this.ctx.players()) {
+      const pickedId = this.choices.get(p.id);
+      const picked = this.options.find((o) => o.id === pickedId);
+      const mine = this.options.find((o) => o.authors.includes(p.id));
+      const fooledCount = mine ? choosersOf(mine.id).length : 0;
+      const result: BluffPersonalResult = {
+        gained: this.gained[p.id] ?? 0,
+        foundTruth: picked?.isTruth === true,
+        pickedAuthors: picked && !picked.isTruth ? picked.authors : [],
+        pickedHouse: !!picked && !picked.isTruth && picked.authors.length === 0,
+        fooledCount,
+      };
+      this.results.set(p.id, result);
+      const st = this.statsOf(p.id);
+      st.fooled += fooledCount;
+      if (result.foundTruth) st.truths++;
+      if (picked && !picked.isTruth) st.gotFooled++;
+    }
+
     this.reveal = { steps, current: 0 };
     this.showRevealStep();
   }
@@ -215,7 +242,29 @@ export class BluffGame implements GameInstance {
     this.enter("scores", BLUFF_TIMING.scores, () => this.nextQuestion());
   }
 
+  private statsOf(id: string) {
+    let st = this.stats.get(id);
+    if (!st) this.stats.set(id, (st = { fooled: 0, truths: 0, gotFooled: 0 }));
+    return st;
+  }
+
   private finish() {
+    const best = (key: "fooled" | "truths" | "gotFooled") => {
+      let winner: [string, number] | null = null;
+      for (const p of this.ctx.players()) {
+        const v = this.stats.get(p.id)?.[key] ?? 0;
+        if (v > 0 && (!winner || v > winner[1])) winner = [p.id, v];
+      }
+      return winner;
+    };
+    const times = (n: number) => `${n} ${n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "рази" : "разів"}`;
+    this.awards = [];
+    const liar = best("fooled");
+    if (liar) this.awards.push({ id: "liar", emoji: "🤥", title: "Головний брехун", playerId: liar[0], text: `обдурено гравців: ${liar[1]}` });
+    const det = best("truths");
+    if (det) this.awards.push({ id: "detective", emoji: "🔍", title: "Детектив", playerId: det[0], text: `правду знайдено ${times(det[1])}` });
+    const gull = best("gotFooled");
+    if (gull) this.awards.push({ id: "gullible", emoji: "🐑", title: "Найдовірливіше серце", playerId: gull[0], text: `повірено в брехню ${times(gull[1])}` });
     this.enter("final", null);
   }
 
@@ -296,6 +345,7 @@ export class BluffGame implements GameInstance {
         this.phase === "choose" || this.phase === "reveal" ? this.options.map(({ id, text }) => ({ id, text })) : [],
       reveal: this.phase === "reveal" && this.reveal ? { ...this.reveal, answer: q!.answer } : null,
       gained: this.phase === "scores" ? this.gained : {},
+      awards: this.phase === "final" ? this.awards : [],
       serverNow: this.ctx.now(),
     });
 
@@ -306,6 +356,7 @@ export class BluffGame implements GameInstance {
         myOptionId: mine?.id ?? null,
         myChoice: this.choices.get(p.id) ?? null,
         error: this.errors.get(p.id) ?? null,
+        result: this.phase === "reveal" || this.phase === "scores" ? (this.results.get(p.id) ?? null) : null,
       });
     }
   }

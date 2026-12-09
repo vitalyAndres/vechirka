@@ -1,7 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { NAME_MAX_LENGTH, ROOM_CODE_LENGTH } from "@vechirka/shared";
+import { motion } from "framer-motion";
 import { Logo } from "../components/Logo";
+import { Avatar } from "../components/Avatar";
+import { Backdrop } from "../components/Backdrop";
 import { client, joinErrorText } from "../lib/colyseus";
 import { getPlayerId, lastName, playerSession } from "../lib/storage";
 import { setPendingRoom } from "../lib/session";
@@ -39,10 +42,23 @@ export default function Home() {
 
   return (
     <main className="mx-auto flex min-h-full max-w-md flex-col gap-6 px-5 pt-[max(2rem,env(safe-area-inset-top))] pb-8">
-      <div className="flex justify-center pt-2">
+      <Backdrop />
+      <div className="relative flex justify-center pt-2">
         <Logo size="md" />
+        <div className="absolute -top-1 -left-1 -rotate-12">
+          <Avatar avatar={0} size={34} bob />
+        </div>
+        <div className="absolute top-10 -right-1 rotate-12">
+          <Avatar avatar={3} size={30} bob seed={5} />
+        </div>
       </div>
-      <p className="text-center text-lg text-cream/70">Ігри для компанії. Ваш телефон — пульт.</p>
+      <motion.p
+        initial={{ rotate: -6, scale: 0.8, opacity: 0 }}
+        animate={{ rotate: -2, scale: 1, opacity: 1 }}
+        className="sticker-sm mx-auto bg-mint px-4 py-1.5 text-center font-black text-ink"
+      >
+        Ігри для компанії 🎮
+      </motion.p>
 
       {saved && saved.code !== code && (
         <button className="btn-secondary w-full" onClick={() => navigate("/play")}>
@@ -50,11 +66,11 @@ export default function Home() {
         </button>
       )}
 
-      <form onSubmit={join} className="card flex flex-col gap-4">
+      <form onSubmit={join} className="card flex rotate-[0.6deg] flex-col gap-4">
         <label className="flex flex-col gap-2">
-          <span className="text-sm font-bold tracking-wider text-cream/60 uppercase">Код кімнати</span>
+          <span className="font-display text-sm font-black tracking-wider text-sun uppercase">Код кімнати</span>
           <input
-            className="input text-center text-4xl tracking-[0.5em]"
+            className="input font-display text-center text-4xl tracking-[0.5em]"
             inputMode="numeric"
             autoComplete="off"
             placeholder="····"
@@ -64,7 +80,7 @@ export default function Home() {
           />
         </label>
         <label className="flex flex-col gap-2">
-          <span className="text-sm font-bold tracking-wider text-cream/60 uppercase">Твоє ім'я</span>
+          <span className="font-display text-sm font-black tracking-wider text-sun uppercase">Твоє ім'я</span>
           <input
             className="input"
             autoComplete="nickname"
@@ -74,8 +90,17 @@ export default function Home() {
             onChange={(e) => setName(e.target.value)}
           />
         </label>
-        {error && <div className="rounded-xl bg-buoy/20 px-4 py-3 font-semibold text-buoy">{error}</div>}
-        <button className="btn-primary w-full text-xl" disabled={!canSubmit}>
+        {error && (
+          <motion.div
+            key={error}
+            initial={{ x: -10 }}
+            animate={{ x: [10, -8, 6, 0] }}
+            className="sticker-sm bg-buoy px-4 py-3 font-bold text-white"
+          >
+            😬 {error}
+          </motion.div>
+        )}
+        <button className="btn-primary font-display w-full text-xl" disabled={!canSubmit}>
           {busy ? "Заходимо…" : "Погнали! 🎉"}
         </button>
       </form>
