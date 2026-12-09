@@ -1,7 +1,7 @@
 import type { GameContext, GamePlayer } from "../src/games/types.ts";
 
 /** Тестовий контекст гри з керованим годинником */
-export function fakeContext<Pub extends { phase: string }, Priv>(names: string[]) {
+export function fakeContext<Pub extends { phase: string }, Priv>(names: string[], content: { id: string; data: unknown }[] = []) {
   let now = 1_000_000;
   let timers: { at: number; fn: () => void; id: number }[] = [];
   let nextId = 0;
@@ -23,6 +23,7 @@ export function fakeContext<Pub extends { phase: string }, Priv>(names: string[]
     now: () => now,
     random: () => (seed = (seed * 16807) % 2147483647) / 2147483647,
     usedContent: new Set(),
+    content: <T,>() => content as { id: string; data: T }[],
   };
   function advance(ms: number) {
     const target = now + ms;

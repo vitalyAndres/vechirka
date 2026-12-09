@@ -10,6 +10,7 @@ import {
   type DuelAward,
   type DuelMatchupResult,
   type DuelPhase,
+  type DuelPromptData,
   type DuelPrivate,
   type DuelPublic,
   type DuelShowdownStep,
@@ -119,6 +120,17 @@ export class DuelGame implements GameInstance {
     else this.enter("roundIntro", DUEL_TIMING.roundIntro, next);
   }
 
+  /** Питання з бази потрібного типу; якщо їх замало — доповнюємо вбудованими */
+  private poolOf(kind: DuelPromptData["kind"], need: number): DuelPromptContent[] {
+    const fromStore = this.ctx
+      .content<DuelPromptData>()
+      .filter((c) => c.data.kind === kind)
+      .map((c) => ({ id: c.id, text: c.data.text }));
+    if (fromStore.length >= need) return fromStore;
+    const builtin = kind === "duel" ? DUEL_PROMPTS : SHOWDOWN_PROMPTS;
+    return [...fromStore, ...builtin.filter((b) => !fromStore.some((s) => s.id === b.id))];
+  }
+
   /** Беремо невикористані питання; якщо їх забракло — починаємо набір спочатку */
   private takeContent(pool: DuelPromptContent[], count: number, filter: (p: DuelPromptContent) => boolean = () => true) {
     const allowed = pool.filter(filter);
@@ -138,7 +150,7 @@ export class DuelGame implements GameInstance {
     const players = shuffle(this.ctx.players(), this.ctx.random);
     const n = players.length;
     // Кожен гравець отримує два питання: пари (i, i+1) по колу.
-    const prompts = this.takeContent(DUEL_PROMPTS, n, n >= 3 ? undefined : (p) => !p.text.includes("{name}"));
+    const prompts = this.takeContent(this.poolOf("duel", n), n, n >= 3 ? undefined : (p) => !p.text.includes("{name}"));
     const matchups: Matchup[] = prompts.map((p, i) => {
       const a = players[i];
       const b = players[(i + 1) % n];
@@ -243,7 +255,7 @@ export class DuelGame implements GameInstance {
   // ---------- Фінальна битва ----------
 
   private startShowdownWrite() {
-    const [prompt] = this.takeContent(SHOWDOWN_PROMPTS, 1);
+    const [prompt] = this.takeContent(this.poolOf("showdown", 1), 1);
     this.showdown = { text: prompt.text, answers: new Map(), options: [], reveal: null };
     this.enter("showdownWrite", DUEL_TIMING.showdownWrite, () => this.startShowdownVote());
   }

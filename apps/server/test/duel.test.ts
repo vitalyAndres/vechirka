@@ -220,3 +220,17 @@ test("нова гра в тій самій кімнаті бере нові пи
   assert.equal(t.ctx.usedContent.size, used * 2);
   assert.ok(t.priv.p0.prompts.every((q) => !first.has(q.text)));
 });
+
+test("питання беруться з бази (контент гри), а не з вбудованого набору", () => {
+  const content = [
+    ...["Офіс 1", "Офіс 2", "Офіс 3", "Офіс 4"].map((text, i) => ({ id: `x${i}`, data: { text, kind: "duel" } })),
+    { id: "xs", data: { text: "Фінал з бази", kind: "showdown" } },
+  ];
+  const t = fakeContext<DuelPublic, DuelPrivate>(["Оля", "Петро", "Іван", "Марта"], content);
+  const game = new DuelGame(t.ctx);
+  game.start();
+  t.until("write");
+  const texts = t.players.flatMap((p) => t.priv[p.id].prompts.map((q) => q.text));
+  assert.ok(texts.every((x) => x.startsWith("Офіс")), texts.join(", "));
+  game.dispose();
+});

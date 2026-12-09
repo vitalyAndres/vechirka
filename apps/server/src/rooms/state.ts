@@ -23,6 +23,10 @@ export const PartyState = schema(
     /** Публічний стан поточної гри (JSON); порожньо в лобі */
     game: t.string(),
     hostConnected: t.boolean(),
+    /** Дозволено контент 18+ */
+    adult: t.boolean(),
+    /** Чи є взагалі увімкнені набори 18+ (інакше перемикач не показуємо) */
+    adultAvailable: t.boolean(),
     players: t.map(Player),
   },
   "PartyState",

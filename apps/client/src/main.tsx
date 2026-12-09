@@ -5,6 +5,7 @@ import "./styles.css";
 import Home from "./pages/Home";
 import Host from "./pages/Host";
 import Play from "./pages/Play";
+import Admin from "./pages/Admin";
 import { unlockAudio } from "./lib/sfx";
 
 // Браузери вмикають звук лише після першої взаємодії користувача.
@@ -18,6 +19,7 @@ createRoot(document.getElementById("root")!).render(
         <Route path="/" element={<Home />} />
         <Route path="/host" element={<Host />} />
         <Route path="/play" element={<Play />} />
+        <Route path="/admin" element={<Admin />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

@@ -16,6 +16,10 @@ export interface PartyView {
   /** JSON публічного стану гри */
   game: string;
   hostConnected: boolean;
+  /** Дозволено контент 18+ */
+  adult: boolean;
+  /** Чи є увімкнені набори 18+ */
+  adultAvailable: boolean;
   players: Record<string, PlayerView>;
 }
 

@@ -1,0 +1,339 @@
+import { DatabaseSync } from "node:sqlite";
+import { randomBytes } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  CONTENT_SPECS,
+  type ImportReport,
+  type ItemSource,
+  type ItemStatus,
+  type ItemView,
+  type PackView,
+} from "@vechirka/shared";
+import { BLUFF_QUESTIONS } from "../games/bluff/content.ts";
+import { DUEL_PROMPTS, SHOWDOWN_PROMPTS } from "../games/duel/content.ts";
+
+export interface ContentItem<T = any> {
+  id: string;
+  data: T;
+}
+
+type Row = Record<string, any>;
+
+const newId = () => randomBytes(6).toString("base64url");
+
+/** Ключ для пошуку дублікатів у межах гри */
+function dedupeKey(game: string, data: Record<string, unknown>): string {
+  const main = String(game === "bluff" ? data.text : data.text ?? "");
+  return main
+    .toLocaleLowerCase("uk")
+    .replace(/[’ʼ`']/g, "'")
+    .replace(/[^\p{L}\p{N}{}_]+/gu, " ")
+    .trim();
+}
+
+export type ItemResult = { ok: true; item: ItemView } | { ok: false; error: string };
+
+/**
+ * Сховище контенту в SQLite (вбудований node:sqlite).
+ * Дані: DATA_DIR/vechirka.db; ":memory:" — для тестів.
+ */
+export class ContentStore {
+  readonly db: DatabaseSync;
+
+  constructor(file: string) {
+    if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
+    this.db = new DatabaseSync(file);
+    this.db.exec(`
+      PRAGMA journal_mode = WAL;
+      PRAGMA foreign_keys = ON;
+      CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS packs (
+        id TEXT PRIMARY KEY,
+        game TEXT NOT NULL,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        adult INTEGER NOT NULL DEFAULT 0,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS items (
+        id TEXT PRIMARY KEY,
+        pack_id TEXT NOT NULL REFERENCES packs(id) ON DELETE CASCADE,
+        data TEXT NOT NULL,
+        status TEXT NOT NULL,
+        source TEXT NOT NULL,
+        dedupe TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS items_pack ON items(pack_id);
+      CREATE INDEX IF NOT EXISTS items_dedupe ON items(dedupe);
+    `);
+    this.seed();
+  }
+
+  close() {
+    this.db.close();
+  }
+
+  private tx<T>(fn: () => T): T {
+    this.db.exec("BEGIN");
+    try {
+      const r = fn();
+      this.db.exec("COMMIT");
+      return r;
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  // ---------- Початкове наповнення ----------
+
+  /** Перший запуск: переносимо вбудовані питання в базу як «Базовий набір» */
+  private seed() {
+    if (this.db.prepare("SELECT value FROM meta WHERE key = 'seeded'").get()) return;
+    this.tx(() => {
+      const now = Date.now();
+      const bluff = this.insertPack({
+        game: "bluff",
+        title: "Базовий набір",
+        description: "Стартові питання. Факти варто перевірити перед грою.",
+        adult: false,
+        enabled: true,
+      });
+      for (const q of BLUFF_QUESTIONS) {
+        const { id, ...data } = q;
+        this.insertItem(bluff.id, { ...data, note: "" }, "approved", "seed", id, now);
+      }
+      const duel = this.insertPack({ game: "duel", title: "Базовий набір", description: "Стартові питання для дуелей і фінальної битви.", adult: false, enabled: true });
+      for (const p of DUEL_PROMPTS) this.insertItem(duel.id, { text: p.text, kind: "duel" }, "approved", "seed", p.id, now);
+      for (const p of SHOWDOWN_PROMPTS) this.insertItem(duel.id, { text: p.text, kind: "showdown" }, "approved", "seed", p.id, now);
+      this.db.prepare("INSERT INTO meta (key, value) VALUES ('seeded', ?)").run(String(now));
+    });
+  }
+
+  // ---------- Набори ----------
+
+  private toPack(r: Row): PackView {
+    return {
+      id: r.id,
+      game: r.game,
+      title: r.title,
+      description: r.description,
+      adult: !!r.adult,
+      enabled: !!r.enabled,
+      counts: { total: Number(r.total ?? 0), approved: Number(r.approved ?? 0), draft: Number(r.draft ?? 0) },
+      createdAt: Number(r.created_at),
+    };
+  }
+
+  private packQuery(where: string) {
+    return `SELECT p.*,
+        (SELECT COUNT(*) FROM items i WHERE i.pack_id = p.id) AS total,
+        (SELECT COUNT(*) FROM items i WHERE i.pack_id = p.id AND i.status = 'approved') AS approved,
+        (SELECT COUNT(*) FROM items i WHERE i.pack_id = p.id AND i.status = 'draft') AS draft
+      FROM packs p ${where}`;
+  }
+
+  listPacks(game?: string): PackView[] {
+    const rows = game
+      ? this.db.prepare(this.packQuery("WHERE p.game = ? ORDER BY p.created_at")).all(game)
+      : this.db.prepare(this.packQuery("ORDER BY p.created_at")).all();
+    return rows.map((r) => this.toPack(r as Row));
+  }
+
+  getPack(id: string): PackView | null {
+    const r = this.db.prepare(this.packQuery("WHERE p.id = ?")).get(id);
+    return r ? this.toPack(r as Row) : null;
+  }
+
+  private insertPack(p: { game: string; title: string; description: string; adult: boolean; enabled: boolean }) {
+    const id = newId();
+    this.db
+      .prepare("INSERT INTO packs (id, game, title, description, adult, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(id, p.game, p.title, p.description, p.adult ? 1 : 0, p.enabled ? 1 : 0, Date.now());
+    return { id };
+  }
+
+  createPack(p: { game: string; title: string; description?: string; adult?: boolean; enabled?: boolean }): PackView {
+    if (!CONTENT_SPECS[p.game]) throw new Error("Невідома гра");
+    const { id } = this.insertPack({
+      game: p.game,
+      title: p.title,
+      description: p.description ?? "",
+      adult: !!p.adult,
+      enabled: p.enabled ?? true,
+    });
+    return this.getPack(id)!;
+  }
+
+  updatePack(id: string, patch: Partial<Pick<PackView, "title" | "description" | "adult" | "enabled">>): PackView | null {
+    const cur = this.getPack(id);
+    if (!cur) return null;
+    const next = { ...cur, ...patch };
+    this.db
+      .prepare("UPDATE packs SET title = ?, description = ?, adult = ?, enabled = ? WHERE id = ?")
+      .run(next.title, next.description, next.adult ? 1 : 0, next.enabled ? 1 : 0, id);
+    return this.getPack(id);
+  }
+
+  deletePack(id: string): boolean {
+    return Number(this.db.prepare("DELETE FROM packs WHERE id = ?").run(id).changes) > 0;
+  }
+
+  // ---------- Елементи ----------
+
+  private toItem(r: Row): ItemView {
+    return {
+      id: r.id,
+      packId: r.pack_id,
+      data: JSON.parse(r.data),
+      status: r.status,
+      source: r.source,
+      createdAt: Number(r.created_at),
+      updatedAt: Number(r.updated_at),
+    };
+  }
+
+  listItems(packId: string): ItemView[] {
+    return this.db
+      .prepare("SELECT * FROM items WHERE pack_id = ? ORDER BY created_at DESC, rowid DESC")
+      .all(packId)
+      .map((r) => this.toItem(r as Row));
+  }
+
+  getItem(id: string): ItemView | null {
+    const r = this.db.prepare("SELECT * FROM items WHERE id = ?").get(id);
+    return r ? this.toItem(r as Row) : null;
+  }
+
+  private gameOfPack(packId: string): string | null {
+    const r = this.db.prepare("SELECT game FROM packs WHERE id = ?").get(packId) as Row | undefined;
+    return r?.game ?? null;
+  }
+
+  /** Чи є вже такий елемент у цій грі (будь-який набір) */
+  private findDuplicate(game: string, key: string, exceptId?: string): string | null {
+    const r = this.db
+      .prepare("SELECT i.id FROM items i JOIN packs p ON p.id = i.pack_id WHERE p.game = ? AND i.dedupe = ? AND i.id != ? LIMIT 1")
+      .get(game, key, exceptId ?? "") as Row | undefined;
+    return r?.id ?? null;
+  }
+
+  private insertItem(packId: string, data: object, status: ItemStatus, source: ItemSource, id = newId(), now = Date.now()) {
+    const game = this.gameOfPack(packId)!;
+    this.db
+      .prepare("INSERT INTO items (id, pack_id, data, status, source, dedupe, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(id, packId, JSON.stringify(data), status, source, dedupeKey(game, data as Record<string, unknown>), now, now);
+    return id;
+  }
+
+  createItem(packId: string, raw: Record<string, unknown>, status: ItemStatus, source: ItemSource): ItemResult {
+    const game = this.gameOfPack(packId);
+    if (!game) return { ok: false, error: "Набір не знайдено" };
+    const v = CONTENT_SPECS[game].validate(raw);
+    if (!v.ok) return v;
+    if (this.findDuplicate(game, dedupeKey(game, v.data))) return { ok: false, error: "Таке питання вже є" };
+    const id = this.insertItem(packId, v.data, status, source);
+    return { ok: true, item: this.getItem(id)! };
+  }
+
+  updateItem(id: string, patch: { data?: Record<string, unknown>; status?: ItemStatus }): ItemResult {
+    const cur = this.getItem(id);
+    if (!cur) return { ok: false, error: "Не знайдено" };
+    const game = this.gameOfPack(cur.packId)!;
+    let data = cur.data;
+    if (patch.data) {
+      const v = CONTENT_SPECS[game].validate(patch.data);
+      if (!v.ok) return v;
+      if (this.findDuplicate(game, dedupeKey(game, v.data), id)) return { ok: false, error: "Таке питання вже є" };
+      data = v.data;
+    }
+    const status = patch.status ?? cur.status;
+    this.db
+      .prepare("UPDATE items SET data = ?, status = ?, dedupe = ?, updated_at = ? WHERE id = ?")
+      .run(JSON.stringify(data), status, dedupeKey(game, data), Date.now(), id);
+    return { ok: true, item: this.getItem(id)! };
+  }
+
+  setStatus(ids: string[], status: ItemStatus): number {
+    const stmt = this.db.prepare("UPDATE items SET status = ?, updated_at = ? WHERE id = ?");
+    return this.tx(() => ids.reduce((n, id) => n + Number(stmt.run(status, Date.now(), id).changes), 0));
+  }
+
+  deleteItems(ids: string[]): number {
+    const stmt = this.db.prepare("DELETE FROM items WHERE id = ?");
+    return this.tx(() => ids.reduce((n, id) => n + Number(stmt.run(id).changes), 0));
+  }
+
+  /** Масове додавання (імпорт CSV, ШІ). dryRun — лише перевірка. */
+  addMany(packId: string, rows: Record<string, unknown>[], status: ItemStatus, source: ItemSource, dryRun = false): ImportReport {
+    const game = this.gameOfPack(packId);
+    if (!game) throw new Error("Набір не знайдено");
+    const spec = CONTENT_SPECS[game];
+    const report: ImportReport = { added: 0, errors: [], duplicates: 0 };
+    const seen = new Set<string>();
+    const valid: object[] = [];
+    rows.forEach((raw, i) => {
+      if (typeof raw.__error === "string") return report.errors.push({ line: i + 1, error: raw.__error });
+      const v = spec.validate(raw);
+      if (!v.ok) return report.errors.push({ line: i + 1, error: v.error });
+      const key = dedupeKey(game, v.data);
+      if (seen.has(key) || this.findDuplicate(game, key)) return report.duplicates++;
+      seen.add(key);
+      valid.push(v.data);
+    });
+    report.added = valid.length;
+    if (!dryRun) this.tx(() => valid.forEach((d) => this.insertItem(packId, d, status, source)));
+    return report;
+  }
+
+  // ---------- Для ігор ----------
+
+  /** Схвалені елементи увімкнених наборів гри; дорослі — лише якщо дозволено */
+  approvedContent<T>(game: string, adult: boolean): ContentItem<T>[] {
+    return this.db
+      .prepare(
+        `SELECT i.id, i.data FROM items i JOIN packs p ON p.id = i.pack_id
+         WHERE p.game = ? AND p.enabled = 1 AND i.status = 'approved' AND (p.adult = 0 OR ? = 1)`,
+      )
+      .all(game, adult ? 1 : 0)
+      .map((r) => ({ id: String((r as Row).id), data: JSON.parse(String((r as Row).data)) as T }));
+  }
+
+  /** Чи є в грі хоч один увімкнений дорослий набір зі схваленим контентом */
+  hasAdultContent(game?: string): boolean {
+    const r = this.db
+      .prepare(
+        `SELECT 1 FROM items i JOIN packs p ON p.id = i.pack_id
+         WHERE p.adult = 1 AND p.enabled = 1 AND i.status = 'approved' ${game ? "AND p.game = ?" : ""} LIMIT 1`,
+      )
+      .get(...(game ? [game] : []));
+    return !!r;
+  }
+
+  /** Приклади наявного контенту гри — для ШІ, щоб не повторювався */
+  sampleSummaries(game: string, packId: string, limit: number): string[] {
+    const spec = CONTENT_SPECS[game];
+    const rows = this.db
+      .prepare(
+        `SELECT i.data FROM items i JOIN packs p ON p.id = i.pack_id WHERE p.game = ?
+         ORDER BY (i.pack_id = ?) DESC, i.created_at DESC LIMIT ?`,
+      )
+      .all(game, packId, limit);
+    return rows.map((r) => spec.summary(JSON.parse(String((r as Row).data))));
+  }
+}
+
+let shared: ContentStore | null = null;
+
+/** Спільне сховище процесу сервера */
+export function contentStore(): ContentStore {
+  if (!shared) {
+    const dir = process.env.DATA_DIR ?? path.resolve(import.meta.dirname, "../../data");
+    shared = new ContentStore(process.env.CONTENT_DB ?? path.join(dir, "vechirka.db"));
+  }
+  return shared;
+}
