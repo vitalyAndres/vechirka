@@ -1,0 +1,28 @@
+import { schema, t, type SchemaType } from "@colyseus/schema";
+
+export const Player = schema(
+  {
+    id: t.string(),
+    name: t.string(),
+    avatar: t.number(),
+    isVip: t.boolean(),
+    connected: t.boolean(),
+    score: t.number(),
+    joinedAt: t.number(),
+  },
+  "Player",
+);
+export type Player = SchemaType<typeof Player>;
+
+export const PartyState = schema(
+  {
+    code: t.string(),
+    /** "lobby" | "playing" */
+    phase: t.string(),
+    selectedGame: t.string(),
+    hostConnected: t.boolean(),
+    players: t.map(Player),
+  },
+  "PartyState",
+);
+export type PartyState = SchemaType<typeof PartyState>;

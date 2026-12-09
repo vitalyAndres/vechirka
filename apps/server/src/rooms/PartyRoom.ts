@@ -1,0 +1,292 @@
+import { Room, CloseCode, type Client } from "@colyseus/core";
+import { randomUUID } from "node:crypto";
+import {
+  AVATARS,
+  MAX_PLAYERS,
+  NAME_MAX_LENGTH,
+  JoinError,
+  Msg,
+  ServerMsg,
+  canStart,
+  getGame,
+} from "@vechirka/shared";
+import { PartyState, Player } from "./state.ts";
+import { allocateRoomCode, releaseRoomCode } from "./codes.ts";
+
+/** Скільки секунд чекаємо на повернення після обриву зв'язку (автоперепідключення SDK). */
+const RECONNECT_SECONDS = 45;
+/** Відключений гравець у лобі звільняє місце через стільки мс. */
+const LOBBY_DROP_REMOVE_MS = 90_000;
+/** Кімната без жодного підключення закривається через стільки мс. */
+const EMPTY_ROOM_DISPOSE_MS = 10 * 60_000;
+
+type Role = "host" | "player";
+interface UserData {
+  role: Role;
+  playerId?: string;
+}
+
+export interface JoinOptions {
+  role?: Role;
+  hostKey?: string;
+  playerId?: string;
+  name?: string;
+  avatar?: number;
+}
+
+export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userData: UserData }> }> {
+  maxClients = MAX_PLAYERS + 4; // запас на хост і перепідключення
+  autoDispose = false;
+
+  /** Секрет ведучого: генерує сам ведучий екран при створенні кімнати. */
+  private hostKey = "";
+  private hostSessionId: string | null = null;
+  /** playerId → sessionId поточного підключення */
+  private sessions = new Map<string, string>();
+  private removalTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private emptySince: number | null = Date.now();
+
+  onCreate() {
+    const code = allocateRoomCode();
+    this.roomId = code;
+    this.state = new PartyState({
+      code,
+      phase: "lobby",
+      selectedGame: "",
+      hostConnected: false,
+    });
+
+    this.onMessage(Msg.SetAvatar, (client, avatar: number) => this.handleSetAvatar(client, avatar));
+    this.onMessage(Msg.SelectGame, (client, gameId: string) => this.handleSelectGame(client, gameId));
+    this.onMessage(Msg.StartGame, (client) => this.handleStartGame(client));
+    this.onMessage(Msg.Kick, (client, playerId: string) => this.handleKick(client, playerId));
+
+    this.clock.setInterval(() => this.checkIdle(), 30_000);
+  }
+
+  onJoin(client: Client<{ userData: UserData }>, options: JoinOptions = {}) {
+    this.emptySince = null;
+    if (options.role === "host") return this.joinHost(client, options);
+    return this.joinPlayer(client, options);
+  }
+
+  // ---------- Вхід ----------
+
+  private joinHost(client: Client<{ userData: UserData }>, options: JoinOptions) {
+    const isFirstHost = !this.hadHost;
+    if (isFirstHost) {
+      this.hostKey = typeof options.hostKey === "string" && options.hostKey.length >= 16 ? options.hostKey : randomUUID();
+    } else if (options.hostKey !== this.hostKey) {
+      throw new Error(JoinError.HostTaken);
+    }
+
+    // Якщо ведучий відкрив кімнату в новій вкладці — стару відключаємо.
+    if (this.hostSessionId && this.hostSessionId !== client.sessionId) {
+      this.clients.get(this.hostSessionId)?.leave(CloseCode.CONSENTED);
+    }
+    this.hadHost = true;
+    this.hostSessionId = client.sessionId;
+    client.userData = { role: "host" };
+    this.state.hostConnected = true;
+  }
+  private hadHost = false;
+
+  private joinPlayer(client: Client<{ userData: UserData }>, options: JoinOptions) {
+    const playerId = typeof options.playerId === "string" && options.playerId ? options.playerId.slice(0, 64) : randomUUID();
+    const existing = this.state.players.get(playerId);
+
+    if (existing) {
+      // Повернення гравця (наприклад, після перезавантаження сторінки).
+      const oldSession = this.sessions.get(playerId);
+      if (oldSession && oldSession !== client.sessionId) {
+        this.clients.get(oldSession)?.leave(CloseCode.CONSENTED);
+      }
+      this.cancelRemoval(playerId);
+      this.sessions.set(playerId, client.sessionId);
+      client.userData = { role: "player", playerId };
+      existing.connected = true;
+      return;
+    }
+
+    if (this.state.phase !== "lobby") throw new Error(JoinError.GameInProgress);
+    if (this.state.players.size >= MAX_PLAYERS) throw new Error(JoinError.RoomFull);
+
+    const name = normalizeName(options.name);
+    if (!name) throw new Error(JoinError.NameInvalid);
+    for (const p of this.state.players.values()) {
+      if (p.name.toLocaleLowerCase("uk") === name.toLocaleLowerCase("uk")) throw new Error(JoinError.NameTaken);
+    }
+
+    const taken = new Set([...this.state.players.values()].map((p) => p.avatar));
+    let avatar = Number.isInteger(options.avatar) && options.avatar! >= 0 && options.avatar! < AVATARS.length ? options.avatar! : -1;
+    if (avatar < 0 || taken.has(avatar)) {
+      const free = AVATARS.map((_, i) => i).filter((i) => !taken.has(i));
+      avatar = free[Math.floor(Math.random() * free.length)] ?? 0;
+    }
+
+    const hasVip = [...this.state.players.values()].some((p) => p.isVip);
+    this.state.players.set(
+      playerId,
+      new Player({ id: playerId, name, avatar, isVip: !hasVip, connected: true, score: 0, joinedAt: Date.now() }),
+    );
+    this.sessions.set(playerId, client.sessionId);
+    client.userData = { role: "player", playerId };
+  }
+
+  // ---------- Відключення ----------
+
+  onDrop(client: Client<{ userData: UserData }>) {
+    // Клієнт, якому відмовили на вході, не має userData — йому перепідключення не потрібне.
+    if (!client.userData) return;
+    this.markConnected(client, false);
+    // Відмова/тайм-аут перепідключення — нормальна ситуація, далі спрацює onLeave.
+    Promise.resolve(this.allowReconnection(client, RECONNECT_SECONDS)).catch(() => {});
+  }
+
+  onReconnect(client: Client<{ userData: UserData }>) {
+    this.markConnected(client, true);
+  }
+
+  onLeave(client: Client<{ userData: UserData }>, code?: number) {
+    const data = client.userData;
+    if (!data) return;
+
+    if (data.role === "host") {
+      if (this.hostSessionId === client.sessionId) {
+        this.hostSessionId = null;
+        this.state.hostConnected = false;
+      }
+    } else if (data.playerId) {
+      // Сесію вже замінено новою (гравець перезайшов) — нічого не робимо.
+      if (this.sessions.get(data.playerId) !== client.sessionId) return;
+      this.sessions.delete(data.playerId);
+      const player = this.state.players.get(data.playerId);
+      if (player) {
+        player.connected = false;
+        if (this.state.phase === "lobby") {
+          if (code === CloseCode.CONSENTED) this.removePlayer(data.playerId);
+          else this.scheduleRemoval(data.playerId);
+        }
+      }
+    }
+
+    if (this.clients.length === 0) this.emptySince = Date.now();
+  }
+
+  onDispose() {
+    releaseRoomCode(this.state.code);
+    for (const t of this.removalTimers.values()) clearTimeout(t);
+  }
+
+  private markConnected(client: Client<{ userData: UserData }>, connected: boolean) {
+    const data = client.userData;
+    if (!data) return;
+    if (data.role === "host") {
+      if (this.hostSessionId === client.sessionId) this.state.hostConnected = connected;
+    } else if (data.playerId && this.sessions.get(data.playerId) === client.sessionId) {
+      const p = this.state.players.get(data.playerId);
+      if (p) p.connected = connected;
+    }
+  }
+
+  private scheduleRemoval(playerId: string) {
+    this.cancelRemoval(playerId);
+    this.removalTimers.set(
+      playerId,
+      setTimeout(() => {
+        this.removalTimers.delete(playerId);
+        const p = this.state.players.get(playerId);
+        if (p && !p.connected && this.state.phase === "lobby") this.removePlayer(playerId);
+      }, LOBBY_DROP_REMOVE_MS),
+    );
+  }
+
+  private cancelRemoval(playerId: string) {
+    const t = this.removalTimers.get(playerId);
+    if (t) clearTimeout(t);
+    this.removalTimers.delete(playerId);
+  }
+
+  private removePlayer(playerId: string) {
+    const player = this.state.players.get(playerId);
+    if (!player) return;
+    this.cancelRemoval(playerId);
+    this.state.players.delete(playerId);
+    this.sessions.delete(playerId);
+    if (player.isVip) this.assignVip();
+  }
+
+  /** VIP переходить до гравця, який зайшов найраніше. */
+  private assignVip() {
+    const next = [...this.state.players.values()].sort(
+      (a, b) => Number(b.connected) - Number(a.connected) || a.joinedAt - b.joinedAt,
+    )[0];
+    if (next) next.isVip = true;
+  }
+
+  private checkIdle() {
+    if (this.clients.length === 0 && this.emptySince && Date.now() - this.emptySince > EMPTY_ROOM_DISPOSE_MS) {
+      this.disconnect();
+    }
+  }
+
+  // ---------- Повідомлення ----------
+
+  private isHost(client: Client<{ userData: UserData }>) {
+    return client.userData?.role === "host" && client.sessionId === this.hostSessionId;
+  }
+
+  private playerOf(client: Client<{ userData: UserData }>) {
+    const id = client.userData?.playerId;
+    if (!id || this.sessions.get(id) !== client.sessionId) return undefined;
+    return this.state.players.get(id);
+  }
+
+  /** Керувати вибором гри може ведучий екран або VIP-гравець. */
+  private canControl(client: Client<{ userData: UserData }>) {
+    return this.isHost(client) || this.playerOf(client)?.isVip === true;
+  }
+
+  private handleSetAvatar(client: Client<{ userData: UserData }>, avatar: number) {
+    const player = this.playerOf(client);
+    if (!player || this.state.phase !== "lobby") return;
+    if (!Number.isInteger(avatar) || avatar < 0 || avatar >= AVATARS.length) return;
+    for (const p of this.state.players.values()) if (p !== player && p.avatar === avatar) return;
+    player.avatar = avatar;
+  }
+
+  private handleSelectGame(client: Client<{ userData: UserData }>, gameId: string) {
+    if (!this.canControl(client) || this.state.phase !== "lobby") return;
+    if (gameId !== "" && !getGame(gameId)) return;
+    this.state.selectedGame = gameId;
+  }
+
+  private handleStartGame(client: Client<{ userData: UserData }>) {
+    if (!this.canControl(client) || this.state.phase !== "lobby") return;
+    const game = getGame(this.state.selectedGame);
+    if (!game) return client.send(ServerMsg.Notice, "Спочатку оберіть гру");
+    const count = this.state.players.size;
+    if (!game.available) return client.send(ServerMsg.Notice, `«${game.title}» ще в розробці`);
+    if (!canStart(game, count)) {
+      return client.send(ServerMsg.Notice, `Для «${game.title}» потрібно ${game.minPlayers}–${game.maxPlayers} гравців`);
+    }
+    // Запуск ігор з'явиться на етапі 2.
+    this.state.phase = "playing";
+  }
+
+  private handleKick(client: Client<{ userData: UserData }>, playerId: string) {
+    if (!this.isHost(client) || this.state.phase !== "lobby") return;
+    const sessionId = this.sessions.get(playerId);
+    this.removePlayer(playerId);
+    if (sessionId) {
+      const c = this.clients.get(sessionId);
+      c?.send(ServerMsg.Kicked, true);
+      c?.leave(CloseCode.CONSENTED);
+    }
+  }
+}
+
+function normalizeName(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  return raw.replace(/\s+/g, " ").trim().slice(0, NAME_MAX_LENGTH);
+}

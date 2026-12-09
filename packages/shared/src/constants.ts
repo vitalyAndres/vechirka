@@ -1,0 +1,57 @@
+export const ROOM_NAME = "party";
+/** Абсолютний максимум людей у кімнаті (гравців). Конкретна гра може мати менший ліміт. */
+export const MAX_PLAYERS = 8;
+export const NAME_MAX_LENGTH = 14;
+export const ROOM_CODE_LENGTH = 4;
+
+/** Аватарки гравців: емодзі + колір фону */
+export const AVATARS: { emoji: string; color: string }[] = [
+  { emoji: "🦊", color: "#FF7A45" },
+  { emoji: "🐸", color: "#52C41A" },
+  { emoji: "🐙", color: "#EB2F96" },
+  { emoji: "🦄", color: "#9254DE" },
+  { emoji: "🐻", color: "#A0522D" },
+  { emoji: "🐧", color: "#2F54EB" },
+  { emoji: "🦁", color: "#FAAD14" },
+  { emoji: "🐼", color: "#595959" },
+  { emoji: "🐳", color: "#13C2C2" },
+  { emoji: "🦉", color: "#D46B08" },
+  { emoji: "🐝", color: "#D4B106" },
+  { emoji: "🐲", color: "#389E0D" },
+];
+
+export type Phase = "lobby" | "playing";
+
+/** Повідомлення клієнт → сервер */
+export const Msg = {
+  SetAvatar: "setAvatar",
+  SelectGame: "selectGame",
+  StartGame: "startGame",
+  Kick: "kick",
+  Leave: "leave",
+} as const;
+
+/** Повідомлення сервер → клієнт */
+export const ServerMsg = {
+  Kicked: "kicked",
+  Notice: "notice",
+} as const;
+
+/** Коди помилок входу (передаються в тексті помилки) */
+export const JoinError = {
+  RoomNotFound: "ROOM_NOT_FOUND",
+  RoomFull: "ROOM_FULL",
+  NameTaken: "NAME_TAKEN",
+  NameInvalid: "NAME_INVALID",
+  GameInProgress: "GAME_IN_PROGRESS",
+  HostTaken: "HOST_TAKEN",
+} as const;
+
+export const JOIN_ERROR_TEXT: Record<string, string> = {
+  ROOM_NOT_FOUND: "Кімнату з таким кодом не знайдено",
+  ROOM_FULL: "Кімната вже заповнена",
+  NAME_TAKEN: "Це ім'я вже зайняте. Оберіть інше",
+  NAME_INVALID: "Введіть ім'я",
+  GAME_IN_PROGRESS: "Гра вже почалася. Дочекайтеся наступної",
+  HOST_TAKEN: "Ця кімната вже має ведучий екран",
+};
