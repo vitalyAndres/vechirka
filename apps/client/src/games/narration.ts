@@ -1,0 +1,190 @@
+/**
+ * Що каже ведучий голосом. Кожна функція за станом гри повертає репліку з ключем:
+ * репліка звучить один раз, коли ключ змінюється (нова фаза, нове питання, новий удар…).
+ * Говоримо коротко: голос не має заважати грі.
+ */
+import {
+  QUIZ_TWISTS,
+  type BluffPublic,
+  type ChapaevPublic,
+  type DuelPublic,
+  type HockeyPublic,
+  type QuizPublic,
+} from "@vechirka/shared";
+import type { PlayerView } from "../lib/types";
+
+export interface Line {
+  key: string;
+  text: string;
+}
+
+type Names = Map<string, PlayerView>;
+/** Різні слова для однакових подій, щоб ведучий не звучав як автомат */
+const pick = (lines: string[]) => lines[Math.floor(Math.random() * lines.length)];
+const name = (byId: Names, id: string | null | undefined) => (id ? byId.get(id)?.name ?? "" : "");
+const list = (byId: Names, ids: string[]) => {
+  const n = ids.map((id) => name(byId, id)).filter(Boolean);
+  return n.length > 1 ? `${n.slice(0, -1).join(", ")} і ${n[n.length - 1]}` : n[0] ?? "";
+};
+
+// ---------- «Вигадай!» ----------
+
+export function bluffLine(g: BluffPublic, byId: Names): Line | null {
+  const q = `${g.questionNumber}`;
+  switch (g.phase) {
+    case "intro":
+      return { key: "intro", text: "Вигадай! Читаємо дивний, але правдивий факт з пропуском. Вигадайте відповідь, у яку повірять, і знайдіть правду серед брехні." };
+    case "roundIntro":
+      return {
+        key: `round-${g.round}`,
+        text: g.round === g.totalRounds ? `Фінальне питання! Очки помножено на ${g.multiplier}.` : `Раунд ${g.round}. Очки помножено на ${g.multiplier}.`,
+      };
+    case "write":
+      return g.question ? { key: `write-${q}`, text: g.question.text } : null;
+    case "choose":
+      return { key: `choose-${q}`, text: "А тепер знайдіть правду!" };
+    case "reveal": {
+      const step = g.reveal?.steps[g.reveal.current];
+      if (!step) return null;
+      const text = step.isTruth
+        ? `${step.text}. Це правда!`
+        : step.authors.length
+          ? `${step.text}. Брехня! Автор: ${list(byId, step.authors)}.`
+          : `${step.text}. Брехня від гри!`;
+      return { key: `reveal-${q}-${g.reveal!.current}`, text };
+    }
+    default:
+      return null;
+  }
+}
+
+// ---------- «Хто смішніше?» ----------
+
+export function duelLine(g: DuelPublic, byId: Names): Line | null {
+  const m = g.matchup;
+  switch (g.phase) {
+    case "intro":
+      return { key: "intro", text: "Хто смішніше? Кожен отримує два питання. Відповідають двоє, решта голосує за смішнішу відповідь." };
+    case "roundIntro":
+      return {
+        key: `round-${g.round}`,
+        text: g.round === g.totalRounds ? "Фінальна битва! Усі проти всіх." : `Раунд ${g.round}. Очки помножено на ${g.multiplier}.`,
+      };
+    case "write":
+      return { key: `write-${g.round}`, text: "Пишіть відповіді на телефонах!" };
+    case "vote":
+      if (!m) return null;
+      return {
+        key: `vote-${g.round}-${m.index}`,
+        text: [m.prompt, m.answers[0] && `Перша відповідь: ${m.answers[0]}.`, m.answers[1] && `Друга: ${m.answers[1]}.`].filter(Boolean).join(" "),
+      };
+    case "result": {
+      const r = m?.result;
+      if (!r) return null;
+      const text = r.winner === null ? "Нічия!" : `${r.knockout ? "Розгром! " : ""}Перемагає ${name(byId, r.authors[r.winner])}!`;
+      return { key: `result-${g.round}-${m!.index}`, text };
+    }
+    case "showdownWrite":
+      return g.showdown ? { key: "showdown-write", text: `Фінальна битва. ${g.showdown.prompt}` } : null;
+    case "showdownVote":
+      return { key: "showdown-vote", text: "Голосуйте за найсмішнішу відповідь!" };
+    case "showdownReveal": {
+      const rv = g.showdown?.reveal;
+      const step = rv?.steps[rv.current];
+      if (!step) return null;
+      return { key: `showdown-${rv!.current}`, text: `${step.text}. Автор: ${name(byId, step.author)}.` };
+    }
+    default:
+      return null;
+  }
+}
+
+// ---------- «Бліц-квіз» ----------
+
+export function quizLine(g: QuizPublic, byId: Names): Line | null {
+  const qk = g.question ? `${g.round.number}-${g.question.index}` : "";
+  switch (g.phase) {
+    case "intro":
+      return { key: "intro", text: "Бліц-квіз! Що швидша правильна відповідь, то більше балів. Між раундами — пастки на реакцію." };
+    case "roundIntro":
+      return {
+        key: `round-${g.round.number}`,
+        text: g.round.kind === "trap" ? `${g.round.title} Тисни лише на потрібне, і не поспішай!` : g.round.multiplier > 1 ? `${g.round.title}. Очки помножено на ${g.round.multiplier}.` : g.round.title,
+      };
+    case "twist":
+      return g.twist ? { key: `twist-${qk}-${g.twist}`, text: `Фішечка! ${QUIZ_TWISTS[g.twist].title}. ${QUIZ_TWISTS[g.twist].text}` } : null;
+    case "bet":
+      return { key: "bet", text: "Робіть ставки!" };
+    case "question":
+      // У «тумані» питання не читаємо — інакше фішечка втратить сенс
+      if (!g.question || g.question.twist === "fog") return null;
+      return { key: `q-${qk}`, text: g.question.text };
+    case "reveal": {
+      if (!g.question || !g.reveal) return null;
+      const right = g.question.options[g.reveal.correct];
+      const fast = g.reveal.fastest ? ` Найшвидше — ${name(byId, g.reveal.fastest)}.` : "";
+      return { key: `reveal-${qk}`, text: `Правильна відповідь: ${right}.${fast}` };
+    }
+    case "trap": {
+      const t = g.trap;
+      if (!t) return null;
+      return {
+        key: `trap-${g.round.number}-${g.trapIndex?.index}`,
+        text: t.kind === "flash" ? `Тисни, лише коли побачиш ${t.hint}!` : "Тисни колір літер, а не слово!",
+      };
+    }
+    case "scores":
+      return { key: `scores-${g.round.number}`, text: "Подивимось на рахунок." };
+    default:
+      return null;
+  }
+}
+
+// ---------- «Аерохокей» ----------
+
+export function hockeyLine(g: HockeyPublic, byId: Names): Line | null {
+  const m = g.match;
+  switch (g.phase) {
+    case "intro":
+      return { key: "intro", text: "Аерохокей! Керуй битою з телефона і заганяй шайбу у ворота суперника." };
+    case "matchIntro":
+      if (!m || m.score[0] + m.score[1] > 0) return null;
+      return { key: `match-${m.number}`, text: `${name(byId, m.left)} проти ${name(byId, m.right)}!` };
+    case "goal": {
+      const goal = g.lastGoal;
+      if (!goal || !m) return null;
+      return { key: `goal-${m.number}-${m.score.join(":")}`, text: goal.own ? "Автогол!" : `Гол! ${name(byId, goal.scorer)}.` };
+    }
+    case "matchEnd":
+      return m ? { key: `end-${m.number}`, text: `Перемагає ${name(byId, g.winner)}!` } : null;
+    default:
+      return null;
+  }
+}
+
+// ---------- «Чапаєв» ----------
+
+export function chapaevLine(g: ChapaevPublic, byId: Names): Line | null {
+  const r = g.round;
+  switch (g.phase) {
+    case "intro":
+      return { key: "intro", text: "Чапаєв! Відтягни шашку на телефоні, як рогатку, і збий чужі шашки з дошки." };
+    case "roundIntro":
+      return r ? { key: `round-${r.number}`, text: `Раунд ${r.number}!` } : null;
+    case "aim": {
+      const again = g.last?.again && g.last.by === g.turn;
+      const who = name(byId, g.turn);
+      return { key: `aim-${g.shot}-${g.turn}`, text: again ? pick(["Ще удар!", `${who}, б'єш ще раз!`, "І знову!", "Продовжуй!"]) : pick([`Б'є ${who}.`, `${who}, твій хід.`, `Цілиться ${who}.`]) };
+    }
+    case "result": {
+      const l = g.last;
+      if (!l || !l.knocked) return null;
+      const out = l.eliminated.length ? ` Вибуває ${list(byId, l.eliminated)}.` : "";
+      return { key: `result-${g.shot}`, text: `${l.knocked >= 2 ? pick(["Дуплет!", "Двох одним ударом!"]) : pick(["Влучно!", "Є!", "Чисто!", "Красиво!", "Збито!"])}${out}` };
+    }
+    case "roundEnd":
+      return r ? { key: `end-${r.number}`, text: g.roundWinner ? `${name(byId, g.roundWinner)} виграє раунд!` : "Нічия!" } : null;
+    default:
+      return null;
+  }
+}

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import type { BluffPublic, BluffRevealStep } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
+import { useNarration } from "../../lib/speech";
+import { bluffLine } from "../narration";
 import type { PlayerView } from "../../lib/types";
 import { Avatar } from "../../components/Avatar";
 import { Timer, TimerBar } from "../../components/Timer";
@@ -25,6 +27,7 @@ import type { HostGameProps } from "../types";
 
 export function BluffHost({ room, state, players }: HostGameProps) {
   const g = useGamePublic<BluffPublic>(state);
+  useNarration(g ? bluffLine(g, new Map(players.map((p) => [p.id, p]))) : null);
   if (!g) return null;
   const byId = new Map(players.map((p) => [p.id, p]));
 

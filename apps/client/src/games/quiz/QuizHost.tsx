@@ -2,6 +2,8 @@ import { useEffect, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { QUIZ_BETS, QUIZ_OPTION_STYLES, QUIZ_TWISTS, type QuizPublic, type QuizTwist } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
+import { useNarration } from "../../lib/speech";
+import { quizLine } from "../narration";
 import type { PlayerView } from "../../lib/types";
 import { Avatar } from "../../components/Avatar";
 import { Timer } from "../../components/Timer";
@@ -16,6 +18,7 @@ import { FlashTarget, TrapStage } from "./TrapStage";
 
 export function QuizHost({ room, state, players }: HostGameProps) {
   const g = useGamePublic<QuizPublic>(state);
+  useNarration(g ? quizLine(g, new Map(players.map((p) => [p.id, p]))) : null);
   useHostSounds(g);
   if (!g) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;

@@ -7,6 +7,7 @@ import { Avatar } from "../components/Avatar";
 import { celebrate, burst } from "../lib/confetti";
 import { sfx, buzz } from "../lib/sfx";
 import { once } from "../lib/once";
+import { speak } from "../lib/speech";
 
 export interface Award {
   id: string;
@@ -41,6 +42,13 @@ export function FinalHost({ players, room, awards = [] }: { players: PlayerView[
     once(`final-${list.map((p) => p.score).join("-")}`, () => {
       sfx.fanfare();
       setTimeout(() => celebrate(3000), 1300);
+      const names = winners.map((w) => w.name).join(" і ");
+      const byId = new Map(players.map((p) => [p.id, p.name]));
+      const prizes = awards
+        .filter((a) => byId.has(a.playerId))
+        .map((a) => `Нагорода «${a.title}» — ${byId.get(a.playerId)}.`)
+        .join(" ");
+      setTimeout(() => speak(`${winners.length > 1 ? "Нічия! Перемагають" : "Перемагає"} ${names}! ${prizes}`), 1300);
     });
   }, [list]);
 

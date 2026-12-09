@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import type { DuelMatchupView, DuelPublic, DuelShowdownStep } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
+import { useNarration } from "../../lib/speech";
+import { duelLine } from "../narration";
 import type { PlayerView } from "../../lib/types";
 import { Avatar } from "../../components/Avatar";
 import { Timer, TimerBar } from "../../components/Timer";
@@ -21,6 +23,7 @@ export const RESULT_DELAY = 1.4;
 
 export function DuelHost({ room, state, players }: HostGameProps) {
   const g = useGamePublic<DuelPublic>(state);
+  useNarration(g ? duelLine(g, new Map(players.map((p) => [p.id, p]))) : null);
   if (!g) return null;
   const byId = new Map(players.map((p) => [p.id, p]));
   const actors = players.filter((p) => g.actors.includes(p.id));

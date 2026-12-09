@@ -17,6 +17,7 @@ import { Backdrop } from "../components/Backdrop";
 import { ConnectionBanner, Toast } from "../components/Banner";
 import { GameCard, startBlocker } from "../components/GameCard";
 import { MuteButton } from "../components/MuteButton";
+import { SoundUnlockHint, VoiceButton } from "../components/VoiceButton";
 import { ReactionLayer } from "../components/Reactions";
 
 /** Одна спроба створення на вкладку (захист від подвійного запуску ефектів у StrictMode). */
@@ -123,6 +124,8 @@ export default function Host() {
             >
               ⏹ Зупинити
             </button>
+            <SoundUnlockHint />
+            <VoiceButton />
             <MuteButton />
             <div className="sticker-sm bg-night-2 px-4 py-1.5 text-cream/70">
               {displayHost} · код <b className="font-display text-xl text-sun">{state.code}</b>
@@ -143,6 +146,8 @@ export default function Host() {
       <header className="flex items-center justify-between">
         <Logo size="md" />
         <div className="flex items-center gap-3">
+          <SoundUnlockHint />
+          <VoiceButton />
           <MuteButton />
         </div>
       </header>

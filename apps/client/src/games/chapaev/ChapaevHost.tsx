@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { AnimatePresence, motion } from "framer-motion";
 import type { ChapaevPublic, ChapaevSeat } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
+import { useNarration } from "../../lib/speech";
+import { chapaevLine } from "../narration";
 import type { PlayerView } from "../../lib/types";
 import { Avatar } from "../../components/Avatar";
 import { Timer } from "../../components/Timer";
@@ -17,6 +19,7 @@ const BELOW = 28;
 
 export function ChapaevHost({ room, state, players }: HostGameProps) {
   const g = useGamePublic<ChapaevPublic>(state);
+  useNarration(g ? chapaevLine(g, new Map(players.map((p) => [p.id, p]))) : null);
   const byId = new Map(players.map((p) => [p.id, p]));
   useHostSounds(g);
   if (!g) return null;

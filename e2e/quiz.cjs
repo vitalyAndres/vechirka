@@ -1,13 +1,16 @@
 // «Бліц-квіз»: ТВ + 3 телефони, повна гра. Сервер: GAME_SPEED=2, бажано QUIZ_TWISTS=runaway,fog,shuffle,memory,leader,golden,theft,bet.
 // «Бот»: телефони відповідають, у пастках один тисне зарано, інші — читаючи ТВ.
 const { chromium, devices } = require('playwright');
+const { mockVoice } = require('./voiceMock.cjs');
 const S = process.argv[2] ?? require('os').tmpdir();
 const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
 
 (async () => {
   const browser = await chromium.launch();
   const errors = [];
-  const host = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  const hostCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await mockVoice(hostCtx);
+  const host = await hostCtx.newPage();
   host.on('pageerror', (e) => errors.push('host: ' + e.message));
   await host.goto(`${BASE}/host`);
   await host.waitForSelector('text=Заходьте з телефонів');
@@ -127,6 +130,9 @@ const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
   await shot('11-phone-final', phones[0]);
   console.log('питань:', questions, '| пасток побачено:', traps, '| скриншотів:', shots.size);
   console.log('errors:', errors.length ? errors : 'none');
+  const spoken = await host.evaluate(() => window.__spoken);
+  console.log(`озвучено реплік: ${spoken.length}`);
+  for (const line of spoken.slice(0, 40)) console.log('  🗣️ ' + line);
   await browser.close();
 })().catch((e) => {
   console.error(e);

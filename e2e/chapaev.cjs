@@ -1,6 +1,7 @@
 // «Чапаєв»: ТВ + телефони. Бот на телефоні тягне свою шашку «від» найближчої чужої і відпускає.
 // Кількість гравців: PLAYERS=2 (дуель) або 3–8. Сервер краще запускати з GAME_SPEED=2.
 const { chromium, devices } = require('playwright');
+const { mockVoice } = require('./voiceMock.cjs');
 const S = process.argv[2] ?? require('os').tmpdir();
 const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
 const N = Number(process.env.PLAYERS ?? 3);
@@ -9,7 +10,9 @@ const TAG = N === 2 ? 'duo' : 'ffa';
 (async () => {
   const browser = await chromium.launch();
   const errors = [];
-  const host = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  const hostCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await mockVoice(hostCtx);
+  const host = await hostCtx.newPage();
   host.on('pageerror', (e) => errors.push('host: ' + e.message));
   await host.goto(`${BASE}/host`);
   await host.waitForSelector('text=Заходьте з телефонів');
@@ -110,6 +113,9 @@ const TAG = N === 2 ? 'duo' : 'ffa';
   const finished = (await host.locator('text=Ще раз!').count()) > 0;
   console.log(`гравців: ${N} | ударів: ${shots} | фінал: ${finished ? 'так' : 'НІ'}`);
   console.log('errors:', errors.length ? errors.join('\n') : 'none');
+  const spoken = await host.evaluate(() => window.__spoken);
+  console.log(`озвучено реплік: ${spoken.length}`);
+  for (const line of spoken.slice(0, 40)) console.log('  🗣️ ' + line);
   await browser.close();
   process.exit(errors.length || !finished ? 1 : 0);
 })();

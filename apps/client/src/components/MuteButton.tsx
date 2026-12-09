@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { isMuted, setMuted } from "../lib/sfx";
+import { stopSpeech } from "../lib/speech";
 
 export function MuteButton() {
   const [muted, set] = useState(isMuted());
@@ -9,6 +10,7 @@ export function MuteButton() {
       title={muted ? "Увімкнути звук" : "Вимкнути звук"}
       onClick={() => {
         setMuted(!muted);
+        if (!muted) stopSpeech();
         set(!muted);
       }}
     >

@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { AnimatePresence, motion } from "framer-motion";
 import { RINK, type HockeyPublic, type HockeySide } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
+import { useNarration } from "../../lib/speech";
+import { hockeyLine } from "../narration";
 import type { PlayerView } from "../../lib/types";
 import { Avatar } from "../../components/Avatar";
 import { sfx } from "../../lib/sfx";
@@ -17,6 +19,7 @@ const BELOW = 124;
 
 export function HockeyHost({ room, state, players }: HostGameProps) {
   const g = useGamePublic<HockeyPublic>(state);
+  useNarration(g ? hockeyLine(g, new Map(players.map((p) => [p.id, p]))) : null);
   const byId = new Map(players.map((p) => [p.id, p]));
   useHostSounds(g);
   if (!g) return null;
