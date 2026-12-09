@@ -65,5 +65,25 @@ export function ItemPreview({ game, item }: { game: string; item: ItemView }) {
       </div>
     );
   }
+  if (game === "alias") {
+    const level = { easy: "🟢 Легкий", medium: "🟡 Середній", hard: "🔴 Складний" }[String(d.level)] ?? String(d.level);
+    return (
+      <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <span className="rounded-md bg-grape px-1.5 text-xs font-black text-cream">{level}</span>
+          <b className="font-display text-lg text-mint">{String(d.word)}</b>
+          {list(d.accept).length > 0 && <span className="text-sm text-cream/50">({list(d.accept).join(", ")})</span>}
+        </div>
+        <ol className="flex flex-col gap-0.5 text-sm text-cream/80">
+          {list(d.clues).map((c, i) => (
+            <li key={i}>
+              <span className="text-cream/40">{i + 1}.</span> {c}
+            </li>
+          ))}
+        </ol>
+        {d.note ? <div className="truncate text-xs text-cream/45">📎 {String(d.note)}</div> : null}
+      </div>
+    );
+  }
   return <pre className="text-xs">{JSON.stringify(d)}</pre>;
 }

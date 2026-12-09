@@ -13,6 +13,7 @@ import {
 import { BLUFF_QUESTIONS } from "../games/bluff/content.ts";
 import { DUEL_PROMPTS, SHOWDOWN_PROMPTS } from "../games/duel/content.ts";
 import { QUIZ_QUESTIONS } from "../games/quiz/content.ts";
+import { ALIAS_WORDS } from "../games/alias/content.ts";
 
 export interface ContentItem<T = any> {
   id: string;
@@ -123,6 +124,15 @@ export class ContentStore {
           for (const q of QUIZ_QUESTIONS) {
             const { id, ...data } = q;
             this.insertItem(packId, { ...data, note: "" }, "approved", "seed", id, now);
+          }
+        },
+      },
+      alias: {
+        description: "Стартові слова трьох рівнів складності з підказками.",
+        fill: (packId, now) => {
+          for (const w of ALIAS_WORDS) {
+            const { id, ...data } = w;
+            this.insertItem(packId, data, "approved", "seed", id, now);
           }
         },
       },

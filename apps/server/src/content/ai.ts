@@ -38,6 +38,18 @@ const DuelSchema = z.object({
   items: z.array(z.object({ text: z.string(), kind: z.enum(["duel", "showdown"]) })),
 });
 
+const AliasSchema = z.object({
+  items: z.array(
+    z.object({
+      level: z.enum(["easy", "medium", "hard"]),
+      word: z.string(),
+      accept: z.array(z.string()),
+      clues: z.array(z.string()),
+      note: z.string(),
+    }),
+  ),
+});
+
 const QuizSchema = z.object({
   items: z.array(
     z.object({
@@ -122,6 +134,24 @@ ${audience(input.pack)}`;
   return { system, schema: QuizSchema };
 }
 
+function aliasPrompt(input: GenerateInput) {
+  const system = `${COMMON}
+
+Game "Австралійський еліас" (word guessing). The TV shows clues to a secret word one by one, from hardest to easiest; all players race to type the word on their phones. Whoever guesses the most words wins.
+
+What makes a great item:
+- "word": one common Ukrainian noun (occasionally a two-word term) in its dictionary form, at most 30 characters. Standard Ukrainian, no russisms.
+- "clues": exactly 3 clues, each at most 100 characters, ordered from the most cryptic to the most obvious. Together they must point to ONE answer. A clue must NEVER contain the word itself, its root or a cognate (for "сніговик" do not write "сніг"; for "годинник" do not write "година").
+- Clues are witty and vivid, like a friend explaining the word in Alias: situations, associations, functions — not dictionary definitions.
+- "accept": other answers that should also count — synonyms and common variants (e.g. "парасоля" for "парасолька"). Leave it empty when there are none. Do not put the root of a clue word here.
+- "level": easy — concrete everyday things, animals and food a child knows; medium — places, professions, objects and events that need a moment of thought; hard — abstract concepts, feelings and phenomena.
+- "note": empty, or a short remark for the editor.
+- Vary topics and avoid near-synonyms of each other within one batch.
+
+${audience(input.pack)}`;
+  return { system, schema: AliasSchema };
+}
+
 function userMessage(input: GenerateInput) {
   const parts = [`Write ${input.count} new items for the pack "${input.pack.title}".`];
   if (input.pack.description) parts.push(`Pack description: ${input.pack.description}`);
@@ -137,7 +167,14 @@ function userMessage(input: GenerateInput) {
 /** Генерація через Claude API */
 export const claudeGenerator: DraftGenerator = async (input) => {
   const count = Math.max(1, Math.min(GENERATE_MAX, Math.round(input.count)));
-  const { system, schema } = input.pack.game === "bluff" ? bluffPrompt(input) : input.pack.game === "quiz" ? quizPrompt(input) : duelPrompt(input);
+  type Prompt = (i: GenerateInput) => { system: string; schema: z.ZodType<{ items: Record<string, unknown>[] }> };
+  const prompts: Record<string, Prompt> = {
+    bluff: bluffPrompt,
+    quiz: quizPrompt,
+    alias: aliasPrompt,
+    duel: duelPrompt,
+  };
+  const { system, schema } = (prompts[input.pack.game] ?? duelPrompt)(input);
   let client: Anthropic;
   try {
     client = new Anthropic({ timeout: 5 * 60_000 });
@@ -163,7 +200,7 @@ export const claudeGenerator: DraftGenerator = async (input) => {
     if (response.stop_reason === "max_tokens") throw new AiError("Відповідь вийшла задовгою. Зменште кількість і спробуйте ще раз");
     const parsed = response.parsed_output;
     if (!parsed) throw new AiError("Не вдалося розібрати відповідь моделі. Спробуйте ще раз");
-    return parsed.items as Record<string, unknown>[];
+    return parsed.items;
   } catch (e) {
     if (e instanceof AiError) throw e;
     if (e instanceof Anthropic.AuthenticationError) throw new AiError("Ключ Claude API недійсний (ANTHROPIC_API_KEY)");

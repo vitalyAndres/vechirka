@@ -4,7 +4,9 @@
  * Говоримо коротко: голос не має заважати грі.
  */
 import {
+  ALIAS_LEVELS,
   QUIZ_TWISTS,
+  type AliasPublic,
   type BluffPublic,
   type ChapaevPublic,
   type DuelPublic,
@@ -184,6 +186,34 @@ export function chapaevLine(g: ChapaevPublic, byId: Names): Line | null {
     }
     case "roundEnd":
       return r ? { key: `end-${r.number}`, text: g.roundWinner ? `${name(byId, g.roundWinner)} виграє раунд!` : "Нічия!" } : null;
+    default:
+      return null;
+  }
+}
+
+// ---------- «Австралійський еліас» ----------
+
+export function aliasLine(g: AliasPublic, byId: Names): Line | null {
+  const r = g.round;
+  switch (g.phase) {
+    case "intro":
+      return { key: "intro", text: "Австралійський еліас! Читайте підказки на екрані й пишіть відгадку на телефоні. Голосуйте за складність!" };
+    case "roundIntro":
+      return r ? { key: `round-${r.number}`, text: `Раунд ${r.number}. Рівень — ${ALIAS_LEVELS[r.level].title.toLowerCase()}.` } : null;
+    case "word": {
+      const w = g.word;
+      if (!w || !r) return null;
+      // Читаємо кожну нову підказку
+      return { key: `w-${r.number}-${w.index}-${w.clues.length}`, text: w.clues[w.clues.length - 1] };
+    }
+    case "reveal": {
+      const rv = g.reveal;
+      if (!rv || !r) return null;
+      const who = rv.guessed.length ? ` Першим вгадав ${name(byId, rv.guessed[0])}.` : " Ніхто не вгадав!";
+      return { key: `rv-${r.number}-${rv.word}`, text: `Це було слово ${rv.word}.${rv.guessed.length > 1 ? "" : who}` };
+    }
+    case "scores":
+      return r ? { key: `scores-${r.number}`, text: "Підсумки раунду." } : null;
     default:
       return null;
   }

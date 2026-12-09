@@ -9,6 +9,8 @@ import { QuizHost } from "./quiz/QuizHost";
 import { QuizPlayer } from "./quiz/QuizPlayer";
 import { ChapaevHost } from "./chapaev/ChapaevHost";
 import { ChapaevPlayer } from "./chapaev/ChapaevPlayer";
+import { AliasHost } from "./alias/AliasHost";
+import { AliasPlayer } from "./alias/AliasPlayer";
 
 export const GAME_VIEWS: Record<string, GameViews> = {
   bluff: { Host: BluffHost, Player: BluffPlayer },
@@ -16,4 +18,5 @@ export const GAME_VIEWS: Record<string, GameViews> = {
   hockey: { Host: HockeyHost, Player: HockeyPlayer },
   quiz: { Host: QuizHost, Player: QuizPlayer },
   chapaev: { Host: ChapaevHost, Player: ChapaevPlayer },
+  alias: { Host: AliasHost, Player: AliasPlayer },
 };

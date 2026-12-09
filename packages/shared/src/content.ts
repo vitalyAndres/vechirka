@@ -5,6 +5,7 @@
 import { BLUFF_LIE_MAX } from "./bluff";
 import { DUEL_ANSWER_MAX } from "./duel";
 import { QUIZ_OPTION_MAX, type QuizQuestionData } from "./quiz";
+import { normalizeGuess, stemOf, type AliasLevel, type AliasWordData } from "./alias";
 
 export type ItemStatus = "draft" | "approved";
 export type ItemSource = "seed" | "manual" | "import" | "ai";
@@ -234,10 +235,82 @@ export const quizSpec: GameContentSpec<QuizQuestionData> = {
   summary: (d) => `${d.text} → ${d.answer}`,
 };
 
+// ---------- «Австралійський еліас» ----------
+
+const ALIAS_LEVEL_NAMES: Record<string, AliasLevel> = {
+  easy: "easy",
+  легкий: "easy",
+  medium: "medium",
+  середній: "medium",
+  hard: "hard",
+  складний: "hard",
+};
+
+/** Підказка, що містить саме слово (або його корінь), — не підказка, а відповідь */
+export function clueGivesAway(clue: string, targets: string[]): string | null {
+  const tokens = clue.split(/[^\p{L}'’ʼ-]+/u).map(normalizeGuess).filter(Boolean);
+  for (const t of targets) {
+    const stem = stemOf(t);
+    if (stem.length >= 3 && tokens.some((tok) => tok.includes(stem))) return t;
+  }
+  return null;
+}
+
+export const aliasSpec: GameContentSpec<AliasWordData> = {
+  game: "alias",
+  itemName: "слово",
+  fields: [
+    {
+      key: "level",
+      label: "Складність",
+      type: "select",
+      required: true,
+      options: [
+        { value: "easy", label: "🟢 Легкий" },
+        { value: "medium", label: "🟡 Середній" },
+        { value: "hard", label: "🔴 Складний" },
+      ],
+    },
+    { key: "word", label: "Слово", type: "text", required: true, max: 30, placeholder: "Парасолька" },
+    { key: "accept", label: "Теж зараховувати", type: "list", hint: "Синоніми й інші форми через «|»: парасоля | зонтик" },
+    {
+      key: "clues",
+      label: "Підказки",
+      type: "list",
+      required: true,
+      hint: "2–3 підказки через «|», від найскладнішої до найпростішої. Без самого слова і його кореня.",
+    },
+    { key: "note", label: "Примітка", type: "text", max: 300, hint: "Для редактора, гравці не бачать" },
+  ],
+  csvColumns: ["level", "word", "accept", "clues", "note"],
+  validate(raw) {
+    const level = ALIAS_LEVEL_NAMES[str(raw.level).toLowerCase()];
+    const word = str(raw.word);
+    const accept = toList(raw.accept);
+    const clues = toList(raw.clues);
+    const note = str(raw.note);
+    if (!level) return { ok: false, error: "Складність: easy, medium або hard" };
+    if (!word) return { ok: false, error: "Вкажіть слово" };
+    if (word.length > 30) return { ok: false, error: "Слово задовге (до 30 символів)" };
+    if (!/\p{L}/u.test(word)) return { ok: false, error: "Слово має містити літери" };
+    if (accept.some((a) => a.length > 30)) return { ok: false, error: "Варіант відгадки задовгий (до 30 символів)" };
+    if (clues.length < 2 || clues.length > 3) return { ok: false, error: `Потрібно 2–3 підказки (зараз ${clues.length})` };
+    if (clues.some((c) => c.length > 120)) return { ok: false, error: "Підказка задовга (до 120 символів)" };
+    for (const c of clues) {
+      const hit = clueGivesAway(c, [word, ...accept]);
+      if (hit) return { ok: false, error: `Підказка «${c}» видає відповідь («${hit}»)` };
+    }
+    if (note.length > 300) return { ok: false, error: "Примітка задовга (до 300 символів)" };
+    return { ok: true, data: { level, word, accept: accept.filter((a) => normalizeGuess(a) !== normalizeGuess(word)), clues, note } };
+  },
+  summary: (d) => `${d.word}: ${d.clues.join(" / ")}`,
+};
+
 export const CONTENT_SPECS: Record<string, GameContentSpec<any>> = {
   bluff: bluffSpec,
   duel: duelSpec,
   quiz: quizSpec,
+  alias: aliasSpec,
 };
 
 // ---------- Адмін API: допоміжні типи ----------

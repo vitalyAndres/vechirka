@@ -74,6 +74,18 @@ export const GAMES: GameInfo[] = [
     available: true,
     emoji: "⚫",
   },
+  {
+    id: "alias",
+    title: "Австралійський еліас",
+    tagline: "Вгадай слово за поясненням — швидше за всіх",
+    description:
+      "На екрані з'являються підказки до слова, а всі одночасно пишуть відгадку на телефонах. Хто вгадав найбільше слів за раунд — той і молодець. Три рівні складності.",
+    minPlayers: 2,
+    maxPlayers: 8,
+    minutes: 6,
+    available: true,
+    emoji: "🦘",
+  },
 ];
 
 export function getGame(id: string): GameInfo | undefined {
