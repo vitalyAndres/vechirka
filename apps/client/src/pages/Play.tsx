@@ -210,17 +210,6 @@ export default function Play() {
                   }}
                 />
               ))}
-              {state.adultAvailable && (
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={state.adult}
-                  onClick={() => room!.send(Msg.SetAdult, !state.adult)}
-                  className={`sticker-sm py-2 text-sm font-black ${state.adult ? "bg-buoy text-white" : "bg-night-2 text-cream/70"}`}
-                >
-                  🔞 Набори 18+: {state.adult ? "увімкнено" : "вимкнено"}
-                </button>
-              )}
               <button className="btn-primary font-display mt-2 w-full text-lg" disabled={!!blocker} onClick={() => room!.send(Msg.StartGame)}>
                 {blocker ?? "Всі в зборі — почати! ▶"}
               </button>
@@ -232,7 +221,6 @@ export default function Play() {
                   Обрано: <b className="text-cream">{game.emoji} {game.title}</b>.{" "}
                 </>
               ) : null}
-              {state.adult && <b className="text-buoy">🔞 18+ · </b>}
               Чекаємо, поки {vip ? <b className="text-sun">{vip.name}</b> : "VIP"} 👑 запустить гру…
             </p>
           )}
