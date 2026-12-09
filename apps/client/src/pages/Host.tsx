@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { Room } from "@colyseus/sdk";
 import { QRCodeSVG } from "qrcode.react";
 import { AnimatePresence, motion } from "framer-motion";
-import { GAMES, MAX_PLAYERS, Msg, ServerMsg, getGame } from "@vechirka/shared";
+import { GAMES, GameMsg, MAX_PLAYERS, Msg, ServerMsg, getGame } from "@vechirka/shared";
+import { GAME_VIEWS } from "../games";
 import { client } from "../lib/colyseus";
 import { hostSession } from "../lib/storage";
 import { useRoom, useWakeLock } from "../lib/useRoom";
@@ -86,12 +87,27 @@ export default function Host() {
   const blocker = startBlocker(game, players.length);
 
   if (state.phase === "playing") {
+    const View = GAME_VIEWS[state.selectedGame]?.Host;
     return (
-      <Centered>
-        <div className="text-6xl">{game?.emoji}</div>
-        <div className="mt-4 text-4xl font-black">{game?.title}</div>
-        <p className="mt-2 text-cream/60">Тут скоро буде гра 🙂</p>
-      </Centered>
+      <div className="flex min-h-full flex-col gap-6 p-8 lg:p-12">
+        <ConnectionBanner status={status} />
+        <header className="flex items-center justify-between">
+          <Logo size="sm" />
+          <div className="flex items-center gap-6 text-cream/50">
+            <button
+              className="btn-ghost text-sm"
+              onClick={() => confirm("Зупинити гру і повернутися в лобі?") && room!.send(GameMsg.BackToLobby)}
+            >
+              ⏹ Зупинити гру
+            </button>
+            <span>
+              {displayHost} · код <b className="text-xl text-cream">{state.code}</b>
+            </span>
+          </div>
+        </header>
+        {View ? <View room={room!} state={state} players={players} /> : <Centered>Гру не знайдено</Centered>}
+        <Toast text={toast} />
+      </div>
     );
   }
 

@@ -1,0 +1,37 @@
+import type { GameInfo } from "@vechirka/shared";
+
+export interface GamePlayer {
+  id: string;
+  name: string;
+  avatar: number;
+  connected: boolean;
+}
+
+/** Що платформа надає грі. Гра не знає про Colyseus — це спрощує тести. */
+export interface GameContext<Pub, Priv> {
+  players(): GamePlayer[];
+  /** Публічний стан: бачать ведучий і всі гравці */
+  setPublic(view: Pub): void;
+  /** Приватний стан: бачить лише цей гравець */
+  setPrivate(playerId: string, view: Priv): void;
+  addScore(playerId: string, points: number): void;
+  /** Відкладений виклик; повертає функцію скасування */
+  schedule(ms: number, fn: () => void): () => void;
+  now(): number;
+  random(): number;
+  /** Ідентифікатори контенту, що вже траплявся в цій кімнаті (щоб не повторюватися) */
+  usedContent: Set<string>;
+}
+
+export interface GameInstance {
+  start(): void;
+  onAction(playerId: string, action: unknown): void;
+  /** Гравець відключився або повернувся */
+  onConnectionChange?(playerId: string): void;
+  dispose(): void;
+}
+
+export interface GameDefinition {
+  info: GameInfo;
+  create(ctx: GameContext<any, any>): GameInstance;
+}

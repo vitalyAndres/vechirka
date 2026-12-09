@@ -12,6 +12,8 @@ import { Avatar } from "../components/Avatar";
 import { ConnectionBanner, Toast } from "../components/Banner";
 import { GameCard, startBlocker } from "../components/GameCard";
 import { Buoy } from "../components/Logo";
+import { GAME_VIEWS } from "../games";
+import { useGamePrivate } from "../lib/useGame";
 
 /** Одна спроба перепідключення на завантаження сторінки (StrictMode викликає ефекти двічі). */
 let rejoinPromise: Promise<Room> | null = null;
@@ -23,6 +25,7 @@ export default function Play() {
   const [showAvatars, setShowAvatars] = useState(false);
   const leavingRef = useRef(false);
   const { state, status } = useRoom(room);
+  const priv = useGamePrivate<unknown>(room);
   useWakeLock(true);
   const playerId = getPlayerId();
 
@@ -112,7 +115,15 @@ export default function Play() {
         </button>
         <div className="min-w-0 flex-1">
           <div className="truncate text-xl font-black">{me.name}</div>
-          <div className="text-sm text-cream/50">Кімната {state.code}</div>
+          <div className="text-sm text-cream/50">
+            Кімната {state.code}
+            {state.phase === "playing" && (
+              <>
+                {" · "}
+                <b className="text-sun">{me.score.toLocaleString("uk")} балів</b>
+              </>
+            )}
+          </div>
         </div>
         <button className="btn-ghost px-2" onClick={leave}>
           Вийти
@@ -120,11 +131,17 @@ export default function Play() {
       </header>
 
       {state.phase === "playing" ? (
-        <Center>
-          <div className="text-5xl">{game?.emoji}</div>
-          <div className="text-2xl font-black">{game?.title}</div>
-          <p className="text-cream/60">Дивіться на великий екран 📺</p>
-        </Center>
+        (() => {
+          const View = GAME_VIEWS[state.selectedGame]?.Player;
+          return View ? (
+            <View room={room!} state={state} players={players} me={me} priv={priv} />
+          ) : (
+            <Center>
+              <div className="text-5xl">{game?.emoji}</div>
+              <p className="text-cream/60">Дивіться на великий екран 📺</p>
+            </Center>
+          );
+        })()
       ) : (
         <div className="flex flex-1 flex-col gap-5 pt-4">
           {showAvatars ? (

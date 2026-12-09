@@ -55,3 +55,17 @@ export const JOIN_ERROR_TEXT: Record<string, string> = {
   GAME_IN_PROGRESS: "Гра вже почалася. Дочекайтеся наступної",
   HOST_TAKEN: "Ця кімната вже має ведучий екран",
 };
+
+/** Повідомлення ігрового рушія */
+export const GameMsg = {
+  /** клієнт → сервер: дія в грі */
+  Action: "gameAction",
+  /** клієнт → сервер: зіграти ще раз (VIP/ведучий) */
+  PlayAgain: "playAgain",
+  /** клієнт → сервер: повернутися в лобі (VIP/ведучий) */
+  BackToLobby: "backToLobby",
+  /** клієнт → сервер: надішли мій приватний стан (після підписки на повідомлення) */
+  Sync: "gameSync",
+  /** сервер → гравець: приватний стан гри */
+  Private: "gamePrivate",
+} as const;
