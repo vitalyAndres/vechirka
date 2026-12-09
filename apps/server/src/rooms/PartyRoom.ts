@@ -15,6 +15,7 @@ import {
 import { PartyState, Player } from "./state.ts";
 import { allocateRoomCode, releaseRoomCode } from "./codes.ts";
 import { GAME_DEFINITIONS } from "../games/registry.ts";
+import { contentStore } from "../content/store.ts";
 import type { GameContext, GameInstance } from "../games/types.ts";
 
 /** Скільки секунд чекаємо на повернення після обриву зв'язку (автоперепідключення SDK). */
@@ -67,9 +68,17 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       selectedGame: "",
       game: "",
       hostConnected: false,
+      adult: false,
+      adultAvailable: false,
     });
+    this.refreshAdultAvailable();
 
     this.onMessage(Msg.SetAvatar, (client, avatar: number) => this.handleSetAvatar(client, avatar));
+    this.onMessage(Msg.SetAdult, (client, on: unknown) => {
+      if (!this.canControl(client) || this.state.phase !== "lobby") return;
+      this.refreshAdultAvailable();
+      this.state.adult = on === true && this.state.adultAvailable;
+    });
     this.onMessage(Msg.SelectGame, (client, gameId: string) => this.handleSelectGame(client, gameId));
     this.onMessage(Msg.StartGame, (client) => this.handleStartGame(client));
     this.onMessage(Msg.Kick, (client, playerId: string) => this.handleKick(client, playerId));
@@ -303,6 +312,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     if (!this.canControl(client) || this.state.phase !== "lobby") return;
     if (gameId !== "" && !getGame(gameId)) return;
     this.state.selectedGame = gameId;
+    this.refreshAdultAvailable();
   }
 
   private handleStartGame(client: Client<{ userData: UserData }>) {
@@ -352,6 +362,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       now: () => Date.now(),
       random: Math.random,
       usedContent: this.usedContent,
+      content: <T,>() => contentStore().approvedContent<T>(gameId, room.state.adult),
     };
 
     this.state.selectedGame = gameId;
@@ -360,12 +371,18 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     this.game.start();
   }
 
+  private refreshAdultAvailable() {
+    this.state.adultAvailable = contentStore().hasAdultContent();
+    if (!this.state.adultAvailable) this.state.adult = false;
+  }
+
   private stopGame() {
     this.game?.dispose();
     this.game = null;
     this.privateViews.clear();
     this.state.game = "";
     this.state.phase = "lobby";
+    this.refreshAdultAvailable();
     // Ті, хто так і не повернувся за час гри, звільняють місця.
     for (const p of [...this.state.players.values()]) if (!p.connected) this.scheduleRemoval(p.id);
   }

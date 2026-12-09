@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import type { BluffPublic, BluffRevealStep } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
@@ -6,7 +6,6 @@ import type { PlayerView } from "../../lib/types";
 import { Avatar } from "../../components/Avatar";
 import { Timer, TimerBar } from "../../components/Timer";
 import { QuestionText } from "../../components/Question";
-import { CountUp } from "../../components/CountUp";
 import { sfx } from "../../lib/sfx";
 import { burst } from "../../lib/confetti";
 import { once } from "../../lib/once";
@@ -20,6 +19,7 @@ import {
   pick,
 } from "../../lib/quips";
 import { FinalHost } from "../Final";
+import { Chip, DoneRow, RotatingHint, Scores } from "../common";
 import { OPTION_LETTERS, optionStyle } from "../options";
 import type { HostGameProps } from "../types";
 
@@ -60,16 +60,12 @@ export function BluffHost({ room, state, players }: HostGameProps) {
           {g.phase === "write" && <Write g={g} players={players} />}
           {g.phase === "choose" && <Choose g={g} players={players} />}
           {g.phase === "reveal" && <Reveal g={g} byId={byId} />}
-          {g.phase === "scores" && <Scores g={g} players={players} />}
+          {g.phase === "scores" && <Scores gained={g.gained} players={players} />}
           {g.phase === "final" && <FinalHost players={players} room={room} awards={g.awards} />}
         </motion.div>
       </AnimatePresence>
     </div>
   );
-}
-
-function Chip({ children, className = "bg-night-2 text-cream" }: { children: React.ReactNode; className?: string }) {
-  return <span className={`sticker-sm font-display px-3 py-1 text-base font-black ${className}`}>{children}</span>;
 }
 
 // ---------- Вступ ----------
@@ -164,71 +160,6 @@ function QuestionCard({ g, small, fill, noTimer }: { g: BluffPublic; small?: boo
   );
 }
 
-function RotatingHint({ lines }: { lines: string[] }) {
-  const [i, setI] = useState(() => Math.floor(Math.random() * lines.length));
-  useEffect(() => {
-    const t = setInterval(() => setI((x) => x + 1), 6000);
-    return () => clearInterval(t);
-  }, []);
-  return (
-    <AnimatePresence mode="wait">
-      <motion.p
-        key={i}
-        initial={{ opacity: 0, x: 20 }}
-        animate={{ opacity: 1, x: 0 }}
-        exit={{ opacity: 0, x: -20 }}
-        className="text-2xl font-bold text-cream/70"
-      >
-        💡 {lines[i % lines.length]}
-      </motion.p>
-    </AnimatePresence>
-  );
-}
-
-/** Ряд гравців: хто вже відповів. Звук при кожній новій відповіді. */
-function DoneRow({ g, players, label }: { g: BluffPublic; players: PlayerView[]; label: string }) {
-  const done = new Set(g.done);
-  const prev = useRef(g.done.length);
-  useEffect(() => {
-    if (g.done.length > prev.current) sfx.pop();
-    prev.current = g.done.length;
-  }, [g.done.length]);
-  return (
-    <div className="mt-auto flex items-end gap-6">
-      <span className="font-display pb-3 text-xl font-black text-cream/60">{label}</span>
-      <div className="flex gap-4">
-        {players.map((p) => {
-          const ok = done.has(p.id);
-          return (
-            <div key={p.id} className="relative flex flex-col items-center">
-              <AnimatePresence mode="wait">
-                {ok ? (
-                  <motion.span
-                    key="ok"
-                    initial={{ scale: 0, rotate: -40 }}
-                    animate={{ scale: 1, rotate: 0 }}
-                    className="sticker-sm mb-1 bg-mint px-2 text-lg"
-                  >
-                    ✔
-                  </motion.span>
-                ) : (
-                  <motion.span key="wait" className="sticker-sm mb-1 animate-wiggle bg-cream px-2 text-lg">
-                    {p.connected ? "✍️" : "💤"}
-                  </motion.span>
-                )}
-              </AnimatePresence>
-              <motion.div animate={{ y: ok ? -6 : 0 }}>
-                <Avatar avatar={p.avatar} size={62} dimmed={!ok} offline={!p.connected} bob={ok} seed={p.joinedAt} />
-              </motion.div>
-              <span className="mt-1 max-w-20 truncate text-sm font-bold">{p.name}</span>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 function Write({ g, players }: { g: BluffPublic; players: PlayerView[] }) {
   return (
     <div className="flex flex-1 flex-col gap-8">
@@ -237,7 +168,7 @@ function Write({ g, players }: { g: BluffPublic; players: PlayerView[] }) {
         <span className="sticker-sm font-display rotate-[-2deg] bg-pink px-4 py-2 text-xl font-black text-ink">✍️ Вигадуйте на телефонах!</span>
         <RotatingHint lines={WRITE_HINTS} />
       </div>
-      <DoneRow g={g} players={players} label="Хто вже вигадав:" />
+      <DoneRow done={g.done} players={players} label="Хто вже вигадав:" />
     </div>
   );
 }
@@ -268,7 +199,7 @@ function Choose({ g, players }: { g: BluffPublic; players: PlayerView[] }) {
         })}
       </div>
       <RotatingHint lines={CHOOSE_HINTS} />
-      <DoneRow g={g} players={players} label="Хто вже обрав:" />
+      <DoneRow done={g.done} players={players} label="Хто вже обрав:" />
     </div>
   );
 }
@@ -431,60 +362,5 @@ function RevealCard({
         {!step.isTruth && <span className="text-xl font-bold text-cream/70">{line}</span>}
       </motion.div>
     </motion.div>
-  );
-}
-
-// ---------- Рахунок ----------
-
-function Scores({ g, players }: { g: BluffPublic; players: PlayerView[] }) {
-  const now = [...players].sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt);
-  const before = [...players].sort(
-    (a, b) => b.score - (g.gained[b.id] ?? 0) - (a.score - (g.gained[a.id] ?? 0)) || a.joinedAt - b.joinedAt,
-  );
-  const leader = now[0];
-  return (
-    <div className="flex flex-1 flex-col items-center gap-6">
-      <motion.h2
-        initial={{ scale: 0.5, rotate: -10 }}
-        animate={{ scale: 1, rotate: -2 }}
-        className="font-display text-outline text-6xl font-black"
-      >
-        Рахунок 📊
-      </motion.h2>
-      <div className="flex w-full max-w-4xl flex-col gap-3">
-        {now.map((p, i) => {
-          const gained = g.gained[p.id] ?? 0;
-          const moved = before.findIndex((x) => x.id === p.id) - i;
-          return (
-            <motion.div
-              key={p.id}
-              initial={{ x: -80, opacity: 0 }}
-              animate={{ x: 0, opacity: 1, rotate: i === 0 ? -0.8 : 0 }}
-              transition={{ delay: i * 0.08 }}
-              className={`sticker flex items-center gap-4 px-6 py-3 ${i === 0 ? "bg-sun text-ink" : "bg-night-2"}`}
-            >
-              <span className="font-display w-10 text-3xl font-black opacity-50">{i + 1}</span>
-              <Avatar avatar={p.avatar} size={56} offline={!p.connected} vip={p.id === leader?.id && p.score > 0} />
-              <span className="font-display flex-1 truncate text-3xl font-black">{p.name}</span>
-              {moved > 0 && <span className="text-xl font-black text-[#389e0d]">▲{moved}</span>}
-              {moved < 0 && <span className="text-xl font-black text-buoy">▼{-moved}</span>}
-              {gained > 0 && (
-                <motion.span
-                  initial={{ scale: 0, rotate: -20 }}
-                  animate={{ scale: 1, rotate: 0 }}
-                  transition={{ delay: 0.5 + i * 0.08, type: "spring" }}
-                  className="sticker-sm bg-mint px-3 py-1 text-xl font-black text-ink"
-                >
-                  +{gained.toLocaleString("uk")}
-                </motion.span>
-              )}
-              <span className="font-display w-36 text-right text-3xl font-black">
-                <CountUp from={p.score - gained} to={p.score} delay={500} />
-              </span>
-            </motion.div>
-          );
-        })}
-      </div>
-    </div>
   );
 }

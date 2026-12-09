@@ -6,11 +6,11 @@ import { useGamePublic } from "../../lib/useGame";
 import type { PlayerView } from "../../lib/types";
 import { Timer } from "../../components/Timer";
 import { QuestionText } from "../../components/Question";
-import { Avatar } from "../../components/Avatar";
 import { ReactionBar } from "../../components/Reactions";
 import { buzz } from "../../lib/sfx";
 import { once } from "../../lib/once";
 import { FinalPlayer } from "../Final";
+import { MiniScores, Watch } from "../common";
 import { OPTION_LETTERS, optionStyle } from "../options";
 import type { PlayerGameProps } from "../types";
 
@@ -36,21 +36,6 @@ export function BluffPlayer({ room, state, players, me, priv }: PlayerGameProps<
     default:
       return <Watch room={room} emoji="📺" title="Дивись на екран" text="Зараз пояснимо правила — і почнемо!" />;
   }
-}
-
-function Watch({ room, emoji, title, text }: { room: Room; emoji: string; title: string; text: string }) {
-  return (
-    <div className="flex flex-1 flex-col gap-4">
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-        <motion.div animate={{ scale: [1, 1.15, 1], rotate: [0, -6, 6, 0] }} transition={{ repeat: Infinity, duration: 2.2 }} className="text-8xl">
-          {emoji}
-        </motion.div>
-        <div className="font-display text-outline text-3xl font-black">{title}</div>
-        <p className="text-lg font-bold text-cream/70">{text}</p>
-      </div>
-      <ReactionBar room={room} />
-    </div>
-  );
 }
 
 type Send = (action: object) => void;
@@ -241,18 +226,7 @@ function Result({ g, priv, players, room }: { g: BluffPublic; priv: BluffPrivate
             <p className="font-bold text-cream/70">Дивись на великий екран!</p>
           </>
         )}
-        {g.phase === "scores" && (
-          <div className="flex flex-wrap justify-center gap-2">
-            {[...players]
-              .sort((a, b) => b.score - a.score)
-              .map((p, i) => (
-                <span key={p.id} className="sticker-sm flex items-center gap-1 bg-night-2 py-1 pr-3 pl-1 text-sm font-bold">
-                  <Avatar avatar={p.avatar} size={24} />
-                  #{i + 1} · {p.score.toLocaleString("uk")}
-                </span>
-              ))}
-          </div>
-        )}
+        {g.phase === "scores" && <MiniScores players={players} />}
       </div>
       <ReactionBar room={room} />
     </div>
