@@ -38,6 +38,18 @@ export const GAMES: GameInfo[] = [
     available: true,
     emoji: "🎤",
   },
+  {
+    id: "hockey",
+    title: "Аерохокей",
+    tagline: "Телефон — це бита",
+    description:
+      "Двоє б'ються на великому екрані, керуючи битою пальцем або нахилом телефона. Переможець лишається, наступний з черги кидає виклик.",
+    minPlayers: 2,
+    maxPlayers: 8,
+    minutes: 15,
+    available: true,
+    emoji: "🏒",
+  },
 ];
 
 export function getGame(id: string): GameInfo | undefined {

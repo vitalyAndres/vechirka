@@ -29,6 +29,8 @@ function setup(names = ["Оля", "Петро", "Іван"]) {
     random: () => ((seed = (seed * 16807) % 2147483647) / 2147483647),
     usedContent: new Set(),
     content: () => [],
+    every: () => () => {},
+    stream: () => {},
   };
   /** Прокрутити час уперед, виконуючи таймери */
   function advance(ms: number) {

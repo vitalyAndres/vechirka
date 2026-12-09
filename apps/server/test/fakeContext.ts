@@ -5,6 +5,8 @@ export function fakeContext<Pub extends { phase: string }, Priv>(names: string[]
   let now = 1_000_000;
   let timers: { at: number; fn: () => void; id: number }[] = [];
   let nextId = 0;
+  const frames: unknown[] = [];
+  const cancelled = new Set<number>();
   const players: GamePlayer[] = names.map((n, i) => ({ id: `p${i}`, name: n, avatar: i, connected: true }));
   const scores: Record<string, number> = {};
   const priv: Record<string, Priv> = {};
@@ -19,6 +21,22 @@ export function fakeContext<Pub extends { phase: string }, Priv>(names: string[]
       const id = nextId++;
       timers.push({ at: now + ms, fn, id });
       return () => (timers = timers.filter((t) => t.id !== id));
+    },
+    every: (ms, fn) => {
+      const id = nextId++;
+      const tick = () => {
+        fn();
+        if (timers.some((t) => t.id === id) === false && !cancelled.has(id)) timers.push({ at: now + ms, fn: tick, id });
+      };
+      timers.push({ at: now + ms, fn: tick, id });
+      return () => {
+        cancelled.add(id);
+        timers = timers.filter((t) => t.id !== id);
+      };
+    },
+    stream: (data) => {
+      frames.push(data);
+      if (frames.length > 50) frames.shift();
     },
     now: () => now,
     random: () => (seed = (seed * 16807) % 2147483647) / 2147483647,
@@ -46,6 +64,7 @@ export function fakeContext<Pub extends { phase: string }, Priv>(names: string[]
     players,
     scores,
     priv,
+    frames,
     get pub() {
       return state.pub;
     },

@@ -1,0 +1,364 @@
+import {
+  HOCKEY_GOAL_POINTS,
+  HOCKEY_STREAK_BONUS,
+  HOCKEY_WIN_POINTS,
+  RINK,
+  getGame,
+  type HockeyAward,
+  type HockeyFrame,
+  type HockeyGoalView,
+  type HockeyPhase,
+  type HockeyPrivate,
+  type HockeyPublic,
+  type HockeySide,
+  type HockeyStats,
+} from "@vechirka/shared";
+import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
+import { Rink } from "./physics.ts";
+
+/** Тривалості, мс */
+export const HOCKEY_TIMING = {
+  intro: 7000,
+  matchIntro: 6500,
+  resume: 3500,
+  goal: 2400,
+  matchEnd: 5500,
+  /** Скільки чекаємо гравця, що відключився посеред матчу */
+  pauseMax: 20_000,
+  /** Тривалість матчу: двоє / компанія */
+  matchDuo: 150_000,
+  matchParty: 120_000,
+};
+
+const speed = Number(process.env.GAME_SPEED) || 1;
+if (speed !== 1) for (const k of Object.keys(HOCKEY_TIMING) as (keyof typeof HOCKEY_TIMING)[]) HOCKEY_TIMING[k] /= speed;
+
+export const TICK_MS = 1000 / 60;
+
+/** Двоє: 3 матчі до 5 голів. Компанія: «Цар гори», матчі до 3 голів, кожен зіграє хоча б раз. */
+export function hockeyPlan(players: number) {
+  return players <= 2 ? { target: 5, total: 3, clock: HOCKEY_TIMING.matchDuo } : { target: 3, total: Math.max(4, players), clock: HOCKEY_TIMING.matchParty };
+}
+
+interface Match {
+  number: number;
+  left: string;
+  right: string;
+  score: [number, number];
+  goldenGoal: boolean;
+  champion: string | null;
+  streak: number;
+}
+
+const other = (s: HockeySide): HockeySide => (s === "left" ? "right" : "left");
+
+export class HockeyGame implements GameInstance {
+  private phase: HockeyPhase = "intro";
+  private timer: { endsAt: number; duration: number } | null = null;
+  private cancelTimer: (() => void) | null = null;
+  private stopLoop: (() => void) | null = null;
+
+  private plan = hockeyPlan(2);
+  private queue: string[] = [];
+  private match: Match | null = null;
+  private matchesPlayed = 0;
+  /** Залишок часу матчу; під час гри — рахуємо від clockStartedAt */
+  private clockLeft = 0;
+  private clockStartedAt: number | null = null;
+  private lastGoal: HockeyGoalView | null = null;
+  private winner: string | null = null;
+  private forfeit = false;
+  private waitingFor: string | null = null;
+  private champion: string | null = null;
+  private streak = 0;
+  private stats = new Map<string, HockeyStats>();
+  private awards: HockeyAward[] = [];
+
+  private rink = new Rink();
+  private startedAt = 0;
+  private lastTick = 0;
+  private sentHits = { left: -1, right: -1 };
+
+  constructor(private ctx: GameContext<HockeyPublic, HockeyPrivate>) {}
+
+  start() {
+    const players = this.ctx.players();
+    this.plan = hockeyPlan(players.length);
+    this.startedAt = this.ctx.now();
+    this.queue = players.map((p) => p.id);
+    for (const p of players) this.stats.set(p.id, { goals: 0, own: 0, wins: 0, played: 0, bestStreak: 0 });
+    this.enter("intro", HOCKEY_TIMING.intro, () => this.nextMatch());
+  }
+
+  dispose() {
+    this.cancelTimer?.();
+    this.stopLoop?.();
+  }
+
+  onAction(playerId: string, raw: unknown) {
+    const side = this.sideOf(playerId);
+    if (!side || !raw || typeof raw !== "object") return;
+    const a = raw as { t?: unknown; x?: unknown; y?: unknown };
+    const x = Number(a.x);
+    const y = Number(a.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const now = this.ctx.now();
+    if (a.t === "pos") {
+      this.rink.inputs[side] = { mode: "pos", x: Math.min(RINK.w, Math.max(0, x)), y: Math.min(RINK.h, Math.max(0, y)), at: now };
+    } else if (a.t === "joy") {
+      const m = Math.hypot(x, y);
+      const k = m > 1 ? 1 / m : 1;
+      this.rink.inputs[side] = { mode: "joy", x: x * k, y: y * k, at: now };
+    }
+  }
+
+  onConnectionChange(playerId: string) {
+    const p = this.ctx.players().find((pl) => pl.id === playerId);
+    if (!p || !this.match || !this.sideOf(playerId)) return this.sendPrivates();
+    const live = this.phase === "matchIntro" || this.phase === "play" || this.phase === "goal";
+    if (!p.connected && live) {
+      this.pauseClock();
+      this.waitingFor = playerId;
+      this.enter("paused", HOCKEY_TIMING.pauseMax, () => this.endMatch(this.match!.left === playerId ? "right" : "left", true));
+    } else if (p.connected && this.phase === "paused" && this.waitingFor === playerId) {
+      this.waitingFor = null;
+      this.rink.faceoff(null, this.ctx.random);
+      this.enter("matchIntro", HOCKEY_TIMING.resume, () => this.play());
+    }
+  }
+
+  // ---------- Перебіг ----------
+
+  private nextMatch() {
+    const connected = new Set(this.ctx.players().filter((p) => p.connected).map((p) => p.id));
+    const takeNext = () => {
+      const i = this.queue.findIndex((id) => connected.has(id));
+      return this.queue.splice(i >= 0 ? i : 0, 1)[0];
+    };
+    let left: string;
+    let right: string;
+    if (!this.match) {
+      left = takeNext();
+      right = takeNext();
+    } else {
+      // Переможець лишається на своєму боці; претендент займає інший
+      const champSide = this.match.left === this.champion ? "left" : "right";
+      const challenger = takeNext();
+      [left, right] = champSide === "left" ? [this.champion!, challenger] : [challenger, this.champion!];
+    }
+    this.matchesPlayed++;
+    this.match = {
+      number: this.matchesPlayed,
+      left,
+      right,
+      score: [0, 0],
+      goldenGoal: false,
+      champion: this.matchesPlayed > 1 ? this.champion : null,
+      streak: this.matchesPlayed > 1 ? this.streak : 0,
+    };
+    for (const id of [left, right]) this.stats.get(id)!.played++;
+    this.winner = null;
+    this.forfeit = false;
+    this.lastGoal = null;
+    this.clockLeft = this.plan.clock;
+    this.clockStartedAt = null;
+    this.rink = new Rink();
+    this.sentHits = { left: -1, right: -1 };
+    this.rink.faceoff(null, this.ctx.random);
+    this.startLoop();
+    this.enter("matchIntro", HOCKEY_TIMING.matchIntro, () => this.play());
+  }
+
+  private play() {
+    this.clockStartedAt = this.ctx.now();
+    this.enter("play", null);
+  }
+
+  private startLoop() {
+    if (this.stopLoop) return;
+    this.lastTick = this.ctx.now();
+    this.stopLoop = this.ctx.every(TICK_MS, () => this.tick());
+  }
+
+  private tick() {
+    const now = this.ctx.now();
+    // Обмежуємо крок: після затримки сервера не «телепортуємо» шайбу
+    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTick) / 1000));
+    this.lastTick = now;
+    if (!this.match) return;
+    const active = this.phase === "play";
+    const frozen = this.phase === "paused" || this.phase === "final";
+    const scored = frozen ? null : this.rink.step(dt, now, active);
+
+    const { puck: b, paddles } = this.rink;
+    const r = Math.round;
+    const frame: HockeyFrame = [
+      Math.round(now - this.startedAt),
+      r(b.x), r(b.y), r(b.vx), r(b.vy),
+      r(paddles.left.x), r(paddles.left.y), r(paddles.left.vx), r(paddles.left.vy),
+      r(paddles.right.x), r(paddles.right.y), r(paddles.right.vx), r(paddles.right.vy),
+      this.rink.readEvents(),
+    ];
+    this.ctx.stream(frame);
+
+    if (this.rink.hits.left !== this.sentHits.left || this.rink.hits.right !== this.sentHits.right) this.sendPrivates();
+    if (scored) return this.goal(scored);
+    if (active && !this.match.goldenGoal && this.timeLeft() <= 0) this.timeUp();
+  }
+
+  private timeLeft() {
+    return this.clockStartedAt === null ? this.clockLeft : this.clockLeft - (this.ctx.now() - this.clockStartedAt);
+  }
+
+  private pauseClock() {
+    this.clockLeft = Math.max(0, this.timeLeft());
+    this.clockStartedAt = null;
+  }
+
+  private goal(side: HockeySide) {
+    const m = this.match!;
+    this.pauseClock();
+    const idx = side === "left" ? 0 : 1;
+    m.score[idx]++;
+    const scorerId = side === "left" ? m.left : m.right;
+    const againstId = side === "left" ? m.right : m.left;
+    const own = this.rink.lastTouch === other(side);
+    if (own) this.stats.get(againstId)!.own++;
+    else {
+      this.stats.get(scorerId)!.goals++;
+      this.ctx.addScore(scorerId, HOCKEY_GOAL_POINTS);
+    }
+    this.lastGoal = { side, scorer: own ? null : scorerId, against: againstId, own };
+
+    const won = m.score[idx] >= this.plan.target || m.goldenGoal;
+    if (won) return this.endMatch(side, false);
+    this.rink.faceoff(other(side), this.ctx.random);
+    this.enter("goal", HOCKEY_TIMING.goal, () => this.play());
+  }
+
+  private timeUp() {
+    const m = this.match!;
+    this.pauseClock();
+    this.clockLeft = 0;
+    if (m.score[0] === m.score[1]) {
+      m.goldenGoal = true;
+      this.clockStartedAt = this.ctx.now();
+      this.publish();
+      return;
+    }
+    this.endMatch(m.score[0] > m.score[1] ? "left" : "right", false);
+  }
+
+  private endMatch(side: HockeySide, forfeit: boolean) {
+    const m = this.match!;
+    this.pauseClock();
+    const winner = side === "left" ? m.left : m.right;
+    const loser = side === "left" ? m.right : m.left;
+    this.streak = winner === this.champion ? this.streak + 1 : 1;
+    this.champion = winner;
+    const st = this.stats.get(winner)!;
+    st.wins++;
+    st.bestStreak = Math.max(st.bestStreak, this.streak);
+    this.ctx.addScore(winner, forfeit ? HOCKEY_WIN_POINTS / 2 : HOCKEY_WIN_POINTS + HOCKEY_STREAK_BONUS * (this.streak - 1));
+    this.queue.push(loser);
+    this.winner = winner;
+    this.forfeit = forfeit;
+    this.waitingFor = null;
+    this.rink.inputs = { left: null, right: null };
+    const last = this.matchesPlayed >= this.plan.total;
+    this.enter("matchEnd", HOCKEY_TIMING.matchEnd, () => (last ? this.finish() : this.nextMatch()));
+  }
+
+  private finish() {
+    this.stopLoop?.();
+    this.stopLoop = null;
+    this.awards = this.computeAwards();
+    this.enter("final", null);
+  }
+
+  private computeAwards(): HockeyAward[] {
+    const best = (key: keyof HockeyStats, min: number) => {
+      let top: [string, number] | null = null;
+      for (const [id, s] of this.stats) if (s[key] >= min && (!top || s[key] > top[1])) top = [id, s[key]];
+      return top;
+    };
+    const out: HockeyAward[] = [];
+    const sniper = best("goals", 1);
+    if (sniper) out.push({ id: "sniper", emoji: "🎯", title: "Снайпер", playerId: sniper[0], text: `${sniper[1]} голів` });
+    const king = best("bestStreak", 2);
+    if (king) out.push({ id: "king", emoji: "👑", title: "Цар гори", playerId: king[0], text: `${king[1]} перемог поспіль` });
+    const own = best("own", 1);
+    if (own) out.push({ id: "own", emoji: "🙃", title: "Сам собі суперник", playerId: own[0], text: `автоголів: ${own[1]}` });
+    return out;
+  }
+
+  // ---------- Службове ----------
+
+  private sideOf(playerId: string): HockeySide | null {
+    if (!this.match) return null;
+    if (this.match.left === playerId) return "left";
+    if (this.match.right === playerId) return "right";
+    return null;
+  }
+
+  private enter(phase: HockeyPhase, ms: number | null, then?: () => void) {
+    this.cancelTimer?.();
+    this.cancelTimer = null;
+    this.phase = phase;
+    const now = this.ctx.now();
+    this.timer = ms === null ? null : { endsAt: now + ms, duration: ms };
+    if (ms !== null && then) this.cancelTimer = this.ctx.schedule(ms, then);
+    this.publish();
+    this.sendPrivates();
+  }
+
+  private publish() {
+    const m = this.match;
+    const now = this.ctx.now();
+    this.ctx.setPublic({
+      phase: this.phase,
+      serverNow: now,
+      timer: this.timer,
+      clockLeft: Math.max(0, Math.round(this.timeLeft())),
+      match: m
+        ? {
+            number: m.number,
+            total: this.plan.total,
+            left: m.left,
+            right: m.right,
+            score: [...m.score],
+            target: this.plan.target,
+            goldenGoal: m.goldenGoal,
+            streak: m.streak,
+            champion: m.champion,
+          }
+        : null,
+      queue: [...this.queue],
+      lastGoal: this.lastGoal,
+      winner: this.winner,
+      forfeit: this.forfeit,
+      waitingFor: this.waitingFor,
+      stats: Object.fromEntries(this.stats),
+      awards: this.awards,
+    });
+  }
+
+  private sendPrivates() {
+    this.sentHits = { ...this.rink.hits };
+    const playing = this.phase !== "final" && this.phase !== "intro";
+    for (const p of this.ctx.players()) {
+      const side = playing ? this.sideOf(p.id) : null;
+      const pos = this.queue.indexOf(p.id);
+      this.ctx.setPrivate(p.id, {
+        side,
+        queuePos: side || pos < 0 || this.phase === "final" ? 0 : pos + 1,
+        hits: side ? this.rink.hits[side] : 0,
+      });
+    }
+  }
+}
+
+export const hockeyGame: GameDefinition = {
+  info: getGame("hockey")!,
+  create: (ctx) => new HockeyGame(ctx),
+};

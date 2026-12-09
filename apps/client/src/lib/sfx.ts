@@ -109,6 +109,24 @@ export const sfx = {
     tone({ freq: 110, dur: 1.4, type: "sine", vol: 0.35 });
     tone({ freq: 220, dur: 1.0, type: "triangle", vol: 0.12 });
   },
+  /** Удар бити по шайбі; сила 0…1 */
+  puck: (power = 0.5) => {
+    tone({ freq: 380 + power * 260, to: 180, dur: 0.07, type: "triangle", vol: 0.12 + power * 0.18 });
+    noise(0.05, 0.08 + power * 0.12, 0, 2400);
+  },
+  /** Шайба об бортик */
+  wall: () => noise(0.04, 0.08, 0, 1600),
+  /** Штанга */
+  post: () => {
+    tone({ freq: 1250, dur: 0.35, type: "sine", vol: 0.12 });
+    tone({ freq: 1870, dur: 0.25, type: "sine", vol: 0.06 });
+  },
+  /** Сирена гола */
+  horn: () => {
+    tone({ freq: 220, dur: 1.1, type: "sawtooth", vol: 0.1 });
+    tone({ freq: 277, dur: 1.1, type: "sawtooth", vol: 0.08 });
+    tone({ freq: 330, dur: 1.1, type: "square", vol: 0.05 });
+  },
   reaction: () => tone({ freq: 900 + Math.random() * 500, dur: 0.06, type: "sine", vol: 0.08 }),
 };
 

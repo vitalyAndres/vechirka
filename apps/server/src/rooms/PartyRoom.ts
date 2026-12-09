@@ -58,6 +58,8 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
   private usedContent = new Set<string>();
   /** Час останньої реакції гравця — обмеження частоти */
   private lastReaction = new Map<string, number>();
+  /** Інтервали поточної гри — гарантовано зупиняємо разом з нею */
+  private gameIntervals = new Set<ReturnType<typeof setInterval>>();
 
   onCreate() {
     const code = allocateRoomCode();
@@ -223,7 +225,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
   }
 
   onDispose() {
-    this.game?.dispose();
+    this.disposeGame();
     releaseRoomCode(this.state.code);
     for (const t of this.removalTimers.values()) clearTimeout(t);
   }
@@ -332,7 +334,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
   private launchGame(gameId: string) {
     const def = GAME_DEFINITIONS[gameId];
     if (!def) return;
-    this.game?.dispose();
+    this.disposeGame();
     this.privateViews.clear();
     for (const p of this.state.players.values()) p.score = 0;
 
@@ -361,6 +363,18 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       },
       now: () => Date.now(),
       random: Math.random,
+      // Звичайний setInterval: годинник кімнати тікає з частотою патчів (50 мс) — для 60 кадрів/с замало.
+      every: (ms, fn) => {
+        const id = setInterval(fn, ms);
+        room.gameIntervals.add(id);
+        return () => {
+          clearInterval(id);
+          room.gameIntervals.delete(id);
+        };
+      },
+      stream: (data) => {
+        if (room.hostSessionId) room.clients.get(room.hostSessionId)?.send(GameMsg.Frame, data);
+      },
       usedContent: this.usedContent,
       content: <T,>() => contentStore().approvedContent<T>(gameId, room.state.adult),
     };
@@ -371,14 +385,20 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     this.game.start();
   }
 
+  private disposeGame() {
+    this.game?.dispose();
+    this.game = null;
+    for (const id of this.gameIntervals) clearInterval(id);
+    this.gameIntervals.clear();
+  }
+
   private refreshAdultAvailable() {
     this.state.adultAvailable = contentStore().hasAdultContent();
     if (!this.state.adultAvailable) this.state.adult = false;
   }
 
   private stopGame() {
-    this.game?.dispose();
-    this.game = null;
+    this.disposeGame();
     this.privateViews.clear();
     this.state.game = "";
     this.state.phase = "lobby";

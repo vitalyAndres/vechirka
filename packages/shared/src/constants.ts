@@ -76,4 +76,6 @@ export const GameMsg = {
   Sync: "gameSync",
   /** сервер → гравець: приватний стан гри */
   Private: "gamePrivate",
+  /** сервер → ведучий: часті кадри реального часу (аерохокей) */
+  Frame: "gameFrame",
 } as const;
