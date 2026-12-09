@@ -48,7 +48,7 @@ export function GenerateDialog({
       <p className="text-sm text-cream/75">
         Claude напише нові {pack.game === "bluff" ? "факти" : "питання"} з урахуванням уже наявних. Усе додається як{" "}
         <b>чернетки</b> — перегляньте й схваліть.
-        {pack.game === "bluff" && " Для фактів обов'язково перевірте джерела в примітках."}
+        {pack.game !== "duel" && " Для фактів обов'язково перевірте джерела в примітках."}
         {pack.adult && " Набір позначено 18+ — тон буде відповідним."}
       </p>
       <label className="flex flex-col gap-1">
@@ -70,7 +70,7 @@ export function GenerateDialog({
         <input
           className="field"
           maxLength={200}
-          placeholder={pack.game === "bluff" ? "космос, їжа, історія України…" : "офіс, кохання, подорожі…"}
+          placeholder={pack.game !== "duel" ? "космос, їжа, історія України…" : "офіс, кохання, подорожі…"}
           value={req.topic}
           onChange={(e) => setReq({ ...req, topic: e.target.value })}
         />

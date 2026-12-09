@@ -4,6 +4,7 @@
  */
 import { BLUFF_LIE_MAX } from "./bluff";
 import { DUEL_ANSWER_MAX } from "./duel";
+import { QUIZ_OPTION_MAX, type QuizQuestionData } from "./quiz";
 
 export type ItemStatus = "draft" | "approved";
 export type ItemSource = "seed" | "manual" | "import" | "ai";
@@ -194,9 +195,49 @@ export const duelSpec: GameContentSpec<DuelPromptData> = {
 /** Відповідь у грі не довша за цей ліміт — показуємо в підказках адмінки */
 export const DUEL_ANSWER_LIMIT = DUEL_ANSWER_MAX;
 
+// ---------- «Бліц-квіз» ----------
+
+export const quizSpec: GameContentSpec<QuizQuestionData> = {
+  game: "quiz",
+  itemName: "питання",
+  fields: [
+    { key: "category", label: "Категорія", type: "text", required: true, max: 30, placeholder: "Географія" },
+    { key: "text", label: "Питання", type: "textarea", required: true, max: 160, placeholder: "Яка річка найдовша в Україні?" },
+    { key: "answer", label: "Правильна відповідь", type: "text", required: true, max: QUIZ_OPTION_MAX, placeholder: "Дніпро" },
+    {
+      key: "wrong",
+      label: "Неправильні варіанти",
+      type: "list",
+      required: true,
+      hint: "Рівно 3 правдоподібні неправильні варіанти через «|»: Дністер | Південний Буг | Десна",
+    },
+    { key: "note", label: "Джерело / примітка", type: "text", max: 300, hint: "Для перевірки, гравці не бачать" },
+  ],
+  csvColumns: ["category", "text", "answer", "wrong", "note"],
+  validate(raw) {
+    const category = str(raw.category);
+    const text = str(raw.text);
+    const answer = str(raw.answer);
+    const wrong = toList(raw.wrong);
+    const note = str(raw.note);
+    if (!category) return { ok: false, error: "Вкажіть категорію" };
+    if (category.length > 30) return { ok: false, error: "Категорія задовга (до 30 символів)" };
+    if (!text) return { ok: false, error: "Вкажіть питання" };
+    if (text.length > 160) return { ok: false, error: "Питання задовге (до 160 символів)" };
+    if (!answer) return { ok: false, error: "Вкажіть правильну відповідь" };
+    if (wrong.length !== 3) return { ok: false, error: `Потрібно рівно 3 неправильні варіанти (зараз ${wrong.length})` };
+    if (wrong.some((w) => same(w, answer))) return { ok: false, error: "Правильна відповідь не може бути серед неправильних" };
+    if ([answer, ...wrong].some((o) => o.length > QUIZ_OPTION_MAX)) return { ok: false, error: `Варіант задовгий (до ${QUIZ_OPTION_MAX} символів)` };
+    if (note.length > 300) return { ok: false, error: "Примітка задовга (до 300 символів)" };
+    return { ok: true, data: { category, text, answer, wrong, note } };
+  },
+  summary: (d) => `${d.text} → ${d.answer}`,
+};
+
 export const CONTENT_SPECS: Record<string, GameContentSpec<any>> = {
   bluff: bluffSpec,
   duel: duelSpec,
+  quiz: quizSpec,
 };
 
 // ---------- Адмін API: допоміжні типи ----------

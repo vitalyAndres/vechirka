@@ -12,6 +12,7 @@ import {
 } from "@vechirka/shared";
 import { BLUFF_QUESTIONS } from "../games/bluff/content.ts";
 import { DUEL_PROMPTS, SHOWDOWN_PROMPTS } from "../games/duel/content.ts";
+import { QUIZ_QUESTIONS } from "../games/quiz/content.ts";
 
 export interface ContentItem<T = any> {
   id: string;
@@ -91,27 +92,51 @@ export class ContentStore {
 
   // ---------- Початкове наповнення ----------
 
-  /** Перший запуск: переносимо вбудовані питання в базу як «Базовий набір» */
+  /**
+   * Вбудовані питання кожної гри переносимо в базу як «Базовий набір» — один раз для кожної гри.
+   * Так нова гра отримає стартові питання і в базі, створеній раніше.
+   */
   private seed() {
-    if (this.db.prepare("SELECT value FROM meta WHERE key = 'seeded'").get()) return;
-    this.tx(() => {
-      const now = Date.now();
-      const bluff = this.insertPack({
-        game: "bluff",
-        title: "Базовий набір",
+    const done = (key: string) => !!this.db.prepare("SELECT value FROM meta WHERE key = ?").get(key);
+    // Бази до появи покрокового заповнення мали один прапорець для перших двох ігор
+    const legacy = done("seeded");
+    const seeds: Record<string, { description: string; fill: (packId: string, now: number) => void }> = {
+      bluff: {
         description: "Стартові питання. Факти варто перевірити перед грою.",
-        adult: false,
-        enabled: true,
+        fill: (packId, now) => {
+          for (const q of BLUFF_QUESTIONS) {
+            const { id, ...data } = q;
+            this.insertItem(packId, { ...data, note: "" }, "approved", "seed", id, now);
+          }
+        },
+      },
+      duel: {
+        description: "Стартові питання для дуелей і фінальної битви.",
+        fill: (packId, now) => {
+          for (const p of DUEL_PROMPTS) this.insertItem(packId, { text: p.text, kind: "duel" }, "approved", "seed", p.id, now);
+          for (const p of SHOWDOWN_PROMPTS) this.insertItem(packId, { text: p.text, kind: "showdown" }, "approved", "seed", p.id, now);
+        },
+      },
+      quiz: {
+        description: "Стартові питання з варіантами відповідей.",
+        fill: (packId, now) => {
+          for (const q of QUIZ_QUESTIONS) {
+            const { id, ...data } = q;
+            this.insertItem(packId, { ...data, note: "" }, "approved", "seed", id, now);
+          }
+        },
+      },
+    };
+    for (const [game, seed] of Object.entries(seeds)) {
+      const key = `seeded:${game}`;
+      if (done(key) || (legacy && (game === "bluff" || game === "duel"))) continue;
+      this.tx(() => {
+        const now = Date.now();
+        const pack = this.insertPack({ game, title: "Базовий набір", description: seed.description, adult: false, enabled: true });
+        seed.fill(pack.id, now);
+        this.db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)").run(key, String(now));
       });
-      for (const q of BLUFF_QUESTIONS) {
-        const { id, ...data } = q;
-        this.insertItem(bluff.id, { ...data, note: "" }, "approved", "seed", id, now);
-      }
-      const duel = this.insertPack({ game: "duel", title: "Базовий набір", description: "Стартові питання для дуелей і фінальної битви.", adult: false, enabled: true });
-      for (const p of DUEL_PROMPTS) this.insertItem(duel.id, { text: p.text, kind: "duel" }, "approved", "seed", p.id, now);
-      for (const p of SHOWDOWN_PROMPTS) this.insertItem(duel.id, { text: p.text, kind: "showdown" }, "approved", "seed", p.id, now);
-      this.db.prepare("INSERT INTO meta (key, value) VALUES ('seeded', ?)").run(String(now));
-    });
+    }
   }
 
   // ---------- Набори ----------

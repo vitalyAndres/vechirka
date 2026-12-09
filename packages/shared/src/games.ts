@@ -50,6 +50,18 @@ export const GAMES: GameInfo[] = [
     available: true,
     emoji: "🏒",
   },
+  {
+    id: "quiz",
+    title: "Бліц-квіз",
+    tagline: "Швидше, ніж встигнеш подумати",
+    description:
+      "Питання з варіантами: що швидша правильна відповідь, то більше балів. Між раундами — пастки на реакцію, а іноді трапляються несподівані фішечки.",
+    minPlayers: 2,
+    maxPlayers: 8,
+    minutes: 10,
+    available: true,
+    emoji: "⚡",
+  },
 ];
 
 export function getGame(id: string): GameInfo | undefined {

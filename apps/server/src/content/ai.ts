@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import { BLUFF_LIE_MAX, GENERATE_MAX, type GenerateRequest, type PackView } from "@vechirka/shared";
+import { BLUFF_LIE_MAX, GENERATE_MAX, QUIZ_OPTION_MAX, type GenerateRequest, type PackView } from "@vechirka/shared";
 
 export const AI_MODEL = "claude-opus-5-5";
 
@@ -36,6 +36,18 @@ const BluffSchema = z.object({
 
 const DuelSchema = z.object({
   items: z.array(z.object({ text: z.string(), kind: z.enum(["duel", "showdown"]) })),
+});
+
+const QuizSchema = z.object({
+  items: z.array(
+    z.object({
+      category: z.string(),
+      text: z.string(),
+      answer: z.string(),
+      wrong: z.array(z.string()),
+      note: z.string(),
+    }),
+  ),
 });
 
 const COMMON = `You write content for "Рятівник вечірки" (Party Saver), a party-game platform for groups of friends in Ukraine. Players use their phones; the questions appear on a shared TV.
@@ -92,6 +104,24 @@ ${audience(input.pack)}`;
   return { system, schema: DuelSchema };
 }
 
+function quizPrompt(input: GenerateInput) {
+  const system = `${COMMON}
+
+Game "Бліц-квіз" (speed trivia). The TV shows a question with four answer options; players race to tap the right one on their phones. The faster a correct answer, the more points — so questions must be readable in a few seconds.
+
+What makes a great item:
+- The correct answer is TRUE and unambiguous: exactly one option is right, and the three wrong options are definitely wrong. Include only facts you are confident about; skip anything disputed, outdated or that changes often (records, current office holders, recent rankings).
+- Short: the question is at most 120 characters, each option at most ${QUIZ_OPTION_MAX} characters (ideally 1–3 words).
+- "wrong": exactly 3 believable wrong options of the same type as the answer (all cities, all years, all animals…), so the right one does not stand out by form or length.
+- A mix of difficulty: mostly "I think I know this!" questions, some easy, a few tricky. Occasional "Що з цього НЕ…" questions are welcome.
+- "category": one or two words (e.g. "Географія", "Україна", "Їжа", "Кіно").
+- "note": a short source or explanation (in Ukrainian) so an editor can verify quickly.
+- Vary categories across items; Ukrainian topics are especially welcome.
+
+${audience(input.pack)}`;
+  return { system, schema: QuizSchema };
+}
+
 function userMessage(input: GenerateInput) {
   const parts = [`Write ${input.count} new items for the pack "${input.pack.title}".`];
   if (input.pack.description) parts.push(`Pack description: ${input.pack.description}`);
@@ -107,7 +137,7 @@ function userMessage(input: GenerateInput) {
 /** Генерація через Claude API */
 export const claudeGenerator: DraftGenerator = async (input) => {
   const count = Math.max(1, Math.min(GENERATE_MAX, Math.round(input.count)));
-  const { system, schema } = input.pack.game === "bluff" ? bluffPrompt(input) : duelPrompt(input);
+  const { system, schema } = input.pack.game === "bluff" ? bluffPrompt(input) : input.pack.game === "quiz" ? quizPrompt(input) : duelPrompt(input);
   let client: Anthropic;
   try {
     client = new Anthropic({ timeout: 5 * 60_000 });
@@ -123,7 +153,7 @@ export const claudeGenerator: DraftGenerator = async (input) => {
       fallbacks: "default",
       output_config: {
         // Для фактів важлива точність — думаємо ретельніше.
-        effort: input.pack.game === "bluff" ? "high" : "medium",
+        effort: input.pack.game === "duel" ? "medium" : "high",
         format: betaZodOutputFormat(schema),
       },
       system,

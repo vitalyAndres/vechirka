@@ -46,5 +46,24 @@ export function ItemPreview({ game, item }: { game: string; item: ItemView }) {
       </div>
     );
   }
+  if (game === "quiz") {
+    return (
+      <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <span className="rounded-md bg-grape px-1.5 text-xs font-black text-cream">{String(d.category)}</span>
+          <span className="font-bold">{String(d.text)}</span>
+        </div>
+        <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-sm">
+          <b className="text-mint">✓ {String(d.answer)}</b>
+          {list(d.wrong).map((w) => (
+            <span key={w} className="text-cream/55">
+              ✗ {w}
+            </span>
+          ))}
+        </div>
+        {d.note ? <div className="truncate text-xs text-cream/45">📎 {String(d.note)}</div> : null}
+      </div>
+    );
+  }
   return <pre className="text-xs">{JSON.stringify(d)}</pre>;
 }
