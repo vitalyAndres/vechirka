@@ -6,6 +6,7 @@ import { BLUFF_LIE_MAX } from "./bluff";
 import { DUEL_ANSWER_MAX } from "./duel";
 import { QUIZ_OPTION_MAX, type QuizQuestionData } from "./quiz";
 import { normalizeGuess, stemOf, type AliasLevel, type AliasWordData } from "./alias";
+import { parseNumber, type CloserQuestionData } from "./closer";
 
 export type ItemStatus = "draft" | "approved";
 export type ItemSource = "seed" | "manual" | "import" | "ai";
@@ -306,11 +307,51 @@ export const aliasSpec: GameContentSpec<AliasWordData> = {
   summary: (d) => `${d.word}: ${d.clues.join(" / ")}`,
 };
 
+// ---------- «Ближче до правди» ----------
+
+export const closerSpec: GameContentSpec<CloserQuestionData> = {
+  game: "closer",
+  itemName: "питання",
+  fields: [
+    { key: "category", label: "Категорія", type: "text", required: true, max: 30, placeholder: "Тіло людини" },
+    { key: "text", label: "Питання", type: "textarea", required: true, max: 160, placeholder: "Скільки кісток у тілі дорослої людини?" },
+    { key: "answer", label: "Відповідь (число)", type: "text", required: true, max: 20, placeholder: "206", hint: "Лише число: 206, 71, -89,2, 4,6" },
+    {
+      key: "unit",
+      label: "Одиниця",
+      type: "text",
+      max: 12,
+      placeholder: "%",
+      hint: "%, м, км, кг, °C, рік… Порожньо — просто число. Для «рік» число пишеться без пробілів",
+    },
+    { key: "note", label: "Пояснення / джерело", type: "text", max: 200, hint: "Показується на екрані після відповіді" },
+  ],
+  csvColumns: ["category", "text", "answer", "unit", "note"],
+  validate(raw) {
+    const category = str(raw.category);
+    const text = str(raw.text);
+    const answer = typeof raw.answer === "number" ? raw.answer : parseNumber(str(raw.answer));
+    const unit = str(raw.unit);
+    const note = str(raw.note);
+    if (!category) return { ok: false, error: "Вкажіть категорію" };
+    if (category.length > 30) return { ok: false, error: "Категорія задовга (до 30 символів)" };
+    if (!text) return { ok: false, error: "Вкажіть питання" };
+    if (text.length > 160) return { ok: false, error: "Питання задовге (до 160 символів)" };
+    if (answer === null || !Number.isFinite(answer)) return { ok: false, error: "Відповідь має бути числом (наприклад 206 або 4,6)" };
+    if (unit.length > 12) return { ok: false, error: "Одиниця задовга (до 12 символів)" };
+    if (unit === "%" && (answer < 0 || answer > 100)) return { ok: false, error: "Відсоток має бути від 0 до 100" };
+    if (note.length > 200) return { ok: false, error: "Пояснення задовге (до 200 символів)" };
+    return { ok: true, data: { category, text, answer, unit, note } };
+  },
+  summary: (d) => `${d.text} → ${d.answer}${d.unit ? " " + d.unit : ""}`,
+};
+
 export const CONTENT_SPECS: Record<string, GameContentSpec<any>> = {
   bluff: bluffSpec,
   duel: duelSpec,
   quiz: quizSpec,
   alias: aliasSpec,
+  closer: closerSpec,
 };
 
 // ---------- Адмін API: допоміжні типи ----------

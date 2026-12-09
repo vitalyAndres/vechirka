@@ -7,3 +7,4 @@ export * from "./hockey";
 export * from "./quiz";
 export * from "./chapaev";
 export * from "./alias";
+export * from "./closer";

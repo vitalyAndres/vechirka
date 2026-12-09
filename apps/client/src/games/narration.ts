@@ -5,6 +5,9 @@
  */
 import {
   ALIAS_LEVELS,
+  CLOSER_TWISTS,
+  isYearUnit,
+  type CloserPublic,
   QUIZ_TWISTS,
   type AliasPublic,
   type BluffPublic,
@@ -214,6 +217,67 @@ export function aliasLine(g: AliasPublic, byId: Names): Line | null {
     }
     case "scores":
       return r ? { key: `scores-${r.number}`, text: "Підсумки раунду." } : null;
+    default:
+      return null;
+  }
+}
+
+// ---------- «Ближче до правди» ----------
+
+const UNIT_WORDS: Record<string, string> = {
+  м: "метрів",
+  км: "кілометрів",
+  кг: "кілограмів",
+  т: "тонн",
+  л: "літрів",
+  с: "секунд",
+  хв: "хвилин",
+  год: "годин",
+  "міс.": "місяців",
+  "м/с": "метрів за секунду",
+  "тис. км": "тисяч кілометрів",
+  "тис. км/с": "тисяч кілометрів за секунду",
+  "тис. км²": "тисяч квадратних кілометрів",
+  "млн років": "мільйонів років",
+  "млрд років": "мільярдів років",
+};
+
+/** Число для озвучки: «мінус 89,2 градусів», «71 відсотків» (браузер сам узгодить як зможе) */
+export function sayNumber(n: number, unit: string) {
+  const abs = Math.abs(n);
+  const num = `${n < 0 ? "мінус " : ""}${String(Math.round(abs * 1000) / 1000).replace(".", ",")}`;
+  const u = unit.trim();
+  if (!u || isYearUnit(u)) return num;
+  if (u === "%") return `${num} %`;
+  if (u === "°C") return `${num} °C`;
+  return `${num} ${UNIT_WORDS[u] ?? u}`;
+}
+
+export function closerLine(g: CloserPublic, byId: Names): Line | null {
+  switch (g.phase) {
+    case "intro":
+      return { key: "intro", text: "Ближче до правди! Відповідь на кожне питання — число. Вводьте його на телефоні: хто найближче, той отримує корону." };
+    case "twist":
+      return g.twist ? { key: `twist-${g.index}`, text: `${g.twist === "sabotage" || g.twist === "theft" || g.twist === "sniper" ? "Підлянка!" : "Фішечка!"} ${CLOSER_TWISTS[g.twist].title}. ${CLOSER_TWISTS[g.twist].text}` } : null;
+    case "sabotage":
+      if (g.victim) return { key: `victim-${g.index}`, text: `Жертва пастки — ${name(byId, g.victim)}!` };
+      return { key: `sab-${g.index}`, text: `${name(byId, g.saboteur)}, обирай жертву.` };
+    case "question":
+      return g.question ? { key: `q-${g.index}`, text: g.question.text } : null;
+    case "reveal": {
+      const r = g.reveal;
+      if (!r) return null;
+      const answer = `Правильна відповідь — ${sayNumber(r.answer, r.unit)}.`;
+      let who = "";
+      if (!r.winners.length) who = " Ніхто не відповів!";
+      else if (r.burned) who = " Але помилка завелика — корона згоріла!";
+      else if (r.exact.length) who = ` ${list(byId, r.exact)} — в яблучко!`;
+      else who = ` ${pick(["Найближче —", "Корона для:", "Найточніше —"])} ${list(byId, r.winners)}.`;
+      if (r.theft) who += ` І ${name(byId, r.theft.to)} краде бали в лідера!`;
+      return { key: `rv-${r.index}`, text: answer + who };
+    }
+    case "scores":
+      return { key: `scores-${g.index}`, text: pick(["Подивимось на рахунок.", "Хто в кого скільки корон?", "Проміжний рахунок."]) };
     default:
       return null;
   }

@@ -14,6 +14,7 @@ import { BLUFF_QUESTIONS } from "../games/bluff/content.ts";
 import { DUEL_PROMPTS, SHOWDOWN_PROMPTS } from "../games/duel/content.ts";
 import { QUIZ_QUESTIONS } from "../games/quiz/content.ts";
 import { ALIAS_WORDS } from "../games/alias/content.ts";
+import { CLOSER_QUESTIONS } from "../games/closer/content.ts";
 
 export interface ContentItem<T = any> {
   id: string;
@@ -132,6 +133,15 @@ export class ContentStore {
         fill: (packId, now) => {
           for (const w of ALIAS_WORDS) {
             const { id, ...data } = w;
+            this.insertItem(packId, data, "approved", "seed", id, now);
+          }
+        },
+      },
+      closer: {
+        description: "Стартові питання з відповіддю-числом. Відповіді варто перевірити перед грою.",
+        fill: (packId, now) => {
+          for (const q of CLOSER_QUESTIONS) {
+            const { id, ...data } = q;
             this.insertItem(packId, data, "approved", "seed", id, now);
           }
         },

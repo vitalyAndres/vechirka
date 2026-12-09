@@ -50,6 +50,18 @@ const AliasSchema = z.object({
   ),
 });
 
+const CloserSchema = z.object({
+  items: z.array(
+    z.object({
+      category: z.string(),
+      text: z.string(),
+      answer: z.number(),
+      unit: z.string(),
+      note: z.string(),
+    }),
+  ),
+});
+
 const QuizSchema = z.object({
   items: z.array(
     z.object({
@@ -152,6 +164,25 @@ ${audience(input.pack)}`;
   return { system, schema: AliasSchema };
 }
 
+function closerPrompt(input: GenerateInput) {
+  const system = `${COMMON}
+
+Game "Ближче до правди" (estimation). The TV shows a question whose answer is a single number; every player types their guess on the phone, and whoever is closest wins the round. Nobody is expected to know the exact answer — the fun is in estimating.
+
+What makes a great item:
+- The answer is ONE well-established number from reliable reference sources: physical constants, geography, history dates, biology, records that no longer change, well-known statistics. Include only numbers you are confident about; skip anything disputed, outdated or changing (current population, prices, live records).
+- "answer": a plain number (e.g. 206, 71, -89.2, 4.6). Round sensibly when the source is approximate, and say "приблизно" in the note.
+- "unit": a short unit shown next to the number: "%", "м", "км", "кг", "°C", "років", "рік" (for "in which year" questions), "тис. км", "млн років"… Empty string for a plain count. For percentages the answer is between 0 and 100.
+- The question makes the unit obvious, is at most 140 characters, and asks for exactly one number ("Скільки…", "Який відсоток…", "У якому році…", "Яка висота… в метрах?").
+- Surprising answers are the best: things people think they know but usually misjudge by a lot. Mix scales — small counts, percentages, big numbers, years.
+- "category": one or two words (e.g. "Космос", "Тіло людини", "Україна", "Тварини").
+- "note": one short sentence in Ukrainian that is shown after the reveal: a fun context or clarification, and the source if useful. At most 180 characters.
+- Vary categories; Ukrainian topics are welcome.
+
+${audience(input.pack)}`;
+  return { system, schema: CloserSchema };
+}
+
 function userMessage(input: GenerateInput) {
   const parts = [`Write ${input.count} new items for the pack "${input.pack.title}".`];
   if (input.pack.description) parts.push(`Pack description: ${input.pack.description}`);
@@ -172,6 +203,7 @@ export const claudeGenerator: DraftGenerator = async (input) => {
     bluff: bluffPrompt,
     quiz: quizPrompt,
     alias: aliasPrompt,
+    closer: closerPrompt,
     duel: duelPrompt,
   };
   const { system, schema } = (prompts[input.pack.game] ?? duelPrompt)(input);

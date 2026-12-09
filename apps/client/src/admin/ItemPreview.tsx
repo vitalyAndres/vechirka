@@ -1,4 +1,4 @@
-import type { ItemView } from "@vechirka/shared";
+import { formatWithUnit, type ItemView } from "@vechirka/shared";
 import { QuestionText } from "../components/Question";
 
 const list = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
@@ -81,6 +81,19 @@ export function ItemPreview({ game, item }: { game: string; item: ItemView }) {
             </li>
           ))}
         </ol>
+        {d.note ? <div className="truncate text-xs text-cream/45">📎 {String(d.note)}</div> : null}
+      </div>
+    );
+  }
+  if (game === "closer") {
+    const n = typeof d.answer === "number" ? d.answer : Number(d.answer);
+    return (
+      <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <span className="rounded-md bg-grape px-1.5 text-xs font-black text-cream">{String(d.category)}</span>
+          <span className="font-bold">{String(d.text)}</span>
+        </div>
+        <b className="font-display text-lg text-mint">= {formatWithUnit(n, String(d.unit ?? ""))}</b>
         {d.note ? <div className="truncate text-xs text-cream/45">📎 {String(d.note)}</div> : null}
       </div>
     );

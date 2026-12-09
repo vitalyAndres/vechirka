@@ -86,6 +86,18 @@ export const GAMES: GameInfo[] = [
     available: true,
     emoji: "🦘",
   },
+  {
+    id: "closer",
+    title: "Ближче до правди",
+    tagline: "Вгадай число — хто ближче, той і правий",
+    description:
+      "Скільки кісток у людини? Який відсоток Землі вкритий водою? Усі одночасно вводять число на телефонах, корону отримує найближчий. Іноді трапляються фішечки й підлянки.",
+    minPlayers: 2,
+    maxPlayers: 8,
+    minutes: 8,
+    available: true,
+    emoji: "🎯",
+  },
 ];
 
 export function getGame(id: string): GameInfo | undefined {
