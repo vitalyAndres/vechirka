@@ -9,6 +9,7 @@ import { FinalPlayer } from "../Final";
 import { Watch } from "../common";
 import type { PlayerGameProps } from "../types";
 import { SIDE_COLOR, SIDE_NAME } from "./Rink";
+import { useWakeLock } from "../../lib/useWakeLock";
 import { tiltBlocker, useTilt, type TiltStatus } from "./useTilt";
 
 type Mode = "touch" | "tilt";
@@ -352,29 +353,3 @@ function TiltPad({ tilt, side }: { tilt: ReturnType<typeof useTilt>; side: Hocke
     </div>
   );
 }
-
-/** Екран не гасне, поки граєш */
-function useWakeLock() {
-  useEffect(() => {
-    let lock: { release: () => Promise<void> } | null = null;
-    let alive = true;
-    const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } };
-    const get = () =>
-      nav.wakeLock
-        ?.request("screen")
-        .then((l) => {
-          if (alive) lock = l;
-          else void l.release();
-        })
-        .catch(() => {});
-    void get();
-    const onVis = () => document.visibilityState === "visible" && get();
-    document.addEventListener("visibilitychange", onVis);
-    return () => {
-      alive = false;
-      document.removeEventListener("visibilitychange", onVis);
-      void lock?.release().catch(() => {});
-    };
-  }, []);
-}
-

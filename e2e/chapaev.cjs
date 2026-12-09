@@ -1,0 +1,115 @@
+// «Чапаєв»: ТВ + телефони. Бот на телефоні тягне свою шашку «від» найближчої чужої і відпускає.
+// Кількість гравців: PLAYERS=2 (дуель) або 3–8. Сервер краще запускати з GAME_SPEED=2.
+const { chromium, devices } = require('playwright');
+const S = process.argv[2] ?? require('os').tmpdir();
+const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
+const N = Number(process.env.PLAYERS ?? 3);
+const TAG = N === 2 ? 'duo' : 'ffa';
+
+(async () => {
+  const browser = await chromium.launch();
+  const errors = [];
+  const host = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  host.on('pageerror', (e) => errors.push('host: ' + e.message));
+  await host.goto(`${BASE}/host`);
+  await host.waitForSelector('text=Заходьте з телефонів');
+  const code = (await host.locator('section .h-24').allInnerTexts()).join('').trim();
+
+  const names = ['Оля', 'Петро', 'Марта', 'Іван', 'Соня', 'Тарас', 'Ліна', 'Богдан'].slice(0, N);
+  const phones = [];
+  for (const n of names) {
+    const p = await (await browser.newContext({ ...devices['iPhone 13'] })).newPage();
+    p.on('pageerror', (e) => errors.push(n + ': ' + e.message));
+    await p.goto(`${BASE}/?code=${code}`);
+    await p.fill('input[autocomplete=nickname]', n);
+    await p.click('text=Погнали!');
+    await p.waitForSelector('text=Ти в грі!');
+    phones.push(p);
+  }
+  await phones[0].click('text=Чапаєв');
+  await phones[0].click('text=Всі в зборі');
+  await host.waitForSelector('text=Чапаєв');
+  await host.waitForTimeout(1200);
+  await host.screenshot({ path: `${S}/chapaev-${TAG}-01-intro.png` });
+  await phones[1].screenshot({ path: `${S}/chapaev-${TAG}-01-phone-intro.png` });
+  await host.waitForSelector('text=Раунд 1', { timeout: 15000 });
+  await host.waitForTimeout(700);
+  await host.screenshot({ path: `${S}/chapaev-${TAG}-02-round.png` });
+
+  const center = (b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+  let shots = 0;
+  let shotsShown = false;
+  let resultShown = false;
+  let roundEnds = 0;
+  const deadline = Date.now() + 240_000;
+  while (Date.now() < deadline) {
+    if (await host.locator('text=Ще раз!').count()) break;
+    if (!roundEnds && (await host.locator('text=/виграє раунд!|^Нічия$/').count())) {
+      roundEnds++;
+      await host.waitForTimeout(500);
+      await host.screenshot({ path: `${S}/chapaev-${TAG}-06-round-end.png` });
+    }
+    if (!resultShown && (await host.locator('text=/збиває шашку|дуплет/').count())) {
+      resultShown = true;
+      await host.screenshot({ path: `${S}/chapaev-${TAG}-05-result.png` });
+    }
+    let shooter = null;
+    for (const p of phones) if (await p.locator('[data-testid=phone-board][data-interactive="1"]').count()) shooter = p;
+    if (!shooter) {
+      await host.waitForTimeout(150);
+      continue;
+    }
+    const svg = await shooter.locator('[data-testid=phone-board]').boundingBox();
+    const unit = svg.width / 1060;
+    const mine = [];
+    const theirs = [];
+    for (const el of await shooter.locator('[data-disc]').all()) {
+      const c = center(await el.locator('circle').last().boundingBox());
+      ((await el.getAttribute('data-own')) === '1' ? mine : theirs).push(c);
+    }
+    if (!mine.length || !theirs.length) {
+      await host.waitForTimeout(150);
+      continue;
+    }
+    let best = null;
+    for (const m of mine)
+      for (const t of theirs) {
+        const d = Math.hypot(t.x - m.x, t.y - m.y);
+        if (!best || d < best.d) best = { d, m, t };
+      }
+    const dx = (best.t.x - best.m.x) / best.d;
+    const dy = (best.t.y - best.m.y) / best.d;
+    const jitter = (Math.random() - 0.5) * 0.12;
+    const ax = dx * Math.cos(jitter) - dy * Math.sin(jitter);
+    const ay = dx * Math.sin(jitter) + dy * Math.cos(jitter);
+    const pull = (30 + (0.75 + Math.random() * 0.25) * 340) * unit;
+    await shooter.mouse.move(best.m.x, best.m.y);
+    await shooter.mouse.down();
+    for (let k = 1; k <= 6; k++) {
+      await shooter.mouse.move(best.m.x - ax * pull * (k / 6), best.m.y - ay * pull * (k / 6));
+      await shooter.waitForTimeout(40);
+    }
+    if (!shotsShown) {
+      shotsShown = true;
+      await host.waitForTimeout(250);
+      await host.screenshot({ path: `${S}/chapaev-${TAG}-03-aim.png` });
+      await shooter.screenshot({ path: `${S}/chapaev-${TAG}-03-phone-aim.png` });
+    }
+    await shooter.mouse.up();
+    shots++;
+    if (shots === 1) {
+      await host.waitForTimeout(350);
+      await host.screenshot({ path: `${S}/chapaev-${TAG}-04-rolling.png` });
+      await phones.find((p) => p !== shooter).screenshot({ path: `${S}/chapaev-${TAG}-04-phone-watch.png` });
+    }
+    await host.waitForTimeout(400);
+  }
+  await host.waitForTimeout(3500);
+  await host.screenshot({ path: `${S}/chapaev-${TAG}-07-final.png` });
+  await phones[0].screenshot({ path: `${S}/chapaev-${TAG}-07-phone-final.png` });
+  const finished = (await host.locator('text=Ще раз!').count()) > 0;
+  console.log(`гравців: ${N} | ударів: ${shots} | фінал: ${finished ? 'так' : 'НІ'}`);
+  console.log('errors:', errors.length ? errors.join('\n') : 'none');
+  await browser.close();
+  process.exit(errors.length || !finished ? 1 : 0);
+})();

@@ -62,6 +62,18 @@ export const GAMES: GameInfo[] = [
     available: true,
     emoji: "⚡",
   },
+  {
+    id: "chapaev",
+    title: "Чапаєв",
+    tagline: "Клацни шашкою — збий чужі з дошки",
+    description:
+      "Шашки на великому екрані, приціл — на телефоні: відтягни й відпусти. Збив чужу шашку і втримався на дошці — б'єш ще раз. Удвох — дуель, компанією — усі проти всіх.",
+    minPlayers: 2,
+    maxPlayers: 8,
+    minutes: 10,
+    available: true,
+    emoji: "⚫",
+  },
 ];
 
 export function getGame(id: string): GameInfo | undefined {
