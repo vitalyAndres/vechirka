@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import type { ChapaevPublic, ChapaevSeat } from "@vechirka/shared";
+import { CHAPAEV_TWISTS, type ChapaevPublic, type ChapaevSeat, type ChapaevTwist } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import { chapaevLine } from "../narration";
@@ -26,13 +26,13 @@ export function ChapaevHost({ room, state, players }: HostGameProps) {
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
 
   const avatars = Object.fromEntries(players.map((p) => [p.id, p.avatar]));
-  const dim = g.phase === "intro" || g.phase === "roundIntro" || g.phase === "roundEnd";
-  const overlayKey = g.phase === "result" ? `result-${g.shot}` : `${g.phase}-${g.round?.number}`;
+  const dim = g.phase === "intro" || g.phase === "roundIntro" || g.phase === "roundEnd" || g.phase === "twist";
+  const overlayKey = g.phase === "result" ? `result-${g.shot}` : g.phase === "twist" ? `twist-${g.shot}-${g.twist?.kind}` : `${g.phase}-${g.round?.number}`;
 
   return (
     <div className="flex min-h-0 flex-1 gap-6">
       <FitSquare>
-        <BoardCanvas room={room} discs={g.discs} seats={g.seats} avatars={avatars} turn={g.phase === "aim" ? g.turn : null} aim={g.phase === "aim" ? g.aim : null} dim={dim} />
+        <BoardCanvas room={room} discs={g.discs} seats={g.seats} avatars={avatars} turn={g.phase === "aim" ? g.turn : null} aim={g.phase === "aim" ? g.aim : null} dim={dim} twist={g.twist} />
         <AnimatePresence mode="wait">
           <motion.div
             key={overlayKey}
@@ -44,6 +44,7 @@ export function ChapaevHost({ room, state, players }: HostGameProps) {
           >
             {g.phase === "intro" && <Intro g={g} count={players.length} />}
             {g.phase === "roundIntro" && <RoundIntro g={g} />}
+            {g.phase === "twist" && g.twist && <TwistCard twist={g.twist} byId={byId} />}
             {g.phase === "result" && <ShotToast g={g} byId={byId} />}
             {g.phase === "roundEnd" && <RoundEnd g={g} byId={byId} />}
           </motion.div>
@@ -90,6 +91,10 @@ function useHostSounds(g: ChapaevPublic | null) {
     if (key === prev.current) return;
     prev.current = key;
     if (g.phase === "roundIntro") sfx.gong();
+    if (g.phase === "twist") {
+      if (g.twist && CHAPAEV_TWISTS[g.twist.kind].sneaky) sfx.boing();
+      else sfx.drumroll();
+    }
     if (g.phase === "result" && g.last?.knocked) {
       sfx.ding();
       if (g.last.knocked >= 2) burst({ x: 0.35, y: 0.45, power: 1.2 });
@@ -134,12 +139,26 @@ function SidePanel({ g, byId }: { g: ChapaevPublic; byId: Map<string, PlayerView
           >
             <Avatar avatar={turn.avatar} size={72} offline={!turn.connected} bob />
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-bold text-cream/60">{g.last?.again && g.last.by === g.turn ? "💥 Ще удар!" : "Б'є"}</div>
+              <div className="text-sm font-bold text-cream/60">Б'є</div>
               <div className="font-display truncate text-3xl font-black" style={{ color: seatColor(turnSeat) }}>
                 {turn.name}
               </div>
             </div>
             <Timer timer={g.timer} serverNow={g.serverNow} size={72} />
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {g.twist && (g.phase === "aim" || g.phase === "rolling") && (
+          <motion.div
+            key={`tw-${g.shot}-${g.twist.kind}`}
+            initial={{ scale: 0.8, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className={`sticker-sm flex items-center gap-3 px-4 py-2 ${CHAPAEV_TWISTS[g.twist.kind].sneaky ? "bg-buoy text-white" : "bg-grape text-cream"}`}
+          >
+            <span className="text-3xl">{CHAPAEV_TWISTS[g.twist.kind].emoji}</span>
+            <span className="font-display text-xl font-black">{CHAPAEV_TWISTS[g.twist.kind].title}</span>
           </motion.div>
         )}
         {g.phase === "rolling" && (
@@ -198,12 +217,13 @@ function Intro({ g, count }: { g: ChapaevPublic; count: number }) {
       <h1 className="font-display text-outline mb-5 text-5xl font-black text-sun">Чапаєв</h1>
       <ul className="flex flex-col gap-3 text-left text-xl font-bold">
         <li>📱 Твій хід — на телефоні: торкнись своєї шашки, відтягни назад, як рогатку, і відпусти.</li>
-        <li>💥 Збий чужі шашки з дошки. Збив і твоя шашка втрималась — б'єш ще раз!</li>
+        <li>💥 Збий чужі шашки з дошки. Б'ємо строго по черзі: один удар — і хід переходить далі.</li>
         {duo ? (
-          <li>⚔️ Дуель по 4 шашки: перемагає, хто першим виграє два раунди.</li>
+          <li>⚔️ Дуель, по 8 шашок: перемагає, хто першим виграє два раунди.</li>
         ) : (
-          <li>🌀 Усі проти всіх, по {g.discs.length ? Math.round(g.discs.length / count) : count <= 4 ? 3 : 2} шашки. Останній на дошці виграє раунд.</li>
+          <li>🌀 Усі проти всіх, по {g.discs.length ? Math.round(g.discs.length / count) : count <= 4 ? 5 : count <= 6 ? 4 : 3} шашки. Останній на дошці виграє раунд.</li>
         )}
+        <li>😈 Іноді перед ударом трапляються фішечки й підлянки: лід, протяг, бомба…</li>
         <li>⏱ Ударів у раунді обмаль — якщо скінчаться, перемагає той, у кого більше шашок.</li>
       </ul>
     </Card>
@@ -229,7 +249,10 @@ function ShotToast({ g, byId }: { g: ChapaevPublic; byId: Map<string, PlayerView
   const out = l.eliminated.map((id) => byId.get(id)?.name).filter(Boolean);
   let text: string;
   let cls = "bg-cream text-ink";
-  if (l.knocked >= 2) {
+  if (l.knocked >= 3) {
+    text = `🔥 ${who}: ${l.knocked} шашки одним ударом! +${l.points}`;
+    cls = "bg-sun text-ink";
+  } else if (l.knocked === 2) {
     text = `💥 ${who}: дуплет! +${l.points}`;
     cls = "bg-sun text-ink";
   } else if (l.knocked === 1) {
@@ -240,7 +263,7 @@ function ShotToast({ g, byId }: { g: ChapaevPublic; byId: Map<string, PlayerView
   return (
     <motion.div initial={{ y: 40 }} animate={{ y: 0 }} className="flex flex-col items-center gap-3 self-end">
       <div className={`sticker px-6 py-3 text-3xl font-black ${cls}`}>{text}</div>
-      {l.again && <div className="sticker-sm bg-buoy px-4 py-2 text-xl font-black text-white">Ще удар!</div>}
+      {l.twist === "golden" && l.knocked > 0 && <div className="sticker-sm bg-grape px-4 py-2 text-xl font-black text-cream">💰 Золотий удар: бали ×3</div>}
       {out.length > 0 && <div className="sticker-sm bg-night-3 px-4 py-2 text-xl font-black">☠️ Вибуває: {out.join(", ")}</div>}
     </motion.div>
   );
@@ -258,6 +281,45 @@ function RoundEnd({ g, byId }: { g: ChapaevPublic; byId: Map<string, PlayerView>
       <h2 className="font-display text-outline text-5xl font-black text-sun">{w ? `${w.name} виграє раунд!` : "Нічия"}</h2>
       {g.roundByShots && <p className="text-xl font-bold text-cream/80">Удари скінчились — {w ? "у переможця найбільше шашок" : "шашок і збитих порівну"}</p>}
       <p className="text-xl font-bold text-cream/70">{last ? "Це був останній раунд — рахуємо бали…" : "Розставляємо шашки заново…"}</p>
+    </Card>
+  );
+}
+
+function TwistCard({ twist, byId }: { twist: ChapaevTwist; byId: Map<string, PlayerView> }) {
+  const t = CHAPAEV_TWISTS[twist.kind];
+  const p = byId.get(twist.player);
+  const victim = byId.get(twist.victim ?? "");
+  useEffect(() => {
+    burst({ x: 0.35, y: 0.4, power: 1 });
+  }, []);
+  return (
+    <Card className="flex flex-col items-center gap-3">
+      <motion.div
+        initial={{ y: -30, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        className={`font-display rounded-full px-6 py-1.5 text-2xl font-black tracking-widest uppercase ${t.sneaky ? "bg-buoy text-white" : "bg-grape text-cream"}`}
+      >
+        {t.sneaky ? "😈 Підлянка!" : "⚡ Фішечка!"}
+      </motion.div>
+      <motion.div
+        initial={{ scale: 0, rotate: 200 }}
+        animate={{ scale: 1, rotate: 0 }}
+        transition={{ type: "spring", stiffness: 160, damping: 12, delay: 0.2 }}
+        className="text-[7rem] leading-none"
+      >
+        {t.emoji}
+      </motion.div>
+      <motion.h2 initial={{ scale: 2, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.45 }} className="font-display text-outline text-6xl font-black text-sun">
+        {t.title}
+      </motion.h2>
+      <p className="text-2xl font-bold">{t.text}</p>
+      {twist.kind === "target" && victim && <p className="text-xl font-black text-cream/80">Мішень — шашка гравця {victim.name}</p>}
+      {p && (
+        <div className="mt-1 flex items-center gap-3">
+          <Avatar avatar={p.avatar} size={56} bob />
+          <span className="font-display text-2xl font-black">Б'є {p.name}</span>
+        </div>
+      )}
     </Card>
   );
 }

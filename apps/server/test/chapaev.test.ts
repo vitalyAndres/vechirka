@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BOARD, CHAPAEV_POINTS, type ChapaevPublic, type ChapaevTrack } from "@vechirka/shared";
+import { BOARD, CHAPAEV_POINTS, CHAPAEV_TWIST_FX, type ChapaevPublic, type ChapaevTrack } from "@vechirka/shared";
 import { simulateShot } from "../src/games/chapaev/physics.ts";
-import { ChapaevGame, chapaevPlan, CHAPAEV_TIMING } from "../src/games/chapaev/ChapaevGame.ts";
+import { ChapaevGame, chapaevPlan, planChapaevTwists, CHAPAEV_TIMING } from "../src/games/chapaev/ChapaevGame.ts";
 import { fakeContext } from "./fakeContext.ts";
 
 const S = BOARD.size;
@@ -49,8 +49,28 @@ test("фізика: шашки не перетинаються, а вже зби
   }
 });
 
-test("план: шашок мало, компанією — усі проти всіх", () => {
-  assert.deepEqual([2, 3, 4, 5, 8].map((n) => chapaevPlan(n).discs), [4, 3, 3, 2, 2]);
+test("фізика: на льоду шашка їде далі, вітер зносить убік, бомба розкидає сусідів", () => {
+  const base = simulateShot([{ x: 500, y: 900, alive: true }], 0, 0, -BOARD.maxSpeed * 0.3);
+  const ice = simulateShot([{ x: 500, y: 900, alive: true }], 0, 0, -BOARD.maxSpeed * 0.3, { friction: CHAPAEV_TWIST_FX.ice });
+  assert.ok(900 - ice.bodies[0].y > (900 - base.bodies[0].y) * 1.8, "на льоду вдвічі далі");
+  const wind = simulateShot([{ x: 500, y: 900, alive: true }], 0, 0, -BOARD.maxSpeed * 0.3, { wind: { x: CHAPAEV_TWIST_FX.wind, y: 0 } });
+  assert.ok(wind.bodies[0].x > 540, `вітер зніс вправо: ${wind.bodies[0].x}`);
+  const discs = [
+    { x: 500, y: 800, alive: true },
+    { x: 500, y: 500, alive: true },
+    { x: 380, y: 450, alive: true },
+    { x: 620, y: 450, alive: true },
+  ];
+  const plain = simulateShot(discs, 0, 0, -BOARD.maxSpeed * 0.5);
+  const bomb = simulateShot(discs, 0, 0, -BOARD.maxSpeed * 0.5, { bomb: true });
+  assert.equal(plain.boom, undefined);
+  assert.ok(bomb.boom && bomb.boom[0] > 0);
+  assert.ok(bomb.bodies[2].x < 300 || !bomb.bodies[2].live, "ліву шашку відкинуло");
+  assert.ok(bomb.bodies[3].x > 700 || !bomb.bodies[3].live, "праву шашку відкинуло");
+});
+
+test("план: шашок більше, компанією — усі проти всіх", () => {
+  assert.deepEqual([2, 3, 4, 5, 6, 7, 8].map((n) => chapaevPlan(n).discs), [8, 5, 5, 4, 4, 3, 3]);
   assert.equal(chapaevPlan(2).mode, "duo");
   assert.equal(chapaevPlan(6).mode, "ffa");
   assert.equal(chapaevPlan(6).rounds, 2);
@@ -70,8 +90,24 @@ function aimAtNearest(pub: ChapaevPublic, power = 1) {
   return { t: "shoot" as const, disc, dx, dy, power };
 }
 
+test("фішечки: не на початку раунду, не частіше ніж кожен круг; примусові — через удар", () => {
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const n of [2, 3, 4, 6, 8]) {
+    const plan = chapaevPlan(n);
+    for (let k = 0; k < 30; k++) {
+      const at = planChapaevTwists(plan.shots, n, rnd, "");
+      assert.ok(at.length >= 2 && at.length <= 3, `n=${n}: ${at}`);
+      assert.ok(at.every((x) => x >= n && x < plan.shots - 1));
+      const sorted = [...at].sort((a, b) => a - b);
+      for (let i = 1; i < sorted.length; i++) assert.ok(sorted[i] - sorted[i - 1] >= n, `n=${n}: ${at}`);
+    }
+  }
+  assert.deepEqual(planChapaevTwists(10, 3, rnd, "bomb").slice(0, 3), [1, 3, 5]);
+});
+
 test("розстановка: дуель — ряди один навпроти одного; компанія — по колу, нікого не перетинає", () => {
-  for (const n of [2, 3, 5, 8]) {
+  for (const n of [2, 3, 4, 5, 6, 7, 8]) {
     const f = fakeContext<ChapaevPublic, never>(Array.from({ length: n }, (_, i) => `Гравець ${i}`));
     const game = new ChapaevGame(f.ctx);
     game.start();
@@ -85,14 +121,14 @@ test("розстановка: дуель — ряди один навпроти 
   }
 });
 
-test("дуель: збив — б'єш знову, очки за шашки, раунд до останньої шашки, гра до двох перемог", () => {
+test("дуель: б'ють строго по черзі, очки за шашки, гра до двох перемог", () => {
   const f = fakeContext<ChapaevPublic, never>(["Оля", "Петро"]);
   const game = new ChapaevGame(f.ctx);
   game.start();
   f.until("aim");
-  let sawAgain = false;
   let rounds = 0;
-  for (let i = 0; i < 400 && f.pub.phase !== "final"; i++) {
+  let shotPoints = 0;
+  for (let i = 0; i < 2000 && f.pub.phase !== "final"; i++) {
     if (f.pub.phase === "aim") {
       const before = f.pub.turn;
       game.onAction(before!, aimAtNearest(f.pub, 0.9));
@@ -100,12 +136,11 @@ test("дуель: збив — б'єш знову, очки за шашки, р�
       const track = f.frames.at(-1) as ChapaevTrack;
       assert.equal(track.shot, f.pub.shot);
       f.advance(track.frames.length * track.step + 200);
-      if (f.pub.last?.again) {
-        sawAgain = true;
-        if (f.pub.phase === "result") {
-          f.advance(CHAPAEV_TIMING.result + 10);
-          assert.equal(f.pub.turn, before, "той самий гравець б'є ще раз");
-        }
+      shotPoints += f.pub.last!.points;
+      if (f.pub.phase === "result") {
+        f.advance(CHAPAEV_TIMING.result + 10);
+        if (f.pub.phase === "twist") f.advance(CHAPAEV_TIMING.twist + 10);
+        if (f.pub.phase === "aim") assert.notEqual(f.pub.turn, before, "хід перейшов");
       }
     } else if (f.pub.phase === "roundEnd") {
       rounds++;
@@ -113,14 +148,14 @@ test("дуель: збив — б'єш знову, очки за шашки, р�
     } else f.advance(100);
   }
   assert.equal(f.pub.phase, "final");
-  assert.ok(sawAgain, "хоч раз був повторний удар");
   assert.ok(rounds >= 2 && rounds <= 3);
   const champ = Object.entries(f.pub.wins).find(([, w]) => w === 2);
   assert.ok(champ, "хтось виграв два раунди");
   const knocked = Object.values(f.pub.stats).reduce((s, x) => s + x.knocked, 0);
   const total = Object.values(f.scores).reduce((s, x) => s + x, 0);
   const wins = Object.values(f.pub.wins).reduce((s, x) => s + x, 0);
-  assert.equal(total, knocked * CHAPAEV_POINTS.knock + wins * CHAPAEV_POINTS.roundWin);
+  assert.ok(shotPoints >= knocked * CHAPAEV_POINTS.knock);
+  assert.equal(total, shotPoints + wins * CHAPAEV_POINTS.roundWin);
   game.dispose();
 });
 
@@ -160,7 +195,7 @@ test("час на удар вийшов або гравця нема — хід 
   assert.notEqual(f.pub.turn, second);
   f.players.find((p) => p.id === second)!.connected = true;
   // Ніхто не б'є — раунд закінчується без переможця (у всіх порівну)
-  for (let i = 0; i < 100 && f.pub.phase !== "roundEnd"; i++) f.advance(CHAPAEV_TIMING.aim);
+  for (let i = 0; i < 3000 && f.pub.phase !== "roundEnd"; i++) f.advance(1000);
   assert.equal(f.pub.phase, "roundEnd");
   assert.equal(f.pub.roundByShots, true);
   assert.equal(f.pub.roundWinner, null);
@@ -173,7 +208,7 @@ test("усі проти всіх: вибуття, місця і бали за д
   const game = new ChapaevGame(f.ctx);
   game.start();
   f.until("aim");
-  for (let i = 0; i < 300 && f.pub.phase !== "roundEnd"; i++) {
+  for (let i = 0; i < 1500 && f.pub.phase !== "roundEnd"; i++) {
     if (f.pub.phase === "aim") game.onAction(f.pub.turn!, aimAtNearest(f.pub, 1));
     f.advance(200);
   }
@@ -185,11 +220,82 @@ test("усі проти всіх: вибуття, місця і бали за д
     const second = f.pub.seats.filter((s) => s.place === 2);
     for (const s of second) assert.ok((f.scores[s.id] ?? 0) >= CHAPAEV_POINTS.second);
   }
-  for (let i = 0; i < 600 && (f.pub.phase as string) !== "final"; i++) {
+  for (let i = 0; i < 3000 && (f.pub.phase as string) !== "final"; i++) {
     if ((f.pub.phase as string) === "aim") game.onAction(f.pub.turn!, aimAtNearest(f.pub, 1));
     f.advance(200);
   }
   assert.equal(f.pub.phase, "final");
   assert.equal(f.pub.round!.number, 2);
+  game.dispose();
+});
+
+/** Гра з примусовими фішечками: перша — на другому ударі */
+function withTwists(kinds: string, names = ["А", "Б", "В"]) {
+  process.env.CHAPAEV_TWISTS = kinds;
+  const f = fakeContext<ChapaevPublic, never>(names);
+  const game = new ChapaevGame(f.ctx);
+  delete process.env.CHAPAEV_TWISTS;
+  game.start();
+  f.until("aim");
+  // Перший удар — повз, щоб нічого не збити
+  const t = f.pub.turn!;
+  f.advance(CHAPAEV_TIMING.aim + 10);
+  assert.notEqual(f.pub.turn, t);
+  assert.equal(f.pub.phase, "twist");
+  return { f, game };
+}
+
+test("підлянки «Задом наперед» і «Ватні руки»: напрям навпаки, сила не більше половини", () => {
+  const { f, game } = withTwists("mirror,weak");
+  assert.equal(f.pub.twist!.kind, "mirror");
+  assert.equal(f.pub.twist!.player, f.pub.turn);
+  f.advance(CHAPAEV_TIMING.twist + 10);
+  assert.equal(f.pub.phase, "aim");
+  assert.equal(f.pub.twist!.kind, "mirror", "діє під час прицілу");
+  const mine = f.pub.discs.find((d) => d.owner === f.pub.turn && d.alive)!;
+  game.onAction(f.pub.turn!, { t: "aim", disc: mine.id, dx: 0, dy: 1, power: 0.9 });
+  assert.deepEqual(f.pub.aim, { disc: mine.id, dx: -0, dy: -1, power: 0.9 });
+  f.advance(CHAPAEV_TIMING.aim + 10);
+  // Пропуск удару — хід далі, наступна фішечка через удар
+  f.advance(CHAPAEV_TIMING.aim + 10);
+  assert.equal(f.pub.phase, "twist");
+  assert.equal(f.pub.twist!.kind, "weak");
+  f.advance(CHAPAEV_TIMING.twist + 10);
+  const m2 = f.pub.discs.find((d) => d.owner === f.pub.turn && d.alive)!;
+  game.onAction(f.pub.turn!, { t: "aim", disc: m2.id, dx: 1, dy: 0, power: 1 });
+  assert.equal(f.pub.aim!.power, CHAPAEV_TWIST_FX.weak);
+  game.dispose();
+});
+
+test("фішечки «Мішень», «Золотий удар» і «Бомба»", () => {
+  const { f, game } = withTwists("target,golden,bomb");
+  const tw = f.pub.twist!;
+  assert.equal(tw.kind, "target");
+  assert.ok(tw.victim && tw.victim !== tw.player);
+  const center = f.pub.discs.find((d) => d.alive && d.owner === tw.victim && Math.hypot(d.x - S / 2, d.y - S / 2) < 200);
+  assert.ok(center, "шашка жертви в центрі");
+  f.advance(CHAPAEV_TIMING.twist + 10);
+  // Наступний удар без фішечки, далі — золотий: б'ємо в упор, щоб точно збити
+  f.advance(CHAPAEV_TIMING.aim + 10);
+  f.advance(CHAPAEV_TIMING.aim + 10);
+  assert.equal(f.pub.twist?.kind, "golden");
+  f.advance(CHAPAEV_TIMING.twist + 10);
+  const shooter = f.pub.turn!;
+  const before = f.scores[shooter] ?? 0;
+  game.onAction(shooter, aimAtNearest(f.pub, 1));
+  const track = f.frames.at(-1) as ChapaevTrack;
+  f.advance(track.frames.length * track.step + 200);
+  const l = f.pub.last!;
+  assert.equal(l.twist, "golden");
+  assert.equal(l.points, l.knocked * CHAPAEV_POINTS.knock * CHAPAEV_TWIST_FX.golden);
+  assert.equal((f.scores[shooter] ?? 0) - before, l.points);
+  // Бомба
+  f.advance(CHAPAEV_TIMING.result + 10);
+  f.advance(CHAPAEV_TIMING.aim + 10);
+  assert.equal(f.pub.twist?.kind, "bomb");
+  f.advance(CHAPAEV_TIMING.twist + 10);
+  game.onAction(f.pub.turn!, aimAtNearest(f.pub, 1));
+  const t2 = f.frames.at(-1) as ChapaevTrack;
+  assert.ok(t2.boom, "вибух у траєкторії");
   game.dispose();
 });

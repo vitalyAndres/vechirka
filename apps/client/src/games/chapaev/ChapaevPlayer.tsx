@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import type { Room } from "@colyseus/sdk";
-import { AVATARS, BOARD, GameMsg, type ChapaevPublic, type ChapaevSeat } from "@vechirka/shared";
+import { AVATARS, BOARD, CHAPAEV_TWISTS, CHAPAEV_TWIST_FX, GameMsg, type ChapaevPublic, type ChapaevSeat } from "@vechirka/shared";
 import { useGamePublic, useCountdown } from "../../lib/useGame";
 import type { PlayerView } from "../../lib/types";
 import { buzz } from "../../lib/sfx";
@@ -63,8 +63,13 @@ function Banner({ g, me, byId, seat }: { g: ChapaevPublic; me: PlayerView; byId:
   if (g.phase === "roundIntro") {
     text = `Раунд ${g.round?.number}! Шашки на місцях`;
     cls = "bg-sun text-ink";
+  } else if (g.phase === "twist" && g.twist) {
+    const t = CHAPAEV_TWISTS[g.twist.kind];
+    text = g.twist.player === me.id ? `${t.emoji} ${t.sneaky ? "Підлянка" : "Фішечка"} для тебе: ${t.title}!` : `${t.emoji} ${t.title}! Б'є ${turn?.name ?? "…"}`;
+    cls = t.sneaky ? "bg-buoy text-white" : "bg-grape text-cream";
   } else if (g.phase === "aim" && g.turn === me.id) {
-    text = `${g.last?.again && g.last.by === me.id ? "💥 Ще удар! " : "Твій хід! "}${seconds} с`;
+    const t = g.twist ? CHAPAEV_TWISTS[g.twist.kind] : null;
+    text = `${t ? `${t.emoji} ${t.title} · ` : "Твій хід! "}${seconds} с`;
     cls = "bg-sun text-ink";
   } else if (g.phase === "aim") text = `Б'є ${turn?.name ?? "…"}`;
   else if (g.phase === "rolling") text = g.last?.by === me.id ? "💨 Летить — дивись на екран!" : "💨 Дивись на екран!";
@@ -188,6 +193,11 @@ function PhoneBoard({
   };
 
   const sel = drag ? g.discs[drag.disc] : null;
+  const kind = interactive ? g.twist?.kind : undefined;
+  // Куди насправді полетить шашка (з урахуванням підлянок)
+  const flip = kind === "mirror" ? -1 : 1;
+  const shown = drag ? { dx: drag.dx * flip, dy: drag.dy * flip, power: Math.min(kind === "weak" ? CHAPAEV_TWIST_FX.weak : 1, drag.power) } : null;
+  const hint = kind === "mirror" ? "🙃 Тягни ДО цілі!" : kind === "weak" ? "🐌 Сила — до 50%" : "Торкнись своєї шашки й тягни назад";
   const myColor = seatColor(seat);
   return (
     <svg
@@ -199,6 +209,7 @@ function PhoneBoard({
       onPointerCancel={() => setDrag(null)}
       data-testid="phone-board"
       data-interactive={interactive ? "1" : "0"}
+      data-twist={kind ?? ""}
     >
       <g ref={group} transform={`rotate(${rot} ${S / 2} ${S / 2})`}>
         <rect x={-24} y={-24} width={S + 48} height={S + 48} rx={30} fill="#5b3418" stroke="#0d0720" strokeWidth={8} />
@@ -226,18 +237,29 @@ function PhoneBoard({
               </g>
             );
           })}
-        {drag && sel && (
+        {g.twist?.kind === "ice" && <rect x={0} y={0} width={S} height={S} fill="#aae1ff" opacity={0.38} pointerEvents="none" />}
+        {g.twist?.kind === "wind" && g.twist.wind && (
+          <g pointerEvents="none" opacity={0.6} transform={`rotate(${(Math.atan2(g.twist.wind.y, g.twist.wind.x) * 180) / Math.PI} ${S / 2} ${S / 2})`}>
+            {[-300, 0, 300].map((y) => (
+              <g key={y}>
+                <line x1={S / 2 - 150} y1={S / 2 + y} x2={S / 2 + 110} y2={S / 2 + y} stroke="#fff8ec" strokeWidth={14} strokeLinecap="round" />
+                <polygon points={`${S / 2 + 160},${S / 2 + y} ${S / 2 + 100},${S / 2 + y - 36} ${S / 2 + 100},${S / 2 + y + 36}`} fill="#fff8ec" />
+              </g>
+            ))}
+          </g>
+        )}
+        {drag && sel && shown && (
           <g pointerEvents="none">
             {/* Гумка рогатки */}
             <line x1={sel.x} y1={sel.y} x2={drag.x} y2={drag.y} stroke="#0d0720" strokeWidth={10} strokeLinecap="round" opacity={0.6} />
             {/* Куди полетить */}
-            {drag.power > 0 && (
+            {shown.power > 0 && (
               <line
-                x1={sel.x + drag.dx * (R + 6)}
-                y1={sel.y + drag.dy * (R + 6)}
-                x2={sel.x + drag.dx * (R + 60 + drag.power * 420)}
-                y2={sel.y + drag.dy * (R + 60 + drag.power * 420)}
-                stroke={drag.power > 0.8 ? "#ff4d4f" : drag.power > 0.5 ? "#ffc53d" : "#73d13d"}
+                x1={sel.x + shown.dx * (R + 6)}
+                y1={sel.y + shown.dy * (R + 6)}
+                x2={sel.x + shown.dx * (R + 60 + shown.power * 420)}
+                y2={sel.y + shown.dy * (R + 60 + shown.power * 420)}
+                stroke={shown.power > 0.8 ? "#ff4d4f" : shown.power > 0.5 ? "#ffc53d" : "#73d13d"}
                 strokeWidth={14}
                 strokeDasharray="26 16"
                 strokeLinecap="round"
@@ -248,7 +270,7 @@ function PhoneBoard({
       </g>
       {/* Підказка — не обертаємо */}
       <text x={S / 2} y={S + 120} textAnchor="middle" fontSize={46} fontWeight={900} fill="#fff8ec" opacity={0.75} pointerEvents="none">
-        {interactive ? (drag ? `Сила ${Math.round(drag.power * 100)}% · відпусти!` : "Торкнись своєї шашки й тягни назад") : ""}
+        {interactive ? (drag && shown ? `Сила ${Math.round(shown.power * 100)}% · відпусти!` : hint) : ""}
       </text>
     </svg>
   );

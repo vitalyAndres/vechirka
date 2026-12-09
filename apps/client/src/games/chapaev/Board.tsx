@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 import type { Room } from "@colyseus/sdk";
-import { AVATARS, BOARD, CHAPAEV_COLORS, GameMsg, type ChapaevAim, type ChapaevDisc, type ChapaevSeat, type ChapaevTrack } from "@vechirka/shared";
+import { AVATARS, BOARD, CHAPAEV_COLORS, GameMsg, type ChapaevAim, type ChapaevDisc, type ChapaevSeat, type ChapaevTrack, type ChapaevTwist } from "@vechirka/shared";
 import { sfx } from "../../lib/sfx";
+import { burst } from "../../lib/confetti";
 
 const S = BOARD.size;
 const R = BOARD.discR;
@@ -18,6 +19,7 @@ interface Playing {
   startedAt: number;
   hitIdx: number;
   fell: Set<number>;
+  boomed: boolean;
 }
 
 export interface BoardProps {
@@ -28,6 +30,8 @@ export interface BoardProps {
   turn: string | null;
   aim: ChapaevAim | null;
   dim?: boolean;
+  /** Фішечка на поточний удар (лід, вітер — видно на дошці) */
+  twist?: ChapaevTwist | null;
 }
 
 /** Дошка на ТВ: статичні шашки зі стану, під час удару — траєкторія від сервера */
@@ -40,7 +44,7 @@ export function BoardCanvas(props: BoardProps) {
   useEffect(() => {
     const off = props.room.onMessage(GameMsg.Frame, (track: ChapaevTrack) => {
       if (!track || !Array.isArray(track.frames)) return;
-      playing.current = { track, startedAt: performance.now(), hitIdx: 0, fell: new Set() };
+      playing.current = { track, startedAt: performance.now(), hitIdx: 0, fell: new Set(), boomed: false };
       sfx.puck(0.7);
       (window as unknown as { __chapaev?: number }).__chapaev = track.shot;
     });
@@ -63,7 +67,8 @@ export function BoardCanvas(props: BoardProps) {
       g.clearRect(-BOARD_PAD, -BOARD_PAD, S + BOARD_PAD * 2, S + BOARD_PAD * 2);
       drawBoard(g);
 
-      const { discs, seats, avatars, turn, aim, dim } = current.current;
+      const { discs, seats, avatars, turn, aim, dim, twist } = current.current;
+      if (twist?.kind === "ice") drawIce(g);
       const seatOf = new Map(seats.map((s) => [s.id, s]));
       const now = performance.now();
       const p = playing.current;
@@ -105,6 +110,18 @@ export function BoardCanvas(props: BoardProps) {
         }
       }
 
+      // Вибух бомби
+      if (p?.track.boom) {
+        const [bf, bx, by] = p.track.boom;
+        const since = ((now - p.startedAt) / p.track.step - bf) * p.track.step;
+        if (since >= 0 && !p.boomed) {
+          p.boomed = true;
+          sfx.gong();
+          burst({ x: 0.35, y: 0.45, power: 1.4 });
+        }
+        if (since >= 0 && since < 700) drawBoom(g, bx, by, since / 700);
+      }
+
       const pulse = 0.5 + 0.5 * Math.sin(now / 220);
       for (const d of discs) {
         const i = d.id;
@@ -125,6 +142,7 @@ export function BoardCanvas(props: BoardProps) {
         const color = seatColor(seatOf.get(d.owner));
         drawAim(g, d.x, d.y, aim, color);
       }
+      if (twist?.kind === "wind" && twist.wind) drawWind(g, twist.wind, now);
       if (dim) {
         g.fillStyle = "rgba(13,7,32,0.55)";
         g.beginPath();
@@ -244,4 +262,66 @@ function drawAim(g: CanvasRenderingContext2D, x: number, y: number, aim: Chapaev
   g.beginPath();
   g.roundRect(x - 56, y + R + 22, 112 * aim.power, 14, 7);
   g.fill();
+}
+
+/** Лід: блакитна плівка з відблисками */
+function drawIce(g: CanvasRenderingContext2D) {
+  g.fillStyle = "rgba(170,225,255,0.38)";
+  g.fillRect(0, 0, S, S);
+  g.strokeStyle = "rgba(255,255,255,0.55)";
+  g.lineWidth = 6;
+  g.lineCap = "round";
+  for (let i = 0; i < 7; i++) {
+    const x = 90 + ((i * 337) % 820);
+    const y = 120 + ((i * 521) % 760);
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + 70, y - 40);
+    g.stroke();
+  }
+}
+
+/** Вітер: стрілки, що пливуть дошкою */
+function drawWind(g: CanvasRenderingContext2D, w: { x: number; y: number }, now: number) {
+  const a = Math.atan2(w.y, w.x);
+  const shift = ((now / 6) % 250) - 125;
+  g.save();
+  g.translate(S / 2, S / 2);
+  g.rotate(a);
+  g.globalAlpha = 0.55;
+  g.strokeStyle = "#fff8ec";
+  g.fillStyle = "#fff8ec";
+  g.lineWidth = 10;
+  g.lineCap = "round";
+  for (let row = -2; row <= 2; row++)
+    for (let col = -2; col <= 2; col++) {
+      const x = col * 250 + shift + (row % 2) * 125;
+      const y = row * 200;
+      if (Math.abs(x) > 470) continue;
+      g.beginPath();
+      g.moveTo(x - 50, y);
+      g.lineTo(x + 30, y);
+      g.stroke();
+      g.beginPath();
+      g.moveTo(x + 55, y);
+      g.lineTo(x + 25, y - 20);
+      g.lineTo(x + 25, y + 20);
+      g.closePath();
+      g.fill();
+    }
+  g.restore();
+}
+
+function drawBoom(g: CanvasRenderingContext2D, x: number, y: number, t: number) {
+  const r = 60 + t * 260;
+  g.globalAlpha = 1 - t;
+  g.fillStyle = "#ffc53d";
+  g.beginPath();
+  g.arc(x, y, r, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = "#ff4d4f";
+  g.beginPath();
+  g.arc(x, y, r * 0.6, 0, Math.PI * 2);
+  g.fill();
+  g.globalAlpha = 1;
 }

@@ -1,5 +1,6 @@
 // «Чапаєв»: ТВ + телефони. Бот на телефоні тягне свою шашку «від» найближчої чужої і відпускає.
-// Кількість гравців: PLAYERS=2 (дуель) або 3–8. Сервер краще запускати з GAME_SPEED=2.
+// Кількість гравців: PLAYERS=2 (дуель) або 3–8. Сервер краще запускати з GAME_SPEED=2,
+// а щоб побачити всі фішечки — з CHAPAEV_TWISTS=ice,mirror,bomb,wind,weak,golden,target.
 const { chromium, devices } = require('playwright');
 const { mockVoice } = require('./voiceMock.cjs');
 const S = process.argv[2] ?? require('os').tmpdir();
@@ -44,7 +45,8 @@ const TAG = N === 2 ? 'duo' : 'ffa';
   let shotsShown = false;
   let resultShown = false;
   let roundEnds = 0;
-  const deadline = Date.now() + 240_000;
+  const twists = new Set();
+  const deadline = Date.now() + 600_000;
   while (Date.now() < deadline) {
     if (await host.locator('text=Ще раз!').count()) break;
     if (!roundEnds && (await host.locator('text=/виграє раунд!|^Нічия$/').count())) {
@@ -55,6 +57,16 @@ const TAG = N === 2 ? 'duo' : 'ffa';
     if (!resultShown && (await host.locator('text=/збиває шашку|дуплет/').count())) {
       resultShown = true;
       await host.screenshot({ path: `${S}/chapaev-${TAG}-05-result.png` });
+    }
+    const card = host.locator('h2.text-sun');
+    if ((await host.locator('text=/Підлянка!|Фішечка!/').count()) && (await card.count())) {
+      const title = (await card.first().innerText({ timeout: 150 }).catch(() => '')).trim();
+      if (title && !twists.has(title)) {
+        twists.add(title);
+        await host.waitForTimeout(900);
+        await host.screenshot({ path: `${S}/chapaev-${TAG}-tw-${twists.size}.png` });
+        if (twists.size === 1) await phones[0].screenshot({ path: `${S}/chapaev-${TAG}-tw-phone.png` });
+      }
     }
     let shooter = null;
     for (const p of phones) if (await p.locator('[data-testid=phone-board][data-interactive="1"]').count()) shooter = p;
@@ -80,8 +92,10 @@ const TAG = N === 2 ? 'duo' : 'ffa';
         const d = Math.hypot(t.x - m.x, t.y - m.y);
         if (!best || d < best.d) best = { d, m, t };
       }
-    const dx = (best.t.x - best.m.x) / best.d;
-    const dy = (best.t.y - best.m.y) / best.d;
+    // «Задом наперед»: тягнемо до цілі
+    const flip = (await shooter.locator('[data-testid=phone-board]').getAttribute('data-twist')) === 'mirror' ? -1 : 1;
+    const dx = (flip * (best.t.x - best.m.x)) / best.d;
+    const dy = (flip * (best.t.y - best.m.y)) / best.d;
     const jitter = (Math.random() - 0.5) * 0.12;
     const ax = dx * Math.cos(jitter) - dy * Math.sin(jitter);
     const ay = dx * Math.sin(jitter) + dy * Math.cos(jitter);
@@ -111,7 +125,7 @@ const TAG = N === 2 ? 'duo' : 'ffa';
   await host.screenshot({ path: `${S}/chapaev-${TAG}-07-final.png` });
   await phones[0].screenshot({ path: `${S}/chapaev-${TAG}-07-phone-final.png` });
   const finished = (await host.locator('text=Ще раз!').count()) > 0;
-  console.log(`гравців: ${N} | ударів: ${shots} | фінал: ${finished ? 'так' : 'НІ'}`);
+  console.log(`гравців: ${N} | ударів: ${shots} | фінал: ${finished ? 'так' : 'НІ'} | фішечки: ${[...twists].join(', ') || '—'}`);
   console.log('errors:', errors.length ? errors.join('\n') : 'none');
   const spoken = await host.evaluate(() => window.__spoken);
   console.log(`озвучено реплік: ${spoken.length}`);

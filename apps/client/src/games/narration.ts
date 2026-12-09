@@ -6,6 +6,7 @@
 import {
   ALIAS_LEVELS,
   CLOSER_TWISTS,
+  CHAPAEV_TWISTS,
   WISDOM_SAGES,
   type WisdomPublic,
   isYearUnit,
@@ -178,16 +179,23 @@ export function chapaevLine(g: ChapaevPublic, byId: Names): Line | null {
       return { key: "intro", text: "Чапаєв! Відтягни шашку на телефоні, як рогатку, і збий чужі шашки з дошки." };
     case "roundIntro":
       return r ? { key: `round-${r.number}`, text: `Раунд ${r.number}!` } : null;
+    case "twist": {
+      const tw = g.twist;
+      if (!tw) return null;
+      const t = CHAPAEV_TWISTS[tw.kind];
+      return { key: `twist-${g.shot}-${tw.kind}`, text: `${t.sneaky ? "Підлянка" : "Фішечка"}! ${t.title}. ${t.text}` };
+    }
     case "aim": {
-      const again = g.last?.again && g.last.by === g.turn;
+      // Після оголошення фішечки не повторюємось
+      if (g.twist) return null;
       const who = name(byId, g.turn);
-      return { key: `aim-${g.shot}-${g.turn}`, text: again ? pick(["Ще удар!", `${who}, б'єш ще раз!`, "І знову!", "Продовжуй!"]) : pick([`Б'є ${who}.`, `${who}, твій хід.`, `Цілиться ${who}.`]) };
+      return { key: `aim-${g.shot}-${g.turn}`, text: pick([`Б'є ${who}.`, `${who}, твій хід.`, `Цілиться ${who}.`]) };
     }
     case "result": {
       const l = g.last;
       if (!l || !l.knocked) return null;
       const out = l.eliminated.length ? ` Вибуває ${list(byId, l.eliminated)}.` : "";
-      return { key: `result-${g.shot}`, text: `${l.knocked >= 2 ? pick(["Дуплет!", "Двох одним ударом!"]) : pick(["Влучно!", "Є!", "Чисто!", "Красиво!", "Збито!"])}${out}` };
+      return { key: `result-${g.shot}`, text: `${l.knocked >= 3 ? "Неймовірно! Стільки одним ударом!" : l.knocked === 2 ? pick(["Дуплет!", "Двох одним ударом!"]) : pick(["Влучно!", "Є!", "Чисто!", "Красиво!", "Збито!"])}${out}` };
     }
     case "roundEnd":
       return r ? { key: `end-${r.number}`, text: g.roundWinner ? `${name(byId, g.roundWinner)} виграє раунд!` : "Нічия!" } : null;

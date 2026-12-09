@@ -1,6 +1,7 @@
 /**
  * «Чапаєв»: клацни шашкою — збий чужі з дошки.
- * Двоє — дуель (по 4 шашки); від трьох — усі проти всіх (по 2–3 шашки по колу).
+ * Двоє — дуель (по 8 шашок); від трьох — усі проти всіх (по 3–5 шашок по колу).
+ * Б'ють строго по черзі: один удар — і хід переходить. Іноді трапляються фішечки й підлянки.
  * Фізика рахується на сервері одразу на весь удар; ТВ програє траєкторію.
  */
 
@@ -18,7 +19,7 @@ export const BOARD = {
 /** Кольори гравців (індекс — порядок за столом) */
 export const CHAPAEV_COLORS = ["#ff4d4f", "#40a9ff", "#ffc53d", "#73d13d", "#b37feb", "#ff85c0", "#36cfc9", "#ff9c3d"] as const;
 
-export type ChapaevPhase = "intro" | "roundIntro" | "aim" | "rolling" | "result" | "roundEnd" | "final";
+export type ChapaevPhase = "intro" | "roundIntro" | "twist" | "aim" | "rolling" | "result" | "roundEnd" | "final";
 
 export interface ChapaevDisc {
   /** Індекс у масиві — постійний упродовж раунду */
@@ -66,8 +67,8 @@ export interface ChapaevShotResult {
   knocked: number;
   /** Скільки своїх упало */
   lost: number;
-  /** Чи б'є гравець ще раз */
-  again: boolean;
+  /** Фішечка чи підлянка, що діяла на цей удар */
+  twist: ChapaevTwistKind | null;
   /** Хто вибув цим ударом */
   eliminated: string[];
   points: number;
@@ -103,6 +104,8 @@ export interface ChapaevPublic {
   /** Приціл гравця, що б'є (для ТВ) */
   aim: ChapaevAim | null;
   last: ChapaevShotResult | null;
+  /** Фішечка чи підлянка на поточний удар */
+  twist: ChapaevTwist | null;
   roundWinner: string | null;
   /** Раунд скінчився, бо вичерпались удари */
   roundByShots: boolean;
@@ -125,6 +128,8 @@ export interface ChapaevTrack {
   frames: number[][];
   out: number[];
   hits: [number, number][];
+  /** «Бомба»: [кадр, x, y] вибуху */
+  boom?: [number, number, number];
 }
 
 export const CHAPAEV_POINTS = {
@@ -132,4 +137,44 @@ export const CHAPAEV_POINTS = {
   roundWin: 400,
   /** Друге місце у раунді «усі проти всіх» */
   second: 150,
+} as const;
+
+export type ChapaevTwistKind = "ice" | "wind" | "bomb" | "golden" | "mirror" | "weak" | "target";
+
+/**
+ * Фішечки (на користь тому, хто б'є) і підлянки (проти нього).
+ * Діють лише на один удар; оголошуються перед ним.
+ */
+export const CHAPAEV_TWISTS: Record<ChapaevTwistKind, { emoji: string; title: string; text: string; sneaky: boolean }> = {
+  ice: { emoji: "🧊", title: "Ожеледиця", text: "Дошку залило льодом: шашки ковзають удвічі далі. Обережно з силою!", sneaky: true },
+  wind: { emoji: "🌬️", title: "Протяг", text: "Хтось відчинив вікно: вітер зносить шашки в бік стрілки.", sneaky: true },
+  bomb: { emoji: "💣", title: "Бомба", text: "Шашка вибухне від першого ж зіткнення й розкидає всіх навколо!", sneaky: false },
+  golden: { emoji: "💰", title: "Золотий удар", text: "Кожна збита цим ударом шашка — втричі дорожча!", sneaky: false },
+  mirror: { emoji: "🙃", title: "Задом наперед", text: "Шашка полетить у протилежний бік: тягни до цілі, а не від неї!", sneaky: true },
+  weak: { emoji: "🐌", title: "Ватні руки", text: "Цей удар — не сильніше ніж на половину.", sneaky: true },
+  target: { emoji: "🎯", title: "Мішень", text: "Шашку лідера виставлено в центр дошки. Цілься!", sneaky: false },
+};
+
+export interface ChapaevTwist {
+  kind: ChapaevTwistKind;
+  /** Для кого (той, хто б'є) */
+  player: string;
+  /** «Мішень»: чию шашку виставили в центр */
+  victim?: string;
+  /** «Протяг»: напрям вітру, одиничний вектор */
+  wind?: { x: number; y: number };
+}
+
+/** Параметри фішечок для фізики */
+export const CHAPAEV_TWIST_FX = {
+  /** Множник тертя на льоду */
+  ice: 0.45,
+  /** Прискорення вітру, од/с² */
+  wind: 650,
+  /** Радіус і сила вибуху бомби */
+  blastR: 300,
+  blastV: 1700,
+  /** Найбільша сила при «Ватних руках» */
+  weak: 0.5,
+  golden: 3,
 } as const;

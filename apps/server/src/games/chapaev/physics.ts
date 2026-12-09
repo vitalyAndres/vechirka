@@ -1,4 +1,4 @@
-import { BOARD } from "@vechirka/shared";
+import { BOARD, CHAPAEV_TWIST_FX } from "@vechirka/shared";
 
 export interface Body {
   x: number;
@@ -19,6 +19,17 @@ export interface ShotOutcome {
   hits: [number, number][];
   /** Тривалість руху, мс */
   duration: number;
+  /** Вибух бомби: [кадр, x, y] */
+  boom?: [number, number, number];
+}
+
+export interface ShotOptions {
+  /** Множник тертя (лід < 1) */
+  friction?: number;
+  /** Вітер: прискорення рухомих шашок, од/с² */
+  wind?: { x: number; y: number };
+  /** Шашка, що б'є, вибухає від першого зіткнення */
+  bomb?: boolean;
 }
 
 const SUB = 1 / 240;
@@ -38,7 +49,7 @@ const onBoard = (b: Body) => b.x >= 0 && b.x <= BOARD.size && b.y >= 0 && b.y <=
  * Рахує удар повністю: шашка `disc` отримує швидкість (vx, vy).
  * Шашка падає, коли її центр виходить за край дошки.
  */
-export function simulateShot(start: { x: number; y: number; alive: boolean }[], disc: number, vx: number, vy: number): ShotOutcome {
+export function simulateShot(start: { x: number; y: number; alive: boolean }[], disc: number, vx: number, vy: number, opts: ShotOptions = {}): ShotOutcome {
   const bodies: Body[] = start.map((d) => ({ x: d.x, y: d.y, vx: 0, vy: 0, live: d.alive }));
   bodies[disc].vx = vx;
   bodies[disc].vy = vy;
@@ -47,7 +58,10 @@ export function simulateShot(start: { x: number; y: number; alive: boolean }[], 
   const hits: [number, number][] = [];
   const frames: number[][] = [snapshot(bodies)];
   const R2 = BOARD.discR * 2;
-  const decel = BOARD.friction * SUB;
+  const decel = BOARD.friction * (opts.friction ?? 1) * SUB;
+  const wx = (opts.wind?.x ?? 0) * SUB;
+  const wy = (opts.wind?.y ?? 0) * SUB;
+  let boom: [number, number, number] | undefined;
 
   let t = 0;
   let step = 0;
@@ -57,7 +71,13 @@ export function simulateShot(start: { x: number; y: number; alive: boolean }[], 
     for (let i = 0; i < bodies.length; i++) {
       const b = bodies[i];
       if (!b.live && !fallingSince.has(i)) continue;
-      const v = Math.hypot(b.vx, b.vy);
+      let v = Math.hypot(b.vx, b.vy);
+      // Вітер підхоплює лише те, що вже котиться
+      if (v > REST && (wx || wy)) {
+        b.vx += wx;
+        b.vy += wy;
+        v = Math.hypot(b.vx, b.vy);
+      }
       if (v > 0) {
         const k = v <= decel ? 0 : (v - decel) / v;
         b.vx *= k;
@@ -88,6 +108,13 @@ export function simulateShot(start: { x: number; y: number; alive: boolean }[], 
         const dy = b.y - a.y;
         const d2 = dx * dx + dy * dy;
         if (d2 >= R2 * R2 || d2 === 0) continue;
+        if (opts.bomb && !boom && (i === disc || j === disc)) {
+          explode(bodies, disc);
+          boom = [Math.ceil(step / EVERY), Math.round(bodies[disc].x), Math.round(bodies[disc].y)];
+          hits.push([boom[0], 1]);
+          moving = true;
+          continue;
+        }
         const d = Math.sqrt(d2);
         const nx = dx / d;
         const ny = dy / d;
@@ -114,7 +141,24 @@ export function simulateShot(start: { x: number; y: number; alive: boolean }[], 
   if (step % EVERY !== 0) frames.push(snapshot(bodies));
   for (const b of bodies) b.vx = b.vy = 0;
   const fell = out.flatMap((f, i) => (f >= 0 ? [i] : []));
-  return { bodies, fell, frames, out, hits, duration: frames.length * TRACK_STEP };
+  return { bodies, fell, frames, out, hits, duration: frames.length * TRACK_STEP, boom };
+}
+
+/** Вибух: шашка зупиняється, сусідів розкидає від неї тим сильніше, чим ближче */
+function explode(bodies: Body[], disc: number) {
+  const c = bodies[disc];
+  c.vx = c.vy = 0;
+  for (let k = 0; k < bodies.length; k++) {
+    const b = bodies[k];
+    if (k === disc || !b.live) continue;
+    const dx = b.x - c.x;
+    const dy = b.y - c.y;
+    const d = Math.hypot(dx, dy) || 1;
+    if (d > CHAPAEV_TWIST_FX.blastR) continue;
+    const v = CHAPAEV_TWIST_FX.blastV * (1 - (0.6 * d) / CHAPAEV_TWIST_FX.blastR);
+    b.vx += (dx / d) * v;
+    b.vy += (dy / d) * v;
+  }
 }
 
 function snapshot(bodies: Body[]) {
