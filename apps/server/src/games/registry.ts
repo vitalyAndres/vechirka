@@ -12,6 +12,7 @@ import { rapGame } from "./rap/RapGame.ts";
 import { emojiGame } from "./emoji/EmojiGame.ts";
 import { manualGame } from "./manual/ManualGame.ts";
 import { wordsGame } from "./words/WordsGame.ts";
+import { nightGame } from "./night/NightGame.ts";
 
 export const GAME_DEFINITIONS: Record<string, GameDefinition> = {
   [bluffGame.info.id]: bluffGame,
@@ -27,4 +28,5 @@ export const GAME_DEFINITIONS: Record<string, GameDefinition> = {
   [emojiGame.info.id]: emojiGame,
   [manualGame.info.id]: manualGame,
   [wordsGame.info.id]: wordsGame,
+  [nightGame.info.id]: nightGame,
 };

@@ -46,7 +46,7 @@ export function ItemPreview({ game, item }: { game: string; item: ItemView }) {
       </div>
     );
   }
-  if (game === "quiz") {
+  if (game === "quiz" || game === "night") {
     return (
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex flex-wrap items-baseline gap-x-2">

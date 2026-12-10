@@ -48,7 +48,7 @@ export function GenerateDialog({
       <p className="text-sm text-cream/75">
         Claude напише нові {pack.game === "bluff" ? "факти" : pack.game === "alias" ? "слова з підказками" : pack.game === "closer" ? "питання з відповіддю-числом" : pack.game === "wisdom" ? "приказки" : "питання"} з урахуванням уже наявних. Усе додається як{" "}
         <b>чернетки</b> — перегляньте й схваліть.
-        {(pack.game === "bluff" || pack.game === "quiz" || pack.game === "closer") && " Для фактів обов'язково перевірте джерела в примітках."}
+        {(pack.game === "bluff" || pack.game === "quiz" || pack.game === "night" || pack.game === "closer") && " Для фактів обов'язково перевірте джерела в примітках."}
         {pack.game === "alias" && " Рівень складності можна вказати в побажаннях: «лише легкі слова»."}
         {pack.game === "wisdom" && " Перевірте, що приказки справжні й відомі — так жарти смішніші."}
         {pack.adult && " Набір позначено 18+ — тон буде відповідним."}

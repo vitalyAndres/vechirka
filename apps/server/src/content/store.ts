@@ -13,6 +13,7 @@ import {
 import { BLUFF_QUESTIONS } from "../games/bluff/content.ts";
 import { DUEL_PROMPTS, SHOWDOWN_PROMPTS } from "../games/duel/content.ts";
 import { QUIZ_QUESTIONS } from "../games/quiz/content.ts";
+import { NIGHT_QUESTIONS } from "../games/night/content.ts";
 import { ALIAS_WORDS } from "../games/alias/content.ts";
 import { CLOSER_QUESTIONS } from "../games/closer/content.ts";
 import { WISDOM_SAYINGS } from "../games/wisdom/content.ts";
@@ -124,6 +125,15 @@ export class ContentStore {
         description: "Стартові питання з варіантами відповідей.",
         fill: (packId, now) => {
           for (const q of QUIZ_QUESTIONS) {
+            const { id, ...data } = q;
+            this.insertItem(packId, { ...data, note: "" }, "approved", "seed", id, now);
+          }
+        },
+      },
+      night: {
+        description: "Стартові питання для ночі в хаті Гапки.",
+        fill: (packId, now) => {
+          for (const q of NIGHT_QUESTIONS) {
             const { id, ...data } = q;
             this.insertItem(packId, { ...data, note: "" }, "approved", "seed", id, now);
           }

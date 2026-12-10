@@ -170,6 +170,18 @@ export const GAMES: GameInfo[] = [
     available: true,
     emoji: "🏁",
   },
+  {
+    id: "night",
+    title: "До перших півнів",
+    tagline: "Ніч у хаті відьми: помилився — випробування",
+    description:
+      "Компанія ночує в хаті відьми Гапки. Відповідайте на питання; хто помилився — проходить одне з дванадцяти випробувань, а хто його провалив — стає духом і грає далі. На світанку — втеча до млина: духи теж можуть перемогти!",
+    minPlayers: 3,
+    maxPlayers: 8,
+    minutes: 15,
+    available: true,
+    emoji: "🐓",
+  },
 ];
 
 export function getGame(id: string): GameInfo | undefined {

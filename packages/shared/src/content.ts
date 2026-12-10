@@ -237,6 +237,11 @@ export const quizSpec: GameContentSpec<QuizQuestionData> = {
   summary: (d) => `${d.text} → ${d.answer}`,
 };
 
+// ---------- «До перших півнів» ----------
+
+/** Ті самі поля, що й у квізі: питання, правильна відповідь і 3 неправильні */
+export const nightSpec: GameContentSpec<QuizQuestionData> = { ...quizSpec, game: "night" };
+
 // ---------- «Австралійський еліас» ----------
 
 const ALIAS_LEVEL_NAMES: Record<string, AliasLevel> = {
@@ -379,6 +384,7 @@ export const CONTENT_SPECS: Record<string, GameContentSpec<any>> = {
   bluff: bluffSpec,
   duel: duelSpec,
   quiz: quizSpec,
+  night: nightSpec,
   alias: aliasSpec,
   closer: closerSpec,
   wisdom: wisdomSpec,

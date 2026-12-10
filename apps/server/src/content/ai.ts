@@ -150,6 +150,23 @@ ${audience(input.pack)}`;
   return { system, schema: QuizSchema };
 }
 
+function nightPrompt(input: GenerateInput) {
+  const system = `${COMMON}
+
+Game "До перших півнів" (spooky-cozy party trivia). Friends spend a night in the hut of a kind-but-mischievous witch Гапка. The TV shows a question with four answer options and 20 seconds to answer; whoever answers wrong must pass a mini-trial or turn into a ghost (ghosts keep playing).
+
+What makes a great item:
+- The correct answer is TRUE and unambiguous: exactly one option is right, the three wrong options are definitely wrong. Include only facts you are confident about; skip disputed, outdated or changing facts.
+- Short: the question is at most 140 characters, each option at most ${QUIZ_OPTION_MAX} characters (ideally 1–3 words).
+- "wrong": exactly 3 believable wrong options of the same type as the answer.
+- Medium difficulty: people should hesitate. Topics that suit the night atmosphere are welcome — Ukrainian folklore and demonology (мавки, домовик, відьми), Gogol, Kotsiubynsky, night animals, the Moon and stars, Halloween and Ivan Kupala traditions — mixed with general knowledge (history, nature, science, food, music, geography, language).
+- "category": one or two words (e.g. "Фольклор", "Космос", "Тварини").
+- "note": a short source or explanation (in Ukrainian) so an editor can verify quickly.
+
+${audience(input.pack)}`;
+  return { system, schema: QuizSchema };
+}
+
 function aliasPrompt(input: GenerateInput) {
   const system = `${COMMON}
 
@@ -222,6 +239,7 @@ export const claudeGenerator: DraftGenerator = async (input) => {
   const prompts: Record<string, Prompt> = {
     bluff: bluffPrompt,
     quiz: quizPrompt,
+    night: nightPrompt,
     alias: aliasPrompt,
     closer: closerPrompt,
     wisdom: wisdomPrompt,

@@ -25,6 +25,8 @@ import { ManualHost } from "./manual/ManualHost";
 import { ManualPlayer } from "./manual/ManualPlayer";
 import { WordsHost } from "./words/WordsHost";
 import { WordsPlayer } from "./words/WordsPlayer";
+import { NightHost } from "./night/NightHost";
+import { NightPlayer } from "./night/NightPlayer";
 
 export const GAME_VIEWS: Record<string, GameViews> = {
   bluff: { Host: BluffHost, Player: BluffPlayer },
@@ -40,4 +42,5 @@ export const GAME_VIEWS: Record<string, GameViews> = {
   emoji: { Host: EmojiHost, Player: EmojiPlayer },
   manual: { Host: ManualHost, Player: ManualPlayer },
   words: { Host: WordsHost, Player: WordsPlayer },
+  night: { Host: NightHost, Player: NightPlayer },
 };

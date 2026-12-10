@@ -29,7 +29,7 @@ test("сховище: нова гра отримує стартові питан
   const old = new ContentStore(file);
   // Імітуємо базу з попереднього етапу: квізу ще не було, був лише загальний прапорець
   const db = (old as unknown as { db: { exec(sql: string): void } }).db;
-  db.exec("DELETE FROM packs WHERE game IN ('quiz', 'alias', 'closer', 'wisdom'); DELETE FROM meta; INSERT INTO meta (key, value) VALUES ('seeded', '1');");
+  db.exec("DELETE FROM packs WHERE game IN ('quiz', 'alias', 'closer', 'wisdom', 'night'); DELETE FROM meta; INSERT INTO meta (key, value) VALUES ('seeded', '1');");
   const upgraded = new ContentStore(file);
   assert.equal(upgraded.listPacks("quiz").length, 1);
   assert.equal(upgraded.listPacks("quiz")[0].counts.approved, QUIZ_QUESTIONS.length);
@@ -162,7 +162,7 @@ test("API: вхід, захист маршрутів, CSRF", async () => {
 
 test("API: набори, елементи, масові дії", async () => {
   const meta = await api("/meta");
-  assert.deepEqual(meta.body.games.map((g: { id: string }) => g.id), ["bluff", "duel", "quiz", "alias", "closer", "wisdom"]);
+  assert.deepEqual(meta.body.games.map((g: { id: string }) => g.id), ["bluff", "duel", "quiz", "alias", "closer", "wisdom", "night"]);
   const { body: pack } = await api("/packs", { method: "POST", json: { game: "duel", title: "Офіс", adult: true } });
   assert.equal(pack.adult, true);
   const bad = await api(`/packs/${pack.id}/items`, { method: "POST", json: { data: { text: "", kind: "duel" } } });

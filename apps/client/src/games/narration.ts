@@ -13,6 +13,9 @@ import {
   type RapPublic,
   type EmojiPublic,
   type WordsPublic,
+  type NightPublic,
+  NIGHT_TRIALS,
+  NIGHT_TRACK,
   type ManualPublic,
   EMOJI_KINDS,
   WISDOM_SAGES,
@@ -498,6 +501,64 @@ export function wordsLine(g: WordsPublic, byId: Names): Line | null {
     }
     case "final":
       return { key: "final", text: "Фініш! Вітаємо переможців перегонів." };
+    default:
+      return null;
+  }
+}
+
+// ---------- «До перших півнів» ----------
+
+export function nightLine(g: NightPublic, byId: Names): Line | null {
+  const n = g.question?.number ?? 0;
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: "Ласкаво прошу до моєї хати, гості дорогі. Я — Гапка. Відповідайте на мої питання. Хто помилиться — піде на випробування. А хто його не пройде — стане духом до самого ранку.",
+      };
+    case "question":
+      return g.question ? { key: `q-${n}`, text: g.question.text } : null;
+    case "reveal": {
+      const right = g.question?.correct != null ? g.question.options[g.question.correct] : "";
+      const tail = g.victims.length ? pick([`А на випробування підуть: ${list(byId, g.victims)}.`, `Ой, ${list(byId, g.victims)}… Ходіть-но сюди.`]) : "";
+      return { key: `r-${n}`, text: `Правильна відповідь — ${right}. ${tail}` };
+    }
+    case "trialIntro": {
+      const t = NIGHT_TRIALS[g.trial!.kind];
+      return { key: `ti-${n}`, text: `Випробування: ${t.title}. ${t.rule}` };
+    }
+    case "trial":
+      return g.trial?.kind === "candle" ? { key: `t-${n}`, text: "Свічку задуто. Рахуйте!" } : null;
+    case "trialResult": {
+      const mercy = g.pardoned ? ` Але хтось же має лишитися живим. Гапка милує: ${name(byId, g.pardoned)}.` : "";
+      if (!g.losers.length) return { key: `tr-${n}`, text: mercy ? mercy.trim() : pick(["Цього разу вам пощастило. Усі живі.", "Що ж, вціліли. Поки що."]) };
+      const ghosts = list(byId, g.losers);
+      const many = g.losers.length > 1;
+      return {
+        key: `tr-${n}`,
+        text:
+          pick([`${ghosts} — віднині ${many ? "духи" : "дух"}. Ласкаво прошу на той бік.`, `${many ? "Прощавайте" : "Прощавай"}, ${ghosts}. Відтепер — під стелею, серед духів.`]) + mercy,
+      };
+    }
+    case "calm":
+      return { key: `c-${n}`, text: pick(["Нудно. Ніхто з живих не помилився.", "Ох і розумні гості трапились. Їдемо далі."]) };
+    case "finalIntro":
+      return {
+        key: "fi",
+        text: "Чуєте? Співають перші півні! Тікайте до млина. Позначайте слова, що підходять до теми: влучне — крок уперед, хибне — крок назад. Духи, хапайте живих!",
+      };
+    case "finalRound":
+      return g.final ? { key: `fr-${g.final.round}`, text: g.final.category } : null;
+    case "finalReveal": {
+      const f = g.final!;
+      if (f.winner)
+        return {
+          key: `fw-${f.round}`,
+          text: (f.pos[f.winner] ?? 0) >= NIGHT_TRACK ? `Млин! Перемога — ${name(byId, f.winner)}. Добраніч усім.` : `Світанок! Далі за всіх утекти вдалося: ${name(byId, f.winner)}.`,
+        };
+      if (f.grabs.length) return { key: `fg-${f.round}`, text: f.grabs.map(([gh, v]) => `${name(byId, gh)} хапає ${name(byId, v)}!`).join(" ") };
+      return null;
+    }
     default:
       return null;
   }

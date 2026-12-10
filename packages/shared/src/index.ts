@@ -14,3 +14,4 @@ export * from "./rap";
 export * from "./emoji";
 export * from "./manual";
 export * from "./words";
+export * from "./night";

@@ -139,3 +139,25 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* «До перших півнів»: гуцульська стрічка-орнамент і мерехтіння свічки */
+@utility hutsul-band {
+  height: 18px;
+  background:
+    linear-gradient(135deg, transparent 33%, #c0392b 33% 50%, transparent 50%) 0 0 / 24px 18px,
+    linear-gradient(45deg, transparent 33%, #c0392b 33% 50%, transparent 50%) 0 0 / 24px 18px,
+    linear-gradient(135deg, transparent 58%, #f0b429 58% 66%, transparent 66%) 12px 0 / 24px 18px,
+    linear-gradient(45deg, transparent 58%, #f0b429 58% 66%, transparent 66%) 12px 0 / 24px 18px,
+    #1a0f0a;
+  border-block: 3px solid var(--color-ink);
+}
+@keyframes flicker {
+  0%, 100% { transform: scale(1) rotate(-2deg); opacity: 1; }
+  25% { transform: scale(1.08, 0.94) rotate(2deg); opacity: 0.9; }
+  50% { transform: scale(0.95, 1.06) rotate(-1deg); opacity: 1; }
+  75% { transform: scale(1.04, 0.97) rotate(1deg); opacity: 0.85; }
+}
+@utility animate-flicker {
+  animation: flicker 1.3s ease-in-out infinite;
+  transform-origin: 50% 90%;
+}
