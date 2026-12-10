@@ -19,6 +19,7 @@ import {
   NIGHT_TRIALS,
   NIGHT_TRACK,
   type ManualPublic,
+  type PPPublic,
   EMOJI_KINDS,
   WISDOM_SAGES,
   type WisdomPublic,
@@ -606,6 +607,38 @@ export function seaLine(g: SeaPublic, byId: Names): Line | null {
     }
     case "final":
       return { key: "final", text: "Бій завершено! Рахуємо вцілілі палуби." };
+    default:
+      return null;
+  }
+}
+
+// ---------- «Паверпоінтер» ----------
+
+export function powerpointerLine(g: PPPublic, byId: Names): Line | null {
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: "Паверпоінтер! Кожен виступить з доповіддю на чужу тему, а слайди підкидатиме асистент. Текст — читайте вголос, картинку — пояснюйте. Зал оцінює кнопками вгору і вниз.",
+      };
+    case "titles":
+      return { key: "titles", text: "Спершу заповніть пропуски в заголовках доповідей." };
+    case "pick":
+      return g.speaker ? { key: `pick-${g.talk}`, text: `Виступ ${g.talk}. Спікер — ${name(byId, g.speaker)}, асистент — ${name(byId, g.assistant)}.` } : null;
+    case "ready":
+      return g.title ? { key: `ready-${g.talk}`, text: `Тема доповіді: ${g.title}` } : null;
+    case "present":
+      return g.boost ? { key: `boost-${g.talk}`, text: "Ажіотаж! Зал у захваті!" } : null;
+    case "comments":
+      return { key: `comments-${g.talk}`, text: pick(["Оплески! А тепер — відгуки.", "Дякуємо доповідачу! Глядачі, пишіть відгуки."]) };
+    case "review":
+      return g.result ? { key: `review-${g.talk}`, text: `${name(byId, g.result.speaker)} отримує ${g.result.total} балів, асистент — ${g.result.assistantPoints}.` } : null;
+    case "awardsWrite":
+      return { key: "awards", text: "Час нагород! Вигадайте нагороду і вручіть її комусь із гравців." };
+    case "awardsShow":
+      return { key: "awards-show", text: "Церемонія нагородження!" };
+    case "final":
+      return { key: "final", text: "Конференцію завершено! Дякуємо всім доповідачам." };
     default:
       return null;
   }

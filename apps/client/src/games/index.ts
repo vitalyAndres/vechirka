@@ -29,6 +29,8 @@ import { NightHost } from "./night/NightHost";
 import { NightPlayer } from "./night/NightPlayer";
 import { SeaHost } from "./sea/SeaHost";
 import { SeaPlayer } from "./sea/SeaPlayer";
+import { PowerpointerHost } from "./powerpointer/PowerpointerHost";
+import { PowerpointerPlayer } from "./powerpointer/PowerpointerPlayer";
 
 export const GAME_VIEWS: Record<string, GameViews> = {
   bluff: { Host: BluffHost, Player: BluffPlayer },
@@ -46,4 +48,5 @@ export const GAME_VIEWS: Record<string, GameViews> = {
   words: { Host: WordsHost, Player: WordsPlayer },
   night: { Host: NightHost, Player: NightPlayer },
   sea: { Host: SeaHost, Player: SeaPlayer },
+  powerpointer: { Host: PowerpointerHost, Player: PowerpointerPlayer },
 };

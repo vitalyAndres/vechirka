@@ -194,6 +194,18 @@ export const GAMES: GameInfo[] = [
     available: true,
     emoji: "🚢",
   },
+  {
+    id: "powerpointer",
+    title: "Паверпоінтер",
+    tagline: "Презентація, яку ти бачиш уперше",
+    description:
+      "Кожен виступає з доповіддю на чужу тему, а слайди йому в реальному часі підкидає асистент. Текст — читай уголос, картинку — пояснюй як знаєш. Зал реагує кнопками «вгору» і «вниз», а наприкінці всі вручають одне одному нагороди.",
+    minPlayers: 3,
+    maxPlayers: 8,
+    minutes: 20,
+    available: true,
+    emoji: "📊",
+  },
 ];
 
 export function getGame(id: string): GameInfo | undefined {

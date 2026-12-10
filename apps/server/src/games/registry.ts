@@ -14,6 +14,7 @@ import { manualGame } from "./manual/ManualGame.ts";
 import { wordsGame } from "./words/WordsGame.ts";
 import { nightGame } from "./night/NightGame.ts";
 import { seaGame } from "./sea/SeaGame.ts";
+import { powerpointerGame } from "./powerpointer/PowerpointerGame.ts";
 
 export const GAME_DEFINITIONS: Record<string, GameDefinition> = {
   [bluffGame.info.id]: bluffGame,
@@ -31,4 +32,5 @@ export const GAME_DEFINITIONS: Record<string, GameDefinition> = {
   [wordsGame.info.id]: wordsGame,
   [nightGame.info.id]: nightGame,
   [seaGame.info.id]: seaGame,
+  [powerpointerGame.info.id]: powerpointerGame,
 };
