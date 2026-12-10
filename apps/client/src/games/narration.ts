@@ -7,9 +7,9 @@ import {
   ALIAS_LEVELS,
   CLOSER_TWISTS,
   CHAPAEV_TWISTS,
-  GOLF_COURSES,
   GOLF_TWISTS,
   type GolfPublic,
+  golfCourse,
   type RapPublic,
   type EmojiPublic,
   type ManualPublic,
@@ -339,8 +339,8 @@ export function golfLine(g: GolfPublic, byId: Names): Line | null {
       return { key: "intro", text: "Міні-гольф! Телефон — це пульт: тягніть назад, як рогатку, і тисніть «Удар». Б'ємо всі одночасно. Менше ударів — більше балів." };
     case "holeIntro": {
       if (!h) return null;
-      const c = GOLF_COURSES[h.index];
-      return { key: `hole-${h.number}`, text: `${h.final ? "Фінальна лунка, бали подвоєно!" : `Лунка ${h.number}.`} ${c.name}. Пар ${c.par}.` };
+      const c = golfCourse(h.course);
+      return { key: `hole-${h.number}`, text: `${h.final ? "Фінальна лунка, бали подвоєно!" : `Лунка ${h.number}.`} ${c.name}. Пар ${c.par}.${c.hint ? ` ${c.hint}.` : ""}` };
     }
     case "twist": {
       const tw = g.twist;

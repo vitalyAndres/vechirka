@@ -1,4 +1,4 @@
-import { GOLF, GOLF_TWIST_FX, pointInPoly, type GolfCourse } from "@vechirka/shared";
+import { GOLF, GOLF_TWIST_FX, pointInPoly, spinnerAngles, type GolfCourse, type GolfSpinner } from "@vechirka/shared";
 
 export interface StrokeBall {
   x: number;
@@ -17,6 +17,8 @@ export interface StrokeOptions {
   /** Множник радіуса лунки */
   holeScale?: number;
   magnet?: boolean;
+  /** Годинник лунки на початку удару (с) — від нього кут млинів */
+  clock?: number;
 }
 
 export interface StrokeOutcome {
@@ -29,9 +31,12 @@ export interface StrokeOutcome {
   /** Скільки разів м'яч, швидший за іншого, вдарив чужий м'яч */
   rams: number[];
   duration: number;
+  /** Скільки секунд тривала симуляція (на стільки посувається годинник лунки) */
+  time: number;
 }
 
 const SUB = 1 / 240;
+export const GOLF_FRAME_T = SUB * 8;
 const EVERY = 8;
 export const GOLF_TRACK_STEP = Math.round(SUB * EVERY * 1000);
 const MAX_TIME = 9;
@@ -64,7 +69,38 @@ export function freeSpot(c: GolfCourse, x: number, y: number): boolean {
   if ((c.water ?? []).some((w) => pointInPoly(x, y, w))) return false;
   for (const s of courseSegments(c)) if (segDist(s, x, y).d < GOLF.ballR + s.t + 2) return false;
   for (const b of c.bumpers ?? []) if (Math.hypot(b.x - x, b.y - y) < b.r + GOLF.ballR + 2) return false;
+  for (const s of c.spinners ?? []) if (Math.hypot(s.x - x, s.y - y) < s.len + GOLF.spinnerT + GOLF.ballR + 2) return false;
   return true;
+}
+
+/** Удар лопаті млина: відштовхує м'яч з урахуванням швидкості лопаті. Повертає силу удару або -1 */
+function spinnerHit(b: { x: number; y: number; vx: number; vy: number }, sp: GolfSpinner, t: number): number {
+  let hit = -1;
+  const min = GOLF.ballR + GOLF.spinnerT;
+  for (const a of spinnerAngles(sp, t)) {
+    const seg = { x1: sp.x, y1: sp.y, x2: sp.x + Math.cos(a) * sp.len, y2: sp.y + Math.sin(a) * sp.len, t: GOLF.spinnerT };
+    const { d, cx, cy } = segDist(seg, b.x, b.y);
+    if (d >= min || d === 0) continue;
+    const nx = (b.x - cx) / d;
+    const ny = (b.y - cy) / d;
+    b.x = cx + nx * min;
+    b.y = cy + ny * min;
+    // Швидкість точки лопаті: ω × r
+    const vcx = -sp.speed * (cy - sp.y);
+    const vcy = sp.speed * (cx - sp.x);
+    const vn = (b.vx - vcx) * nx + (b.vy - vcy) * ny;
+    if (vn < 0) {
+      b.vx -= (1 + GOLF.wallBounce) * vn * nx;
+      b.vy -= (1 + GOLF.wallBounce) * vn * ny;
+      const sp2 = Math.hypot(b.vx, b.vy);
+      if (sp2 > GOLF.maxSpeed) {
+        b.vx *= GOLF.maxSpeed / sp2;
+        b.vy *= GOLF.maxSpeed / sp2;
+      }
+      hit = Math.max(hit, Math.min(1, -vn / GOLF.maxSpeed + 0.15));
+    }
+  }
+  return hit;
 }
 
 function segDist(s: Seg, x: number, y: number) {
@@ -92,11 +128,14 @@ export function simulateStroke(course: GolfCourse, start: StrokeBall[], opts: St
   const [hx, hy] = course.hole;
   const fr = opts.friction ?? 1;
   const R = GOLF.ballR;
+  const spinners = course.spinners ?? [];
+  const clock0 = opts.clock ?? 0;
 
   let step = 0;
   for (let t = 0; t < MAX_TIME; t += SUB) {
     step++;
     const frame = Math.ceil(step / EVERY);
+    const now = clock0 + step * SUB;
     let moving = false;
     for (let i = 0; i < n; i++) {
       const b = balls[i];
@@ -104,7 +143,12 @@ export function simulateStroke(course: GolfCourse, start: StrokeBall[], opts: St
       let v = Math.hypot(b.vx, b.vy);
       if (v <= REST) {
         b.vx = b.vy = 0;
-        continue;
+        // Лопать млина може штовхнути м'яч, що стоїть
+        let pushed = -1;
+        for (const sp of spinners) pushed = Math.max(pushed, spinnerHit(b, sp, now));
+        if (pushed < 0) continue;
+        hits.push([frame, pushed, 0]);
+        v = Math.hypot(b.vx, b.vy);
       }
       // Схили, вітер, магніт — лише для того, що котиться
       let ax = 0;
@@ -130,7 +174,8 @@ export function simulateStroke(course: GolfCourse, start: StrokeBall[], opts: St
       b.vy += ay * SUB;
       v = Math.hypot(b.vx, b.vy);
       const sand = (course.sand ?? []).some((p) => pointInPoly(b.x, b.y, p));
-      const decel = (sand ? GOLF.sandFriction : GOLF.friction * fr) * SUB;
+      const ice = !sand && (course.ice ?? []).some((p) => pointInPoly(b.x, b.y, p));
+      const decel = (sand ? GOLF.sandFriction : GOLF.friction * fr * (ice ? GOLF.iceFriction : 1)) * SUB;
       const k = v <= decel ? 0 : (v - decel) / v;
       b.vx *= k;
       b.vy *= k;
@@ -193,6 +238,11 @@ export function simulateStroke(course: GolfCourse, start: StrokeBall[], opts: St
           b.vy -= (1 + GOLF.wallBounce) * vn * ny;
           if (-vn > 60) hits.push([frame, Math.min(1, -vn / GOLF.maxSpeed), 0]);
         }
+      }
+      // Млини
+      for (const sp of spinners) {
+        const h = spinnerHit(b, sp, now);
+        if (h >= 0) hits.push([frame, h, 0]);
       }
       // Бампери
       for (const bp of course.bumpers ?? []) {
@@ -262,6 +312,7 @@ export function simulateStroke(course: GolfCourse, start: StrokeBall[], opts: St
     hits,
     rams,
     duration: frames.length * GOLF_TRACK_STEP,
+    time: step * SUB,
   };
 }
 

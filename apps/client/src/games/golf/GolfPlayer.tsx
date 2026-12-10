@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { AVATARS, GOLF_COURSES, GOLF_TWISTS, GOLF_TWIST_FX, GameMsg, type GolfBall, type GolfPublic } from "@vechirka/shared";
+import { AVATARS, GOLF_TWISTS, GOLF_TWIST_FX, GameMsg, golfCourse, type GolfBall, type GolfPublic } from "@vechirka/shared";
 import { useGamePublic, useCountdown } from "../../lib/useGame";
 import type { PlayerView } from "../../lib/types";
 import { buzz } from "../../lib/sfx";
@@ -64,7 +64,7 @@ function Banner({ g, me, ball, byId }: { g: GolfPublic; me: PlayerView; ball: Go
   // Підсумок показуємо, коли м'ячі вже доїхали на ТВ
   let text = "";
   let cls = "bg-night-2 text-cream";
-  const course = GOLF_COURSES[g.hole!.index];
+  const course = golfCourse(g.hole!.course);
   const tw = g.twist ? GOLF_TWISTS[g.twist.kind] : null;
   const mineTwist = g.twist?.player === me.id;
   if (g.phase === "holeIntro") {
@@ -117,7 +117,7 @@ function Banner({ g, me, ball, byId }: { g: GolfPublic; me: PlayerView; ball: Go
 
 /** Початковий напрям — на лунку */
 function towardHole(g: GolfPublic, b: GolfBall) {
-  const [hx, hy] = GOLF_COURSES[g.hole!.index].hole;
+  const [hx, hy] = golfCourse(g.hole!.course).hole;
   const d = Math.hypot(hx - b.x, hy - b.y) || 1;
   return { dx: (hx - b.x) / d, dy: (hy - b.y) / d, power: 0 };
 }

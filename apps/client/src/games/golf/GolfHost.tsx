@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import type { Room } from "@colyseus/sdk";
-import { GOLF, GOLF_COURSES, GOLF_TWISTS, GameMsg, type GolfBall, type GolfPublic, type GolfTrack, type GolfTwist } from "@vechirka/shared";
+import { GOLF, GOLF_TWISTS, GameMsg, golfCourse, spinnerAngles, type GolfBall, type GolfCourse, type GolfPublic, type GolfTrack, type GolfTwist } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import { golfLine } from "../narration";
@@ -13,7 +13,7 @@ import { burst, celebrate } from "../../lib/confetti";
 import { FinalHost } from "../Final";
 import { Chip } from "../common";
 import type { HostGameProps } from "../types";
-import { BallArt, CourseArt, WindArt, ballColor, courseBox } from "./Course";
+import { BallArt, CourseArt, SpinnerArt, WindArt, ballColor, courseBox } from "./Course";
 
 
 export function GolfHost({ room, state, players }: HostGameProps) {
@@ -23,7 +23,7 @@ export function GolfHost({ room, state, players }: HostGameProps) {
   useHostSounds(g);
   if (!g) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
-  const course = GOLF_COURSES[g.hole?.index ?? 0];
+  const course = golfCourse(g.hole?.course);
   const overlayKey = g.phase === "result" ? `result-${g.shotNo}-${g.stroke}` : `${g.phase}-${g.hole?.number}-${g.stroke}`;
   const dim = g.phase === "intro" || g.phase === "holeIntro" || g.phase === "twist" || g.phase === "holeEnd";
 
@@ -92,8 +92,11 @@ interface Playing {
 }
 
 /** Поле на ТВ: статичне — зі стану; під час удару м'ячі їдуть за траєкторією від сервера */
-function Field({ room, g, players, course, dim }: { room: Room; g: GolfPublic; players: PlayerView[]; course: (typeof GOLF_COURSES)[number]; dim: boolean }) {
+function Field({ room, g, players, course, dim }: { room: Room; g: GolfPublic; players: PlayerView[]; course: GolfCourse; dim: boolean }) {
   const ballRefs = useRef<(SVGGElement | null)[]>([]);
+  const spinRefs = useRef<(SVGGElement | null)[]>([]);
+  const courseRef = useRef(course);
+  courseRef.current = course;
   const splashRefs = useRef<(SVGCircleElement | null)[]>([]);
   const playing = useRef<Playing | null>(null);
   const current = useRef(g);
@@ -130,6 +133,15 @@ function Field({ room, g, players, course, dim }: { room: Room; g: GolfPublic; p
           }
       }
       const live = playing.current;
+      // Млини: під час польоту — за годинником траєкторії, інакше — стоять на годиннику лунки
+      const spinners = courseRef.current.spinners ?? [];
+      if (spinners.length) {
+        const clock = live ? live.track.clock + Math.min(fi, live.track.frames.length - 1) * live.track.frameT : st.clock;
+        spinners.forEach((s, i) => {
+          const el = spinRefs.current[i];
+          if (el) el.setAttribute("transform", `rotate(${(spinnerAngles(s, clock)[0] * 180) / Math.PI} ${s.x} ${s.y})`);
+        });
+      }
       st.balls.forEach((b, i) => {
         const el = ballRefs.current[i];
         const splash = splashRefs.current[i];
@@ -194,6 +206,9 @@ function Field({ room, g, players, course, dim }: { room: Room; g: GolfPublic; p
   return (
     <svg viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} className="block h-full w-full" data-testid="golf-field">
       <CourseArt course={course} twist={g.phase === "intro" || g.phase === "holeIntro" ? null : g.twist} idPrefix="tv" />
+      {(course.spinners ?? []).map((s, i) => (
+        <SpinnerArt key={`${course.id}-${i}`} s={s} clock={g.clock ?? 0} gRef={(el) => void (spinRefs.current[i] = el)} />
+      ))}
       {showAims &&
         g.balls.map((b) => {
           const a = g.aims[b.id];
@@ -274,7 +289,7 @@ function useHostSounds(g: GolfPublic | null) {
 }
 
 function SidePanel({ g, byId }: { g: GolfPublic; byId: Map<string, PlayerView> }) {
-  const course = GOLF_COURSES[g.hole?.index ?? 0];
+  const course = golfCourse(g.hole?.course);
   // Удари за гру: зіграні лунки + поточна (поки її не записано в картку)
   const total = (b: GolfBall) => (g.card[b.id] ?? []).reduce((s, n) => s + n, 0) + ((g.card[b.id]?.length ?? 0) > (g.hole?.index ?? 0) ? 0 : b.strokes);
   const rows = [...g.balls].sort((a, b) => total(a) - total(b));
@@ -363,7 +378,7 @@ function Intro() {
 }
 
 function HoleIntro({ g }: { g: GolfPublic }) {
-  const c = GOLF_COURSES[g.hole!.index];
+  const c = golfCourse(g.hole!.course);
   return (
     <div className="flex flex-col items-center gap-3">
       <motion.div initial={{ scale: 3 }} animate={{ scale: 1 }} className="font-display text-outline text-8xl font-black text-sun">
@@ -374,6 +389,7 @@ function HoleIntro({ g }: { g: GolfPublic }) {
         пар {c.par}
         {g.hole!.final ? " · фінал, бали ×2" : ""}
       </Chip>
+      {c.hint && <div className="sticker-sm max-w-xl bg-grape px-5 py-2 text-center text-2xl font-black text-cream">{c.hint}</div>}
     </div>
   );
 }
@@ -443,7 +459,7 @@ function ResultToast({ g, byId }: { g: GolfPublic; byId: Map<string, PlayerView>
 }
 
 function HoleEnd({ g, byId }: { g: GolfPublic; byId: Map<string, PlayerView> }) {
-  const c = GOLF_COURSES[g.hole!.index];
+  const c = golfCourse(g.hole!.course);
   const idx = g.hole!.index;
   const rows = [...g.balls].sort((a, b) => (g.holePoints?.[b.id] ?? 0) - (g.holePoints?.[a.id] ?? 0));
   return (

@@ -1,4 +1,4 @@
-import { AVATARS, GOLF, GOLF_COLORS, GOLF_TWIST_FX, type GolfCourse, type GolfTwist, type Pt } from "@vechirka/shared";
+import { AVATARS, GOLF, GOLF_COLORS, GOLF_TWIST_FX, spinnerAngles, type GolfCourse, type GolfSpinner, type GolfTwist, type Pt } from "@vechirka/shared";
 
 export const W = GOLF.width;
 export const H = GOLF.height;
@@ -38,6 +38,10 @@ export function CourseArt({ course, twist, idPrefix }: { course: GolfCourse; twi
           <circle cx="6" cy="7" r="2" fill="#d9b25f" />
           <circle cx="17" cy="16" r="2" fill="#d9b25f" />
         </pattern>
+        <pattern id={`${idPrefix}-ice`} width="90" height="90" patternUnits="userSpaceOnUse">
+          <rect width="90" height="90" fill="#bfe9fb" />
+          <path d="M10 70 L40 40 M50 85 L85 50 M8 30 L22 16" stroke="#ffffff" strokeWidth="5" strokeLinecap="round" opacity="0.8" />
+        </pattern>
         <pattern id={`${idPrefix}-water`} width="60" height="30" patternUnits="userSpaceOnUse">
           <rect width="60" height="30" fill="#2f86d6" />
           <path d="M0 18 Q15 8 30 18 T60 18" stroke="#8fd0ff" strokeWidth="4" fill="none" opacity="0.7" />
@@ -52,6 +56,9 @@ export function CourseArt({ course, twist, idPrefix }: { course: GolfCourse; twi
           <polygon points={pts(s.poly)} fill="#ffffff" opacity={0.1} />
           <SlopeArrows poly={s.poly} ax={s.ax} ay={s.ay} />
         </g>
+      ))}
+      {(course.ice ?? []).map((p, i) => (
+        <polygon key={`i${i}`} points={pts(p)} fill={`url(#${idPrefix}-ice)`} stroke="#7cc7e8" strokeWidth={4} />
       ))}
       {(course.sand ?? []).map((p, i) => (
         <polygon key={`s${i}`} points={pts(p)} fill={`url(#${idPrefix}-sand)`} stroke="#c99a42" strokeWidth={4} />
@@ -111,6 +118,31 @@ function SlopeArrows({ poly, ax, ay }: { poly: Pt[]; ax: number; ay: number }) {
         </g>,
       );
   return <>{out}</>;
+}
+
+/** Млин: лопаті малюються під кутом 0, поворот задає transform (кут — від годинника лунки) */
+export function SpinnerArt({ s, clock, gRef }: { s: GolfSpinner; clock: number; gRef?: (el: SVGGElement | null) => void }) {
+  const base = spinnerAngles(s, clock)[0];
+  const T = GOLF.spinnerT;
+  return (
+    <g>
+      <g ref={gRef} transform={`rotate(${(base * 180) / Math.PI} ${s.x} ${s.y})`} data-spinner="1">
+        {Array.from({ length: s.arms }, (_, k) => {
+          const deg = (k * 360) / s.arms;
+          return (
+            <g key={k} transform={`rotate(${deg} ${s.x} ${s.y})`}>
+              <rect x={s.x + 4} y={s.y - T + 6} width={s.len} height={T * 2} rx={T} fill="#0d0720" opacity={0.3} />
+              <rect x={s.x} y={s.y - T} width={s.len} height={T * 2} rx={T} fill="#fff8ec" stroke="#0d0720" strokeWidth={4} />
+              <rect x={s.x + s.len * 0.35} y={s.y - T + 4} width={s.len * 0.25} height={T * 2 - 8} rx={3} fill="#ff4d4f" />
+              <rect x={s.x + s.len * 0.75} y={s.y - T + 4} width={s.len * 0.18} height={T * 2 - 8} rx={3} fill="#ff4d4f" />
+            </g>
+          );
+        })}
+      </g>
+      <circle cx={s.x} cy={s.y} r={T + 10} fill="#6b3d1b" stroke="#0d0720" strokeWidth={4} />
+      <circle cx={s.x} cy={s.y} r={6} fill="#ffc53d" />
+    </g>
+  );
 }
 
 /** Стрілки вітру поверх поля */

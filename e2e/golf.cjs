@@ -45,6 +45,9 @@ const N = Number(process.env.PLAYERS ?? 3);
   let rollShot = false;
   let resultShot = false;
   let holeEnds = 0;
+  const seenIntro = new Set();
+  const seenRoll = new Set();
+  const courses = [];
   const twists = new Set();
 
   async function shoot(phone, idx, g) {
@@ -55,8 +58,9 @@ const N = Number(process.env.PLAYERS ?? 3);
     const me = await phone.locator('[data-player]').getAttribute('data-player');
     const ball = g.balls.find((b) => b.id === me);
     if (!ball || ball.done || ball.shot) return false;
-    const holes = [[1340, 500], [1340, 730], [1380, 500], [1350, 500], [1380, 330], [1200, 500]];
-    const [hx, hy] = holes[g.hole.index];
+    const hc = host.locator('[data-hole]').first();
+    const hx = Number(await hc.getAttribute('cx'));
+    const hy = Number(await hc.getAttribute('cy'));
     let dx = hx - ball.x;
     let dy = hy - ball.y;
     const d = Math.hypot(dx, dy);
@@ -94,7 +98,8 @@ const N = Number(process.env.PLAYERS ?? 3);
       }
     }
     if (await host.locator('text=/пройдено!/').count()) {
-      if (holeEnds === 0 || (await host.locator('text=Лунку «Острів» пройдено!').count())) {
+      const ge = await hostState(host);
+      if (holeEnds === 0 || ge?.hole?.final) {
         await host.waitForTimeout(1200);
         await host.screenshot({ path: `${S}/golf-06-hole-end-${holeEnds}.png` });
       }
@@ -108,6 +113,19 @@ const N = Number(process.env.PLAYERS ?? 3);
     }
     let any = false;
     const g = await hostState(host);
+    // Кожна лунка: заставка з підказкою і момент польоту (млини крутяться)
+    const hn = g?.hole?.number;
+    if (g?.phase === 'holeIntro' && !seenIntro.has(hn)) {
+      seenIntro.add(hn);
+      await host.waitForTimeout(700);
+      await host.screenshot({ path: `${S}/golf-hole-${hn}-${g.hole.course}.png` });
+    }
+    if (g?.phase === 'rolling' && !seenRoll.has(hn)) {
+      seenRoll.add(hn);
+      await host.waitForTimeout(900);
+      await host.screenshot({ path: `${S}/golf-roll-${hn}-${g.hole.course}.png` });
+    }
+    if (g?.hole && !courses.includes(g.hole.course)) courses.push(g.hole.course);
     if (g && g.phase === 'aim')
       for (const [i, p] of phones.entries()) any = (await shoot(p, i, g).catch((e) => (console.log('bot', e.message), false))) || any;
     if (any && !rollShot) {
@@ -123,7 +141,7 @@ const N = Number(process.env.PLAYERS ?? 3);
   await host.screenshot({ path: `${S}/golf-07-final.png` });
   await phones[0].screenshot({ path: `${S}/golf-07-phone-final.png` });
   const finished = (await host.locator('text=Ще раз!').count()) > 0;
-  console.log(`гравців: ${N} | ударів: ${total} | лунок пройдено: ${holeEnds} | фінал: ${finished ? 'так' : 'НІ'} | фішечки: ${[...twists].join(', ') || '—'}`);
+  console.log(`гравців: ${N} | ударів: ${total} | лунок пройдено: ${holeEnds} | фінал: ${finished ? 'так' : 'НІ'} | фішечки: ${[...twists].join(', ') || '—'} | лунки: ${courses.join(', ')}`);
   console.log('errors:', errors.length ? errors.join('\n') : 'none');
   const spoken = await host.evaluate(() => window.__spoken);
   const cut = await host.evaluate(() => window.__cut);

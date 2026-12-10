@@ -21,6 +21,10 @@ export const GOLF = {
   /** М'яч падає в лунку, якщо котиться не швидше */
   captureSpeed: 620,
   portalR: 32,
+  /** Множник тертя на льоду */
+  iceFriction: 0.3,
+  /** Товщина лопаті млина (половина) */
+  spinnerT: 10,
   /** Скільки ударів на лунку; хто не влучив — отримує maxStrokes + 1 */
   maxStrokes: 6,
 } as const;
@@ -30,10 +34,27 @@ export const GOLF_COLORS = ["#ff4d4f", "#40a9ff", "#ffc53d", "#73d13d", "#b37feb
 
 export type Pt = [number, number];
 
+/**
+ * Млин: лопаті від центру (arms штук, довжина len), обертаються зі швидкістю speed рад/с.
+ * Кут залежить від «годинника лунки» — часу, поки котились м'ячі (під час прицілювання млин стоїть).
+ */
+export interface GolfSpinner {
+  x: number;
+  y: number;
+  len: number;
+  arms: number;
+  speed: number;
+  phase?: number;
+}
+
 export interface GolfCourse {
   id: string;
   name: string;
   par: number;
+  /** Складність: 1 — для першої лунки, 2 — середина, 3 — фінальна */
+  tier: 1 | 2 | 3;
+  /** Коротка підказка до лунки (ТВ і голос) */
+  hint?: string;
   tee: Pt;
   hole: Pt;
   /** Межа поля (за годинниковою стрілкою чи ні — не важливо); стіни вздовж ребер */
@@ -47,6 +68,15 @@ export interface GolfCourse {
   slopes?: { poly: Pt[]; ax: number; ay: number }[];
   /** Пари порталів: м'яч, що влетів в a, вилітає з b (і навпаки) */
   portals?: { a: Pt; b: Pt }[];
+  /** Лід: м'яч ковзає значно далі */
+  ice?: Pt[][];
+  spinners?: GolfSpinner[];
+}
+
+/** Кути лопатей млина в момент t (с) годинника лунки */
+export function spinnerAngles(s: GolfSpinner, t: number): number[] {
+  const base = (s.phase ?? 0) + s.speed * t;
+  return Array.from({ length: s.arms }, (_, k) => base + (k * Math.PI * 2) / s.arms);
 }
 
 const rect = (x1: number, y1: number, x2: number, y2: number): Pt[] => [
@@ -56,12 +86,17 @@ const rect = (x1: number, y1: number, x2: number, y2: number): Pt[] => [
   [x1, y2],
 ];
 
-/** Лунки гри — по черзі. Остання — фінальна (бали ×2). */
+/** Скільки лунок за гру: перша — з tier 1, середні — tier 2, остання (фінальна, бали ×2) — tier 3 */
+export const GOLF_HOLES_PER_GAME = 6;
+
+/** Усі лунки. Гра щоразу обирає з них GOLF_HOLES_PER_GAME, віддаючи перевагу ще не зіграним. */
 export const GOLF_COURSES: GolfCourse[] = [
+  // ---------- tier 1: розминочні ----------
   {
     id: "warmup",
     name: "Розминка",
     par: 2,
+    tier: 1,
     tee: [260, 500],
     hole: [1340, 500],
     shape: rect(100, 240, 1500, 760),
@@ -72,9 +107,50 @@ export const GOLF_COURSES: GolfCourse[] = [
     ],
   },
   {
+    id: "diamond",
+    name: "Ромб",
+    par: 2,
+    tier: 1,
+    hint: "Косі борти — бийте від стінки",
+    tee: [400, 500],
+    hole: [1200, 500],
+    shape: [
+      [160, 500],
+      [800, 140],
+      [1440, 500],
+      [800, 860],
+    ],
+    bumpers: [
+      { x: 800, y: 500, r: 50 },
+      { x: 800, y: 335, r: 28 },
+      { x: 800, y: 665, r: 28 },
+    ],
+  },
+  {
+    id: "funnel",
+    name: "Воронка",
+    par: 2,
+    tier: 1,
+    hint: "Схили самі підкочують м'яч до лунки",
+    tee: [250, 500],
+    hole: [1250, 500],
+    shape: rect(100, 150, 1500, 850),
+    slopes: [
+      { poly: rect(980, 150, 1500, 470), ax: 0, ay: 260 },
+      { poly: rect(980, 530, 1500, 850), ax: 0, ay: -260 },
+      { poly: rect(1330, 150, 1500, 850), ax: -260, ay: 0 },
+    ],
+    bumpers: [
+      { x: 640, y: 330, r: 36 },
+      { x: 640, y: 670, r: 36 },
+    ],
+  },
+  // ---------- tier 2: основні ----------
+  {
     id: "corner",
     name: "Кутик",
     par: 3,
+    tier: 2,
     tee: [300, 260],
     hole: [1340, 730],
     shape: [
@@ -103,6 +179,7 @@ export const GOLF_COURSES: GolfCourse[] = [
     id: "beach",
     name: "Пляж",
     par: 3,
+    tier: 2,
     tee: [230, 500],
     hole: [1380, 500],
     shape: rect(100, 150, 1500, 850),
@@ -114,6 +191,8 @@ export const GOLF_COURSES: GolfCourse[] = [
     id: "portals",
     name: "Портали",
     par: 2,
+    tier: 2,
+    hint: "Стіна посередині — пройти можна лише крізь портал",
     tee: [260, 500],
     hole: [1350, 500],
     shape: rect(100, 150, 1500, 850),
@@ -128,6 +207,7 @@ export const GOLF_COURSES: GolfCourse[] = [
     id: "hills",
     name: "Пагорби",
     par: 3,
+    tier: 2,
     tee: [230, 500],
     hole: [1380, 330],
     shape: rect(100, 180, 1500, 820),
@@ -139,9 +219,146 @@ export const GOLF_COURSES: GolfCourse[] = [
     bumpers: [{ x: 820, y: 500, r: 36 }],
   },
   {
+    id: "zigzag",
+    name: "Змійка",
+    par: 3,
+    tier: 2,
+    hint: "Дві стінки — доведеться петляти",
+    tee: [290, 560],
+    hole: [1290, 260],
+    shape: rect(100, 120, 1500, 880),
+    walls: [
+      [580, 120, 580, 620],
+      [1020, 380, 1020, 880],
+    ],
+    bumpers: [{ x: 800, y: 760, r: 30 }],
+  },
+  {
+    id: "windmill",
+    name: "Млин",
+    par: 2,
+    tier: 2,
+    hint: "Млин крутиться, лише поки котяться м'ячі — ловіть момент",
+    tee: [260, 500],
+    hole: [1340, 500],
+    shape: rect(100, 200, 1500, 800),
+    walls: [
+      [800, 200, 800, 385],
+      [800, 615, 800, 800],
+    ],
+    spinners: [{ x: 800, y: 500, len: 120, arms: 2, speed: 1.6 }],
+  },
+  {
+    id: "rink",
+    name: "Каток",
+    par: 3,
+    tier: 2,
+    hint: "На льоду м'яч ковзає втричі далі, а за лункою — ополонка",
+    tee: [240, 500],
+    hole: [1260, 500],
+    shape: rect(100, 150, 1500, 850),
+    ice: [rect(420, 150, 1180, 850)],
+    water: [rect(1400, 150, 1500, 850)],
+    bumpers: [
+      { x: 800, y: 330, r: 36 },
+      { x: 800, y: 670, r: 36 },
+    ],
+  },
+  {
+    id: "pinball",
+    name: "Пінбол",
+    par: 2,
+    tier: 2,
+    hint: "Бампери пружать сильніше за борти",
+    tee: [250, 500],
+    hole: [1330, 500],
+    shape: rect(100, 120, 1500, 880),
+    bumpers: [
+      { x: 560, y: 320, r: 40 },
+      { x: 560, y: 680, r: 40 },
+      { x: 800, y: 500, r: 44 },
+      { x: 1050, y: 320, r: 40 },
+      { x: 1050, y: 680, r: 40 },
+      { x: 800, y: 220, r: 28 },
+      { x: 800, y: 780, r: 28 },
+    ],
+  },
+  {
+    id: "horseshoe",
+    name: "Підкова",
+    par: 3,
+    tier: 2,
+    hint: "Лунка зовсім поруч — але навпростець не дістати",
+    tee: [300, 240],
+    hole: [300, 760],
+    shape: [
+      [100, 100],
+      [1500, 100],
+      [1500, 900],
+      [100, 900],
+      [100, 620],
+      [1100, 620],
+      [1100, 380],
+      [100, 380],
+    ],
+    bumpers: [{ x: 1300, y: 500, r: 50 }],
+  },
+  {
+    id: "conveyor",
+    name: "Конвеєр",
+    par: 3,
+    tier: 2,
+    hint: "Стрічки зносять м'яч — цільтеся з поправкою",
+    tee: [250, 500],
+    hole: [1340, 500],
+    shape: rect(100, 120, 1500, 880),
+    slopes: [
+      { poly: rect(480, 120, 680, 880), ax: 0, ay: -420 },
+      { poly: rect(820, 120, 1020, 880), ax: 0, ay: 420 },
+    ],
+    bumpers: [{ x: 1180, y: 500, r: 30 }],
+  },
+  {
+    id: "gates",
+    name: "Ворота",
+    par: 3,
+    tier: 2,
+    hint: "Два ряди воріт, і щілини в них не навпроти",
+    tee: [250, 500],
+    hole: [1320, 500],
+    shape: rect(100, 100, 1500, 900),
+    walls: [
+      [600, 100, 600, 300],
+      [600, 400, 600, 600],
+      [600, 700, 600, 900],
+      [1000, 100, 1000, 200],
+      [1000, 300, 1000, 700],
+      [1000, 800, 1000, 900],
+    ],
+  },
+  {
+    id: "desert",
+    name: "Пустеля",
+    par: 3,
+    tier: 2,
+    hint: "Пісок гальмує, а кактуси відбивають",
+    tee: [250, 500],
+    hole: [1320, 500],
+    shape: rect(100, 150, 1500, 850),
+    sand: [rect(450, 150, 1150, 420), rect(450, 580, 1150, 850), rect(700, 420, 900, 580)],
+    bumpers: [
+      { x: 620, y: 300, r: 30 },
+      { x: 980, y: 700, r: 30 },
+      { x: 1250, y: 300, r: 26 },
+    ],
+  },
+  // ---------- tier 3: фінальні ----------
+  {
     id: "island",
     name: "Острів",
     par: 3,
+    tier: 3,
+    hint: "Лунка на острові посеред води",
     tee: [250, 500],
     hole: [1200, 500],
     shape: rect(100, 100, 1500, 900),
@@ -152,7 +369,90 @@ export const GOLF_COURSES: GolfCourse[] = [
       { x: 1340, y: 580, r: 28 },
     ],
   },
+  {
+    id: "carousel",
+    name: "Карусель",
+    par: 3,
+    tier: 3,
+    hint: "Хрестовина крутиться, поки котяться м'ячі",
+    tee: [260, 500],
+    hole: [1340, 500],
+    shape: rect(100, 100, 1500, 900),
+    walls: [
+      [800, 100, 800, 290],
+      [800, 710, 800, 900],
+    ],
+    spinners: [{ x: 800, y: 500, len: 190, arms: 4, speed: 1.1, phase: Math.PI / 4 }],
+    bumpers: [
+      { x: 1150, y: 340, r: 34 },
+      { x: 1150, y: 660, r: 34 },
+    ],
+  },
+  {
+    id: "frozen",
+    name: "Замерзле озеро",
+    par: 3,
+    tier: 3,
+    hint: "Лід, ополонки, а перед лункою — смуга піску",
+    tee: [250, 500],
+    hole: [1320, 500],
+    shape: rect(100, 100, 1500, 900),
+    ice: [rect(480, 100, 1120, 900)],
+    water: [rect(700, 100, 900, 340), rect(700, 660, 900, 900)],
+    sand: [rect(1140, 360, 1210, 640)],
+    bumpers: [{ x: 1440, y: 500, r: 30 }],
+  },
+  {
+    id: "maze",
+    name: "Лабіринт",
+    par: 4,
+    tier: 3,
+    hint: "Петляйте — або шукайте таємний портал",
+    tee: [250, 300],
+    hole: [1300, 250],
+    shape: rect(100, 100, 1500, 900),
+    walls: [
+      [420, 100, 420, 640],
+      [740, 360, 740, 900],
+      [1060, 100, 1060, 640],
+    ],
+    portals: [{ a: [260, 790], b: [1180, 790] }],
+  },
+  {
+    id: "volcano",
+    name: "Вулкан",
+    par: 3,
+    tier: 3,
+    hint: "Лунка на вершині — схили скочують м'яч униз",
+    tee: [250, 500],
+    hole: [1000, 500],
+    shape: rect(100, 100, 1500, 900),
+    slopes: [
+      { poly: rect(760, 260, 1240, 420), ax: 0, ay: -300 },
+      { poly: rect(760, 580, 1240, 740), ax: 0, ay: 300 },
+      { poly: rect(760, 420, 920, 580), ax: -300, ay: 0 },
+      { poly: rect(1080, 420, 1240, 580), ax: 300, ay: 0 },
+    ],
+    bumpers: [
+      { x: 520, y: 260, r: 30 },
+      { x: 520, y: 740, r: 30 },
+    ],
+  },
+  {
+    id: "bridge",
+    name: "Міст",
+    par: 3,
+    tier: 3,
+    hint: "Вузький міст над водою",
+    tee: [250, 500],
+    hole: [1300, 500],
+    shape: rect(100, 150, 1500, 850),
+    water: [rect(550, 150, 1050, 440), rect(550, 560, 1050, 850)],
+    bumpers: [{ x: 1420, y: 500, r: 30 }],
+  },
 ];
+
+export const golfCourse = (id: string | undefined): GolfCourse => GOLF_COURSES.find((c) => c.id === id) ?? GOLF_COURSES[0];
 
 export type GolfPhase = "intro" | "holeIntro" | "twist" | "aim" | "rolling" | "result" | "holeEnd" | "final";
 
@@ -250,6 +550,8 @@ export interface GolfPublic {
   /** Бали за щойно зіграну лунку */
   holePoints: Record<string, number> | null;
   awards: GolfAward[];
+  /** Годинник лунки (с): скільки котились м'ячі на цій лунці — від нього залежить кут млинів */
+  clock: number;
 }
 
 export type GolfAction = { t: "aim"; dx: number; dy: number; power: number } | { t: "shoot"; dx: number; dy: number; power: number };
@@ -265,6 +567,9 @@ export interface GolfTrack {
   holed: number[];
   water: number[];
   hits: [number, number, number][];
+  /** Годинник лунки (с) на початку удару і скільки секунд симуляції між кадрами — для млинів */
+  clock: number;
+  frameT: number;
 }
 
 export const GOLF_POINTS = {

@@ -1,6 +1,7 @@
 import {
   GOLF,
   GOLF_COURSES,
+  GOLF_HOLES_PER_GAME,
   GOLF_TWISTS,
   GOLF_TWIST_FX,
   getGame,
@@ -18,7 +19,7 @@ import {
   type GolfTwistKind,
 } from "@vechirka/shared";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
-import { GOLF_TRACK_STEP, simulateStroke, type StrokeOptions } from "./physics.ts";
+import { GOLF_FRAME_T, GOLF_TRACK_STEP, simulateStroke, type StrokeOptions } from "./physics.ts";
 
 /** Тривалості, мс */
 export const GOLF_TIMING = {
@@ -47,13 +48,42 @@ export function planGolfTwists(holes: number, random: () => number): (number | n
   return Array.from({ length: holes }, () => (random() < 0.75 ? 2 + Math.floor(random() * 2) : null));
 }
 
+/**
+ * Лунки на гру: перша — розминочна (tier 1), середні — tier 2, фінальна — tier 3.
+ * Спершу беремо ті, яких ще не грали (used — ключі golf:<id>), у випадковому порядку.
+ * GOLF_HOLES=windmill,maze — примусовий список (для перевірок).
+ */
+export function pickGolfCourses(random: () => number, used: Set<string> = new Set(), forced = process.env.GOLF_HOLES ?? ""): GolfCourse[] {
+  const ids = forced.split(",").map((x) => x.trim()).filter(Boolean);
+  if (ids.length) {
+    const list = ids.map((id) => GOLF_COURSES.find((c) => c.id === id)).filter((c): c is GolfCourse => !!c);
+    if (list.length) return list;
+  }
+  const shuffle = <T,>(a: T[]) => {
+    const r = [...a];
+    for (let i = r.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [r[i], r[j]] = [r[j], r[i]];
+    }
+    return r;
+  };
+  const take = (tier: number, n: number) => {
+    const all = shuffle(GOLF_COURSES.filter((c) => c.tier === tier));
+    const fresh = all.filter((c) => !used.has(`golf:${c.id}`));
+    return [...fresh, ...all.filter((c) => !fresh.includes(c))].slice(0, n);
+  };
+  return [...take(1, 1), ...take(2, GOLF_HOLES_PER_GAME - 2), ...take(3, 1)];
+}
+
 export class GolfGame implements GameInstance {
   private phase: GolfPhase = "intro";
   private timer: { endsAt: number; duration: number } | null = null;
   private cancelTimer: (() => void) | null = null;
   private cancelPublish: (() => void) | null = null;
 
-  private courses: GolfCourse[] = GOLF_COURSES;
+  private courses: GolfCourse[] = [];
+  /** Годинник лунки, с (для млинів) */
+  private clock = 0;
   private order: string[] = [];
   private holeIdx = -1;
   private balls: GolfBall[] = [];
@@ -79,6 +109,8 @@ export class GolfGame implements GameInstance {
       this.card[id] = [];
       this.stats.set(id, { aces: 0, water: 0, rams: 0, holed: 0 });
     }
+    this.courses = pickGolfCourses(this.ctx.random, this.ctx.usedContent);
+    for (const c of this.courses) this.ctx.usedContent.add(`golf:${c.id}`);
     this.twistPlan = planGolfTwists(this.courses.length, this.ctx.random);
     this.enter("intro", GOLF_TIMING.intro, () => this.nextHole());
   }
@@ -147,6 +179,7 @@ export class GolfGame implements GameInstance {
     const spots = teeSpots(this.course, this.order.length);
     this.balls = this.order.map((id, i) => ({ id, color: i, x: spots[i][0], y: spots[i][1], holed: false, strokes: 0, done: false, shot: false }));
     this.stroke = 0;
+    this.clock = 0;
     this.last = null;
     this.twist = null;
     this.holePoints = null;
@@ -227,6 +260,7 @@ export class GolfGame implements GameInstance {
     if (tw === "bigHole") opts.holeScale = GOLF_TWIST_FX.bigHole;
     if (tw === "tinyHole") opts.holeScale = GOLF_TWIST_FX.tinyHole;
     if (tw === "magnet") opts.magnet = true;
+    opts.clock = this.clock;
 
     const res: GolfStrokeResult = { holed: [], water: [], aces: [], skipped, out: [] };
     let rollMs = 0;
@@ -238,7 +272,8 @@ export class GolfGame implements GameInstance {
       });
       const out = simulateStroke(this.course, start, opts);
       this.shotNo++;
-      const track: GolfTrack = { shot: this.shotNo, step: GOLF_TRACK_STEP, frames: out.frames, holed: out.holed, water: out.water, hits: out.hits };
+      const track: GolfTrack = { shot: this.shotNo, step: GOLF_TRACK_STEP, frames: out.frames, holed: out.holed, water: out.water, hits: out.hits, clock: round3(this.clock), frameT: GOLF_FRAME_T };
+      this.clock += out.time;
       this.ctx.stream(track);
       this.balls.forEach((b, i) => {
         if (b.holed) return;
@@ -360,6 +395,7 @@ export class GolfGame implements GameInstance {
       card: Object.fromEntries(Object.entries(this.card).map(([k, v]) => [k, [...v]])),
       holePoints: this.holePoints,
       awards: this.awards,
+      clock: round3(this.clock),
     });
   }
 }
