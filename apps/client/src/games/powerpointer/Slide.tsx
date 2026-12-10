@@ -1,125 +1,80 @@
+import { useState } from "react";
 import { motion } from "framer-motion";
-import { PP_METER_MAX, PP_BOOST_MAX, type PPPicture, type PPSlide } from "@vechirka/shared";
+import { PP_METER_MAX, PP_BOOST_MAX, ppImagePath, type PPPicture, type PPSlide } from "@vechirka/shared";
+import { serverUrl } from "../../lib/colyseus";
 
-const CHART_COLORS = ["var(--color-grape)", "var(--color-sky)", "var(--color-pink)", "var(--color-mint)", "var(--color-tangerine)", "var(--color-sun)", "var(--color-lime)"];
-
-/** Діаграма без підписів: що вона означає — вирішує спікер */
-export function Chart({ picture }: { picture: Extract<PPPicture, { type: "chart" }> }) {
-  const { values, chart } = picture;
-  const max = Math.max(...values, 1);
-  if (chart === "pie") {
-    const total = values.reduce((s, v) => s + v, 0);
-    let a = -Math.PI / 2;
-    return (
-      <svg viewBox="-110 -110 220 220" className="h-full max-h-full w-auto">
-        {values.map((v, i) => {
-          const da = (v / total) * Math.PI * 2;
-          const [x1, y1] = [Math.cos(a) * 100, Math.sin(a) * 100];
-          a += da;
-          const [x2, y2] = [Math.cos(a) * 100, Math.sin(a) * 100];
-          return (
-            <path
-              key={i}
-              d={`M0 0 L${x1} ${y1} A100 100 0 ${da > Math.PI ? 1 : 0} 1 ${x2} ${y2} Z`}
-              fill={CHART_COLORS[i % CHART_COLORS.length]}
-              stroke="var(--color-ink)"
-              strokeWidth={4}
-            />
-          );
-        })}
-      </svg>
-    );
-  }
-  const w = 300;
-  const h = 170;
-  const step = w / values.length;
-  if (chart === "line") {
-    const pts = values.map((v, i) => [step * i + step / 2, h - (v / max) * (h - 15)] as const);
-    return (
-      <svg viewBox={`0 0 ${w} ${h + 6}`} className="h-full w-full">
-        <line x1={0} y1={h} x2={w} y2={h} stroke="var(--color-ink)" strokeWidth={4} />
-        <polyline points={pts.map((p) => p.join(",")).join(" ")} fill="none" stroke="var(--color-grape)" strokeWidth={6} strokeLinejoin="round" />
-        {pts.map(([x, y], i) => (
-          <circle key={i} cx={x} cy={y} r={8} fill="var(--color-sun)" stroke="var(--color-ink)" strokeWidth={3} />
-        ))}
-      </svg>
-    );
-  }
+/** Фото з відкритої бібліотеки. Поки вантажиться — легкий «скелетон»; підпис автора й ліцензії — обов'язковий */
+export function Photo({ picture, credit = true, className = "" }: { picture: PPPicture; credit?: boolean; className?: string }) {
+  const [state, setState] = useState<"loading" | "ok" | "error">("loading");
+  const src = `${serverUrl()}${ppImagePath(picture.id)}`;
   return (
-    <svg viewBox={`0 0 ${w} ${h + 6}`} className="h-full w-full">
-      {values.map((v, i) => {
-        const bh = (v / max) * (h - 10);
-        return (
-          <rect
-            key={i}
-            x={step * i + step * 0.15}
-            y={h - bh}
-            width={step * 0.7}
-            height={bh}
-            rx={4}
-            fill={CHART_COLORS[i % CHART_COLORS.length]}
-            stroke="var(--color-ink)"
-            strokeWidth={3}
-          />
-        );
-      })}
-      <line x1={0} y1={h} x2={w} y2={h} stroke="var(--color-ink)" strokeWidth={4} />
-    </svg>
-  );
-}
-
-function Picture({ picture, size }: { picture: PPPicture; size: "lg" | "sm" }) {
-  if (picture.type === "chart") return <Chart picture={picture} />;
-  return (
-    <div className={`flex items-center justify-center gap-[0.2em] leading-none ${size === "lg" ? "text-[9rem]" : "text-5xl"}`}>
-      {[...new Intl.Segmenter().segment(picture.emoji)].map((s, i) => (
-        <motion.span key={i} initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ delay: 0.15 * i, type: "spring", damping: 10 }}>
-          {s.segment}
-        </motion.span>
-      ))}
+    <div className={`relative h-full w-full overflow-hidden bg-ink/10 ${className}`}>
+      {/* Тло — та сама картинка, розмита: без сірих смуг, коли пропорції не збігаються */}
+      {state === "ok" && <img src={src} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-xl" />}
+      {state === "loading" && <div className="absolute inset-0 animate-pulse bg-ink/10" />}
+      {state === "error" && <div className="absolute inset-0 flex items-center justify-center text-5xl">🖼️</div>}
+      <motion.img
+        src={src}
+        alt={picture.title}
+        draggable={false}
+        onLoad={() => setState("ok")}
+        onError={() => setState("error")}
+        initial={{ opacity: 0, scale: 1.04 }}
+        animate={state === "ok" ? { opacity: 1, scale: 1 } : { opacity: 0 }}
+        transition={{ duration: 0.35 }}
+        className="relative h-full w-full object-contain"
+      />
+      {credit && (
+        <div className="absolute right-0 bottom-0 max-w-full truncate rounded-tl-lg bg-ink/60 px-2 py-0.5 text-[0.65rem] font-bold text-cream/90">
+          📷 {picture.credit} · Openverse
+        </div>
+      )}
     </div>
   );
 }
 
 /** Слайд презентації: великий — на ТВ, малий — на телефоні */
-export function Slide({ slide, title, size = "lg", number, total }: { slide: PPSlide; title?: string | null; size?: "lg" | "sm"; number?: number; total?: number }) {
+export function Slide({ slide, title, size = "lg", number, total }: { slide: PPSlide; title?: string | null; size?: "lg" | "sm" | "xs"; number?: number; total?: number }) {
   const lg = size === "lg";
+  const xs = size === "xs";
+  /** Класи тексту за розміром слайда: ТВ / телефон / мініатюра */
+  const t = (big: string, small: string, tiny: string) => (lg ? big : xs ? tiny : small);
   let body: React.ReactNode;
   switch (slide.kind) {
     case "greet":
       body = (
         <div className="flex flex-col items-center gap-2 text-center">
-          <div className={`font-display font-black ${lg ? "text-8xl" : "text-3xl"}`}>Добрий вечір! 👋</div>
-          <div className={`font-bold text-ink/70 ${lg ? "text-4xl" : "text-lg"}`}>Доповідач — {slide.text}</div>
+          <div className={`font-display font-black ${t("text-8xl", "text-3xl", "text-sm")}`}>Добрий вечір! 👋</div>
+          <div className={`font-bold text-ink/70 ${t("text-4xl", "text-lg", "text-[0.55rem]")}`}>Доповідач — {slide.text}</div>
         </div>
       );
       break;
     case "title":
-      body = <div className={`font-display text-center font-black text-balance ${lg ? "text-6xl leading-tight" : "text-2xl"}`}>{slide.text}</div>;
+      body = <div className={`font-display text-center font-black text-balance ${t("text-6xl leading-tight", "text-2xl", "text-xs leading-tight")}`}>{slide.text}</div>;
       break;
     case "text":
       body = (
-        <div className={`flex items-center gap-4 font-display font-black text-balance ${lg ? "text-6xl leading-tight" : "text-2xl"}`}>
+        <div className={`flex items-center ${xs ? "gap-1" : "gap-4"} font-display font-black text-balance ${t("text-6xl leading-tight", "text-2xl", "text-xs leading-tight")}`}>
           <span className="text-grape">▸</span>
           <span>{slide.text}</span>
         </div>
       );
       break;
     case "picture":
-      body = slide.picture ? <Picture picture={slide.picture} size={size} /> : null;
+      body = slide.picture ? <Photo key={slide.picture.id} picture={slide.picture} credit={lg} className="rounded-lg" /> : null;
       break;
     case "thanks":
       body = (
         <div className="flex flex-col items-center gap-2 text-center">
-          <div className={`font-display font-black ${lg ? "text-8xl" : "text-3xl"}`}>Дякую за увагу! 🙏</div>
-          <div className={`font-bold text-ink/70 ${lg ? "text-4xl" : "text-lg"}`}>Питання?</div>
+          <div className={`font-display font-black ${t("text-8xl", "text-3xl", "text-sm")}`}>Дякую за увагу! 🙏</div>
+          <div className={`font-bold text-ink/70 ${t("text-4xl", "text-lg", "text-[0.55rem]")}`}>Питання?</div>
         </div>
       );
       break;
   }
   return (
     <div className={`sticker relative flex aspect-video w-full flex-col overflow-hidden bg-cream text-ink ${lg ? "" : "!border-2"}`}>
-      <div className={`flex items-center justify-between bg-grape font-black text-cream ${lg ? "px-6 py-2 text-xl" : "px-3 py-0.5 text-xs"}`}>
+      <div className={`flex items-center justify-between bg-grape font-black text-cream ${t("px-6 py-2 text-xl", "px-3 py-0.5 text-xs", "px-2 py-0 text-[0.5rem]")}`}>
         <span className="truncate">📊 {slide.kind === "title" || !title ? "Паверпоінтер" : title}</span>
         {number !== undefined && total !== undefined && (
           <span className="shrink-0 pl-3">
@@ -127,7 +82,7 @@ export function Slide({ slide, title, size = "lg", number, total }: { slide: PPS
           </span>
         )}
       </div>
-      <div className={`flex min-h-0 flex-1 items-center justify-center ${lg ? "p-10" : "p-3"}`}>{body}</div>
+      <div className={`flex min-h-0 flex-1 items-center justify-center ${slide.kind === "picture" ? (lg ? "p-3" : "p-1") : t("p-10", "p-3", "p-1.5")}`}>{body}</div>
     </div>
   );
 }

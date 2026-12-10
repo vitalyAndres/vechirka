@@ -24,9 +24,8 @@ import {
 } from "@vechirka/shared";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { cleanText, shuffle, withAdult } from "../util.ts";
+import { ImageFeed } from "./images.ts";
 import {
-  PP_SCENES,
-  PP_SCENES_ADULT,
   PP_TEMPLATES,
   PP_TEMPLATES_ADULT,
   PP_TEXTS,
@@ -109,7 +108,7 @@ export class PowerpointerGame implements GameInstance {
   private chosen: number | null = null;
   private cancelSlide: (() => void) | null = null;
   private texts: string[] = [];
-  private scenes: string[] = [];
+  private images: ImageFeed | null = null;
 
   private meter = METER_START;
   private boost = false;
@@ -135,7 +134,9 @@ export class PowerpointerGame implements GameInstance {
     const players = shuffle(this.ctx.players(), this.ctx.random);
     this.order = players.map((p, i) => ({ speaker: p.id, assistant: players[(i + 1) % players.length].id }));
     this.texts = shuffle(withAdult(PP_TEXTS, PP_TEXTS_ADULT, this.ctx.adult, this.ctx.random), this.ctx.random);
-    this.scenes = shuffle(withAdult(PP_SCENES, PP_SCENES_ADULT, this.ctx.adult, this.ctx.random), this.ctx.random);
+    // Картинки шукаємо у фоні, поки гравці пишуть заголовки: по 3 варіанти на кожен слайд-картинку
+    const pictures = PP_SLIDES.filter((k) => k === "picture").length;
+    this.images = new ImageFeed(this.ctx.random, this.order.length * pictures * PP_OPTIONS, this.ctx.usedContent);
     this.enter("intro", PP_TIMING.intro, () => this.startTitles());
   }
 
@@ -143,6 +144,7 @@ export class PowerpointerGame implements GameInstance {
     this.cancelTimer?.();
     this.cancelTimer = null;
     this.stopTalk();
+    this.images?.stop();
   }
 
   private enter(phase: PPPhase, duration: number | null, onTimeout?: () => void) {
@@ -282,27 +284,15 @@ export class PowerpointerGame implements GameInstance {
     return t;
   }
 
-  private takeScene() {
-    const s = this.scenes.shift()!;
-    this.scenes.push(s);
-    return s;
-  }
-
-  private chart(): PPPicture {
-    const kinds = ["bar", "line", "pie"] as const;
-    const chart = kinds[Math.floor(this.ctx.random() * kinds.length)];
-    const n = chart === "pie" ? 3 + Math.floor(this.ctx.random() * 3) : 4 + Math.floor(this.ctx.random() * 4);
-    return { type: "chart", chart, values: Array.from({ length: n }, () => 10 + Math.round(this.ctx.random() * 90)) };
-  }
-
   private makeOptions(kind: PPSlide["kind"]): PPSlide[] {
     if (kind === "text") return Array.from({ length: PP_OPTIONS }, () => ({ kind, text: this.takeText() }));
-    // Картинки: сцени, а одна з трьох (не завжди) — діаграма
-    const withChart = this.ctx.random() < 0.6;
-    return Array.from({ length: PP_OPTIONS }, (_, i) => ({
-      kind,
-      picture: withChart && i === PP_OPTIONS - 1 ? this.chart() : { type: "scene" as const, emoji: this.takeScene() },
-    }));
+    // Картинки: випадкові дивні фото з відкритої бібліотеки (або з вбудованого набору)
+    const out: PPSlide[] = [];
+    for (let i = 0; i < PP_OPTIONS; i++) {
+      const picture: PPPicture | null = this.images?.take() ?? null;
+      if (picture && !out.some((o) => o.picture?.id === picture.id)) out.push({ kind, picture });
+    }
+    return out.length ? out : [{ kind: "text", text: this.takeText() }];
   }
 
   private next() {

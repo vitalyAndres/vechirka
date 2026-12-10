@@ -17,9 +17,11 @@ export type PPSlideKind = "greet" | "title" | "picture" | "text" | "thanks";
 /** Порядок слайдів у кожній презентації */
 export const PP_SLIDES: PPSlideKind[] = ["greet", "title", "picture", "text", "picture", "text", "picture", "thanks"];
 
-export type PPPicture =
-  | { type: "scene"; emoji: string }
-  | { type: "chart"; chart: "bar" | "line" | "pie"; values: number[] };
+/** Фото з відкритої бібліотеки (Openverse); файл віддає сервер за адресою ppImagePath(id) */
+export type PPPicture = { type: "photo"; id: string; title: string; credit: string };
+
+/** Шлях до картинки на сервері гри */
+export const ppImagePath = (id: string) => `/pp-img/${id}`;
 
 export interface PPSlide {
   kind: PPSlideKind;

@@ -18,7 +18,7 @@ import { FinalPlayer } from "../Final";
 import { MiniScores, Watch } from "../common";
 import type { PlayerGameProps } from "../types";
 import type { PlayerView } from "../../lib/types";
-import { Chart, Meter, SLIDE_NAMES, Slide } from "./Slide";
+import { Meter, Photo, SLIDE_NAMES, Slide } from "./Slide";
 
 type Send = (action: object) => void;
 
@@ -238,12 +238,14 @@ function Assistant({ g, priv, send }: { g: PPPublic; priv: PPPrivate; send: Send
   return (
     <div className="flex flex-1 flex-col gap-2">
       <div className="font-display text-center text-xl font-black">🧑‍💻 Ти — асистент</div>
-      <div className="text-xs font-black text-cream/60">Зараз на екрані:</div>
-      <div className="mx-auto w-2/3">{g.slide && <Slide slide={g.slide} title={g.title} size="sm" />}</div>
+      <div className="flex items-center gap-3">
+        <div className="w-2/5 shrink-0">{g.slide && <Slide slide={g.slide} title={g.title} size="xs" />}</div>
+        <div className="text-sm font-black text-cream/60">← зараз на екрані</div>
+      </div>
       {nextKind ? (
         <>
-          <div className="font-display text-lg font-black">Обери наступний слайд — {SLIDE_NAMES[nextKind]}:</div>
-          <div className={`grid gap-2 ${nextKind === "picture" ? "grid-cols-3" : "grid-cols-1"}`}>
+          <div className="font-display text-lg leading-tight font-black">Наступний слайд — {SLIDE_NAMES[nextKind]}. Обирай:</div>
+          <div className="grid grid-cols-1 gap-2">
             {priv.options.map((o, i) => (
               <button
                 key={`${g.slideIndex}-${i}`}
@@ -253,11 +255,10 @@ function Assistant({ g, priv, send }: { g: PPPublic; priv: PPPrivate; send: Send
                   send({ type: "choose", index: i });
                 }}
                 className={`sticker-sm flex items-center justify-center overflow-hidden bg-cream text-ink ${
-                  o.kind === "picture" ? "aspect-square p-1" : "px-3 py-3 text-left"
+                  o.kind === "picture" ? "h-[17vh] p-1" : "px-3 py-3 text-left"
                 } ${priv.chosen === i ? "ring-4 ring-sun brightness-110" : priv.chosen !== null ? "opacity-60" : ""}`}
               >
-                {o.picture?.type === "scene" && <span className="text-3xl leading-none">{o.picture.emoji}</span>}
-                {o.picture?.type === "chart" && <Chart picture={o.picture} />}
+                {o.picture && <Photo picture={o.picture} credit={false} className="rounded-xl" />}
                 {o.kind === "text" && <span className="font-display w-full text-lg leading-tight font-black">▸ {o.text}</span>}
               </button>
             ))}

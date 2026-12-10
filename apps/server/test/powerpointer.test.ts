@@ -2,8 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PP_AWARD_POINTS, PP_BOOST_MAX, PP_DOWN_POINTS, PP_METER_MAX, PP_UP_POINTS, PP_SLIDES, type PPPrivate, type PPPublic } from "@vechirka/shared";
 import { PowerpointerGame, PP_TIMING } from "../src/games/powerpointer/PowerpointerGame.ts";
-import { PP_SCENES, PP_TEMPLATES, PP_TEMPLATES_ADULT, PP_TEXTS } from "../src/games/powerpointer/content.ts";
+import { PP_TEMPLATES, PP_TEMPLATES_ADULT, PP_TEXTS } from "../src/games/powerpointer/content.ts";
 import { fakeContext } from "./fakeContext.ts";
+
+// Без мережі: картинки беруться з вбудованого набору
+process.env.PP_IMAGES_ONLINE = "0";
 
 function setup(names = ["Оля", "Петро", "Іра", "Тарас"], adult = false) {
   const t = fakeContext<PPPublic, PPPrivate>(names);
@@ -42,7 +45,6 @@ test("вміст: унікальні заголовки з одним пропу
   }
   assert.ok(PP_TEMPLATES.length >= 8 * 3, "вистачає на 8 гравців");
   assert.equal(new Set(PP_TEXTS).size, PP_TEXTS.length);
-  assert.equal(new Set(PP_SCENES).size, PP_SCENES.length);
 });
 
 test("черга: кожен один раз спікер і один раз асистент, асистент — не сам спікер", () => {
@@ -96,7 +98,8 @@ test("презентація: порядок слайдів, асистент о
   // Тепер асистент бачить три картинки для слайда 3
   const opts = t.priv[assistant].options;
   assert.equal(opts.length, 3);
-  assert.ok(opts.every((o) => o.kind === "picture" && o.picture));
+  assert.ok(opts.every((o) => o.kind === "picture" && o.picture?.type === "photo" && o.picture.credit));
+  assert.equal(new Set(opts.map((o) => o.picture!.id)).size, opts.length, "три різні фото");
   t.game.onAction(assistant, { type: "choose", index: 2 });
   assert.equal(t.pub.nextReady, true);
   t.advance(PP_TIMING.slideMin);

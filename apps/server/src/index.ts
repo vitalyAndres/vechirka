@@ -10,6 +10,7 @@ import { isLoopbackHost, lanAddress } from "./network.ts";
 import { contentStore } from "./content/store.ts";
 import { adminRouter } from "./content/adminApi.ts";
 import { adminPassword } from "./content/auth.ts";
+import { ppImageRoute } from "./games/powerpointer/images.ts";
 
 const port = Number(process.env.PORT ?? 2567);
 const dataDir = process.env.DATA_DIR ?? path.resolve(import.meta.dirname, "../data");
@@ -36,6 +37,8 @@ const server = defineServer({
     // За проксі (Render тощо) задайте TRUST_PROXY=1 — для правильних IP і secure-cookie.
     const tp = process.env.TRUST_PROXY;
     app.set("trust proxy", tp ? (/^\d+$/.test(tp) ? Number(tp) : tp === "true" ? true : tp) : "loopback");
+    // Картинки «Паверпоінтера» (завантажені сервером або з вбудованого набору)
+    app.get("/pp-img/:id", ppImageRoute);
     app.use("/api/admin", adminRouter({ store, password: admin.password }));
     // У продакшні той самий сервер віддає зібраний клієнт.
     if (fs.existsSync(clientDist)) {

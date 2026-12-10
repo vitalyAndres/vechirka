@@ -48,7 +48,7 @@ const AWARDS = ['Голос року', 'Король графіків', 'Най�
     if (delay) await page.waitForTimeout(delay).catch(() => {});
     await page.screenshot({ path: `${S}/pp-${name}.png` }).catch(() => {});
   }
-  const stats = { talks: 0, slides: 0, ups: 0, downs: 0, boosts: 0, comments: 0, awards: 0, kinds: {} };
+  const stats = { talks: 0, slides: 0, ups: 0, downs: 0, boosts: 0, comments: 0, awards: 0, kinds: {}, photos: [], photosLoaded: 0 };
   let f = 0;
 
   async function play(p, i, g) {
@@ -70,7 +70,7 @@ const AWARDS = ['Голос року', 'Король графіків', 'Най�
     if (g.phase === 'present') {
       if (await has('[data-testid=slide-option]')) {
         const o = p.locator('[data-testid=slide-option]');
-        if (g.slideIndex >= 2) await shot('phone-assistant', p, 200);
+        if (g.slideIndex === 3) await shot('phone-assistant', p, 1500);
         if (!g.nextReady) {
           await sleep(300 + rnd(900));
           await o.nth(rnd(await o.count())).click().catch(() => {});
@@ -144,8 +144,17 @@ const AWARDS = ['Голос року', 'Король графіків', 'Най�
         if (sk !== lastSlide) {
           lastSlide = sk;
           stats.kinds[g.slide?.kind] = (stats.kinds[g.slide?.kind] ?? 0) + 1;
-          if (g.slide?.kind === 'picture' && g.slide.picture?.type === 'scene') shot('05-picture', host, 900);
-          if (g.slide?.kind === 'picture' && g.slide.picture?.type === 'chart') shot('05-chart', host, 900);
+          if (g.slide?.kind === 'picture') {
+            const pic = g.slide.picture;
+            stats.photos.push(pic?.id);
+            if (pic?.type !== 'photo' || !pic.credit) errors.push(`слайд-картинка без фото: ${JSON.stringify(pic)}`);
+            // Фото справді завантажилося на ТВ?
+            host
+              .waitForFunction((id) => [...document.images].some((im) => im.src.includes(id) && im.complete && im.naturalWidth > 0), pic.id, { timeout: 8000 })
+              .then(() => stats.photosLoaded++)
+              .catch(() => errors.push(`фото ${pic.id} не завантажилося на ТВ`));
+            if (stats.photos.length <= 4) shot(`05-picture-${stats.photos.length}`, host, 1500);
+          }
           if (g.slide?.kind === 'text') shot('06-text', host, 900);
         }
         if (g.boost) {
@@ -168,6 +177,8 @@ const AWARDS = ['Голос року', 'Король графіків', 'Най�
   const spoken = await host.evaluate(() => window.__spoken.length);
   const cut = await host.evaluate(() => window.__cut.length);
   const scores = await host.evaluate(() => window.__gamePublic?.results?.map((r) => `${r.total}/${r.assistantPoints} пік ${r.peak}`));
+  stats.uniquePhotos = new Set(stats.photos).size;
+  stats.photos = stats.photos.length;
   console.log('STATS', JSON.stringify(stats));
   console.log('RESULTS', JSON.stringify(scores));
   console.log('SPOKEN', spoken, 'CUT', cut);
