@@ -15,8 +15,8 @@ import {
   type EmojiSolver,
 } from "@vechirka/shared";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
-import { cleanText, closeEnough, editDistance, normalizeAnswer, shuffle } from "../util.ts";
-import { EMOJI_TITLES, type EmojiTitle } from "./content.ts";
+import { cleanText, closeEnough, editDistance, normalizeAnswer, shuffle, withAdult } from "../util.ts";
+import { EMOJI_TITLES, EMOJI_TITLES_ADULT, type EmojiTitle } from "./content.ts";
 
 /** Тривалості фаз, мс */
 export const EMOJI_TIMING = {
@@ -65,6 +65,7 @@ export class EmojiGame implements GameInstance {
   private authors: string[] = [];
   private turn = 0;
   private title: EmojiTitle | null = null;
+  private pool: EmojiTitle[] | null = null;
   private skipped = false;
   private draft: string[] = [];
   private emojis: string[] = [];
@@ -112,10 +113,11 @@ export class EmojiGame implements GameInstance {
   }
 
   private takeTitle(): EmojiTitle {
-    let fresh = EMOJI_TITLES.filter((t) => !this.ctx.usedContent.has(t.id) && t.id !== this.title?.id);
+    const all = (this.pool ??= withAdult(EMOJI_TITLES, EMOJI_TITLES_ADULT, this.ctx.adult, this.ctx.random));
+    let fresh = all.filter((t) => !this.ctx.usedContent.has(t.id) && t.id !== this.title?.id);
     if (!fresh.length) {
-      for (const t of EMOJI_TITLES) this.ctx.usedContent.delete(t.id);
-      fresh = EMOJI_TITLES.filter((t) => t.id !== this.title?.id);
+      for (const t of all) this.ctx.usedContent.delete(t.id);
+      fresh = all.filter((t) => t.id !== this.title?.id);
     }
     const t = fresh[Math.floor(this.ctx.random() * fresh.length)];
     this.ctx.usedContent.add(t.id);

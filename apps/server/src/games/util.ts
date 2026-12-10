@@ -8,6 +8,15 @@ export function shuffle<T>(arr: T[], random: () => number): T[] {
   return a;
 }
 
+/**
+ * Вбудований контент з урахуванням режиму 18+: дорослі елементи плюс стільки ж звичайних,
+ * щоб приблизно половина була дорослою. Без 18+ — лише звичайні.
+ */
+export function withAdult<T>(regular: T[], grown: T[], adult: boolean | undefined, random: () => number): T[] {
+  if (!adult || !grown.length) return regular;
+  return [...grown, ...shuffle(regular, random).slice(0, Math.max(grown.length, 1))];
+}
+
 /** Нормалізація відповіді для порівняння: регістр, пробіли, лапки, розділові знаки. */
 export function normalizeAnswer(s: string): string {
   return s

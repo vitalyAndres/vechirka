@@ -27,6 +27,8 @@ export interface GameContext<Pub, Priv> {
   stream(data: unknown): void;
   /** Схвалений контент гри з увімкнених наборів (з урахуванням «18+» кімнати) */
   content<T>(): { id: string; data: T }[];
+  /** Чи ввімкнено режим 18+ (для вбудованого контенту ігор без бази) */
+  adult?: boolean;
 }
 
 export interface GameInstance {

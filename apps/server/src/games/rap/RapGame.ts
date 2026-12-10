@@ -23,8 +23,8 @@ import {
   type RapRoundInfo,
 } from "@vechirka/shared";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
-import { cleanText, shuffle } from "../util.ts";
-import { RAP_TEMPLATES, type RapTemplate } from "./content.ts";
+import { cleanText, shuffle, withAdult } from "../util.ts";
+import { RAP_TEMPLATES, RAP_TEMPLATES_ADULT, type RapTemplate } from "./content.ts";
 
 /** Тривалості фаз, мс */
 export const RAP_TIMING = {
@@ -179,7 +179,12 @@ export class RapGame implements GameInstance {
   }
 
   private takeTemplates(kind: RapTemplate["kind"], count: number) {
-    const pool = RAP_TEMPLATES.filter((t) => t.kind === kind);
+    const pool = withAdult(
+      RAP_TEMPLATES.filter((t) => t.kind === kind),
+      RAP_TEMPLATES_ADULT.filter((t) => t.kind === kind),
+      this.ctx.adult,
+      this.ctx.random,
+    );
     let fresh = pool.filter((t) => !this.ctx.usedContent.has(t.id));
     if (fresh.length < count) {
       for (const t of pool) this.ctx.usedContent.delete(t.id);

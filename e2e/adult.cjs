@@ -1,4 +1,5 @@
 // Режим 18+: ведучий вмикає перемикач, і в «Хто смішніше?» трапляються питання з набору «Після опівночі».
+// GAME=manual — замість дуелі «Абсурдна інструкція»: знімок теми на ТВ (дорослі теми трапляються приблизно в половині раундів).
 const { chromium, devices } = require('playwright');
 const { mockVoice } = require('./voiceMock.cjs');
 const S = process.argv[2] ?? require('os').tmpdir();
@@ -28,6 +29,18 @@ const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
   await host.waitForSelector('text=/18\\+ увімкнено/');
   await host.waitForTimeout(500);
   await host.screenshot({ path: `${S}/adult-01-lobby.png` });
+  if (process.env.GAME === 'manual') {
+    await phones[0].click('text=Абсурдна інструкція');
+    await phones[0].click('text=Всі в зборі');
+    await host.waitForSelector('text=/^Як /', { timeout: 30000 });
+    await host.waitForTimeout(4000);
+    await host.screenshot({ path: `${S}/adult-03-manual.png` });
+    console.log('TOPIC', await host.evaluate(() => window.__gamePublic?.topic?.title));
+    console.log('ERRORS', errors.length, errors.join('\n'));
+    await browser.close();
+    console.log('EXIT 0');
+    return;
+  }
   await phones[0].click('text=Хто смішніше?');
   await phones[0].click('text=Всі в зборі');
   await host.waitForSelector('text=Відповідайте на телефонах', { timeout: 30000 });

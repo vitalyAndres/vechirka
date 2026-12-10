@@ -14,8 +14,16 @@ import {
   type ManualTopic,
 } from "@vechirka/shared";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
-import { cleanText, normalizeAnswer, shuffle } from "../util.ts";
-import { MANUAL_FILLERS, MANUAL_LABELS, MANUAL_TOPICS, MANUAL_WORDS } from "./content.ts";
+import { cleanText, normalizeAnswer, shuffle, withAdult } from "../util.ts";
+import {
+  MANUAL_FILLERS,
+  MANUAL_FILLERS_ADULT,
+  MANUAL_LABELS,
+  MANUAL_TOPICS,
+  MANUAL_TOPICS_ADULT,
+  MANUAL_WORDS,
+  MANUAL_WORDS_ADULT,
+} from "./content.ts";
 
 /** Тривалості фаз, мс */
 export const MANUAL_TIMING = {
@@ -60,6 +68,7 @@ export function usesWord(text: string, word: string): boolean {
 export class ManualGame implements GameInstance {
   private phase: ManualPhase = "intro";
   private round = 0;
+  private topics: ManualTopic[] | null = null;
   private timer: { endsAt: number; duration: number } | null = null;
   private cancelTimer: (() => void) | null = null;
 
@@ -100,10 +109,11 @@ export class ManualGame implements GameInstance {
   }
 
   private takeTopic(): ManualTopic {
-    let fresh = MANUAL_TOPICS.filter((t) => !this.ctx.usedContent.has(t.id));
+    const all = (this.topics ??= withAdult(MANUAL_TOPICS, MANUAL_TOPICS_ADULT, this.ctx.adult, this.ctx.random));
+    let fresh = all.filter((t) => !this.ctx.usedContent.has(t.id));
     if (!fresh.length) {
-      for (const t of MANUAL_TOPICS) this.ctx.usedContent.delete(t.id);
-      fresh = MANUAL_TOPICS;
+      for (const t of all) this.ctx.usedContent.delete(t.id);
+      fresh = all;
     }
     const t = fresh[Math.floor(this.ctx.random() * fresh.length)];
     this.ctx.usedContent.add(t.id);
@@ -123,7 +133,7 @@ export class ManualGame implements GameInstance {
     // У малій компанії кожен пише по два кроки — інструкція не має бути куцою
     const perPlayer = players.length <= 4 ? 2 : 1;
     const authors = Array.from({ length: players.length * perPlayer }, (_, i) => players[i % players.length].id);
-    const words = shuffle(MANUAL_WORDS, this.ctx.random);
+    const words = shuffle(withAdult(MANUAL_WORDS, MANUAL_WORDS_ADULT, this.ctx.adult, this.ctx.random), this.ctx.random);
     const middle = shuffle(MANUAL_LABELS.middle, this.ctx.random);
     this.steps = authors.map((author, index) => ({
       index,
@@ -137,7 +147,7 @@ export class ManualGame implements GameInstance {
   }
 
   private startRead() {
-    const fillers = shuffle(MANUAL_FILLERS, this.ctx.random);
+    const fillers = shuffle(withAdult(MANUAL_FILLERS, MANUAL_FILLERS_ADULT, this.ctx.adult, this.ctx.random), this.ctx.random);
     let f = 0;
     for (const s of this.steps)
       if (!s.text) {

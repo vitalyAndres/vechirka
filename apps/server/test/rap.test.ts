@@ -12,7 +12,7 @@ import {
   type RapPublic,
 } from "@vechirka/shared";
 import { RapGame } from "../src/games/rap/RapGame.ts";
-import { RAP_TEMPLATES } from "../src/games/rap/content.ts";
+import { RAP_TEMPLATES, RAP_TEMPLATES_ADULT } from "../src/games/rap/content.ts";
 import { fakeContext } from "./fakeContext.ts";
 
 function setup(names = ["Оля", "Петро", "Іван"]) {
@@ -49,7 +49,7 @@ function writeAll(t: T, mode: (pid: string) => "self" | "tts" = () => "tts") {
 
 test("заготовки: кожне слово {n} є в рядках, 4–8 рядків, підказки і запасні слова на місці", () => {
   const ids = new Set<string>();
-  for (const tpl of RAP_TEMPLATES) {
+  for (const tpl of [...RAP_TEMPLATES, ...RAP_TEMPLATES_ADULT]) {
     assert.ok(!ids.has(tpl.id), tpl.id);
     ids.add(tpl.id);
     assert.ok(tpl.lines.length >= 4 && tpl.lines.length <= 8, tpl.id);

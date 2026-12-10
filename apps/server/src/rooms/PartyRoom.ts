@@ -377,6 +377,9 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       },
       usedContent: this.usedContent,
       content: <T,>() => contentStore().gameContent<T>(gameId, room.state.adult),
+      get adult() {
+        return room.state.adult;
+      },
     };
 
     this.state.selectedGame = gameId;

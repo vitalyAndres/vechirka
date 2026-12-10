@@ -117,3 +117,24 @@ export const EMOJI_TITLES: EmojiTitle[] = [
   proverb("15", "Не все те золото, що блищить"),
   proverb("16", "Курчат восени лічать"),
 ];
+
+/** Назви 18+: з'являються, лише коли ведучий увімкнув режим 18+ */
+const adult = (id: string, kind: EmojiKind, title: string, alt?: string[]): EmojiTitle => ({ id: `x-e${id}`, kind, title, alt });
+export const EMOJI_TITLES_ADULT: EmojiTitle[] = [
+  adult("01", "film", "П'ятдесят відтінків сірого", ["50 відтінків сірого"]),
+  adult("02", "film", "Похмілля у Вегасі", ["Похмілля", "Мальчишник у Вегасі"]),
+  adult("03", "film", "Дедпул"),
+  adult("04", "film", "Вовк з Уолл-стріт"),
+  adult("05", "film", "Основний інстинкт"),
+  adult("06", "film", "Красуня", ["Pretty Woman", "Красуня в Голлівуді"]),
+  adult("07", "film", "Американський пиріг"),
+  adult("08", "film", "Брудні танці"),
+  adult("09", "film", "Секс і місто"),
+  adult("10", "film", "Кримінальне чтиво"),
+  adult("11", "film", "Від заходу до світанку"),
+  adult("12", "film", "Третій зайвий", ["Тед"]),
+  adult("13", "proverb", "П'яному й море по коліна"),
+  adult("14", "proverb", "Сивина в бороду, а біс у ребро"),
+  adult("15", "proverb", "Любов і кашель не сховаєш"),
+  adult("16", "proverb", "З милим рай і в курені"),
+];
