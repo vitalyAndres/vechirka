@@ -1,4 +1,5 @@
-import { formatWithUnit, type ItemView } from "@vechirka/shared";
+import { formatWithUnit, ppCredit, type ItemView, type PPImageData } from "@vechirka/shared";
+import { adminApi } from "./api";
 import { QuestionText } from "../components/Question";
 
 const list = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
@@ -105,6 +106,23 @@ export function ItemPreview({ game, item }: { game: string; item: ItemView }) {
         </div>
         <b className="font-display text-lg text-mint">= {formatWithUnit(n, String(d.unit ?? ""))}</b>
         {d.note ? <div className="truncate text-xs text-cream/45">📎 {String(d.note)}</div> : null}
+      </div>
+    );
+  }
+  if (game === "powerpointer") {
+    const img = d as unknown as PPImageData;
+    return (
+      <div className="flex min-w-0 items-center gap-3">
+        <img src={adminApi.ppPreviewUrl(img.id)} alt="" loading="lazy" className="h-20 w-32 shrink-0 rounded-lg border-2 border-ink bg-ink/30 object-cover" />
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="truncate font-bold">{img.title || "Без назви"}</span>
+          <span className="truncate text-sm text-cream/60">📷 {ppCredit(img)}</span>
+          {img.url && (
+            <a href={img.url} target="_blank" rel="noreferrer" className="text-xs text-sky hover:underline">
+              Оригінал ↗
+            </a>
+          )}
+        </div>
       </div>
     );
   }

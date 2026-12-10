@@ -4,12 +4,13 @@ import { PP_AWARD_POINTS, PP_BOOST_MAX, PP_DOWN_POINTS, PP_METER_MAX, PP_UP_POIN
 import { PowerpointerGame, PP_TIMING } from "../src/games/powerpointer/PowerpointerGame.ts";
 import { PP_TEMPLATES, PP_TEMPLATES_ADULT, PP_TEXTS } from "../src/games/powerpointer/content.ts";
 import { fakeContext } from "./fakeContext.ts";
+import { bundledImages } from "../src/games/powerpointer/images.ts";
 
-// Без мережі: картинки беруться з вбудованого набору
-process.env.PP_IMAGES_ONLINE = "0";
+/** Картинки «з адмінки»: вбудований набір */
+const IMAGES = bundledImages().map((data) => ({ id: `img-${data.id}`, data }));
 
 function setup(names = ["Оля", "Петро", "Іра", "Тарас"], adult = false) {
-  const t = fakeContext<PPPublic, PPPrivate>(names);
+  const t = fakeContext<PPPublic, PPPrivate>(names, IMAGES);
   t.ctx.adult = adult;
   const game = new PowerpointerGame(t.ctx);
   game.start();

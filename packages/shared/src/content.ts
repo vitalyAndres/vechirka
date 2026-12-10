@@ -8,6 +8,7 @@ import { QUIZ_OPTION_MAX, type QuizQuestionData } from "./quiz";
 import { normalizeGuess, stemOf, type AliasLevel, type AliasWordData } from "./alias";
 import { parseNumber, type CloserQuestionData } from "./closer";
 import type { WisdomSayingData } from "./wisdom";
+import { PP_IMAGE_ID, type PPImageData } from "./powerpointer";
 
 export type ItemStatus = "draft" | "approved";
 export type ItemSource = "seed" | "manual" | "import" | "ai";
@@ -58,6 +59,8 @@ export interface GameContentSpec<T = Record<string, unknown>> {
   validate(raw: Record<string, unknown>): Validation<T>;
   /** Короткий текст елемента для пошуку й списків */
   summary(data: T): string;
+  /** Елементи — картинки: додаються пошуком у відкритій бібліотеці, а не формою, CSV чи ШІ */
+  media?: boolean;
 }
 
 // ---------- Допоміжне ----------
@@ -380,6 +383,36 @@ export const wisdomSpec: GameContentSpec<WisdomSayingData> = {
   summary: (d) => `${d.start}… ${d.ending}`,
 };
 
+// ---------- «Паверпоінтер»: картинки ----------
+
+export const ppImageSpec: GameContentSpec<PPImageData> = {
+  game: "powerpointer",
+  itemName: "картинка",
+  media: true,
+  fields: [],
+  csvColumns: ["id", "title", "creator", "license", "licenseVersion", "source", "url"],
+  validate(raw) {
+    const id = str(raw.id).toLowerCase();
+    if (!PP_IMAGE_ID.test(id)) return { ok: false, error: "Невідомий ідентифікатор картинки" };
+    const license = str(raw.license).toLowerCase();
+    if (!/^[a-z0-9-]{2,20}$/.test(license)) return { ok: false, error: "Невідома ліцензія" };
+    const url = str(raw.url);
+    return {
+      ok: true,
+      data: {
+        id,
+        title: str(raw.title).slice(0, 200),
+        creator: str(raw.creator).slice(0, 120),
+        license,
+        licenseVersion: str(raw.licenseVersion ?? raw.license_version).slice(0, 10),
+        source: str(raw.source).slice(0, 60),
+        url: /^https?:\/\//.test(url) ? url.slice(0, 500) : "",
+      },
+    };
+  },
+  summary: (d) => `${d.title} ${d.creator} ${d.source}`,
+};
+
 export const CONTENT_SPECS: Record<string, GameContentSpec<any>> = {
   bluff: bluffSpec,
   duel: duelSpec,
@@ -388,6 +421,7 @@ export const CONTENT_SPECS: Record<string, GameContentSpec<any>> = {
   alias: aliasSpec,
   closer: closerSpec,
   wisdom: wisdomSpec,
+  powerpointer: ppImageSpec,
 };
 
 // ---------- Адмін API: допоміжні типи ----------

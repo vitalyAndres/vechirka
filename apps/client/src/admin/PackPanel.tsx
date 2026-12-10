@@ -7,9 +7,10 @@ import { ItemEditor } from "./ItemEditor";
 import { ItemPreview } from "./ItemPreview";
 import { ImportDialog } from "./ImportDialog";
 import { GenerateDialog } from "./GenerateDialog";
+import { ImageSearchDialog } from "./ImageSearchDialog";
 
 type Filter = "all" | ItemStatus;
-type Dialog = { kind: "edit"; item: ItemView | null } | { kind: "import" } | { kind: "generate" } | null;
+type Dialog = { kind: "edit"; item: ItemView | null } | { kind: "import" } | { kind: "generate" } | { kind: "images" } | null;
 
 export function PackPanel({
   pack,
@@ -100,18 +101,31 @@ export function PackPanel({
       <PackHeader pack={pack} onChanged={onPackChanged} onDeleted={onPackDeleted} setError={setError} />
 
       <div className="flex flex-wrap items-center gap-2">
-        <button className="btn-sm bg-sun text-ink" onClick={() => setDialog({ kind: "edit", item: null })}>
-          ＋ Додати {spec.itemName}
-        </button>
-        <button className="btn-sm bg-sky text-ink" onClick={() => setDialog({ kind: "import" })}>
-          📥 Імпорт CSV
-        </button>
-        <a className="btn-sm bg-night-3" href={adminApi.exportUrl(pack.id)} download>
-          📤 Експорт CSV
-        </a>
-        <button className="btn-sm bg-grape text-cream" onClick={() => setDialog({ kind: "generate" })} title={ai.configured ? "" : "ANTHROPIC_API_KEY не задано"}>
-          ✨ Згенерувати ШІ
-        </button>
+        {spec.media ? (
+          <>
+            <button className="btn-sm bg-sun text-ink" onClick={() => setDialog({ kind: "images" })} data-testid="pp-open-search">
+              🔎 Пошук в Openverse
+            </button>
+            <a className="btn-sm bg-night-3" href={adminApi.exportUrl(pack.id)} download>
+              📤 Список авторів (CSV)
+            </a>
+          </>
+        ) : (
+          <>
+            <button className="btn-sm bg-sun text-ink" onClick={() => setDialog({ kind: "edit", item: null })}>
+              ＋ Додати {spec.itemName}
+            </button>
+            <button className="btn-sm bg-sky text-ink" onClick={() => setDialog({ kind: "import" })}>
+              📥 Імпорт CSV
+            </button>
+            <a className="btn-sm bg-night-3" href={adminApi.exportUrl(pack.id)} download>
+              📤 Експорт CSV
+            </a>
+            <button className="btn-sm bg-grape text-cream" onClick={() => setDialog({ kind: "generate" })} title={ai.configured ? "" : "ANTHROPIC_API_KEY не задано"}>
+              ✨ Згенерувати ШІ
+            </button>
+          </>
+        )}
         {drafts.length > 0 && (
           <button className="btn-sm ml-auto bg-mint text-ink" onClick={() => bulk(drafts.map((d) => d.id), "approved")}>
             ✅ Схвалити всі чернетки ({drafts.length})
@@ -169,7 +183,11 @@ export function PackPanel({
       ) : visible.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-3xl border-[3px] border-dashed border-cream/15 py-12 text-center text-cream/50">
           <span className="text-4xl">🫙</span>
-          {items.length === 0 ? "Порожньо. Додайте вручну, імпортуйте CSV або згенеруйте з ШІ." : "Нічого не знайдено."}
+          {items.length === 0
+            ? spec.media
+              ? "Порожньо. Знайдіть картинки через «Пошук в Openverse»."
+              : "Порожньо. Додайте вручну, імпортуйте CSV або згенеруйте з ШІ."
+            : "Нічого не знайдено."}
         </div>
       ) : (
         <div className="flex flex-col gap-2">
@@ -197,7 +215,7 @@ export function PackPanel({
                 <div className="min-w-0 flex-1">
                   <ItemPreview game={pack.game} item={it} />
                   <div className="mt-1 text-xs text-cream/40">
-                    {it.status === "draft" ? "📝 чернетка" : "✅ схвалено"} · {SOURCES[it.source] ?? it.source}
+                    {it.status === "draft" ? "📝 чернетка" : "✅ схвалено"} · {spec.media && it.source === "manual" ? "з Openverse" : (SOURCES[it.source] ?? it.source)}
                   </div>
                 </div>
                 <div className="flex shrink-0 gap-1">
@@ -210,9 +228,11 @@ export function PackPanel({
                       📝
                     </IconBtn>
                   )}
-                  <IconBtn title="Редагувати" onClick={() => setDialog({ kind: "edit", item: it })}>
-                    ✏️
-                  </IconBtn>
+                  {!spec.media && (
+                    <IconBtn title="Редагувати" onClick={() => setDialog({ kind: "edit", item: it })}>
+                      ✏️
+                    </IconBtn>
+                  )}
                   <IconBtn title="Видалити" onClick={() => bulk([it.id], "delete")}>
                     🗑
                   </IconBtn>
@@ -234,6 +254,17 @@ export function PackPanel({
             setDialog(null);
             notify(dialog.item ? "Збережено" : "Додано");
             await refresh();
+          }}
+        />
+      )}
+      {dialog?.kind === "images" && (
+        <ImageSearchDialog
+          pack={pack}
+          onClose={() => setDialog(null)}
+          onDone={(r) => {
+            setDialog(null);
+            notify(`🖼️ Додано: ${r.added}${r.duplicates ? ` · уже були: ${r.duplicates}` : ""}${r.failed ? ` · не завантажилися: ${r.failed}` : ""}`);
+            refresh();
           }}
         />
       )}

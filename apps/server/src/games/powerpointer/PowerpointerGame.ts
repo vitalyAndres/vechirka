@@ -13,6 +13,7 @@ import {
   ppFillTitle,
   type PPAction,
   type PPAward,
+  type PPImageData,
   type PPComment,
   type PPPhase,
   type PPPicture,
@@ -24,7 +25,7 @@ import {
 } from "@vechirka/shared";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { cleanText, shuffle, withAdult } from "../util.ts";
-import { ImageFeed } from "./images.ts";
+import { hasImageFile, toPicture } from "./images.ts";
 import {
   PP_TEMPLATES,
   PP_TEMPLATES_ADULT,
@@ -108,7 +109,8 @@ export class PowerpointerGame implements GameInstance {
   private chosen: number | null = null;
   private cancelSlide: (() => void) | null = null;
   private texts: string[] = [];
-  private images: ImageFeed | null = null;
+  /** Картинки з адмінки (схвалені, з увімкнених наборів); колода без повторів у межах гри */
+  private images: { key: string; picture: PPPicture }[] = [];
 
   private meter = METER_START;
   private boost = false;
@@ -134,9 +136,15 @@ export class PowerpointerGame implements GameInstance {
     const players = shuffle(this.ctx.players(), this.ctx.random);
     this.order = players.map((p, i) => ({ speaker: p.id, assistant: players[(i + 1) % players.length].id }));
     this.texts = shuffle(withAdult(PP_TEXTS, PP_TEXTS_ADULT, this.ctx.adult, this.ctx.random), this.ctx.random);
-    // Картинки шукаємо у фоні, поки гравці пишуть заголовки: по 3 варіанти на кожен слайд-картинку
-    const pictures = PP_SLIDES.filter((k) => k === "picture").length;
-    this.images = new ImageFeed(this.ctx.random, this.order.length * pictures * PP_OPTIONS, this.ctx.usedContent);
+    // Ті, що вже траплялися в кімнаті, — у кінець колоди
+    const all = shuffle(
+      this.ctx
+        .content<PPImageData>()
+        .filter((c) => hasImageFile(c.data.id))
+        .map((c) => ({ key: `img:${c.data.id}`, picture: toPicture(c.data) })),
+      this.ctx.random,
+    );
+    this.images = [...all.filter((i) => !this.ctx.usedContent.has(i.key)), ...all.filter((i) => this.ctx.usedContent.has(i.key))];
     this.enter("intro", PP_TIMING.intro, () => this.startTitles());
   }
 
@@ -144,7 +152,6 @@ export class PowerpointerGame implements GameInstance {
     this.cancelTimer?.();
     this.cancelTimer = null;
     this.stopTalk();
-    this.images?.stop();
   }
 
   private enter(phase: PPPhase, duration: number | null, onTimeout?: () => void) {
@@ -287,11 +294,15 @@ export class PowerpointerGame implements GameInstance {
   private makeOptions(kind: PPSlide["kind"]): PPSlide[] {
     if (kind === "text") return Array.from({ length: PP_OPTIONS }, () => ({ kind, text: this.takeText() }));
     // Картинки: випадкові дивні фото з відкритої бібліотеки (або з вбудованого набору)
+    // Картинки: лише відібрані в адмінці; беремо з початку колоди й переносимо в кінець
     const out: PPSlide[] = [];
-    for (let i = 0; i < PP_OPTIONS; i++) {
-      const picture: PPPicture | null = this.images?.take() ?? null;
-      if (picture && !out.some((o) => o.picture?.id === picture.id)) out.push({ kind, picture });
+    for (let i = 0; i < Math.min(PP_OPTIONS, this.images.length); i++) {
+      const img = this.images.shift()!;
+      this.images.push(img);
+      this.ctx.usedContent.add(img.key);
+      out.push({ kind, picture: img.picture });
     }
+    // Картинок немає зовсім — замість картинки текстовий слайд
     return out.length ? out : [{ kind: "text", text: this.takeText() }];
   }
 

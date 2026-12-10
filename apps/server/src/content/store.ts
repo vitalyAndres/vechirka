@@ -17,6 +17,7 @@ import { NIGHT_QUESTIONS, NIGHT_SEED_REVISION } from "../games/night/content.ts"
 import { ALIAS_WORDS } from "../games/alias/content.ts";
 import { CLOSER_QUESTIONS, CLOSER_SEED_REVISION } from "../games/closer/content.ts";
 import { WISDOM_SAYINGS } from "../games/wisdom/content.ts";
+import { bundledImages } from "../games/powerpointer/images.ts";
 import { ADULT_SEEDS } from "./adult.ts";
 
 export interface ContentItem<T = any> {
@@ -30,6 +31,8 @@ const newId = () => randomBytes(6).toString("base64url");
 
 /** Ключ для пошуку дублікатів у межах гри */
 function dedupeKey(game: string, data: Record<string, unknown>): string {
+  // Картинки — за ідентифікатором у бібліотеці
+  if (game === "powerpointer") return `img:${String(data.id ?? "")}`;
   const main = String(game === "bluff" ? data.text : data.text ?? "");
   return main
     .toLocaleLowerCase("uk")
@@ -158,6 +161,12 @@ export class ContentStore {
           }
         },
       },
+      powerpointer: {
+        description: "Дивні фото в суспільному надбанні / CC0 з Openverse. Додавайте свої через «Пошук в Openverse».",
+        fill: (packId, now) => {
+          for (const img of bundledImages()) this.insertItem(packId, img, "approved", "seed", `ppimg-${img.id.slice(0, 13)}`, now);
+        },
+      },
       wisdom: {
         description: "Стартові приказки й прислів'я з двох частин.",
         fill: (packId, now) => {
@@ -173,6 +182,9 @@ export class ContentStore {
       if (done(key) || (legacy && (game === "bluff" || game === "duel"))) continue;
       this.tx(() => {
         const now = Date.now();
+        // Вбудовані елементи вже є (база без прапорця) — не дублюємо
+        const seeded = this.db.prepare("SELECT 1 FROM items i JOIN packs p ON p.id = i.pack_id WHERE p.game = ? AND i.source = 'seed' AND p.adult = 0 LIMIT 1").get(game);
+        if (seeded) return void this.db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)").run(key, String(now));
         const pack = this.insertPack({ game, title: "Базовий набір", description: seed.description, adult: false, enabled: true });
         seed.fill(pack.id, now);
         this.db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)").run(key, String(now));
@@ -455,6 +467,12 @@ export class ContentStore {
       )
       .get(...(game ? [game] : []));
     return !!r;
+  }
+
+  /** Ідентифікатори всіх картинок «Паверпоінтера» в будь-якому наборі */
+  imageIds(): Set<string> {
+    const rows = this.db.prepare("SELECT i.data FROM items i JOIN packs p ON p.id = i.pack_id WHERE p.game = 'powerpointer'").all() as Row[];
+    return new Set(rows.map((r) => String(JSON.parse(String(r.data)).id)));
   }
 
   /** Приклади наявного контенту гри — для ШІ, щоб не повторювався */

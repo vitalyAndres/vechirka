@@ -17,11 +17,63 @@ export type PPSlideKind = "greet" | "title" | "picture" | "text" | "thanks";
 /** Порядок слайдів у кожній презентації */
 export const PP_SLIDES: PPSlideKind[] = ["greet", "title", "picture", "text", "picture", "text", "picture", "thanks"];
 
-/** Фото з відкритої бібліотеки (Openverse); файл віддає сервер за адресою ppImagePath(id) */
+/** Фото з бібліотеки картинок (відібрані в адмінці); файл віддає сервер за адресою ppImagePath(id) */
 export type PPPicture = { type: "photo"; id: string; title: string; credit: string };
 
 /** Шлях до картинки на сервері гри */
 export const ppImagePath = (id: string) => `/pp-img/${id}`;
+
+/** Ідентифікатор картинки Openverse (UUID) */
+export const PP_IMAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Картинка в наборі адмінки: файл лежить на сервері, тут — опис і авторство */
+export interface PPImageData {
+  /** Ідентифікатор в Openverse */
+  id: string;
+  title: string;
+  creator: string;
+  /** cc0, pdm, by, by-sa, by-nc… */
+  license: string;
+  licenseVersion: string;
+  /** flickr, wikimedia… */
+  source: string;
+  /** Сторінка оригіналу */
+  url: string;
+}
+
+/** Результат пошуку в Openverse для адмінки */
+export interface PPSearchResult extends PPImageData {
+  width: number | null;
+  height: number | null;
+  /** Уже є в бібліотеці (у будь-якому наборі) */
+  inLibrary: boolean;
+}
+
+export interface PPSearchPage {
+  results: PPSearchResult[];
+  page: number;
+  pageCount: number;
+  total: number;
+}
+
+export interface PPAddReport {
+  added: number;
+  duplicates: number;
+  failed: number;
+}
+
+/** «CC BY-SA 2.0», «CC0», «суспільне надбання» */
+export function ppLicenseLabel(license: string, version?: string | null) {
+  const l = license.toLowerCase();
+  if (l === "pdm") return "суспільне надбання";
+  if (l === "cc0") return "CC0";
+  return `CC ${l.toUpperCase()}${version ? ` ${version}` : ""}`;
+}
+
+/** Підпис під фото: автор · ліцензія · джерело */
+export function ppCredit(d: Pick<PPImageData, "creator" | "license" | "licenseVersion" | "source">) {
+  return `${d.creator.trim() || "автор невідомий"} · ${ppLicenseLabel(d.license, d.licenseVersion)} · ${d.source.replace(/_/g, " ")}`;
+}
 
 export interface PPSlide {
   kind: PPSlideKind;

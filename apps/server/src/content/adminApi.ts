@@ -1,9 +1,10 @@
 import express, { type Request, type Response } from "express";
-import { CONTENT_SPECS, GAMES, GENERATE_MAX, toList, type GenerateReport, type ItemStatus } from "@vechirka/shared";
+import { CONTENT_SPECS, GAMES, GENERATE_MAX, toList, type GenerateReport, type ItemStatus, type PPAddReport } from "@vechirka/shared";
 import type { ContentStore } from "./store.ts";
 import { AdminAuth } from "./auth.ts";
 import { parseCsv, rowsToRecords, toCsv } from "./csv.ts";
 import { AiError, aiConfigured, claudeGenerator, type DraftGenerator } from "./ai.ts";
+import { OpenverseError, previewRoute, pruneImages, saveImage, searchOpenverse } from "../games/powerpointer/images.ts";
 
 const STATUSES: ItemStatus[] = ["draft", "approved"];
 const str = (v: unknown, max = 500) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -61,8 +62,18 @@ export function adminRouter({ store, password, generate = claudeGenerator }: Adm
     res.json(pack);
   });
 
+  /** Після видалень — прибрати з диска картинки, яких більше немає в жодному наборі */
+  const prune = () => {
+    try {
+      pruneImages(store.imageIds());
+    } catch (e) {
+      console.error("Не вдалося прибрати картинки:", e);
+    }
+  };
+
   r.delete("/packs/:id", (req, res) => {
     if (!store.deletePack(String(req.params.id))) return res.status(404).json({ error: "Набір не знайдено" });
+    prune();
     res.json({ ok: true });
   });
 
@@ -96,7 +107,11 @@ export function adminRouter({ store, password, generate = claudeGenerator }: Adm
 
   r.post("/items/bulk", (req, res) => {
     const list = ids(req.body.ids);
-    if (req.body.action === "delete") return res.json({ changed: store.deleteItems(list) });
+    if (req.body.action === "delete") {
+      const changed = store.deleteItems(list);
+      prune();
+      return res.json({ changed });
+    }
     if (STATUSES.includes(req.body.action)) return res.json({ changed: store.setStatus(list, req.body.action) });
     res.status(400).json({ error: "Невідома дія" });
   });
@@ -106,6 +121,7 @@ export function adminRouter({ store, password, generate = claudeGenerator }: Adm
   r.post("/packs/:id/import", (req, res) => {
     const pack = packOr404(req, res);
     if (!pack) return;
+    if (CONTENT_SPECS[pack.game].media) return res.status(400).json({ error: "Картинки додаються через пошук в Openverse" });
     const text = typeof req.body.csv === "string" ? req.body.csv : "";
     if (!text.trim()) return res.status(400).json({ error: "Порожній файл" });
     const spec = CONTENT_SPECS[pack.game];
@@ -140,6 +156,7 @@ export function adminRouter({ store, password, generate = claudeGenerator }: Adm
   r.post("/packs/:id/generate", async (req, res) => {
     const pack = packOr404(req, res);
     if (!pack) return;
+    if (CONTENT_SPECS[pack.game].media) return res.status(400).json({ error: "Картинки додаються через пошук в Openverse" });
     const count = Math.max(1, Math.min(GENERATE_MAX, Number(req.body.count) || 10));
     const kind = ["duel", "showdown", "mix"].includes(req.body.kind) ? req.body.kind : "mix";
     try {
@@ -164,6 +181,55 @@ export function adminRouter({ store, password, generate = claudeGenerator }: Adm
       console.error("Помилка генерації:", e);
       res.status(500).json({ error: "Не вдалося згенерувати. Подробиці — у журналі сервера" });
     }
+  });
+
+  // ---------- Картинки «Паверпоінтера»: пошук в Openverse ----------
+
+  r.get("/pp/search", async (req, res) => {
+    const q = str(req.query.q, 100);
+    if (!q) return res.status(400).json({ error: "Введіть, що шукати" });
+    const page = Math.max(1, Math.min(50, Number(req.query.page) || 1));
+    try {
+      const ids = store.imageIds();
+      res.json(await searchOpenverse(q, page, req.query.free === "1", (id) => ids.has(id)));
+    } catch (e) {
+      if (e instanceof OpenverseError) return res.status(502).json({ error: e.message });
+      console.error("Пошук в Openverse:", e);
+      res.status(500).json({ error: "Не вдалося виконати пошук" });
+    }
+  });
+
+  r.get("/pp/preview/:id", previewRoute);
+
+  r.post("/packs/:id/pp-images", async (req, res) => {
+    const pack = packOr404(req, res);
+    if (!pack) return;
+    if (pack.game !== "powerpointer") return res.status(400).json({ error: "Це не набір картинок" });
+    const list: Record<string, unknown>[] = Array.isArray(req.body.images) ? req.body.images.slice(0, 200) : [];
+    const spec = CONTENT_SPECS.powerpointer;
+    const report: PPAddReport = { added: 0, duplicates: 0, failed: 0 };
+    const have = store.imageIds();
+    for (const raw of list) {
+      const v = spec.validate(raw && typeof raw === "object" ? raw : {});
+      if (!v.ok) {
+        report.failed++;
+        continue;
+      }
+      if (have.has(v.data.id)) {
+        report.duplicates++;
+        continue;
+      }
+      if (!(await saveImage(v.data.id))) {
+        report.failed++;
+        continue;
+      }
+      const result = store.createItem(pack.id, v.data, "approved", "manual");
+      if (result.ok) {
+        report.added++;
+        have.add(v.data.id);
+      } else report.duplicates++;
+    }
+    res.json(report);
   });
 
   r.use((_req, res) => res.status(404).json({ error: "Не знайдено" }));
