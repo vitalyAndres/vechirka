@@ -21,6 +21,7 @@ import {
   type ManualPublic,
   type PPPublic,
   type ShPublic,
+  type TelPublic,
   EMOJI_KINDS,
   WISDOM_SAGES,
   type WisdomPublic,
@@ -671,6 +672,44 @@ export function shproterLine(g: ShPublic, byId: Names): Line | null {
       return { key: `failed-${g.lesson}`, text: "Час вийшов! Професор Шпротер знімає решту заклять сам і тяжко зітхає." };
     case "final":
       return { key: "final", text: "Іспит складено! Школа чарів пишається вами. Майже." };
+    default:
+      return null;
+  }
+}
+
+// ---------- «Зіпсований телефон: Малювання» ----------
+
+export function telephoneLine(g: TelPublic, byId: Names): Line | null {
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: "Зіпсований телефон! Кожен пише фразу, сусід її малює, наступний описує малюнок словами — і так по колу. А в кінці подивимось, що вийшло.",
+      };
+    case "write":
+      return { key: "write", text: "Напишіть смішну фразу. Або візьміть підказку." };
+    case "draw":
+      return { key: `draw-${g.step}`, text: g.step === 1 ? "Малюйте! Тридцять секунд, і жодних букв." : pick(["Знову малюємо!", "Художники, до полотен!"]) };
+    case "describe":
+      return { key: `describe-${g.step}`, text: pick(["Що ж там намальовано? Опишіть словами.", "Розгадайте шедевр!"]) };
+    case "reveal": {
+      const r = g.reveal;
+      if (!r) return null;
+      const n = r.entries.length;
+      const e = r.entries[n - 1];
+      if (r.complete) {
+        const last = [...r.entries].reverse().find((x) => x.kind === "text");
+        return {
+          key: `done-${r.chain}`,
+          text: r.perfect ? "Неймовірно! Фраза дійшла майже без змін!" : last ? `Отже, з фрази «${r.entries[0].text}» вийшло «${last.text}».` : "Ось і весь ланцюжок!",
+        };
+      }
+      if (e.kind === "phrase") return { key: `rev-${r.chain}-0`, text: `Ланцюжок ${r.chain + 1}. Усе почалося з фрази: ${e.text}` };
+      if (e.kind === "drawing") return { key: `rev-${r.chain}-${n}`, text: pick([`А ${name(byId, e.author)} малює ось так.`, `Шедевр! Автор — ${name(byId, e.author)}.`, "Дивимось на малюнок."]) };
+      return { key: `rev-${r.chain}-${n}`, text: `${name(byId, e.author)} бачить тут: ${e.text}` };
+    }
+    case "final":
+      return { key: "final", text: "Ось і все! Дякуємо художникам і тлумачам." };
     default:
       return null;
   }

@@ -218,6 +218,18 @@ export const GAMES: GameInfo[] = [
     available: true,
     emoji: "🪄",
   },
+  {
+    id: "telephone",
+    title: "Зіпсований телефон: Малювання",
+    tagline: "Фраза → малюнок → опис → малюнок… → що?!",
+    description:
+      "Кожен пише смішну фразу, сусід її малює за 30 секунд, наступний бачить лише малюнок і описує його словами, а далі — знову малюнок. У фіналі ТВ показує, на що перетворилася кожна фраза. Ставте «😂» найсмішнішим крокам — за них бали.",
+    minPlayers: 3,
+    maxPlayers: 8,
+    minutes: 15,
+    available: true,
+    emoji: "📞",
+  },
 ];
 
 export function getGame(id: string): GameInfo | undefined {
