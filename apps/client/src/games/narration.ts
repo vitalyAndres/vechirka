@@ -12,6 +12,7 @@ import {
   golfCourse,
   type RapPublic,
   type EmojiPublic,
+  type WordsPublic,
   type ManualPublic,
   EMOJI_KINDS,
   WISDOM_SAGES,
@@ -465,6 +466,38 @@ export function manualLine(g: ManualPublic, byId: Names): Line | null {
     }
     case "final":
       return { key: "final", text: "Інструкції написано! Перевіряти їх на практиці не радимо." };
+    default:
+      return null;
+  }
+}
+
+// ---------- «Перегони слів» ----------
+
+export function wordsLine(g: WordsPublic, byId: Names): Line | null {
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: "Перегони слів! Складайте слова з сусідніх літер на телефоні. Хто перший знайшов слово — той його й забирає, а літери фарбуються в його колір. Золота літера подвоює бали.",
+      };
+    case "play": {
+      // Довге слово — вигукуємо; інакше — старт раунду
+      let idx = g.found.length - 1;
+      while (idx >= 0 && g.found[idx].word.length < 6) idx--;
+      const f = g.found[idx];
+      if (f) return { key: `long-${g.round}-${idx}`, text: `${name(byId, f.by)}: ${f.word.toLowerCase()}!` };
+      return { key: `play-${g.round}`, text: g.multiplier > 1 ? `Фінальний раунд, бали подвоєно! На старт!` : `Раунд ${g.round}. На старт, увага, шукайте!` };
+    }
+    case "roundEnd": {
+      const longest = [...g.found].sort((a, b) => b.word.length - a.word.length || a.at - b.at)[0];
+      const missed = g.missed[0]?.toLowerCase();
+      const parts = [`Раунд ${g.round} завершено.`];
+      if (longest) parts.push(`Найдовше слово — ${longest.word.toLowerCase()}. Знахідка — ${name(byId, longest.by)}.`);
+      if (missed) parts.push(`А можна було скласти ще й ${missed}.`);
+      return { key: `end-${g.round}`, text: parts.join(" ") };
+    }
+    case "final":
+      return { key: "final", text: "Фініш! Вітаємо переможців перегонів." };
     default:
       return null;
   }

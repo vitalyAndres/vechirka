@@ -15,6 +15,7 @@
     "@colyseus/schema": "5.0.52",
     "@colyseus/ws-transport": "0.18.5",
     "@vechirka/shared": "workspace:*",
+    "dictionary-uk": "4.0.0",
     "express": "^5.1.0",
     "zod": "^4.6.7"
   },

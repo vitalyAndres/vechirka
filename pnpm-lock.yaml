@@ -83,6 +83,9 @@ importers:
       '@vechirka/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      dictionary-uk:
+        specifier: 4.0.0
+        version: 4.0.0
       express:
         specifier: ^5.1.0
         version: 5.3.0
@@ -841,6 +844,9 @@ packages:
   detect-libc@2.1.2:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
+
+  dictionary-uk@4.0.0:
+    resolution: {integrity: sha512-AgeLt1iIi3lvUQ8DpEvqhikPvnwF+ffYLdjP0lrh+iOhCwTMhmDRvczyPqIksmHAWxRkFfgDcn7Qw/23GJ/GvA==}
 
   dunder-proto@1.0.1:
     resolution: {integrity: sha512-KIN/nDJBQRcXw0MLVhZE9iQHmG68qAVIBg9CqmUYjmQIhgij9U5MFvrqkUL5FbtyyzZuOeOt0zdeRe4UY7ct+A==}
@@ -2008,6 +2014,8 @@ snapshots:
   depd@2.0.0: {}
 
   detect-libc@2.1.2: {}
+
+  dictionary-uk@4.0.0: {}
 
   dunder-proto@1.0.1:
     dependencies:

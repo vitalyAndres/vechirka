@@ -158,6 +158,18 @@ export const GAMES: GameInfo[] = [
     available: true,
     emoji: "📜",
   },
+  {
+    id: "words",
+    title: "Перегони слів",
+    tagline: "Одна сітка літер — хто швидше знайде слова",
+    description:
+      "На екрані — сітка літер. Усі одночасно складають на телефонах слова з сусідніх літер. Хто перший знайшов слово — забирає його й фарбує літери у свій колір, навіть чужі. Найкраще вдвох, але можна й компанією.",
+    minPlayers: 2,
+    maxPlayers: 8,
+    minutes: 8,
+    available: true,
+    emoji: "🏁",
+  },
 ];
 
 export function getGame(id: string): GameInfo | undefined {
