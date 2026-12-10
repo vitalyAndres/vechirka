@@ -3,6 +3,7 @@
 // а щоб побачити всі фішечки — з CHAPAEV_TWISTS=ice,mirror,bomb,wind,weak,golden,target.
 const { chromium, devices } = require('playwright');
 const { mockVoice } = require('./voiceMock.cjs');
+const { padShoot, hostState } = require('./padBot.cjs');
 const S = process.argv[2] ?? require('os').tmpdir();
 const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
 const N = Number(process.env.PLAYERS ?? 3);
@@ -40,7 +41,6 @@ const TAG = N === 2 ? 'duo' : 'ffa';
   await host.waitForTimeout(700);
   await host.screenshot({ path: `${S}/chapaev-${TAG}-02-round.png` });
 
-  const center = (b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
   let shots = 0;
   let shotsShown = false;
   let resultShown = false;
@@ -69,19 +69,15 @@ const TAG = N === 2 ? 'duo' : 'ffa';
       }
     }
     let shooter = null;
-    for (const p of phones) if (await p.locator('[data-testid=phone-board][data-interactive="1"]').count()) shooter = p;
-    if (!shooter) {
+    for (const p of phones) if (await p.locator('[data-disc-btn]:not([disabled])').count()) shooter = p;
+    const g = await hostState(host);
+    if (!shooter || !g || g.phase !== 'aim') {
       await host.waitForTimeout(150);
       continue;
     }
-    const svg = await shooter.locator('[data-testid=phone-board]').boundingBox();
-    const unit = svg.width / 1060;
-    const mine = [];
-    const theirs = [];
-    for (const el of await shooter.locator('[data-disc]').all()) {
-      const c = center(await el.locator('circle').last().boundingBox());
-      ((await el.getAttribute('data-own')) === '1' ? mine : theirs).push(c);
-    }
+    const me = await shooter.locator('[data-player]').getAttribute('data-player');
+    const mine = g.discs.filter((d) => d.alive && d.owner === me);
+    const theirs = g.discs.filter((d) => d.alive && d.owner !== me);
     if (!mine.length || !theirs.length) {
       await host.waitForTimeout(150);
       continue;
@@ -92,27 +88,21 @@ const TAG = N === 2 ? 'duo' : 'ffa';
         const d = Math.hypot(t.x - m.x, t.y - m.y);
         if (!best || d < best.d) best = { d, m, t };
       }
-    // «Задом наперед»: тягнемо до цілі
-    const flip = (await shooter.locator('[data-testid=phone-board]').getAttribute('data-twist')) === 'mirror' ? -1 : 1;
+    await shooter.click(`[data-disc-btn="${best.m.id}"]`);
+    await shooter.waitForTimeout(120);
+    // «Задом наперед»: сервер розверне — цілимось навпаки
+    const flip = g.twist?.kind === 'mirror' ? -1 : 1;
+    const jitter = (Math.random() - 0.5) * 0.12;
     const dx = (flip * (best.t.x - best.m.x)) / best.d;
     const dy = (flip * (best.t.y - best.m.y)) / best.d;
-    const jitter = (Math.random() - 0.5) * 0.12;
-    const ax = dx * Math.cos(jitter) - dy * Math.sin(jitter);
-    const ay = dx * Math.sin(jitter) + dy * Math.cos(jitter);
-    const pull = (30 + (0.75 + Math.random() * 0.25) * 340) * unit;
-    await shooter.mouse.move(best.m.x, best.m.y);
-    await shooter.mouse.down();
-    for (let k = 1; k <= 6; k++) {
-      await shooter.mouse.move(best.m.x - ax * pull * (k / 6), best.m.y - ay * pull * (k / 6));
-      await shooter.waitForTimeout(40);
-    }
-    if (!shotsShown) {
+    const dir = { x: dx * Math.cos(jitter) - dy * Math.sin(jitter), y: dx * Math.sin(jitter) + dy * Math.cos(jitter) };
+    await padShoot(shooter, dir, 0.75 + Math.random() * 0.25, async () => {
+      if (shotsShown) return;
       shotsShown = true;
-      await host.waitForTimeout(250);
+      await host.waitForTimeout(300);
       await host.screenshot({ path: `${S}/chapaev-${TAG}-03-aim.png` });
       await shooter.screenshot({ path: `${S}/chapaev-${TAG}-03-phone-aim.png` });
-    }
-    await shooter.mouse.up();
+    });
     shots++;
     if (shots === 1) {
       await host.waitForTimeout(350);

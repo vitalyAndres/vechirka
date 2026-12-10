@@ -123,6 +123,9 @@ export function BoardCanvas(props: BoardProps) {
       }
 
       const pulse = 0.5 + 0.5 * Math.sin(now / 220);
+      // Номери шашок того, хто б'є, — такі самі, як кнопки на його телефоні
+      const numbers = new Map<number, number>();
+      if (!pos && turn) discs.filter((d) => d.owner === turn).sort((a, b) => a.id - b.id).forEach((d, k) => numbers.set(d.id, k + 1));
       for (const d of discs) {
         const i = d.id;
         const seat = seatOf.get(d.owner);
@@ -134,6 +137,7 @@ export function BoardCanvas(props: BoardProps) {
         if (pos && !d.alive && (p?.track.out[i] ?? -1) < 0) continue;
         const active = !pos && turn === d.owner && d.alive;
         drawDisc(g, at.x, at.y, at.scale, seatColor(seat), avatars[d.owner] ?? null, active ? pulse : 0);
+        if (active && numbers.has(i)) drawNumber(g, at.x, at.y, numbers.get(i)!, aim?.disc === i, seatColor(seat));
       }
 
       // Приціл
@@ -324,4 +328,30 @@ function drawBoom(g: CanvasRenderingContext2D, x: number, y: number, t: number) 
   g.arc(x, y, r * 0.6, 0, Math.PI * 2);
   g.fill();
   g.globalAlpha = 1;
+}
+
+/** Номер шашки над нею; вибрана — з кольоровою рамкою */
+function drawNumber(g: CanvasRenderingContext2D, x: number, y: number, n: number, selected: boolean, color: string) {
+  const bx = x + R * 0.75;
+  const by = y - R * 0.75;
+  const r = selected ? 24 : 19;
+  g.fillStyle = selected ? color : "#fff8ec";
+  g.strokeStyle = "#0d0720";
+  g.lineWidth = 5;
+  g.beginPath();
+  g.arc(bx, by, r, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  g.fillStyle = "#0d0720";
+  g.font = `900 ${selected ? 30 : 24}px "Unbounded Variable", sans-serif`;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(String(n), bx, by + 1);
+  if (selected) {
+    g.strokeStyle = color;
+    g.lineWidth = 7;
+    g.beginPath();
+    g.arc(x, y, R + 12, 0, Math.PI * 2);
+    g.stroke();
+  }
 }

@@ -6,7 +6,12 @@ import type { PartyView } from "./types";
 /** Публічний стан поточної гри */
 export function useGamePublic<T>(state: PartyView | null): T | null {
   const json = state?.game ?? "";
-  return useMemo(() => (json ? (JSON.parse(json) as T) : null), [json]);
+  return useMemo(() => {
+    const g = json ? (JSON.parse(json) as T) : null;
+    // Для браузерних перевірок: боти читають стан гри з екрана ведучого
+    (window as unknown as { __gamePublic?: unknown }).__gamePublic = g;
+    return g;
+  }, [json]);
 }
 
 /** Приватний стан гравця. Після підписки просимо сервер надіслати актуальний. */

@@ -99,6 +99,7 @@ function Field({ room, g, players, course, dim }: { room: Room; g: GolfPublic; p
   const current = useRef(g);
   current.current = g;
   const avatars = new Map(players.map((p) => [p.id, p.avatar]));
+  const names = new Map(players.map((p) => [p.id, p.name]));
 
   useEffect(() => {
     const off = room.onMessage(GameMsg.Frame, (track: GolfTrack) => {
@@ -229,6 +230,23 @@ function Field({ room, g, players, course, dim }: { room: Room; g: GolfPublic; p
           )}
         </g>
       ))}
+      {showAims &&
+        g.balls.map((b) => {
+          if (b.done) return null;
+          const near = (fx: (o: (typeof g.balls)[number]) => boolean) => g.balls.some((o) => o !== b && !o.done && fx(o));
+          const R = GOLF.ballR;
+          let pos = { x: b.x + R + 10, y: b.y + 2, anchor: "start" as "start" | "middle" | "end" };
+          if (near((o) => o.x - b.x > 0 && o.x - b.x < 170 && Math.abs(o.y - b.y) < 34)) {
+            pos = near((o) => Math.abs(o.x - b.x) < 90 && b.y - o.y > 0 && b.y - o.y < 60)
+              ? { x: b.x, y: b.y + R + 22, anchor: "middle" }
+              : { x: b.x, y: b.y - R - 18, anchor: "middle" };
+          }
+          return (
+            <text key={`tag-${b.id}`} x={pos.x} y={pos.y} textAnchor={pos.anchor} dominantBaseline="middle" fontSize={26} fontWeight={900} fill={ballColor(b.color)} stroke="#0d0720" strokeWidth={8} paintOrder="stroke">
+              {names.get(b.id)}
+            </text>
+          );
+        })}
       {g.twist?.kind === "wind" && g.twist.wind && (g.phase === "aim" || g.phase === "rolling") && <WindArt wind={g.twist.wind} />}
       {dim && <rect x={box.x} y={box.y} width={box.w} height={box.h} rx={30} fill="#0d0720" opacity={0.55} />}
     </svg>
@@ -334,7 +352,7 @@ function Intro() {
       <div className="mb-2 text-7xl">⛳</div>
       <h1 className="font-display text-outline mb-5 text-5xl font-black text-sun">Міні-гольф</h1>
       <ul className="flex flex-col gap-3 text-left text-xl font-bold">
-        <li>📱 Цільтеся всі одночасно: потягни пальцем по телефону назад, як рогатку, і відпусти.</li>
+        <li>📱 Телефон — це пульт: тягни від центру назад, як рогатку, і тисни «Удар!». Вгору на телефоні — вгору на екрані. Цілимося всі одночасно.</li>
         <li>💥 Коли всі вдарили — м'ячі летять разом і штовхають один одного.</li>
         <li>🏖️ Пісок гальмує, вода — штрафний удар, портали переносять, пагорби зносять.</li>
         <li>🏆 Менше ударів — більше балів. Не більше {GOLF.maxStrokes} ударів на лунку, фінальна лунка — ×2.</li>

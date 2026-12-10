@@ -3,6 +3,7 @@
 // а щоб побачити всі фішечки — з GOLF_TWISTS=ice,mirror,bigHole,wind,weak,magnet,swap,tinyHole.
 const { chromium, devices } = require('playwright');
 const { mockVoice } = require('./voiceMock.cjs');
+const { padShoot, hostState } = require('./padBot.cjs');
 const S = process.argv[2] ?? require('os').tmpdir();
 const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
 const N = Number(process.env.PLAYERS ?? 3);
@@ -38,7 +39,6 @@ const N = Number(process.env.PLAYERS ?? 3);
   await host.waitForTimeout(800);
   await host.screenshot({ path: `${S}/golf-02-hole.png` });
 
-  const center = (b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
   const shots = new Map();
   let total = 0;
   let aimShot = false;
@@ -47,15 +47,18 @@ const N = Number(process.env.PLAYERS ?? 3);
   let holeEnds = 0;
   const twists = new Set();
 
-  async function shoot(phone, idx) {
-    const svg = phone.locator('[data-testid=golf-phone]');
-    if ((await svg.getAttribute('data-interactive')) !== '1') return false;
-    const ppu = Number(await svg.getAttribute('data-ppu'));
-    const box = await svg.boundingBox();
-    const ball = center(await phone.locator('[data-mine="1"] circle').last().boundingBox());
-    const hole = center(await phone.locator('[data-hole]').boundingBox());
-    let dx = hole.x - ball.x;
-    let dy = hole.y - ball.y;
+  async function shoot(phone, idx, g) {
+    const btn = phone.locator('[data-testid=shoot]');
+    if (!(await btn.count())) return false;
+    // Пульт неактивний (удар уже зроблено) — «Удар!» вимкнено доти, доки не потягнемо
+    if (!(await phone.locator('[data-testid=aim-pad]').evaluate((el) => !el.parentElement.className.includes('opacity-50')))) return false;
+    const me = await phone.locator('[data-player]').getAttribute('data-player');
+    const ball = g.balls.find((b) => b.id === me);
+    if (!ball || ball.done || ball.shot) return false;
+    const holes = [[1340, 500], [1340, 730], [1380, 500], [1350, 500], [1380, 330], [1200, 500]];
+    const [hx, hy] = holes[g.hole.index];
+    let dx = hx - ball.x;
+    let dy = hy - ball.y;
     const d = Math.hypot(dx, dy);
     dx /= d;
     dy /= d;
@@ -63,30 +66,16 @@ const N = Number(process.env.PLAYERS ?? 3);
     shots.set(idx, n);
     // Після кількох невдач — пробуємо щось інше
     const jitter = (Math.random() - 0.5) * (n % 3 === 0 ? 2.5 : 0.15);
-    let ax = dx * Math.cos(jitter) - dy * Math.sin(jitter);
-    let ay = dx * Math.sin(jitter) + dy * Math.cos(jitter);
-    if ((await svg.getAttribute('data-twist')) === 'mirror') {
-      ax = -ax;
-      ay = -ay;
-    }
-    const dist = d / ppu;
-    const power = Math.min(1, (Math.sqrt(2 * 420 * dist) / 1500) * (1 + Math.random() * 0.15));
-    const pull = (25 + power * 520) * ppu;
-    const sx = box.x + box.width / 2;
-    const sy = box.y + box.height * 0.45;
-    await phone.mouse.move(sx, sy);
-    await phone.mouse.down();
-    for (let k = 1; k <= 5; k++) {
-      await phone.mouse.move(sx - ax * pull * (k / 5), sy - ay * pull * (k / 5));
-      await phone.waitForTimeout(40);
-    }
-    if (!aimShot && idx === 0) {
+    const flip = g.twist?.kind === 'mirror' && g.twist.player === me ? -1 : 1;
+    const dir = { x: flip * (dx * Math.cos(jitter) - dy * Math.sin(jitter)), y: flip * (dx * Math.sin(jitter) + dy * Math.cos(jitter)) };
+    const power = Math.min(1, (Math.sqrt(2 * 420 * d) / 1500) * (1 + Math.random() * 0.15));
+    await padShoot(phone, dir, power, async () => {
+      if (aimShot || idx !== 0) return;
       aimShot = true;
-      await host.waitForTimeout(250);
+      await host.waitForTimeout(300);
       await host.screenshot({ path: `${S}/golf-03-aim.png` });
       await phone.screenshot({ path: `${S}/golf-03-phone-aim.png` });
-    }
-    await phone.mouse.up();
+    });
     total++;
     return true;
   }
@@ -118,7 +107,9 @@ const N = Number(process.env.PLAYERS ?? 3);
       await host.screenshot({ path: `${S}/golf-05-result.png` });
     }
     let any = false;
-    await Promise.all(phones.map(async (p, i) => (any = (await shoot(p, i).catch(() => false)) || any)));
+    const g = await hostState(host);
+    if (g && g.phase === 'aim')
+      for (const [i, p] of phones.entries()) any = (await shoot(p, i, g).catch((e) => (console.log('bot', e.message), false))) || any;
     if (any && !rollShot) {
       await host.waitForSelector('text=Полетіли', { timeout: 40000 }).catch(() => {});
       await host.waitForTimeout(700);

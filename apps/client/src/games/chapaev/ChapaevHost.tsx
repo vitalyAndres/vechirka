@@ -216,7 +216,7 @@ function Intro({ g, count }: { g: ChapaevPublic; count: number }) {
       <div className="mb-2 text-7xl">⚫</div>
       <h1 className="font-display text-outline mb-5 text-5xl font-black text-sun">Чапаєв</h1>
       <ul className="flex flex-col gap-3 text-left text-xl font-bold">
-        <li>📱 Твій хід — на телефоні: торкнись своєї шашки, відтягни назад, як рогатку, і відпусти.</li>
+        <li>📱 Телефон — це пульт: обери шашку за номером (номери — над шашками на екрані), тягни від центру назад, як рогатку, і тисни «Удар!». Вгору на телефоні — вгору на екрані.</li>
         <li>💥 Збий чужі шашки з дошки. Б'ємо строго по черзі: один удар — і хід переходить далі.</li>
         {duo ? (
           <li>⚔️ Дуель, по 8 шашок: перемагає, хто першим виграє два раунди.</li>

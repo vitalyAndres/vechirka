@@ -179,7 +179,7 @@ export function chapaevLine(g: ChapaevPublic, byId: Names): Line | null {
   const r = g.round;
   switch (g.phase) {
     case "intro":
-      return { key: "intro", text: "Чапаєв! Відтягни шашку на телефоні, як рогатку, і збий чужі шашки з дошки." };
+      return { key: "intro", text: "Чапаєв! Телефон — це пульт: обери шашку, тягни назад, як рогатку, і збий чужі шашки з дошки." };
     case "roundIntro":
       return r ? { key: `round-${r.number}`, text: `Раунд ${r.number}!` } : null;
     case "twist": {
@@ -332,7 +332,7 @@ export function golfLine(g: GolfPublic, byId: Names): Line | null {
   const h = g.hole;
   switch (g.phase) {
     case "intro":
-      return { key: "intro", text: "Міні-гольф! Цільтеся всі одночасно: потягніть пальцем назад, як рогатку, і відпустіть. Менше ударів — більше балів." };
+      return { key: "intro", text: "Міні-гольф! Телефон — це пульт: тягніть назад, як рогатку, і тисніть «Удар». Б'ємо всі одночасно. Менше ударів — більше балів." };
     case "holeIntro": {
       if (!h) return null;
       const c = GOLF_COURSES[h.index];
