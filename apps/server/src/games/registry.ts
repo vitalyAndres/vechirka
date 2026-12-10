@@ -7,6 +7,7 @@ import { chapaevGame } from "./chapaev/ChapaevGame.ts";
 import { aliasGame } from "./alias/AliasGame.ts";
 import { closerGame } from "./closer/CloserGame.ts";
 import { wisdomGame } from "./wisdom/WisdomGame.ts";
+import { golfGame } from "./golf/GolfGame.ts";
 
 export const GAME_DEFINITIONS: Record<string, GameDefinition> = {
   [bluffGame.info.id]: bluffGame,
@@ -17,4 +18,5 @@ export const GAME_DEFINITIONS: Record<string, GameDefinition> = {
   [aliasGame.info.id]: aliasGame,
   [closerGame.info.id]: closerGame,
   [wisdomGame.info.id]: wisdomGame,
+  [golfGame.info.id]: golfGame,
 };

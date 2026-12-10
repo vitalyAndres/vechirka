@@ -9,3 +9,4 @@ export * from "./chapaev";
 export * from "./alias";
 export * from "./closer";
 export * from "./wisdom";
+export * from "./golf";

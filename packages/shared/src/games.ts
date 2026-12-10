@@ -110,6 +110,18 @@ export const GAMES: GameInfo[] = [
     available: true,
     emoji: "🦛",
   },
+  {
+    id: "golf",
+    title: "Міні-гольф",
+    tagline: "Б'ють усі разом — хто менше ударів",
+    description:
+      "Шість божевільних лунок: піщані пастки, вода, портали й пагорби. Усі цілитеся на телефонах одночасно — і м'ячі летять разом, штовхаючи один одного. Іноді — лід, вітер, магніт і підлянки для лідера.",
+    minPlayers: 2,
+    maxPlayers: 8,
+    minutes: 12,
+    available: true,
+    emoji: "⛳",
+  },
 ];
 
 export function getGame(id: string): GameInfo | undefined {

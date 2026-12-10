@@ -1,0 +1,272 @@
+import { GOLF, GOLF_TWIST_FX, pointInPoly, type GolfCourse } from "@vechirka/shared";
+
+export interface StrokeBall {
+  x: number;
+  y: number;
+  /** На полі й бере участь (не в лунці) */
+  active: boolean;
+  vx: number;
+  vy: number;
+}
+
+export interface StrokeOptions {
+  /** Множник тертя */
+  friction?: number;
+  /** Вітер — прискорення рухомих м'ячів, од/с² */
+  wind?: { x: number; y: number };
+  /** Множник радіуса лунки */
+  holeScale?: number;
+  magnet?: boolean;
+}
+
+export interface StrokeOutcome {
+  /** Кінцеві положення (для м'ячів у воді — де впали; вертає гра) */
+  pos: { x: number; y: number }[];
+  holed: number[];
+  water: number[];
+  frames: number[][];
+  hits: [number, number, number][];
+  /** Скільки разів м'яч, швидший за іншого, вдарив чужий м'яч */
+  rams: number[];
+  duration: number;
+}
+
+const SUB = 1 / 240;
+const EVERY = 8;
+export const GOLF_TRACK_STEP = Math.round(SUB * EVERY * 1000);
+const MAX_TIME = 9;
+const REST = 6;
+const WALL_T = 7;
+
+interface Seg {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  /** Товщина (половина) */
+  t: number;
+}
+
+export function courseSegments(c: GolfCourse): Seg[] {
+  const segs: Seg[] = [];
+  for (let i = 0; i < c.shape.length; i++) {
+    const [x1, y1] = c.shape[i];
+    const [x2, y2] = c.shape[(i + 1) % c.shape.length];
+    segs.push({ x1, y1, x2, y2, t: 0 });
+  }
+  for (const [x1, y1, x2, y2] of c.walls ?? []) segs.push({ x1, y1, x2, y2, t: WALL_T });
+  return segs;
+}
+
+/** Чи може м'яч стояти в цій точці (на полі, не у воді, не в стіні чи бампері) */
+export function freeSpot(c: GolfCourse, x: number, y: number): boolean {
+  if (!pointInPoly(x, y, c.shape)) return false;
+  if ((c.water ?? []).some((w) => pointInPoly(x, y, w))) return false;
+  for (const s of courseSegments(c)) if (segDist(s, x, y).d < GOLF.ballR + s.t + 2) return false;
+  for (const b of c.bumpers ?? []) if (Math.hypot(b.x - x, b.y - y) < b.r + GOLF.ballR + 2) return false;
+  return true;
+}
+
+function segDist(s: Seg, x: number, y: number) {
+  const dx = s.x2 - s.x1;
+  const dy = s.y2 - s.y1;
+  const len2 = dx * dx + dy * dy || 1;
+  const k = Math.max(0, Math.min(1, ((x - s.x1) * dx + (y - s.y1) * dy) / len2));
+  const cx = s.x1 + dx * k;
+  const cy = s.y1 + dy * k;
+  return { d: Math.hypot(x - cx, y - cy), cx, cy };
+}
+
+/** Рахує удар повністю: усі м'ячі рушають одночасно зі своїми швидкостями */
+export function simulateStroke(course: GolfCourse, start: StrokeBall[], opts: StrokeOptions = {}): StrokeOutcome {
+  const balls = start.map((b) => ({ ...b }));
+  const n = balls.length;
+  const segs = courseSegments(course);
+  const holed = balls.map(() => -1);
+  const water = balls.map(() => -1);
+  const rams = balls.map(() => 0);
+  const hits: [number, number, number][] = [];
+  const frames: number[][] = [snapshot(balls)];
+  const portalCool = balls.map(() => false);
+  const holeR = GOLF.holeR * (opts.holeScale ?? 1);
+  const [hx, hy] = course.hole;
+  const fr = opts.friction ?? 1;
+  const R = GOLF.ballR;
+
+  let step = 0;
+  for (let t = 0; t < MAX_TIME; t += SUB) {
+    step++;
+    const frame = Math.ceil(step / EVERY);
+    let moving = false;
+    for (let i = 0; i < n; i++) {
+      const b = balls[i];
+      if (!b.active) continue;
+      let v = Math.hypot(b.vx, b.vy);
+      if (v <= REST) {
+        b.vx = b.vy = 0;
+        continue;
+      }
+      // Схили, вітер, магніт — лише для того, що котиться
+      let ax = 0;
+      let ay = 0;
+      for (const s of course.slopes ?? [])
+        if (pointInPoly(b.x, b.y, s.poly)) {
+          ax += s.ax;
+          ay += s.ay;
+        }
+      if (opts.wind) {
+        ax += opts.wind.x;
+        ay += opts.wind.y;
+      }
+      if (opts.magnet) {
+        const d = Math.hypot(hx - b.x, hy - b.y);
+        if (d < GOLF_TWIST_FX.magnetR && d > 1) {
+          const k = GOLF_TWIST_FX.magnetA * (1 - d / GOLF_TWIST_FX.magnetR) * 2;
+          ax += ((hx - b.x) / d) * k;
+          ay += ((hy - b.y) / d) * k;
+        }
+      }
+      b.vx += ax * SUB;
+      b.vy += ay * SUB;
+      v = Math.hypot(b.vx, b.vy);
+      const sand = (course.sand ?? []).some((p) => pointInPoly(b.x, b.y, p));
+      const decel = (sand ? GOLF.sandFriction : GOLF.friction * fr) * SUB;
+      const k = v <= decel ? 0 : (v - decel) / v;
+      b.vx *= k;
+      b.vy *= k;
+      b.x += b.vx * SUB;
+      b.y += b.vy * SUB;
+      moving = true;
+
+      // Лунка
+      const dh = Math.hypot(b.x - hx, b.y - hy);
+      if (dh < holeR) {
+        if (dh < holeR * 0.85 && v < GOLF.captureSpeed * Math.max(1, (opts.holeScale ?? 1) * 0.8)) {
+          b.active = false;
+          b.x = hx;
+          b.y = hy;
+          b.vx = b.vy = 0;
+          holed[i] = frame;
+          continue;
+        }
+        // Пролітає над лункою — трохи гальмує
+        b.vx *= 0.992;
+        b.vy *= 0.992;
+      }
+      // Вода (і про всяк випадок — виліт за межі поля)
+      if ((course.water ?? []).some((p) => pointInPoly(b.x, b.y, p)) || !pointInPoly(b.x, b.y, course.shape)) {
+        b.active = false;
+        b.vx = b.vy = 0;
+        water[i] = frame;
+        continue;
+      }
+      // Портали
+      let near = false;
+      for (const p of course.portals ?? [])
+        for (const [from, to] of [
+          [p.a, p.b],
+          [p.b, p.a],
+        ] as const) {
+          const d = Math.hypot(b.x - from[0], b.y - from[1]);
+          if (d < GOLF.portalR + R) near = true;
+          if (!portalCool[i] && d < GOLF.portalR * 0.7) {
+            const vv = Math.hypot(b.vx, b.vy) || 1;
+            b.x = to[0] + (b.vx / vv) * (GOLF.portalR + R + 4);
+            b.y = to[1] + (b.vy / vv) * (GOLF.portalR + R + 4);
+            portalCool[i] = true;
+            near = true;
+          }
+        }
+      if (!near) portalCool[i] = false;
+      // Стіни
+      for (const s of segs) {
+        const { d, cx, cy } = segDist(s, b.x, b.y);
+        const min = R + s.t;
+        if (d >= min || d === 0) continue;
+        const nx = (b.x - cx) / d;
+        const ny = (b.y - cy) / d;
+        b.x = cx + nx * min;
+        b.y = cy + ny * min;
+        const vn = b.vx * nx + b.vy * ny;
+        if (vn < 0) {
+          b.vx -= (1 + GOLF.wallBounce) * vn * nx;
+          b.vy -= (1 + GOLF.wallBounce) * vn * ny;
+          if (-vn > 60) hits.push([frame, Math.min(1, -vn / GOLF.maxSpeed), 0]);
+        }
+      }
+      // Бампери
+      for (const bp of course.bumpers ?? []) {
+        const dx = b.x - bp.x;
+        const dy = b.y - bp.y;
+        const d = Math.hypot(dx, dy);
+        const min = bp.r + R;
+        if (d >= min || d === 0) continue;
+        const nx = dx / d;
+        const ny = dy / d;
+        b.x = bp.x + nx * min;
+        b.y = bp.y + ny * min;
+        const vn = b.vx * nx + b.vy * ny;
+        if (vn < 0) {
+          b.vx -= (1 + GOLF.bumperBounce) * vn * nx;
+          b.vy -= (1 + GOLF.bumperBounce) * vn * ny;
+          const sp = Math.hypot(b.vx, b.vy);
+          if (sp > GOLF.maxSpeed) {
+            b.vx *= GOLF.maxSpeed / sp;
+            b.vy *= GOLF.maxSpeed / sp;
+          }
+          hits.push([frame, Math.min(1, -vn / GOLF.maxSpeed + 0.2), 0]);
+        }
+      }
+    }
+    // М'ячі між собою: рівні маси, пружно
+    for (let i = 0; i < n; i++) {
+      const a = balls[i];
+      if (!a.active) continue;
+      for (let j = i + 1; j < n; j++) {
+        const b = balls[j];
+        if (!b.active) continue;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 >= 4 * R * R || d2 === 0) continue;
+        const d = Math.sqrt(d2);
+        const nx = dx / d;
+        const ny = dy / d;
+        const push = (2 * R - d) / 2;
+        a.x -= nx * push;
+        a.y -= ny * push;
+        b.x += nx * push;
+        b.y += ny * push;
+        const rel = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+        if (rel <= 0) continue;
+        const jn = ((1 + 0.92) / 2) * rel;
+        if (Math.hypot(a.vx, a.vy) >= Math.hypot(b.vx, b.vy)) rams[i]++;
+        else rams[j]++;
+        a.vx -= jn * nx;
+        a.vy -= jn * ny;
+        b.vx += jn * nx;
+        b.vy += jn * ny;
+        hits.push([Math.ceil(step / EVERY), Math.min(1, rel / GOLF.maxSpeed), 1]);
+        moving = true;
+      }
+    }
+    if (step % EVERY === 0) frames.push(snapshot(balls));
+    if (!moving) break;
+  }
+  if (step % EVERY !== 0) frames.push(snapshot(balls));
+  return {
+    pos: balls.map((b) => ({ x: Math.round(b.x), y: Math.round(b.y) })),
+    holed,
+    water,
+    frames,
+    hits,
+    rams,
+    duration: frames.length * GOLF_TRACK_STEP,
+  };
+}
+
+function snapshot(balls: { x: number; y: number }[]) {
+  const row: number[] = [];
+  for (const b of balls) row.push(Math.round(b.x), Math.round(b.y));
+  return row;
+}

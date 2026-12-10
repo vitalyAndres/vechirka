@@ -1,0 +1,372 @@
+import {
+  GOLF,
+  GOLF_COURSES,
+  GOLF_TWISTS,
+  GOLF_TWIST_FX,
+  getGame,
+  golfHolePoints,
+  teeSpots,
+  type GolfAim,
+  type GolfAward,
+  type GolfBall,
+  type GolfCourse,
+  type GolfPhase,
+  type GolfPublic,
+  type GolfStrokeResult,
+  type GolfTrack,
+  type GolfTwist,
+  type GolfTwistKind,
+} from "@vechirka/shared";
+import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
+import { GOLF_TRACK_STEP, simulateStroke, type StrokeOptions } from "./physics.ts";
+
+/** Тривалості, мс */
+export const GOLF_TIMING = {
+  intro: 9000,
+  holeIntro: 4500,
+  twist: 5000,
+  /** Час на удар — усі цілиться одночасно */
+  aim: 30_000,
+  /** Пауза після останнього удару, перш ніж м'ячі полетять */
+  allShot: 600,
+  result: 2200,
+  holeEnd: 7000,
+};
+
+const speed = Number(process.env.GAME_SPEED) || 1;
+if (speed !== 1) for (const k of Object.keys(GOLF_TIMING) as (keyof typeof GOLF_TIMING)[]) GOLF_TIMING[k] /= speed;
+
+const MIN_POWER = 0.04;
+const TWIST_KINDS = Object.keys(GOLF_TWISTS) as GolfTwistKind[];
+
+/**
+ * На якому ударі кожної лунки буде фішечка чи підлянка (null — без неї).
+ * Звичайно — на ¾ лунок, на 2-му чи 3-му ударі.
+ */
+export function planGolfTwists(holes: number, random: () => number): (number | null)[] {
+  return Array.from({ length: holes }, () => (random() < 0.75 ? 2 + Math.floor(random() * 2) : null));
+}
+
+export class GolfGame implements GameInstance {
+  private phase: GolfPhase = "intro";
+  private timer: { endsAt: number; duration: number } | null = null;
+  private cancelTimer: (() => void) | null = null;
+  private cancelPublish: (() => void) | null = null;
+
+  private courses: GolfCourse[] = GOLF_COURSES;
+  private order: string[] = [];
+  private holeIdx = -1;
+  private balls: GolfBall[] = [];
+  private stroke = 0;
+  private shots = new Map<string, GolfAim>();
+  private aims: Record<string, GolfAim> = {};
+  private shotNo = 0;
+  private last: GolfStrokeResult | null = null;
+  private twist: GolfTwist | null = null;
+  private twistPlan: (number | null)[] = [];
+  private forced = (process.env.GOLF_TWISTS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  private usedTwists = new Set<GolfTwistKind>();
+  private card: Record<string, number[]> = {};
+  private holePoints: Record<string, number> | null = null;
+  private stats = new Map<string, { aces: number; water: number; rams: number; holed: number }>();
+  private awards: GolfAward[] = [];
+
+  constructor(private ctx: GameContext<GolfPublic, Record<string, never>>) {}
+
+  start() {
+    this.order = this.ctx.players().map((p) => p.id);
+    for (const id of this.order) {
+      this.card[id] = [];
+      this.stats.set(id, { aces: 0, water: 0, rams: 0, holed: 0 });
+    }
+    this.twistPlan = planGolfTwists(this.courses.length, this.ctx.random);
+    this.enter("intro", GOLF_TIMING.intro, () => this.nextHole());
+  }
+
+  dispose() {
+    this.cancelTimer?.();
+    this.cancelPublish?.();
+  }
+
+  private get course() {
+    return this.courses[this.holeIdx];
+  }
+
+  private online(id: string) {
+    return this.ctx.players().find((p) => p.id === id)?.connected ?? false;
+  }
+
+  onAction(playerId: string, raw: unknown) {
+    if (this.phase !== "aim" || !raw || typeof raw !== "object") return;
+    const ball = this.balls.find((b) => b.id === playerId);
+    if (!ball || ball.done || ball.shot) return;
+    const a = raw as { t?: unknown; dx?: unknown; dy?: unknown; power?: unknown };
+    let dx = Number(a.dx);
+    let dy = Number(a.dy);
+    const len = Math.hypot(dx, dy);
+    if (!Number.isFinite(len) || len === 0) return;
+    dx /= len;
+    dy /= len;
+    const mine = this.twist?.player === playerId;
+    if (mine && this.twist?.kind === "mirror") {
+      dx = -dx;
+      dy = -dy;
+    }
+    const cap = mine && this.twist?.kind === "weak" ? GOLF_TWIST_FX.weak : 1;
+    const power = Math.min(cap, Math.max(0, Number(a.power) || 0));
+    const aim = { dx: round3(dx), dy: round3(dy), power: round3(power) };
+    if (a.t === "aim") {
+      this.aims[playerId] = aim;
+      this.publishSoon();
+    } else if (a.t === "shoot" && power >= MIN_POWER) {
+      this.shots.set(playerId, aim);
+      this.aims[playerId] = aim;
+      ball.shot = true;
+      this.publish();
+      this.checkAllShot();
+    }
+  }
+
+  onConnectionChange() {
+    if (this.phase === "aim") this.checkAllShot();
+  }
+
+  /** Усі, хто на зв'язку й ще грає лунку, вдарили — летимо */
+  private checkAllShot() {
+    const waiting = this.balls.filter((b) => !b.done && !b.shot && this.online(b.id));
+    if (waiting.length) return;
+    this.cancelTimer?.();
+    this.cancelTimer = this.ctx.schedule(GOLF_TIMING.allShot, () => this.resolveStroke());
+  }
+
+  // ---------- Лунка ----------
+
+  private nextHole() {
+    this.holeIdx++;
+    if (this.holeIdx >= this.courses.length) return this.finish();
+    const spots = teeSpots(this.course, this.order.length);
+    this.balls = this.order.map((id, i) => ({ id, color: i, x: spots[i][0], y: spots[i][1], holed: false, strokes: 0, done: false, shot: false }));
+    this.stroke = 0;
+    this.last = null;
+    this.twist = null;
+    this.holePoints = null;
+    this.aims = {};
+    this.enter("holeIntro", GOLF_TIMING.holeIntro, () => this.nextStroke());
+  }
+
+  private nextStroke() {
+    if (!this.balls.some((b) => !b.done && this.online(b.id))) return this.endHole();
+    this.stroke++;
+    this.shots.clear();
+    this.aims = {};
+    this.twist = null;
+    for (const b of this.balls) b.shot = false;
+    const want = this.forced.length ? this.stroke >= 2 : this.twistPlan[this.holeIdx] === this.stroke;
+    if (want) {
+      this.twist = this.makeTwist();
+      if (this.twist) return this.enter("twist", GOLF_TIMING.twist, () => this.beginAim());
+    }
+    this.beginAim();
+  }
+
+  private beginAim() {
+    this.enter("aim", GOLF_TIMING.aim, () => this.resolveStroke());
+    this.checkAllShot();
+  }
+
+  /** Фішечка чи підлянка на цей удар. Особисті — для лідера лунки (найближчого до лунки) */
+  private makeTwist(): GolfTwist | null {
+    const inPlay = this.balls.filter((b) => !b.done && this.online(b.id));
+    const dist = (b: GolfBall) => Math.hypot(b.x - this.course.hole[0], b.y - this.course.hole[1]);
+    const sorted = [...inPlay].sort((a, b) => dist(a) - dist(b));
+    const personalOk = sorted.length >= 2;
+    let kind: GolfTwistKind;
+    if (this.forced.length) {
+      const next = this.forced.shift() as GolfTwistKind;
+      if (!TWIST_KINDS.includes(next) || (GOLF_TWISTS[next].personal && !personalOk)) return null;
+      kind = next;
+    } else {
+      const pool = TWIST_KINDS.filter((k) => personalOk || !GOLF_TWISTS[k].personal);
+      const fresh = pool.filter((k) => !this.usedTwists.has(k));
+      const from = fresh.length ? fresh : pool;
+      kind = from[Math.floor(this.ctx.random() * from.length)];
+    }
+    this.usedTwists.add(kind);
+    const t: GolfTwist = { kind };
+    if (GOLF_TWISTS[kind].personal) t.player = sorted[0].id;
+    if (kind === "swap") {
+      const a = sorted[0];
+      const b = sorted[sorted.length - 1];
+      t.other = b.id;
+      [a.x, a.y, b.x, b.y] = [b.x, b.y, a.x, a.y];
+    }
+    if (kind === "wind") {
+      const ang = this.ctx.random() * Math.PI * 2;
+      t.wind = { x: round3(Math.cos(ang)), y: round3(Math.sin(ang)) };
+    }
+    return t;
+  }
+
+  private resolveStroke() {
+    this.cancelTimer?.();
+    this.cancelTimer = null;
+    const skipped: string[] = [];
+    for (const b of this.balls) {
+      if (b.done) continue;
+      if (b.shot) b.strokes++;
+      else if (this.online(b.id)) {
+        // Не встиг ударити — удар згорає
+        b.strokes++;
+        skipped.push(b.id);
+      }
+    }
+    const tw = this.twist?.kind;
+    const opts: StrokeOptions = {};
+    if (tw === "ice") opts.friction = GOLF_TWIST_FX.ice;
+    if (tw === "wind" && this.twist?.wind) opts.wind = { x: this.twist.wind.x * GOLF_TWIST_FX.wind, y: this.twist.wind.y * GOLF_TWIST_FX.wind };
+    if (tw === "bigHole") opts.holeScale = GOLF_TWIST_FX.bigHole;
+    if (tw === "tinyHole") opts.holeScale = GOLF_TWIST_FX.tinyHole;
+    if (tw === "magnet") opts.magnet = true;
+
+    const res: GolfStrokeResult = { holed: [], water: [], aces: [], skipped, out: [] };
+    let rollMs = 0;
+    if (this.shots.size) {
+      const start = this.balls.map((b) => {
+        const s = this.shots.get(b.id);
+        const v = (s?.power ?? 0) * GOLF.maxSpeed;
+        return { x: b.x, y: b.y, active: !b.holed, vx: (s?.dx ?? 0) * v, vy: (s?.dy ?? 0) * v };
+      });
+      const out = simulateStroke(this.course, start, opts);
+      this.shotNo++;
+      const track: GolfTrack = { shot: this.shotNo, step: GOLF_TRACK_STEP, frames: out.frames, holed: out.holed, water: out.water, hits: out.hits };
+      this.ctx.stream(track);
+      this.balls.forEach((b, i) => {
+        if (b.holed) return;
+        const st = this.stats.get(b.id)!;
+        st.rams += out.rams[i];
+        if (out.holed[i] >= 0) {
+          b.holed = true;
+          b.done = true;
+          [b.x, b.y] = this.course.hole;
+          res.holed.push(b.id);
+          st.holed++;
+          if (b.strokes === 1) {
+            res.aces.push(b.id);
+            st.aces++;
+          }
+        } else if (out.water[i] >= 0) {
+          // У воду: штрафний удар, м'яч повертається, звідки били
+          b.strokes++;
+          res.water.push(b.id);
+          st.water++;
+        } else {
+          b.x = out.pos[i].x;
+          b.y = out.pos[i].y;
+        }
+      });
+      rollMs = out.duration + 250;
+    }
+    for (const b of this.balls) {
+      if (!b.done && b.strokes >= GOLF.maxStrokes) {
+        b.done = true;
+        res.out.push(b.id);
+      }
+    }
+    this.last = res;
+    const after = () => this.enter("result", GOLF_TIMING.result, () => this.afterStroke());
+    if (rollMs) this.enter("rolling", rollMs, after);
+    else after();
+  }
+
+  private afterStroke() {
+    if (this.balls.every((b) => b.done)) return this.endHole();
+    this.nextStroke();
+  }
+
+  private endHole() {
+    const final = this.holeIdx === this.courses.length - 1;
+    this.holePoints = {};
+    for (const b of this.balls) {
+      const strokes = b.holed ? b.strokes : GOLF.maxStrokes + 1;
+      this.card[b.id].push(strokes);
+      const pts = golfHolePoints(strokes, b.holed, final);
+      this.holePoints[b.id] = pts;
+      if (pts) this.ctx.addScore(b.id, pts);
+    }
+    this.twist = null;
+    this.aims = {};
+    this.enter("holeEnd", GOLF_TIMING.holeEnd, () => this.nextHole());
+  }
+
+  private finish() {
+    this.awards = this.computeAwards();
+    this.enter("final", null);
+  }
+
+  private computeAwards(): GolfAward[] {
+    const best = (key: "aces" | "water" | "rams", min: number) => {
+      let top: [string, number] | null = null;
+      for (const [id, s] of this.stats) if (s[key] >= min && (!top || s[key] > top[1])) top = [id, s[key]];
+      return top;
+    };
+    const out: GolfAward[] = [];
+    const ace = best("aces", 1);
+    if (ace) out.push({ id: "ace", emoji: "🏌️", title: "Ас", playerId: ace[0], text: `влучань з першого удару: ${ace[1]}` });
+    const ram = best("rams", 3);
+    if (ram) out.push({ id: "ram", emoji: "🎱", title: "Більярдист", playerId: ram[0], text: `чужих м'ячів зачеплено: ${ram[1]}` });
+    const diver = best("water", 2);
+    if (diver) out.push({ id: "diver", emoji: "🤿", title: "Водолаз", playerId: diver[0], text: `м'ячів у воді: ${diver[1]}` });
+    return out;
+  }
+
+  // ---------- Службове ----------
+
+  private enter(phase: GolfPhase, ms: number | null, then?: () => void) {
+    this.cancelTimer?.();
+    this.cancelTimer = null;
+    this.phase = phase;
+    const now = this.ctx.now();
+    this.timer = ms === null ? null : { endsAt: now + ms, duration: ms };
+    if (ms !== null && then) this.cancelTimer = this.ctx.schedule(ms, then);
+    this.publish();
+  }
+
+  /** Приціли надходять часто — публікуємо не частіше ніж раз на 120 мс */
+  private publishSoon() {
+    if (this.cancelPublish) return;
+    this.cancelPublish = this.ctx.schedule(120, () => {
+      this.cancelPublish = null;
+      this.publish();
+    });
+  }
+
+  private publish() {
+    this.cancelPublish?.();
+    this.cancelPublish = null;
+    this.ctx.setPublic({
+      phase: this.phase,
+      serverNow: this.ctx.now(),
+      timer: this.timer,
+      hole:
+        this.holeIdx >= 0 && this.holeIdx < this.courses.length
+          ? { index: this.holeIdx, number: this.holeIdx + 1, total: this.courses.length, course: this.course.id, final: this.holeIdx === this.courses.length - 1 }
+          : null,
+      stroke: this.stroke,
+      balls: this.balls.map((b) => ({ ...b })),
+      aims: { ...this.aims },
+      shotNo: this.shotNo,
+      last: this.last,
+      twist: this.twist,
+      card: Object.fromEntries(Object.entries(this.card).map(([k, v]) => [k, [...v]])),
+      holePoints: this.holePoints,
+      awards: this.awards,
+    });
+  }
+}
+
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
+
+export const golfGame: GameDefinition = {
+  info: getGame("golf")!,
+  create: (ctx) => new GolfGame(ctx),
+};

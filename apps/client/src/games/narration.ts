@@ -7,6 +7,9 @@ import {
   ALIAS_LEVELS,
   CLOSER_TWISTS,
   CHAPAEV_TWISTS,
+  GOLF_COURSES,
+  GOLF_TWISTS,
+  type GolfPublic,
   WISDOM_SAGES,
   type WisdomPublic,
   isYearUnit,
@@ -318,6 +321,49 @@ export function wisdomLine(g: WisdomPublic, byId: Names): Line | null {
     }
     case "scores":
       return { key: `scores-${r?.number}`, text: "Подивимось, хто наймудріший." };
+    default:
+      return null;
+  }
+}
+
+// ---------- «Міні-гольф» ----------
+
+export function golfLine(g: GolfPublic, byId: Names): Line | null {
+  const h = g.hole;
+  switch (g.phase) {
+    case "intro":
+      return { key: "intro", text: "Міні-гольф! Цільтеся всі одночасно: потягніть пальцем назад, як рогатку, і відпустіть. Менше ударів — більше балів." };
+    case "holeIntro": {
+      if (!h) return null;
+      const c = GOLF_COURSES[h.index];
+      return { key: `hole-${h.number}`, text: `${h.final ? "Фінальна лунка, бали подвоєно!" : `Лунка ${h.number}.`} ${c.name}. Пар ${c.par}.` };
+    }
+    case "twist": {
+      const tw = g.twist;
+      if (!tw) return null;
+      const t = GOLF_TWISTS[tw.kind];
+      const who = tw.player ? ` Лідер — ${name(byId, tw.player)}.` : "";
+      return { key: `twist-${h?.number}-${g.stroke}`, text: `${t.sneaky ? "Підлянка" : "Фішечка"}! ${t.title}.${who} ${t.text}` };
+    }
+    case "aim":
+      if (g.twist || g.stroke !== 1) return null;
+      return { key: `aim-${h?.number}`, text: pick(["Цільтеся!", "Б'ємо всі разом!", "Приготувались!"]) };
+    case "result": {
+      const l = g.last;
+      if (!l) return null;
+      const parts: string[] = [];
+      if (l.aces.length) parts.push(`З першого удару! ${list(byId, l.aces)}!`);
+      const holed = l.holed.filter((id) => !l.aces.includes(id));
+      if (holed.length) parts.push(`${pick(["У лунці", "Є", "Влучно"])}: ${list(byId, holed)}.`);
+      if (l.water.length) parts.push(pick(["Хлюп!", "Буль-буль!"]) + ` У воді: ${list(byId, l.water)}.`);
+      return parts.length ? { key: `res-${g.shotNo}-${g.stroke}`, text: parts.join(" ") } : null;
+    }
+    case "holeEnd": {
+      if (!h || !g.holePoints) return null;
+      const best = Math.max(...Object.values(g.holePoints));
+      const top = Object.keys(g.holePoints).filter((id) => g.holePoints![id] === best && best > 0);
+      return { key: `end-${h.number}`, text: top.length ? `Лунку пройдено. Найкраще — ${list(byId, top)}.` : "Лунку пройдено. Цього разу без героїв!" };
+    }
     default:
       return null;
   }
