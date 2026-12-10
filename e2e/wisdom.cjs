@@ -114,6 +114,9 @@ const JOKES = [
   await phones[2].screenshot({ path: `${S}/wisdom-07-phone-final.png` });
   const finished = (await host.locator('text=Ще раз!').count()) > 0;
   const spoken = await host.evaluate(() => window.__spoken);
+  const cut = await host.evaluate(() => window.__cut);
+  console.log(`обірвано фраз: ${cut.length}${cut.length ? ' — ' + cut.join(' | ') : ''}`);
+  console.log('музика:', JSON.stringify(await host.evaluate(() => window.__music?.())));
   console.log(`раундів: ${rounds} | голосів: ${voted} | фінал: ${finished ? 'так' : 'НІ'}`);
   console.log(`озвучено реплік: ${spoken.length}`);
   for (const line of spoken.slice(0, 8)) console.log('  🗣️ ' + line);

@@ -124,8 +124,97 @@ function chunks(text: string) {
 }
 
 /**
- * Сказати фразу. За замовчуванням перебиває попередню (гра вже пішла далі).
- * queue: true — дочекатися, поки договорить.
+ * Черга мовлення. Раніше кожна нова репліка викликала cancel() і обривала попередню на півслові.
+ * Тепер поточне речення завжди договорюється до кінця, а нова репліка замінює лише те, що ще чекає.
+ * Ще кілька відомих вад Chrome, які обходимо:
+ *  - утерансу, на яку ніхто не тримає посилання, збирає GC — і мовлення обривається без onend;
+ *  - онлайн-голоси замовкають посеред довгої фрази (~15 с) — ріжемо на речення й «будимо» pause/resume;
+ *  - speak() одразу після cancel() інколи ковтає початок — після cancel() чекаємо трохи;
+ *  - onend інколи не приходить зовсім — страхуємося таймером.
+ */
+interface Pending {
+  text: string;
+  /** Після цього моменту репліка вже неактуальна */
+  expires: number;
+}
+
+/** Скільки репліка може чекати своєї черги, мс */
+const MAX_WAIT = 6000;
+let queue: Pending[] = [];
+let current: SpeechSynthesisUtterance | null = null;
+let watchdog: ReturnType<typeof setTimeout> | null = null;
+let keepAlive: ReturnType<typeof setInterval> | null = null;
+let resumeAt = 0;
+const speakingListeners = new Set<(on: boolean) => void>();
+let speakingNow = false;
+
+/** Підписка на «ведучий говорить» — щоб приглушувати музику */
+export function onSpeaking(cb: (on: boolean) => void) {
+  speakingListeners.add(cb);
+  return () => speakingListeners.delete(cb);
+}
+
+function setSpeaking(on: boolean) {
+  if (on === speakingNow) return;
+  speakingNow = on;
+  for (const cb of speakingListeners) cb(on);
+}
+
+function finish(u: SpeechSynthesisUtterance) {
+  if (current !== u) return;
+  current = null;
+  if (watchdog) clearTimeout(watchdog);
+  watchdog = null;
+  pump();
+}
+
+function pump() {
+  if (!synth || current) return;
+  const now = Date.now();
+  if (now < resumeAt) {
+    setTimeout(pump, resumeAt - now);
+    return;
+  }
+  queue = queue.filter((q) => q.expires > now);
+  const next = queue.shift();
+  const voice = currentVoice();
+  if (!next || !voice) {
+    setSpeaking(false);
+    if (keepAlive) clearInterval(keepAlive);
+    keepAlive = null;
+    return;
+  }
+  const u = new SpeechSynthesisUtterance(next.text);
+  u.voice = voice;
+  u.lang = voice.lang;
+  u.rate = settings.rate;
+  u.onend = () => finish(u);
+  u.onerror = () => finish(u);
+  current = u;
+  setSpeaking(true);
+  synth.speak(u);
+  // Якщо onend так і не прийде — не зависаємо назавжди
+  const estimate = (next.text.length * 110) / settings.rate + 4000;
+  watchdog = setTimeout(() => {
+    if (current !== u) return;
+    synth.cancel();
+    resumeAt = Date.now() + 120;
+    finish(u);
+  }, estimate * 1.6);
+  // Лише голоси Google у Chrome мовчки зависають на довгих фразах; Edge від pause/resume гірше
+  if (!voice.localService && voice.name.toLowerCase().includes("google") && !keepAlive) {
+    keepAlive = setInterval(() => {
+      if (synth.speaking && !synth.paused) {
+        synth.pause();
+        synth.resume();
+      }
+    }, 9000);
+  }
+}
+
+/**
+ * Сказати фразу. Поточне речення договорюється, а все, що ще чекало, замінюємо новою фразою
+ * (гра вже пішла далі). queue: true — додати в кінець черги. force: перебити одразу (кнопка «Перевірити голос»).
  */
 export function speak(text: string, opts: { queue?: boolean; force?: boolean } = {}) {
   if (!synth) return;
@@ -133,18 +222,35 @@ export function speak(text: string, opts: { queue?: boolean; force?: boolean } =
   if (!voice || (!opts.force && (!settings.on || isMuted()))) return;
   const clean = cleanForSpeech(text);
   if (!clean) return;
-  if (!opts.queue) synth.cancel();
-  for (const part of chunks(clean)) {
-    const u = new SpeechSynthesisUtterance(part);
-    u.voice = voice;
-    u.lang = voice.lang;
-    u.rate = settings.rate;
-    synth.speak(u);
+  const expires = Date.now() + MAX_WAIT;
+  const items = chunks(clean).map((t, i) => ({ text: t, expires: expires + i * 15000 }));
+  if (opts.force) {
+    hardStop();
+    resumeAt = Date.now() + 120;
   }
+  if (opts.queue) queue.push(...items);
+  else queue = items;
+  pump();
+}
+
+function hardStop() {
+  queue = [];
+  const u = current;
+  current = null;
+  if (watchdog) clearTimeout(watchdog);
+  watchdog = null;
+  if (u) {
+    u.onend = null;
+    u.onerror = null;
+  }
+  synth?.cancel();
+  setSpeaking(false);
 }
 
 export function stopSpeech() {
-  synth?.cancel();
+  if (!current && !queue.length) return;
+  hardStop();
+  resumeAt = Date.now() + 120;
 }
 
 /**

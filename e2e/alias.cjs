@@ -120,6 +120,9 @@ for (const m of src.matchAll(/\["([^"]+)", \[[^\]]*\], \["([^"]+)"/g)) answers.s
   await phones[1].screenshot({ path: `${S}/alias-07-phone-final.png` });
   const finished = (await host.locator('text=Ще раз!').count()) > 0;
   const spoken = await host.evaluate(() => window.__spoken);
+  const cut = await host.evaluate(() => window.__cut);
+  console.log(`обірвано фраз: ${cut.length}${cut.length ? ' — ' + cut.join(' | ') : ''}`);
+  console.log('музика:', JSON.stringify(await host.evaluate(() => window.__music?.())));
   console.log(`слів: ${words} | невідомих підказок: ${unknown} | фінал: ${finished ? 'так' : 'НІ'}`);
   console.log(`озвучено реплік: ${spoken.length}`);
   for (const line of spoken.slice(0, 16)) console.log('  🗣️ ' + line);

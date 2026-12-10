@@ -17,6 +17,8 @@ import { Backdrop } from "../components/Backdrop";
 import { ConnectionBanner, Toast } from "../components/Banner";
 import { GameCard, startBlocker } from "../components/GameCard";
 import { MuteButton } from "../components/MuteButton";
+import { MusicButton } from "../components/MusicButton";
+import { useBackgroundMusic } from "../lib/music";
 import { SoundUnlockHint, VoiceButton } from "../components/VoiceButton";
 import { ReactionLayer } from "../components/Reactions";
 
@@ -48,6 +50,7 @@ export default function Host() {
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const { state, status } = useRoom(room);
   useWakeLock(true);
+  useBackgroundMusic();
 
   const showToast = (text: string, ms = 3000) => {
     setToast(text);
@@ -125,6 +128,7 @@ export default function Host() {
               ⏹ Зупинити
             </button>
             <SoundUnlockHint />
+            <MusicButton />
             <VoiceButton />
             <MuteButton />
             <div className="sticker-sm bg-night-2 px-4 py-1.5 text-cream/70">
@@ -147,7 +151,8 @@ export default function Host() {
         <Logo size="md" />
         <div className="flex items-center gap-3">
           <SoundUnlockHint />
-          <VoiceButton />
+          <MusicButton />
+            <VoiceButton />
           <MuteButton />
         </div>
       </header>

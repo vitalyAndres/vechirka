@@ -153,6 +153,9 @@ async function typeNumber(p, value) {
   await phones[0].screenshot({ path: `${S}/closer-09-phone-final.png` });
   const finished = (await host.locator('text=Ще раз!').count()) > 0;
   const spoken = await host.evaluate(() => window.__spoken);
+  const cut = await host.evaluate(() => window.__cut);
+  console.log(`обірвано фраз: ${cut.length}${cut.length ? ' — ' + cut.join(' | ') : ''}`);
+  console.log('музика:', JSON.stringify(await host.evaluate(() => window.__music?.())));
   console.log(`питань: ${questions} | невідомих: ${unknown} | підлянка: ${sabotaged ? 'так' : 'ні'} | фінал: ${finished ? 'так' : 'НІ'}`);
   console.log(`озвучено реплік: ${spoken.length}`);
   for (const line of spoken.slice(0, 14)) console.log('  🗣️ ' + line);
