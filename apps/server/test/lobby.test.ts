@@ -27,7 +27,8 @@ async function until(fn: () => boolean, ms = 3000) {
 }
 
 before(async () => {
-  proc = spawn("npx", ["tsx", "src/index.ts"], { env: { ...process.env, PORT: String(PORT), CONTENT_DB: ":memory:" }, stdio: "pipe" });
+  // Один процес node (без обгорток npx/tsx), щоб kill гарантовано зупиняв сервер.
+  proc = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], { env: { ...process.env, PORT: String(PORT), CONTENT_DB: ":memory:" }, stdio: "pipe" });
   await new Promise<void>((resolve, reject) => {
     proc.stdout!.on("data", (d) => String(d).includes("слухає") && resolve());
     proc.stderr!.on("data", (d) => !/^Error: [A-Z_]+\n/.test(String(d)) && process.stderr.write(d));
@@ -36,7 +37,10 @@ before(async () => {
 });
 after(async () => {
   await Promise.race([Promise.allSettled(opened.map((r) => r.leave())), wait(1000)]);
+  const exited = new Promise((r) => (proc.exitCode !== null || proc.signalCode !== null ? r(null) : proc.once("exit", r)));
   proc.kill();
+  await Promise.race([exited, wait(3000)]);
+  if (proc.exitCode === null && proc.signalCode === null) proc.kill("SIGKILL");
   // SDK тримає таймери автоперепідключення — завершуємо процес тестів явно.
   setTimeout(() => process.exit(process.exitCode ?? 0), 200).unref();
 });
