@@ -10,6 +10,7 @@ import {
   GOLF_COURSES,
   GOLF_TWISTS,
   type GolfPublic,
+  type RapPublic,
   WISDOM_SAGES,
   type WisdomPublic,
   isYearUnit,
@@ -363,6 +364,49 @@ export function golfLine(g: GolfPublic, byId: Names): Line | null {
       const best = Math.max(...Object.values(g.holePoints));
       const top = Object.keys(g.holePoints).filter((id) => g.holePoints![id] === best && best > 0);
       return { key: `end-${h.number}`, text: top.length ? `Лунку пройдено. Найкраще — ${list(byId, top)}.` : "Лунку пройдено. Цього разу без героїв!" };
+    }
+    default:
+      return null;
+  }
+}
+
+// ---------- «Енімем» ----------
+
+export function rapLine(g: RapPublic, byId: Names): Line | null {
+  const nick = (id: string | null | undefined) => (id ? (g.nickSay[id] ?? name(byId, id)) : "");
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: "Енімем! Обираємо реп-псевдоніми, вписуємо слова за підказками — і вони самі складаються в трек. Зачитуйте власним голосом або довірте це мені. А зал обере найсмішніший.",
+      };
+    case "nick":
+      return { key: "nick", text: pick(["Хто ви на сцені? Склейте псевдонім з двох половинок!", "Обирайте псевдоніми. Справжній репер без псевдоніма — як вареник без начинки."]) };
+    case "roundIntro":
+      return g.roundInfo
+        ? {
+            key: `round-${g.round}`,
+            text: g.roundInfo.kind === "diss" ? "Раунд другий — батл! Кожен пише дис на суперника. Очки подвоюються." : "Раунд перший — знайомство. Трек про себе.",
+          }
+        : null;
+    case "write":
+      return { key: `write-${g.round}`, text: pick(["Пишемо! Вірша не видно — лише питання.", "Вписуйте слова. Що з них вийде — дізнаємось на сцені."]) };
+    case "stage": {
+      const p = g.performance;
+      if (!p) return null;
+      const rival = p.rival ? ` З дисом на ${nick(p.rival)}!` : "";
+      return { key: `stage-${g.round}-${p.index}`, text: `${pick(["На сцені", "Зустрічайте", "Мікрофон передається"])} — ${nick(p.author)}!${rival}` };
+    }
+    case "vote":
+      return { key: `vote-${g.round}`, text: "Голосуйте за найсмішніший трек!" };
+    case "result": {
+      const win = g.results.filter((r) => r.winner).map((r) => nick(r.author));
+      if (!win.length) return { key: `result-${g.round}`, text: "Голосів немає — зал онімів від захвату." };
+      return { key: `result-${g.round}`, text: win.length > 1 ? `Хіти раунду: ${win.join(" і ")}!` : `Хіт раунду — ${win[0]}!` };
+    }
+    case "final": {
+      const top = Object.keys(g.nicks).map((id) => byId.get(id)).filter(Boolean).sort((a, b) => b!.score - a!.score)[0];
+      return top ? { key: "final", text: `Реп-батл завершено! Перше місце — ${nick(top.id)}!` } : null;
     }
     default:
       return null;

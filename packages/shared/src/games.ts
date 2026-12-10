@@ -122,6 +122,18 @@ export const GAMES: GameInfo[] = [
     available: true,
     emoji: "⛳",
   },
+  {
+    id: "rap",
+    title: "Енімем",
+    tagline: "Реп-батл зі слів, які ти навіть не бачиш",
+    description:
+      "Обери псевдонім на кшталт «MC Пінопласт», впиши слова за підказками «Хто?», «Чим?», «Який?» — і вони самі складуться в реп-трек. Зачитай його власним голосом або довір це грі, а зал обере найсмішніший.",
+    minPlayers: 3,
+    maxPlayers: 8,
+    minutes: 15,
+    available: true,
+    emoji: "🎙️",
+  },
 ];
 
 export function getGame(id: string): GameInfo | undefined {

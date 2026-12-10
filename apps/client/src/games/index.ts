@@ -17,6 +17,8 @@ import { WisdomHost } from "./wisdom/WisdomHost";
 import { WisdomPlayer } from "./wisdom/WisdomPlayer";
 import { GolfHost } from "./golf/GolfHost";
 import { GolfPlayer } from "./golf/GolfPlayer";
+import { RapHost } from "./rap/RapHost";
+import { RapPlayer } from "./rap/RapPlayer";
 
 export const GAME_VIEWS: Record<string, GameViews> = {
   bluff: { Host: BluffHost, Player: BluffPlayer },
@@ -28,4 +30,5 @@ export const GAME_VIEWS: Record<string, GameViews> = {
   closer: { Host: CloserHost, Player: CloserPlayer },
   wisdom: { Host: WisdomHost, Player: WisdomPlayer },
   golf: { Host: GolfHost, Player: GolfPlayer },
+  rap: { Host: RapHost, Player: RapPlayer },
 };

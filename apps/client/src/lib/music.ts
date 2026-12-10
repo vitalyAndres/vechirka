@@ -7,13 +7,29 @@ import { onSpeaking } from "./speech";
  * Грають по колу у випадковому порядку з плавним переходом; коли говорить ведучий — тихішають.
  */
 
-export const TRACKS = [
-  { file: "funky-house.mp3", title: "Funky House", author: "Of Far Different Nature" },
-  { file: "party-sector.mp3", title: "Party Sector", author: "Joth" },
-  { file: "nightclub.mp3", title: "1-UP Nightclub", author: "neonarkade" },
-  { file: "joyfully.mp3", title: "Joyfully", author: "MintoDog" },
-  { file: "funky-disco.mp3", title: "Funky Disco Beats", author: "Fupi" },
-] as const;
+export interface Track {
+  file: string;
+  title: string;
+  author: string;
+}
+
+/** Набори треків: звичайна вечірка і хіп-хоп біти для «Енімема» */
+export const PLAYLISTS = {
+  party: [
+    { file: "funky-house.mp3", title: "Funky House", author: "Of Far Different Nature" },
+    { file: "party-sector.mp3", title: "Party Sector", author: "Joth" },
+    { file: "nightclub.mp3", title: "1-UP Nightclub", author: "neonarkade" },
+    { file: "joyfully.mp3", title: "Joyfully", author: "MintoDog" },
+    { file: "funky-disco.mp3", title: "Funky Disco Beats", author: "Fupi" },
+  ],
+  hiphop: [
+    { file: "hiphop-theme.mp3", title: "Instrumental Hip-Hop theme", author: "obscure-music" },
+    { file: "headspin.mp3", title: "Headspin", author: "congusbongus" },
+    { file: "potential-rap.mp3", title: "Potential Rap", author: "pro-sensory" },
+    { file: "funky-hiphop-jam.mp3", title: "Funky Hip Hop Lofi Jam", author: "omfgdude" },
+  ],
+} satisfies Record<string, Track[]>;
+export type PlaylistName = keyof typeof PLAYLISTS;
 
 const KEY = "vk.music";
 /** Перехід між треками, с */
@@ -31,6 +47,10 @@ let settings: MusicSettings = load();
 let track = -1;
 let order: number[] = [];
 let ducked = false;
+let playlist: PlaylistName = "party";
+/** Наскільки тихішає музика, поки говорить ведучий (гра може змінити) */
+let duckLevel = DUCK;
+const tracks = (): Track[] => PLAYLISTS[playlist];
 /** Скільки сторінок зараз хочуть музику (ТВ) */
 let users = 0;
 let blocked = false;
@@ -38,7 +58,7 @@ const players: HTMLAudioElement[] = [];
 let active: HTMLAudioElement | null = null;
 let ticker: ReturnType<typeof setInterval> | null = null;
 const listeners = new Set<() => void>();
-let snapshot = { settings, track, blocked };
+let snapshot = { settings, track: null as Track | null, blocked };
 
 function load(): MusicSettings {
   try {
@@ -52,7 +72,7 @@ function load(): MusicSettings {
 const clamp = (v: number) => Math.min(1, Math.max(0, Number(v) || 0));
 
 function emit() {
-  snapshot = { settings, track, blocked };
+  snapshot = { settings, track: tracks()[track] ?? null, blocked };
   for (const l of listeners) l();
 }
 
@@ -81,10 +101,10 @@ onSpeaking(duckMusic);
 
 const wanted = () => users > 0 && settings.on && !isMuted();
 /** Гучність, до якої тягнемо поточний трек */
-const target = () => (wanted() ? settings.volume * 0.6 * (ducked ? DUCK : 1) : 0);
+const target = () => (wanted() ? settings.volume * 0.6 * (ducked ? duckLevel : 1) : 0);
 
 function shuffle() {
-  order = TRACKS.map((_, i) => i).filter((i) => i !== track);
+  order = tracks().map((_, i) => i).filter((i) => i !== track);
   for (let i = order.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [order[i], order[j]] = [order[j], order[i]];
@@ -105,7 +125,7 @@ export function nextTrack() {
   if (!order.length) shuffle();
   track = order.shift()!;
   const el = element();
-  el.src = `/music/${TRACKS[track].file}`;
+  el.src = `/music/${tracks()[track].file}`;
   el.volume = 0;
   active = el;
   play(el);
@@ -157,7 +177,34 @@ function sync() {
 }
 
 // Для перевірок у браузері
-(window as unknown as { __music?: () => unknown }).__music = () => ({ track, playing: !!active && !active.paused, time: active?.currentTime ?? 0, volume: active?.volume ?? 0, ducked });
+(window as unknown as { __music?: () => unknown }).__music = () => ({ playlist, track, file: tracks()[track]?.file, playing: !!active && !active.paused, time: active?.currentTime ?? 0, volume: active?.volume ?? 0, ducked });
+
+function switchPlaylist(name: PlaylistName) {
+  if (playlist === name) return;
+  playlist = name;
+  order = [];
+  track = -1;
+  if (active && wanted()) nextTrack();
+  else {
+    active?.pause();
+    active = null;
+    emit();
+  }
+}
+
+/** Гра просить свій набір треків і свою глибину приглушення; при виході — повертаємо звичайні */
+export function useMusicPlaylist(name: PlaylistName, duck = DUCK) {
+  useEffect(() => {
+    switchPlaylist(name);
+    return () => switchPlaylist("party");
+  }, [name]);
+  useEffect(() => {
+    duckLevel = duck;
+    return () => {
+      duckLevel = DUCK;
+    };
+  }, [duck]);
+}
 
 /** ТВ: музика грає, поки сторінка відкрита */
 export function useBackgroundMusic() {

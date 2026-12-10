@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { nextTrack, setMusicSettings, TRACKS, useMusicState } from "../lib/music";
+import { nextTrack, setMusicSettings, useMusicState } from "../lib/music";
 
 /** Кнопка фонової музики: увімкнути, гучність, наступний трек */
 export function MusicButton() {
@@ -13,7 +13,7 @@ export function MusicButton() {
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
   }, [open]);
-  const t = TRACKS[track];
+  const t = track;
 
   return (
     <div ref={box} className="relative">

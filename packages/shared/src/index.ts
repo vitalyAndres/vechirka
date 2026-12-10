@@ -10,3 +10,4 @@ export * from "./alias";
 export * from "./closer";
 export * from "./wisdom";
 export * from "./golf";
+export * from "./rap";
