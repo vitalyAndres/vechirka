@@ -376,7 +376,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
         if (room.hostSessionId) room.clients.get(room.hostSessionId)?.send(GameMsg.Frame, data);
       },
       usedContent: this.usedContent,
-      content: <T,>() => contentStore().approvedContent<T>(gameId, room.state.adult),
+      content: <T,>() => contentStore().gameContent<T>(gameId, room.state.adult),
     };
 
     this.state.selectedGame = gameId;

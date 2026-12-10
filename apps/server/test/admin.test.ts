@@ -12,6 +12,7 @@ import { QUIZ_QUESTIONS } from "../src/games/quiz/content.ts";
 import { ALIAS_WORDS } from "../src/games/alias/content.ts";
 import { CLOSER_QUESTIONS } from "../src/games/closer/content.ts";
 import { WISDOM_SAYINGS } from "../src/games/wisdom/content.ts";
+import { ADULT_SEEDS } from "../src/content/adult.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -31,15 +32,17 @@ test("сховище: нова гра отримує стартові питан
   const db = (old as unknown as { db: { exec(sql: string): void } }).db;
   db.exec("DELETE FROM packs WHERE game IN ('quiz', 'alias', 'closer', 'wisdom', 'night'); DELETE FROM meta; INSERT INTO meta (key, value) VALUES ('seeded', '1');");
   const upgraded = new ContentStore(file);
-  assert.equal(upgraded.listPacks("quiz").length, 1);
-  assert.equal(upgraded.listPacks("quiz")[0].counts.approved, QUIZ_QUESTIONS.length);
-  assert.equal(upgraded.listPacks("alias")[0].counts.approved, ALIAS_WORDS.length);
-  assert.equal(upgraded.listPacks("closer")[0].counts.approved, CLOSER_QUESTIONS.length);
-  assert.equal(upgraded.listPacks("wisdom")[0].counts.approved, WISDOM_SAYINGS.length);
-  assert.equal(upgraded.listPacks("bluff").length, 1, "старі ігри не дублюються");
+  const base = (s: ContentStore, game: string) => s.listPacks(game).filter((p) => !p.adult);
+  assert.equal(base(upgraded, "quiz").length, 1);
+  assert.equal(base(upgraded, "quiz")[0].counts.approved, QUIZ_QUESTIONS.length);
+  assert.equal(base(upgraded, "alias")[0].counts.approved, ALIAS_WORDS.length);
+  assert.equal(base(upgraded, "closer")[0].counts.approved, CLOSER_QUESTIONS.length);
+  assert.equal(base(upgraded, "wisdom")[0].counts.approved, WISDOM_SAYINGS.length);
+  assert.equal(upgraded.listPacks("bluff").length, 2, "старі ігри не дублюються: базовий і 18+");
+  assert.equal(upgraded.listPacks("duel").filter((p) => p.adult).length, 1, "набір 18+ не дублюється");
   // Видалений редактором базовий набір не повертається
-  upgraded.deletePack(upgraded.listPacks("quiz")[0].id);
-  assert.equal(new ContentStore(file).listPacks("quiz").length, 0);
+  upgraded.deletePack(base(upgraded, "quiz")[0].id);
+  assert.equal(base(new ContentStore(file), "quiz").length, 0);
   for (const f of [file, file + "-wal", file + "-shm"]) fs.rmSync(f, { force: true });
 });
 
@@ -52,7 +55,7 @@ test("сховище: оновлені вбудовані питання зам�
     UPDATE items SET data = json_set(data, '$.text', 'Правка редактора'), updated_at = created_at + 1 WHERE id = 'z002';
     DELETE FROM meta WHERE key LIKE 'seedrev:%';`);
   const upgraded = new ContentStore(file);
-  const text = (id: string, store = upgraded) => store.listItems(store.listPacks("quiz")[0].id).find((i) => i.id === id)?.data.text;
+  const text = (id: string, store = upgraded) => store.listItems(store.listPacks("quiz").find((p) => !p.adult)!.id).find((i) => i.id === id)?.data.text;
   assert.equal(text("z001"), QUIZ_QUESTIONS[0].text);
   assert.equal(text("z002"), "Правка редактора");
   // Повторне відкриття нічого не чіпає
@@ -63,6 +66,8 @@ test("сховище: оновлені вбудовані питання зам�
 
 test("сховище: стартове наповнення і фільтри для гри", () => {
   const s = new ContentStore(":memory:");
+  assert.equal(s.hasAdultContent(), true, "вбудовані набори 18+");
+  for (const p of s.listPacks()) if (p.adult) s.deletePack(p.id);
   const [bluff] = s.listPacks("bluff");
   const [duel] = s.listPacks("duel");
   assert.equal(bluff.counts.approved, BLUFF_QUESTIONS.length);
@@ -84,9 +89,23 @@ test("сховище: стартове наповнення і фільтри д
   assert.equal(s.listItems(adult.id).length, 0, "елементи видаляються разом із набором");
 });
 
+test("сховище: вбудовані набори 18+ валідні й помітні в режимі 18+", () => {
+  const s = new ContentStore(":memory:");
+  for (const seed of ADULT_SEEDS) {
+    const pack = s.listPacks(seed.game).find((p) => p.adult);
+    assert.ok(pack, seed.game);
+    assert.equal(pack.counts.approved, seed.items.length, `${seed.game}: усі елементи проходять перевірку`);
+    assert.equal(s.gameContent(seed.game, false).some((c) => c.id.startsWith("x")), false, "без 18+ їх не видно");
+    const mixed = s.gameContent(seed.game, true);
+    const grown = mixed.filter((c) => seed.items.some((i) => i.id === c.id)).length;
+    assert.equal(grown, seed.items.length);
+    assert.ok(mixed.length - grown <= grown, `${seed.game}: звичайних не більше, ніж дорослих`);
+  }
+});
+
 test("сховище: перевірка і дублікати", () => {
   const s = new ContentStore(":memory:");
-  const [pack] = s.listPacks("bluff");
+  const pack = s.listPacks("bluff").find((p) => !p.adult)!;
   const noBlank = s.createItem(pack.id, { ...bluffItem(1), text: "Без пропуску" }, "draft", "manual");
   assert.equal(noBlank.ok, false);
   const decoyIsTruth = s.createItem(pack.id, { ...bluffItem(1), decoys: "Відповідь 1 | б" }, "draft", "manual");
@@ -104,7 +123,7 @@ test("сховище: перевірка і дублікати", () => {
   assert.deepEqual(report, { added: 1, duplicates: 2, errors: [{ line: 3, error: "Вкажіть категорію" }] });
   assert.equal(s.listItems(pack.id).filter((i) => i.source === "import").length, 0, "dryRun нічого не додає");
 
-  const [duel] = s.listPacks("duel");
+  const duel = s.listPacks("duel").find((p) => !p.adult)!;
   assert.equal(s.createItem(duel.id, { text: "Що {name} їсть на сніданок", kind: "showdown" }, "draft", "manual").ok, false);
   const named = s.createItem(duel.id, { text: "Що {Ім'я} їсть на сніданок", kind: "дуель" }, "draft", "manual");
   assert.ok(named.ok && named.item.data.text === "Що {name} їсть на сніданок" && named.item.data.kind === "duel");

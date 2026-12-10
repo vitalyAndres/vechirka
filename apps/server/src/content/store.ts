@@ -17,6 +17,7 @@ import { NIGHT_QUESTIONS, NIGHT_SEED_REVISION } from "../games/night/content.ts"
 import { ALIAS_WORDS } from "../games/alias/content.ts";
 import { CLOSER_QUESTIONS, CLOSER_SEED_REVISION } from "../games/closer/content.ts";
 import { WISDOM_SAYINGS } from "../games/wisdom/content.ts";
+import { ADULT_SEEDS } from "./adult.ts";
 
 export interface ContentItem<T = any> {
   id: string;
@@ -177,7 +178,30 @@ export class ContentStore {
         this.db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)").run(key, String(now));
       });
     }
+    this.seedAdult();
     this.reseed();
+  }
+
+  /** Вбудовані набори 18+ — окремо від базових, теж один раз для кожної гри */
+  private seedAdult() {
+    for (const seed of ADULT_SEEDS) {
+      const key = `seeded18:${seed.game}`;
+      if (this.db.prepare("SELECT value FROM meta WHERE key = ?").get(key)) continue;
+      const spec = CONTENT_SPECS[seed.game];
+      const exists = this.db.prepare("SELECT 1 FROM items WHERE id = ?");
+      this.tx(() => {
+        const now = Date.now();
+        const mark = () => this.db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)").run(key, String(now));
+        // Набір уже колись додано (база без прапорця) — не дублюємо
+        if (seed.items.some(({ id }) => exists.get(id))) return void mark();
+        const pack = this.insertPack({ game: seed.game, title: "Після опівночі 🔞", description: seed.description, adult: true, enabled: true });
+        for (const { id, data } of seed.items) {
+          const v = spec.validate(data);
+          if (v.ok) this.insertItem(pack.id, v.data, "approved", "seed", id, now);
+        }
+        mark();
+      });
+    }
   }
 
   /**
@@ -397,6 +421,29 @@ export class ContentStore {
       )
       .all(game, adult ? 1 : 0)
       .map((r) => ({ id: String((r as Row).id), data: JSON.parse(String((r as Row).data)) as T }));
+  }
+
+  /**
+   * Контент для гри. У режимі 18+ дорослих питань зазвичай набагато менше, ніж звичайних, —
+   * тож звичайних беремо не більше, ніж дорослих, щоб «Після опівночі» справді відчувалося.
+   */
+  gameContent<T>(game: string, adult: boolean, random: () => number = Math.random): ContentItem<T>[] {
+    if (!adult) return this.approvedContent<T>(game, false);
+    const rows = this.db
+      .prepare(
+        `SELECT i.id, i.data, p.adult FROM items i JOIN packs p ON p.id = i.pack_id
+         WHERE p.game = ? AND p.enabled = 1 AND i.status = 'approved'`,
+      )
+      .all(game) as Row[];
+    const toItem = (r: Row) => ({ id: String(r.id), data: JSON.parse(String(r.data)) as T });
+    const grown = rows.filter((r) => r.adult);
+    const plain = rows.filter((r) => !r.adult);
+    if (grown.length === 0 || plain.length <= grown.length) return rows.map(toItem);
+    for (let i = plain.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [plain[i], plain[j]] = [plain[j], plain[i]];
+    }
+    return [...grown, ...plain.slice(0, grown.length)].map(toItem);
   }
 
   /** Чи є в грі хоч один увімкнений дорослий набір зі схваленим контентом */
