@@ -12,10 +12,10 @@ import {
 } from "@vechirka/shared";
 import { BLUFF_QUESTIONS } from "../games/bluff/content.ts";
 import { DUEL_PROMPTS, SHOWDOWN_PROMPTS } from "../games/duel/content.ts";
-import { QUIZ_QUESTIONS } from "../games/quiz/content.ts";
-import { NIGHT_QUESTIONS } from "../games/night/content.ts";
+import { QUIZ_QUESTIONS, QUIZ_SEED_REVISION } from "../games/quiz/content.ts";
+import { NIGHT_QUESTIONS, NIGHT_SEED_REVISION } from "../games/night/content.ts";
 import { ALIAS_WORDS } from "../games/alias/content.ts";
-import { CLOSER_QUESTIONS } from "../games/closer/content.ts";
+import { CLOSER_QUESTIONS, CLOSER_SEED_REVISION } from "../games/closer/content.ts";
 import { WISDOM_SAYINGS } from "../games/wisdom/content.ts";
 
 export interface ContentItem<T = any> {
@@ -175,6 +175,37 @@ export class ContentStore {
         const pack = this.insertPack({ game, title: "Базовий набір", description: seed.description, adult: false, enabled: true });
         seed.fill(pack.id, now);
         this.db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)").run(key, String(now));
+      });
+    }
+    this.reseed();
+  }
+
+  /**
+   * Коли вбудовані питання гри замінено (зросла версія), оновлюємо їх і в уже наповненій базі —
+   * але лише ті, яких редактор не торкався (updated_at = created_at). Видалені й змінені лишаються як є.
+   */
+  private reseed() {
+    const note = (items: { id: string }[]) => items.map(({ id, ...data }) => ({ id, data: { ...data, note: "" } }));
+    const plain = (items: { id: string }[]) => items.map(({ id, ...data }) => ({ id, data }));
+    const revisions: Record<string, { rev: number; items: () => { id: string; data: Record<string, unknown> }[] }> = {
+      quiz: { rev: QUIZ_SEED_REVISION, items: () => note(QUIZ_QUESTIONS) },
+      night: { rev: NIGHT_SEED_REVISION, items: () => note(NIGHT_QUESTIONS) },
+      closer: { rev: CLOSER_SEED_REVISION, items: () => plain(CLOSER_QUESTIONS) },
+    };
+    for (const [game, { rev, items }] of Object.entries(revisions)) {
+      const key = `seedrev:${game}`;
+      const row = this.db.prepare("SELECT value FROM meta WHERE key = ?").get(key) as Row | undefined;
+      const current = row ? Number(row.value) : 1;
+      if (current >= rev) continue;
+      this.tx(() => {
+        const now = Date.now();
+        const update = this.db.prepare(
+          "UPDATE items SET data = ?, dedupe = ?, created_at = ?, updated_at = ? " +
+            "WHERE id = ? AND source = 'seed' AND updated_at = created_at " +
+            "AND pack_id IN (SELECT id FROM packs WHERE game = ?)",
+        );
+        for (const { id, data } of items()) update.run(JSON.stringify(data), dedupeKey(game, data), now, now, id, game);
+        this.db.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, String(rev));
       });
     }
   }

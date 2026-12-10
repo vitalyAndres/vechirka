@@ -43,6 +43,24 @@ test("сховище: нова гра отримує стартові питан
   for (const f of [file, file + "-wal", file + "-shm"]) fs.rmSync(f, { force: true });
 });
 
+test("сховище: оновлені вбудовані питання замінюють неторкані, а правки редактора лишаються", () => {
+  const file = path.join(os.tmpdir(), `vk-reseed-${process.pid}-${Date.now()}.db`);
+  const first = new ContentStore(file);
+  const db = (first as unknown as { db: { exec(sql: string): void } }).db;
+  // Імітуємо стару базу: два питання зі старим текстом, одне з них редактор змінив пізніше
+  db.exec(`UPDATE items SET data = json_set(data, '$.text', 'Старе питання 1') WHERE id = 'z001';
+    UPDATE items SET data = json_set(data, '$.text', 'Правка редактора'), updated_at = created_at + 1 WHERE id = 'z002';
+    DELETE FROM meta WHERE key LIKE 'seedrev:%';`);
+  const upgraded = new ContentStore(file);
+  const text = (id: string, store = upgraded) => store.listItems(store.listPacks("quiz")[0].id).find((i) => i.id === id)?.data.text;
+  assert.equal(text("z001"), QUIZ_QUESTIONS[0].text);
+  assert.equal(text("z002"), "Правка редактора");
+  // Повторне відкриття нічого не чіпає
+  db.exec(`UPDATE items SET data = json_set(data, '$.text', 'Ще раз') WHERE id = 'z003';`);
+  assert.equal(text("z003", new ContentStore(file)), "Ще раз");
+  for (const f of [file, file + "-wal", file + "-shm"]) fs.rmSync(f, { force: true });
+});
+
 test("сховище: стартове наповнення і фільтри для гри", () => {
   const s = new ContentStore(":memory:");
   const [bluff] = s.listPacks("bluff");
