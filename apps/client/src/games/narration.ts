@@ -14,6 +14,8 @@ import {
   type EmojiPublic,
   type WordsPublic,
   type NightPublic,
+  type SeaPublic,
+  SEA_EVENTS,
   NIGHT_TRIALS,
   NIGHT_TRACK,
   type ManualPublic,
@@ -559,6 +561,51 @@ export function nightLine(g: NightPublic, byId: Names): Line | null {
       if (f.grabs.length) return { key: `fg-${f.round}`, text: f.grabs.map(([gh, v]) => `${name(byId, gh)} хапає ${name(byId, v)}!`).join(" ") };
       return null;
     }
+    default:
+      return null;
+  }
+}
+
+// ---------- «Морський бій: спільне море» ----------
+
+export function seaLine(g: SeaPublic, byId: Names): Line | null {
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: "Морський бій! Усі флоти — в одному морі. Щораунду всі стріляють одночасно. Шукайте скарби з фішечками, обходьте міни і не дивуйтеся падлянкам.",
+      };
+    case "place":
+      return { key: "place", text: "Ховайте кораблі! Перемішайте флот на телефоні й тисніть «Готово»." };
+    case "event": {
+      const e = SEA_EVENTS[g.event!];
+      if (g.event === "kraken" && g.kraken.length) return { key: `ev-${g.round}`, text: `Кракен! Він напав на корабель лідера: ${name(byId, g.owners[g.kraken[0]])}.` };
+      return { key: `ev-${g.round}`, text: `${e.title}! ${e.text}.` };
+    }
+    case "aim":
+      return {
+        key: `aim-${g.round}`,
+        text: g.round === g.totalRounds ? "Останній раунд! Бали подвоєно. Вогонь!" : g.round === 1 ? "Раунд перший. Цільтеся!" : `Раунд ${g.round}.`,
+      };
+    case "resolve": {
+      const parts: string[] = [];
+      for (const s of g.shots) {
+        const who = name(byId, s.by);
+        if (s.results.includes("sunk")) {
+          const c = s.cells[s.results.indexOf("sunk")];
+          parts.push(`${who} топить корабель! Власник — ${name(byId, g.owners[c])}.`);
+        } else if (s.results.includes("own")) parts.push(`${who} стріляє по своєму кораблю!`);
+        else if (s.results.includes("mine")) parts.push(`${who} — на міні!`);
+        else if (s.found) parts.push(`${who} знаходить скарб.`);
+      }
+      if (!parts.length) {
+        const hits = g.shots.reduce((n, s) => n + s.results.filter((r) => r === "hit").length, 0);
+        parts.push(hits ? pick([`Влучань: ${hits}.`, `Є влучання! Аж ${hits}.`]) : pick(["Самі бризки.", "Усі мимо. Море сміється."]));
+      }
+      return { key: `res-${g.round}`, text: parts.slice(0, 3).join(" ") };
+    }
+    case "final":
+      return { key: "final", text: "Бій завершено! Рахуємо вцілілі палуби." };
     default:
       return null;
   }

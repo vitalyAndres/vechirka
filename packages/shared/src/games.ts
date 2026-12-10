@@ -182,6 +182,18 @@ export const GAMES: GameInfo[] = [
     available: true,
     emoji: "🐓",
   },
+  {
+    id: "sea",
+    title: "Морський бій: спільне море",
+    tagline: "Усі флоти на одному полі, скарби, міни й падлянки",
+    description:
+      "Усі ховають кораблі в одному морі, а потім одночасно стріляють із телефонів. У морі — скарби з фішечками (бомба, залп, торпеда, радар) і падлянками (чорнило, абордаж, вир), а ще міни. Море теж не спить: туман, шторм, кракен і течія.",
+    minPlayers: 2,
+    maxPlayers: 8,
+    minutes: 12,
+    available: true,
+    emoji: "🚢",
+  },
 ];
 
 export function getGame(id: string): GameInfo | undefined {

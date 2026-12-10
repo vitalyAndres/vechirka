@@ -1,0 +1,220 @@
+import { useState } from "react";
+import { motion } from "framer-motion";
+import {
+  GameMsg,
+  SEA_CARDS,
+  SEA_EVENTS,
+  seaArea,
+  seaPattern,
+  type SeaAction,
+  type SeaCardKind,
+  type SeaPrivate,
+  type SeaPublic,
+} from "@vechirka/shared";
+import { useGamePublic } from "../../lib/useGame";
+import { buzz } from "../../lib/sfx";
+import { FinalPlayer } from "../Final";
+import { Watch } from "../common";
+import type { PlayerGameProps } from "../types";
+import type { PlayerView } from "../../lib/types";
+import { SeaGrid, cellName, seaColor } from "./SeaGrid";
+import { RESULT_EMOJI, RESULT_TEXT } from "./SeaHost";
+
+type Send = (a: SeaAction) => void;
+
+export function SeaPlayer({ room, state, players, me, priv }: PlayerGameProps<SeaPrivate>) {
+  const g = useGamePublic<SeaPublic>(state);
+  if (!g || !priv) return null;
+  const send: Send = (a) => room.send(GameMsg.Action, a);
+  const color = seaColor(g.colors, me.id);
+
+  switch (g.phase) {
+    case "final":
+      return <FinalPlayer players={players} me={me} room={room} awards={g.awards} />;
+    case "intro":
+      return <Watch room={room} emoji="🚢" title="Морський бій" text="Дивіться на екран: зараз пояснимо правила" />;
+    case "place":
+      return <Place g={g} priv={priv} send={send} color={color} />;
+    case "event": {
+      const e = SEA_EVENTS[g.event!];
+      return <Watch room={room} emoji={e.emoji} title={e.title} text={e.text} />;
+    }
+    case "aim":
+      return <Aim key={g.round} g={g} priv={priv} send={send} color={color} players={players} meId={me.id} />;
+    case "resolve":
+      return <Resolve g={g} priv={priv} meId={me.id} players={players} color={color} />;
+  }
+}
+
+function Place({ g, priv, send, color }: { g: SeaPublic; priv: SeaPrivate; send: Send; color: string }) {
+  return (
+    <div className="flex flex-1 flex-col gap-3">
+      <p className="font-display text-outline text-center text-2xl font-black text-sun">Ваш флот у спільному морі</p>
+      <p className="text-center text-sm font-bold text-cream/70">Кораблі суперників — десь поруч. Не подобається розстановка? Перемішайте!</p>
+      <SeaGrid size={g.size} cells={g.cells} owners={g.owners} colors={g.colors} ships={priv.ships} myColor={color} />
+      {priv.ready ? (
+        <p className="font-display text-center text-xl font-black">⚓ Готово! Чекаємо на інших…</p>
+      ) : (
+        <div className="grid grid-cols-2 gap-3">
+          <button
+            disabled={priv.rerolls <= 0}
+            onClick={() => {
+              buzz(15);
+              send({ type: "reroll" });
+            }}
+            className="btn-secondary"
+          >
+            🔀 Перемішати ({priv.rerolls})
+          </button>
+          <button data-ready onClick={() => send({ type: "ready" })} className="btn-primary">
+            ⚓ Готово
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Aim({ g, priv, send, color, players, meId }: { g: SeaPublic; priv: SeaPrivate; send: Send; color: string; players: PlayerView[]; meId: string }) {
+  const [card, setCard] = useState<SeaCardKind | null>(priv.aim?.card ?? null);
+  const [cell, setCell] = useState<number | null>(null);
+  const [cell2, setCell2] = useState<number | null>(null);
+  const [vertical, setVertical] = useState(false);
+  const [target, setTarget] = useState<string | null>(priv.aim?.target ?? null);
+  const info = card ? SEA_CARDS[card] : null;
+  const nasty = info?.target === "player";
+  const blind = priv.inked;
+  const shape: SeaCardKind | null = card && !nasty ? card : null;
+
+  const tap = (c: number) => {
+    buzz(10);
+    if (card === "double" && cell !== null && cell2 === null && c !== cell) return setCell2(c);
+    setCell(c);
+    setCell2(null);
+  };
+
+  const preview = new Map<number, string>();
+  if (cell !== null) {
+    const cells = shape === "radar" ? seaArea(g.size, cell) : seaPattern(g.size, cell, shape === "torpedo" ? null : shape, { cell2: cell2 ?? undefined, vertical });
+    if (shape === "torpedo") seaPattern(g.size, cell, "torpedo").forEach((c) => preview.set(c, "#ffc53d"));
+    for (const c of cells) preview.set(c, "#ffc53d");
+  } else if (priv.aim) for (const c of priv.aim.cells) preview.set(c, "#5cdbd3");
+
+  const marks = new Map<number, string>();
+  for (const r of priv.radar) marks.set(r.center, `📡${r.count}`);
+
+  const ready = cell !== null && (card !== "double" || cell2 !== null) && (!nasty || target);
+  const fire = () => {
+    if (cell === null) return;
+    buzz([20, 40, 20]);
+    send({ type: "aim", cell, card: card ?? undefined, cell2: cell2 ?? undefined, vertical, target: target ?? undefined });
+    setCell(null);
+    setCell2(null);
+  };
+
+  return (
+    <div className="flex flex-1 flex-col gap-2">
+      <div className="flex items-center justify-between text-sm font-bold">
+        <span>
+          Раунд {g.round}/{g.totalRounds}
+          {g.event && ` · ${SEA_EVENTS[g.event].emoji} ${SEA_EVENTS[g.event].title}`}
+        </span>
+        <span>{priv.shield ? "🛡️ щит" : ""}</span>
+      </div>
+      {blind && <p className="sticker-sm bg-ink px-3 py-1 text-center font-bold">🦑 Чорнило! Море не видно — стріляйте наосліп</p>}
+      {g.whirled.includes(meId) && <p className="sticker-sm bg-grape px-3 py-1 text-center font-bold">🌀 Вир: ваш постріл віднесе вбік</p>}
+      <SeaGrid size={g.size} cells={g.cells} owners={g.owners} colors={g.colors} ships={priv.ships} myColor={color} highlight={preview} marks={blind ? undefined : marks} blind={blind} onTap={tap} />
+      <p className="text-center text-sm font-bold text-cream/70">
+        {card === "double" && cell !== null && cell2 === null
+          ? "Друга ціль?"
+          : cell !== null
+            ? `Ціль: ${cellName(g.size, cell)}${cell2 !== null ? ` і ${cellName(g.size, cell2)}` : ""}`
+            : priv.aim
+              ? "✔ Ціль обрано. Можна змінити, поки йде час"
+              : "Торкніться клітинки моря"}
+      </p>
+      {priv.hand.length > 0 && (
+        <div className="flex gap-2">
+          {priv.hand.map((k, i) => (
+            <button
+              key={`${k}-${i}`}
+              data-card={k}
+              onClick={() => {
+                buzz(10);
+                setCard(card === k ? null : k);
+                setCell2(null);
+                setTarget(null);
+              }}
+              className={`sticker-sm flex flex-1 flex-col items-center px-1 py-1 ${card === k ? "bg-sun text-ink" : SEA_CARDS[k].nasty ? "bg-buoy/80" : "bg-night-3"}`}
+            >
+              <span className="text-2xl">{SEA_CARDS[k].emoji}</span>
+              <span className="text-xs font-black">{SEA_CARDS[k].title}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {info && <p className="text-center text-xs font-bold text-cream/70">{info.text}</p>}
+      {card === "salvo" && (
+        <button onClick={() => setVertical(!vertical)} className="btn-secondary">
+          ↻ {vertical ? "Вертикально" : "Горизонтально"}
+        </button>
+      )}
+      {nasty && (
+        <div className="flex flex-wrap justify-center gap-2">
+          {players
+            .filter((p) => p.id !== meId)
+            .map((p) => (
+              <button
+                key={p.id}
+                data-target={p.id}
+                onClick={() => setTarget(p.id)}
+                className={`sticker-sm px-3 py-1 font-black ${target === p.id ? "bg-sun text-ink" : "bg-night-3"}`}
+                style={{ borderLeft: `6px solid ${seaColor(g.colors, p.id)}` }}
+              >
+                {p.name}
+              </button>
+            ))}
+        </div>
+      )}
+      <motion.button data-fire disabled={!ready} onClick={fire} whileTap={{ scale: 0.92 }} className="btn-primary mt-auto text-2xl">
+        {card === "radar" ? "📡 Сканувати" : "🔥 Вогонь!"}
+      </motion.button>
+    </div>
+  );
+}
+
+function Resolve({ g, priv, meId, players, color }: { g: SeaPublic; priv: SeaPrivate; meId: string; players: PlayerView[]; color: string }) {
+  const mine = g.shots.find((s) => s.by === meId);
+  const myCells = new Set(priv.ships.flatMap((s) => s.cells));
+  const hitMe = g.shots.filter((s) => s.by !== meId && s.cells.some((c, i) => myCells.has(c) && ["hit", "sunk", "shield"].includes(s.results[i])));
+  const byId = new Map(players.map((p) => [p.id, p]));
+  const radar = mine?.card === "radar" ? priv.radar[priv.radar.length - 1] : null;
+  return (
+    <div className="flex flex-1 flex-col gap-3">
+      <SeaGrid size={g.size} cells={g.cells} owners={g.owners} colors={g.colors} ships={priv.ships} myColor={color} />
+      {mine ? (
+        <div className="sticker bg-cream p-3 text-ink">
+          {radar ? (
+            <p className="font-display text-xl font-black">
+              📡 Біля {cellName(g.size, radar.center)}: {radar.count} {radar.count === 1 ? "палуба" : radar.count >= 2 && radar.count <= 4 ? "палуби" : "палуб"}
+            </p>
+          ) : (
+            mine.cells.map((c, i) => (
+              <p key={c} className="font-display text-xl font-black">
+                {RESULT_EMOJI[mine.results[i]]} {cellName(g.size, c)} — {RESULT_TEXT[mine.results[i]]}
+              </p>
+            ))
+          )}
+          {mine.found && <p className="font-bold">🎁 Знахідка: {SEA_CARDS[mine.found].emoji} {SEA_CARDS[mine.found].title}</p>}
+          {mine.stolen && <p className="font-bold">🪝 Вкрадено: {SEA_CARDS[mine.stolen].emoji} {SEA_CARDS[mine.stolen].title}</p>}
+          {mine.points !== 0 && <p className="font-display text-2xl font-black">{mine.points > 0 ? `+${mine.points}` : mine.points}</p>}
+        </div>
+      ) : (
+        <p className="text-center font-bold text-cream/70">Цього раунду ви не стріляли</p>
+      )}
+      {hitMe.length > 0 && (
+        <p className="sticker-sm bg-buoy px-3 py-2 text-center font-black text-white">💥 По вашому флоту стріляли: {hitMe.map((s) => byId.get(s.by)?.name).join(", ")}</p>
+      )}
+    </div>
+  );
+}
