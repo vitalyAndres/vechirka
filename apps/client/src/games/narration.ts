@@ -20,6 +20,7 @@ import {
   NIGHT_TRACK,
   type ManualPublic,
   type PPPublic,
+  type ShPublic,
   EMOJI_KINDS,
   WISDOM_SAGES,
   type WisdomPublic,
@@ -639,6 +640,37 @@ export function powerpointerLine(g: PPPublic, byId: Names): Line | null {
       return { key: "awards-show", text: "Церемонія нагородження!" };
     case "final":
       return { key: "final", text: "Конференцію завершено! Дякуємо всім доповідачам." };
+    default:
+      return null;
+  }
+}
+
+// ---------- «Гарі Шпротер» ----------
+
+export function shproterLine(g: ShPublic, byId: Names): Line | null {
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: "Гарі Шпротер! На уроці магії все пішло шкереберть, і всіх зачаровано. У кожного — своя чарівна паличка, чаклувати можна раз за раунд. Радьтеся вголос і розчаклуйте всіх!",
+      };
+    case "lesson":
+      return {
+        key: `lesson-${g.lesson}`,
+        text: `${g.lessonTitle}. Палички роздано. Розв'язок є завжди, а раундів — ${g.rounds}.`,
+      };
+    case "cast": {
+      const ev = g.events.at(-1);
+      if (ev) return { key: `ev-${ev.n}`, text: ev.text.replace(/[«»]/g, "") };
+      if (g.hint) return { key: `hint-${g.lesson}-${g.round}`, text: `Кришталева куля радить: ${name(byId, g.hint.caster)}, твій хід!` };
+      return g.round === 1 ? { key: `round-${g.lesson}`, text: "Чаклуйте!" } : { key: `round-${g.lesson}-${g.round}`, text: `Раунд ${g.round}.` };
+    }
+    case "cleared":
+      return { key: `cleared-${g.lesson}`, text: pick(["Усіх розчакловано! Професор Шпротер аплодує плавцями.", "Ура! Жодного закляття! Чарівники року!"]) };
+    case "failed":
+      return { key: `failed-${g.lesson}`, text: "Час вийшов! Професор Шпротер знімає решту заклять сам і тяжко зітхає." };
+    case "final":
+      return { key: "final", text: "Іспит складено! Школа чарів пишається вами. Майже." };
     default:
       return null;
   }

@@ -17,3 +17,4 @@ export * from "./words";
 export * from "./night";
 export * from "./sea";
 export * from "./powerpointer";
+export * from "./shproter";

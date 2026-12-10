@@ -206,6 +206,18 @@ export const GAMES: GameInfo[] = [
     available: true,
     emoji: "📊",
   },
+  {
+    id: "shproter",
+    title: "Гарі Шпротер",
+    tagline: "Усіх зачаровано. Розчаклуйте одне одного!",
+    description:
+      "На екрані — ваша компанія після невдалого уроку магії: хтось жаба, хтось шпрота з гарбузом на голові. Кожен отримує одну з 37 чарівних паличок і за раунд може один раз чаклувати. Об'єднайтеся й розчаклуйте всіх, поки не скінчилися раунди. Розв'язок є завжди — але палички бувають підступні.",
+    minPlayers: 3,
+    maxPlayers: 8,
+    minutes: 15,
+    available: true,
+    emoji: "🪄",
+  },
 ];
 
 export function getGame(id: string): GameInfo | undefined {
