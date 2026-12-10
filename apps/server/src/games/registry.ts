@@ -9,6 +9,8 @@ import { closerGame } from "./closer/CloserGame.ts";
 import { wisdomGame } from "./wisdom/WisdomGame.ts";
 import { golfGame } from "./golf/GolfGame.ts";
 import { rapGame } from "./rap/RapGame.ts";
+import { emojiGame } from "./emoji/EmojiGame.ts";
+import { manualGame } from "./manual/ManualGame.ts";
 
 export const GAME_DEFINITIONS: Record<string, GameDefinition> = {
   [bluffGame.info.id]: bluffGame,
@@ -21,4 +23,6 @@ export const GAME_DEFINITIONS: Record<string, GameDefinition> = {
   [wisdomGame.info.id]: wisdomGame,
   [golfGame.info.id]: golfGame,
   [rapGame.info.id]: rapGame,
+  [emojiGame.info.id]: emojiGame,
+  [manualGame.info.id]: manualGame,
 };

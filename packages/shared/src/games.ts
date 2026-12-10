@@ -134,6 +134,30 @@ export const GAMES: GameInfo[] = [
     available: true,
     emoji: "🎙️",
   },
+  {
+    id: "emoji",
+    title: "Емодзі-кіно",
+    tagline: "Фільм, пісня чи казка — лише смайликами",
+    description:
+      "Автор отримує назву фільму, пісні, казки чи приказку і складає з емодзі ребус. Решта вгадує на швидкість: хто раніше — тому більше балів. А невдалі здогадки летять на екран.",
+    minPlayers: 3,
+    maxPlayers: 8,
+    minutes: 12,
+    available: true,
+    emoji: "🎬",
+  },
+  {
+    id: "manual",
+    title: "Абсурдна інструкція",
+    tagline: "Кожен пише свій крок — і не бачить інших",
+    description:
+      "«Як приготувати борщ» за кроками, де кожен крок пише хтось інший наосліп. Ще й з секретним словом, яке треба вплести. Ведучий урочисто зачитує, а зал обирає найбезглуздіший крок.",
+    minPlayers: 3,
+    maxPlayers: 8,
+    minutes: 12,
+    available: true,
+    emoji: "📜",
+  },
 ];
 
 export function getGame(id: string): GameInfo | undefined {

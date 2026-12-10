@@ -11,6 +11,9 @@ import {
   GOLF_TWISTS,
   type GolfPublic,
   type RapPublic,
+  type EmojiPublic,
+  type ManualPublic,
+  EMOJI_KINDS,
   WISDOM_SAGES,
   type WisdomPublic,
   isYearUnit,
@@ -408,6 +411,60 @@ export function rapLine(g: RapPublic, byId: Names): Line | null {
       const top = Object.keys(g.nicks).map((id) => byId.get(id)).filter(Boolean).sort((a, b) => b!.score - a!.score)[0];
       return top ? { key: "final", text: `Реп-батл завершено! Перше місце — ${nick(top.id)}!` } : null;
     }
+    default:
+      return null;
+  }
+}
+
+// ---------- «Емодзі-кіно» ----------
+
+export function emojiLine(g: EmojiPublic, byId: Names): Line | null {
+  switch (g.phase) {
+    case "intro":
+      return { key: "intro", text: "Емодзі-кіно! Автор отримує назву фільму, пісні, казки чи приказку і складає з емодзі ребус. Решта вгадує: хто швидше — тому більше балів." };
+    case "compose":
+      return g.kind ? { key: `compose-${g.turn}-${g.kind}`, text: `Ребус складає ${name(byId, g.author)}. ${EMOJI_KINDS[g.kind].label}.` } : null;
+    case "guess":
+      return { key: `guess-${g.turn}`, text: pick(["Вгадуйте!", "Що б це могло бути?", "Пальці на клавіатуру!"]) };
+    case "reveal":
+      if (!g.answer) return null;
+      if (!g.emojis.length) return { key: `reveal-${g.turn}`, text: `Ребус не склався. Це було: ${g.answer}.` };
+      return {
+        key: `reveal-${g.turn}`,
+        text: g.solvers.length ? `Це ${g.answer}! Найшвидше — ${name(byId, g.solvers[0].id)}.` : `Ніхто не вгадав! Це було: ${g.answer}.`,
+      };
+    case "scores":
+      return { key: `scores-${g.turn}`, text: "Подивимось на рахунок." };
+    case "final":
+      return { key: "final", text: "Кінопоказ завершено! Вітаємо переможців." };
+    default:
+      return null;
+  }
+}
+
+// ---------- «Абсурдна інструкція» ----------
+
+export function manualLine(g: ManualPublic, byId: Names): Line | null {
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: "Абсурдна інструкція! Кожен пише свій крок і не бачить інших. Вплетіть секретне слово — і отримаєте бонус. Потім я урочисто все зачитаю.",
+      };
+    case "roundIntro":
+      return g.topic ? { key: `round-${g.round}`, text: `Раунд ${g.round}. Тема: ${g.topic.title}.${g.multiplier > 1 ? " Очки подвоюються!" : ""}` } : null;
+    case "write":
+      return { key: `write-${g.round}`, text: pick(["Пишіть свої кроки!", "Беремося за інструкцію. Серйозно, як справжні технологи."]) };
+    case "read":
+      return null; // Інструкцію читає сам екран — крок за кроком
+    case "vote":
+      return { key: `vote-${g.round}`, text: "Який крок найбезглуздіший? Голосуйте!" };
+    case "result": {
+      const best = g.results.filter((r) => r.best && r.author).map((r) => name(byId, r.author));
+      return { key: `result-${g.round}`, text: best.length ? `Найабсурдніший крок! Автор — ${best.join(" і ")}.` : "Голосів немає. Інструкція ідеальна!" };
+    }
+    case "final":
+      return { key: "final", text: "Інструкції написано! Перевіряти їх на практиці не радимо." };
     default:
       return null;
   }

@@ -11,3 +11,5 @@ export * from "./closer";
 export * from "./wisdom";
 export * from "./golf";
 export * from "./rap";
+export * from "./emoji";
+export * from "./manual";
