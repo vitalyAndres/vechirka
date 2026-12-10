@@ -225,8 +225,9 @@ function JoinPanel({ code }: { code: string }) {
   const base = useJoinBase();
   const host = base.replace(/^https?:\/\//, "");
   const joinUrl = `${base}/?code=${code}`;
+  // На великому екрані панель «приклеєна»: QR і код видно, навіть коли список ігор прокручено
   return (
-    <section className="card relative flex flex-col items-center justify-center gap-6 bg-night-2/90 text-center">
+    <section className="card relative flex flex-col items-center justify-center gap-6 bg-night-2/90 text-center lg:sticky lg:top-6 lg:h-[calc(100dvh-8rem)] lg:self-start lg:overflow-y-auto">
       <div className="font-display text-3xl font-black">
         Заходьте <span className="text-sun">з телефонів</span> 📱
       </div>
