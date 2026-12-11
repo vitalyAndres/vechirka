@@ -53,9 +53,12 @@ export const PB_MODES: Record<PbMode, { emoji: string; title: string; text: stri
   versus: {
     emoji: "⚔️",
     title: "Кожен за себе",
-    text: "Очки за цілі — тому, чий фліпер останнім торкнувся кульки. Кулька впала у твій сектор — мінус життя. Без життів сектор закривається.",
+    text: "Очки за цілі — тому, чий фліпер останнім торкнувся кульки. Кулька впала у твій сектор — мінус життя. Без життів за тебе грає Злий дух 👻.",
   },
 };
+
+/** Бот, що грає за гравця, який вибув («Кожен за себе») */
+export const PB_GHOST = { name: "Злий дух", emoji: "👻", color: "#b48cff" };
 
 /** Кольори секторів за порядком гравців */
 export const PB_COLORS = ["#ff4d4f", "#2f80ff", "#52c41a", "#ffc53d"];
@@ -69,7 +72,8 @@ export type PbFlipper = [number, number, number, number];
 
 export interface PbNote {
   id: number;
-  kind: "drain" | "save" | "bank" | "multiball" | "out" | "launch";
+  /** ghost — кульку проковтнув Злий дух у секторі гравця, що вибув */
+  kind: "drain" | "save" | "bank" | "multiball" | "out" | "launch" | "ghost";
   /** Чий сектор / хто відзначився */
   who: string | null;
 }
@@ -98,8 +102,10 @@ export interface PbPublic {
   flippers: PbFlipper[];
   /** Власник кожного сектора */
   sectors: string[];
-  /** Закриті сектори (гравець вибув або офлайн) */
+  /** Закриті пружиною сектори (гравець офлайн) */
   gates: boolean[];
+  /** Сектори, де за гравця, що вибув, грає Злий дух */
+  ghosts: boolean[];
   /** «Кожен за себе»: життя */
   lives: Record<string, number>;
   /** «Кожен за себе»: очки цієї гри */

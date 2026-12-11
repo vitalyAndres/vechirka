@@ -34,6 +34,16 @@ if (speed !== 1) for (const k of Object.keys(PB_TIMING) as (keyof typeof PB_TIMI
 
 export const PB_TICK = 1000 / 60;
 
+/** Злий дух: імовірність відбити кульку на кожному підльоті, реакція й тривалість натискання, мс */
+export const PB_GHOST_AI = { skill: 0.85, reactMin: 40, reactMax: 140, press: 150 };
+
+interface GhostHand {
+  /** Рішення на поточний підліт кульки: null — кулька далеко */
+  decided: boolean | null;
+  pressAt: number;
+  releaseAt: number;
+}
+
 interface Stats {
   touches: number;
   targets: number;
@@ -67,6 +77,9 @@ export class PinballGame implements GameInstance {
   private lastTick = 0;
   private frameOdd = false;
   private relaunchPending = false;
+  /** Сектори, де грає Злий дух */
+  private ghosts: boolean[] = [];
+  private hands = new Map<number, GhostHand>();
   private dirty = false;
   private sentPriv = new Map<string, string>();
 
@@ -110,14 +123,14 @@ export class PinballGame implements GameInstance {
     }
     if (a.t === "flip" && (a.side === "l" || a.side === "r")) {
       const sector = this.ids.indexOf(playerId);
-      if (sector < 0 || !this.table) return;
+      if (sector < 0 || !this.table || this.ghosts[sector]) return;
       this.table.setFlipper(sector, a.side, a.on === true && this.phase === "play");
     }
   }
 
   onConnectionChange(playerId: string) {
     const sector = this.ids.indexOf(playerId);
-    if (sector >= 0 && this.table) {
+    if (sector >= 0 && this.table && !this.ghosts[sector]) {
       this.table.setFlipper(sector, "l", false);
       this.table.setFlipper(sector, "r", false);
     }
@@ -130,6 +143,8 @@ export class PinballGame implements GameInstance {
   private newTable() {
     const g = this.geometry;
     this.table = new Table(g.walls, g.bumpers, g.targets, g.flippers, () => this.ctx.random());
+    this.ghosts = this.ids.map(() => false);
+    this.hands.clear();
   }
 
   private startPlay() {
@@ -164,6 +179,7 @@ export class PinballGame implements GameInstance {
     const table = this.table;
     if (!table) return;
     if (this.phase === "play" && this.live) {
+      this.driveGhosts(now);
       for (const h of table.step(dt)) this.onHit(h);
     }
     if (this.dirty) {
@@ -189,20 +205,21 @@ export class PinballGame implements GameInstance {
     const st = (sector: number | null) => (sector === null ? null : this.stats.get(this.ids[sector]) ?? null);
     switch (h.kind) {
       case "touch":
-        st(h.sector)!.touches++;
+        if (!this.ghosts[h.sector]) st(h.sector)!.touches++;
         return;
       case "bumper":
         this.score(h.ball.toucher, PB_POINTS.bumper);
         return;
       case "target": {
         this.score(h.ball.toucher, PB_POINTS.target);
-        const s = st(h.ball.toucher);
+        const ghost = h.ball.toucher !== null && this.ghosts[h.ball.toucher];
+        const s = ghost ? null : st(h.ball.toucher);
         if (s) s.targets++;
         if (this.mode === "coop") this.mult = Math.min(PB_MAX_MULT, this.mult + 1);
         if (h.bank) {
           this.score(h.ball.toucher, PB_POINTS.bank);
           if (s) s.banks++;
-          this.note("bank", h.ball.toucher === null ? null : this.ids[h.ball.toucher]);
+          this.note("bank", h.ball.toucher === null || ghost ? null : this.ids[h.ball.toucher]);
           // Мультибол: ще одна кулька
           if (this.table!.balls.length < PINBALL.maxBalls) {
             this.table!.launch();
@@ -226,6 +243,12 @@ export class PinballGame implements GameInstance {
       table.launch(false);
       return;
     }
+    if (this.ghosts[sector]) {
+      // Злий дух проковтнув кульку: гравець уже вибув, тож без штрафів
+      this.note("ghost", owner);
+      if (table.balls.length === 0) this.relaunch();
+      return;
+    }
     this.stats.get(owner)!.drains++;
     if (this.mode === "coop") {
       // У мультиболі зайва кулька пропадає безкоштовно
@@ -243,7 +266,7 @@ export class PinballGame implements GameInstance {
       this.note("drain", owner);
       if (left === 0) {
         this.note("out", owner);
-        this.updateGates();
+        this.possess(sector);
         this.sendPrivate(owner);
       }
       const alive = this.ids.filter((id) => (this.lives.get(id) ?? 0) > 0);
@@ -272,20 +295,61 @@ export class PinballGame implements GameInstance {
       this.dirty = true;
       return;
     }
-    if (sector === null) return;
+    // Очки за Злого духа не дістаються нікому
+    if (sector === null || this.ghosts[sector]) return;
     const id = this.ids[sector];
     this.points.set(id, (this.points.get(id) ?? 0) + pts);
     this.ctx.addScore(id, pts);
     this.dirty = true;
   }
 
-  /** Сектор закритий: гравець вибув (лише «Кожен за себе») або офлайн */
+  /** Сектор закритий пружиною, поки гравець офлайн (у секторі Злого духа пружини немає) */
   private updateGates() {
     const t = this.table;
     if (!t) return;
     const before = t.gates.join();
-    t.gates = this.ids.map((id) => !this.isOnline(id) || (this.mode === "versus" && (this.lives.get(id) ?? 0) <= 0));
+    t.gates = this.ids.map((id, i) => !this.ghosts[i] && !this.isOnline(id));
     if (t.gates.join() !== before) this.dirty = true;
+  }
+
+  /** Гравець вибув — у його сектор вселяється Злий дух і далі грає фліперами сам */
+  private possess(sector: number) {
+    if (this.ghosts[sector]) return;
+    this.ghosts[sector] = true;
+    this.table!.setFlipper(sector, "l", false);
+    this.table!.setFlipper(sector, "r", false);
+    this.updateGates();
+    this.dirty = true;
+  }
+
+  /** Злий дух: як людина — одне рішення на підліт кульки, затримка реакції, коротке натискання */
+  private driveGhosts(now: number) {
+    const table = this.table!;
+    const ai = PB_GHOST_AI;
+    table.flippers.forEach((f, i) => {
+      if (!this.ghosts[f.sector]) return;
+      const side = f.dir === 1 ? "l" : "r";
+      const hand = this.hands.get(i) ?? { decided: null, pressAt: 0, releaseAt: 0 };
+      this.hands.set(i, hand);
+      if (hand.releaseAt && now >= hand.releaseAt) {
+        hand.releaseAt = 0;
+        table.setFlipper(f.sector, side, false);
+      }
+      if (hand.pressAt && now >= hand.pressAt) {
+        hand.pressAt = 0;
+        hand.releaseAt = now + ai.press;
+        table.setFlipper(f.sector, side, true);
+      }
+      const tipX = f.x + f.dir * 55;
+      const near = table.balls.some((b) => Math.abs(b.x - tipX) < 70 && b.y > f.y - 90 && b.y < f.y + 25);
+      if (!near) {
+        hand.decided = null;
+        return;
+      }
+      if (hand.decided !== null) return;
+      hand.decided = this.ctx.random() < ai.skill;
+      if (hand.decided && !hand.pressAt && !hand.releaseAt) hand.pressAt = now + ai.reactMin + this.ctx.random() * (ai.reactMax - ai.reactMin);
+    });
   }
 
   private isOnline(id: string) {
@@ -365,6 +429,7 @@ export class PinballGame implements GameInstance {
       flippers: g.flippers,
       sectors: this.ids,
       gates: this.table?.gates ?? [],
+      ghosts: [...this.ghosts],
       lives: Object.fromEntries(this.lives),
       points: Object.fromEntries(this.points),
       balls: this.balls,

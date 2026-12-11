@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { PB_COLORS, PB_COOP_BALLS, PB_LIVES, PB_MODES, PB_POINTS, PINBALL, type PbMode, type PbNote, type PbPublic } from "@vechirka/shared";
+import { PB_COLORS, PB_COOP_BALLS, PB_GHOST, PB_LIVES, PB_MODES, PB_POINTS, PINBALL, type PbMode, type PbNote, type PbPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import { pinballLine } from "../narration";
@@ -121,6 +121,7 @@ function SectorCard({ g, i, p }: { g: PbPublic; i: number; p?: PlayerView }) {
   const color = PB_COLORS[i];
   const lives = g.lives[p?.id ?? ""] ?? 0;
   const out = g.mode === "versus" && lives <= 0 && g.phase !== "vote" && g.phase !== "intro";
+  const ghost = !!g.ghosts?.[i] && g.phase === "play";
   const voted = g.votes[p?.id ?? ""];
   return (
     <div className="flex flex-1 justify-center px-1">
@@ -136,7 +137,7 @@ function SectorCard({ g, i, p }: { g: PbPublic; i: number; p?: PlayerView }) {
           </div>
           <div className="text-sm font-bold text-cream/80">
             {(g.phase === "intro" || g.phase === "vote") && (voted ? `голос: ${PB_MODES[voted].emoji}` : "обирає режим…")}
-            {g.mode === "versus" && g.phase !== "vote" && g.phase !== "intro" && (out ? "🔒 вибуває" : "❤️".repeat(lives) + "🖤".repeat(PB_LIVES - lives))}
+            {g.mode === "versus" && g.phase !== "vote" && g.phase !== "intro" && (out ? (ghost ? `${PB_GHOST.emoji} грає ${PB_GHOST.name}` : "🔒 вибуває") : "❤️".repeat(lives) + "🖤".repeat(PB_LIVES - lives))}
             {g.mode === "versus" && g.phase !== "vote" && g.phase !== "intro" && <span className="ml-2 font-display text-sun">{(g.points[p?.id ?? ""] ?? 0).toLocaleString("uk")}</span>}
             {g.mode === "coop" && g.phase !== "vote" && "🤝 команда"}
           </div>
@@ -151,7 +152,8 @@ const NOTE_TEXT: Record<PbNote["kind"], (who: string) => { text: string; classNa
   save: () => ({ text: "🛟 Страховка! Кулька повертається", className: "bg-mint text-ink" }),
   bank: (who) => ({ text: `🎆 Усі вогники!${who ? ` Ряд зібрано — ${who}` : ""} +${PB_POINTS.bank}`, className: "bg-sun text-ink" }),
   multiball: () => ({ text: "⚪⚪ МУЛЬТИБОЛ!", className: "bg-grape text-white" }),
-  out: (who) => ({ text: `🔒 ${who} вибуває — сектор закрито`, className: "bg-night-3 text-cream" }),
+  out: (who) => ({ text: `${PB_GHOST.emoji} ${who} вибуває — у сектор вселяється ${PB_GHOST.name}!`, className: "bg-night-3 text-cream" }),
+  ghost: () => ({ text: `${PB_GHOST.emoji} ${PB_GHOST.name} ковтає кульку. Хе-хе-хе!`, className: "bg-grape text-white" }),
   launch: () => null,
 };
 

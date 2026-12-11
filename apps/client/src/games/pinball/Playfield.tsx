@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { Room } from "@colyseus/sdk";
-import { GameMsg, PB_COLORS, PB_EVENT, PINBALL, type PbFrame, type PbPublic } from "@vechirka/shared";
+import { GameMsg, PB_COLORS, PB_EVENT, PB_GHOST, PINBALL, type PbFrame, type PbPublic } from "@vechirka/shared";
 import { sfx } from "../../lib/sfx";
 
 const RENDER_DELAY = 45;
@@ -46,7 +46,7 @@ function around(list: PbFrame[], t: number) {
 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
-type Geo = Pick<PbPublic, "w" | "h" | "walls" | "bumpers" | "targets" | "flippers" | "gates" | "sectors">;
+type Geo = Pick<PbPublic, "w" | "h" | "walls" | "bumpers" | "targets" | "flippers" | "gates" | "ghosts" | "sectors">;
 
 interface Flash {
   x: number;
@@ -109,11 +109,13 @@ export function PlayfieldCanvas({ room, geo, dim }: { room: Room; geo: Geo; dim?
       geo.bumpers.forEach(([x, y, r]) => drawBumper(g, x, y, r, now - (bumperHit.get(`${x},${y}`) ?? -1e9)));
       // Пружини закритих секторів
       geo.gates.forEach((on, i) => on && drawGate(g, geo, i, now));
+      // Злі духи в секторах гравців, що вибули
+      geo.ghosts?.forEach((on, i) => on && drawGhost(g, geo, i, now));
       // Фліпери
       if (fr) {
         geo.flippers.forEach(([x, y, , sector], i) => {
           const a = lerp(fr.a.f[i] ?? fr.b.f[i], fr.b.f[i], fr.k) / 100;
-          drawFlipper(g, x, y, a, PB_COLORS[sector] ?? "#fff", geo.gates[sector]);
+          drawFlipper(g, x, y, a, geo.ghosts?.[sector] ? PB_GHOST.color : (PB_COLORS[sector] ?? "#fff"), geo.gates[sector]);
         });
         // Кульки
         fr.b.b.forEach((bb, i) => {
@@ -345,6 +347,22 @@ function drawGate(g: CanvasRenderingContext2D, geo: Geo, sector: number, now: nu
     else g.lineTo(x, i === steps ? y : yy);
   }
   g.stroke();
+}
+
+function drawGhost(g: CanvasRenderingContext2D, geo: Geo, sector: number, now: number) {
+  const n = geo.sectors.length || 1;
+  const cx = ((sector + 0.5) * PINBALL.w) / n;
+  const y = PINBALL.flipperY + 72 + Math.sin(now / 300 + sector) * 6;
+  const x = cx + Math.sin(now / 700 + sector * 2) * 14;
+  g.save();
+  g.shadowColor = PB_GHOST.color;
+  g.shadowBlur = 24;
+  g.globalAlpha = 0.9;
+  g.font = "56px serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(PB_GHOST.emoji, x, y);
+  g.restore();
 }
 
 function drawBall(g: CanvasRenderingContext2D, x: number, y: number, trail: { x: number; y: number }[]) {

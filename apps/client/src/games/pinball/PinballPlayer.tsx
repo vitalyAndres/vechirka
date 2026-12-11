@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { motion } from "framer-motion";
 import type { Room } from "@colyseus/sdk";
-import { GameMsg, PB_COLORS, PB_COOP_BALLS, PB_LIVES, PB_MODES, type PbMode, type PbPrivate, type PbPublic } from "@vechirka/shared";
+import { GameMsg, PB_COLORS, PB_COOP_BALLS, PB_GHOST, PB_LIVES, PB_MODES, type PbMode, type PbPrivate, type PbPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { buzz } from "../../lib/sfx";
 import { useWakeLock } from "../../lib/useWakeLock";
@@ -34,7 +34,7 @@ export function PinballPlayer({ room, state, players, me, priv }: PlayerGameProp
     );
   }
 
-  if (priv.out) return <Watch room={room} emoji="🔒" title="Життя скінчились" text="Твій сектор закрито пружиною. Вболівай і дивись на екран!" />;
+  if (priv.out) return <Watch room={room} emoji={PB_GHOST.emoji} title="Життя скінчились" text={`Тепер у твоєму секторі грає ${PB_GHOST.name}: кульки не застрягнуть, але й очок нікому не дасть. Вболівай і дивись на екран!`} />;
 
   return <Flippers room={room} g={g} priv={priv} where={where} color={color} meId={me.id} />;
 }

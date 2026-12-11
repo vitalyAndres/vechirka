@@ -136,11 +136,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         shots.add('drain');
         await host.screenshot({ path: `${S}/pb-07-drain.png` });
       }
-      if (!shots.has('gate') && g.gates.some(Boolean)) {
-        shots.add('gate');
+      if (!shots.has('ghost') && (g.ghosts || []).some(Boolean)) {
+        shots.add('ghost');
         await sleep(1500);
-        await host.screenshot({ path: `${S}/pb-11-gate.png` });
+        await host.screenshot({ path: `${S}/pb-11-ghost.png` });
         for (const p of phones) if (await p.locator('text=Життя скінчились').count()) await p.screenshot({ path: `${S}/pb-12-phone-out.png` });
+      }
+      if (shots.has('ghost') && !shots.has('ghost-eat') && g.notes.some((n) => n.kind === 'ghost')) {
+        shots.add('ghost-eat');
+        await sleep(300);
+        await host.screenshot({ path: `${S}/pb-13-ghost-eat.png` });
       }
       if (!shots.has('multi') && f && f.b.length > 1) {
         shots.add('multi');

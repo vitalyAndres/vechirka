@@ -775,7 +775,9 @@ export function pinballLine(g: PbPublic, byId: Names): Line | null {
         case "multiball":
           return { key, text: "Мультибол!" };
         case "out":
-          return { key, text: `${who} вибуває!` };
+          return { key, text: `${who} вибуває! У сектор вселяється Злий дух.` };
+        case "ghost":
+          return { key, text: pick(["Злий дух ковтає кульку!", "Хе-хе-хе… Кулька зникає в секторі Злого духа."]) };
         case "save":
           return { key, text: pick(["Страховка!", "Пощастило — кулька повертається."]) };
         default:

@@ -116,7 +116,7 @@ test("«Разом»: голосування, спільний множник, �
   game.dispose();
 });
 
-test("«Кожен за себе»: очки тому, хто відбив; кулька в секторі забирає життя; вибулий сектор закривається", () => {
+test("«Кожен за себе»: очки тому, хто відбив; кулька в секторі забирає життя; у вибулий сектор вселяється Злий дух", () => {
   const f = fakeContext<PbPublic, PbPrivate>(["Оля", "Петро"]);
   const game = new PinballGame(f.ctx);
   game.start();
@@ -140,7 +140,8 @@ test("«Кожен за себе»: очки тому, хто відбив; ку
     assert.equal(f.pub.lives.p1, PB_LIVES - k - 1);
   }
   assert.equal(f.priv.p1.out, true);
-  assert.deepEqual(f.pub.gates, [false, true]);
+  assert.deepEqual(f.pub.gates, [false, false]);
+  assert.deepEqual(f.pub.ghosts, [false, true]);
   assert.equal(f.pub.phase, "over");
   assert.equal(f.pub.result?.winner, "p0");
   assert.equal(f.scores.p0, f.pub.points.p0);
@@ -166,5 +167,86 @@ test("страховка: кулька, що впала одразу після 
   f.players[1].connected = false;
   game.onConnectionChange("p1");
   assert.deepEqual(f.pub.gates, [false, true]);
+  game.dispose();
+});
+
+test("Злий дух грає за гравця, що вибув: сам відбиває кульки, а його бали й стоки нічиї", () => {
+  const f = fakeContext<PbPublic, PbPrivate>(["Оля", "Петро", "Іра"]);
+  const game = new PinballGame(f.ctx);
+  game.start();
+  f.until("vote");
+  for (const id of ["p0", "p1", "p2"]) game.onAction(id, { t: "vote", mode: "versus" });
+  f.advance(PB_TIMING.ready + 100);
+  const t = game.table!;
+  const geo = makeTable(3);
+  const [fx, fy] = geo.flippers.find((x) => x[3] === 2 && x[2] === 1)!;
+  // Іра пропускає всі кульки й вибуває, гра триває
+  for (let k = 0; k < PB_LIVES; k++) {
+    for (let i = 0; i < 40 && !t.balls.length; i++) f.advance(100);
+    Object.assign(t.balls[0], { saveUntil: 0, x: fx + 40, y: PINBALL.h + 50, vy: 100 });
+    f.advance(50);
+  }
+  assert.equal(f.pub.lives.p2, 0);
+  assert.equal(f.pub.phase, "play");
+  assert.deepEqual(f.pub.ghosts, [false, false, true]);
+  assert.deepEqual(f.pub.gates, [false, false, false]);
+  assert.ok(f.pub.notes.some((n) => n.kind === "out" && n.who === "p2"));
+  // Кнопки гравця, що вибув, більше нічого не роблять
+  game.onAction("p2", { t: "flip", side: "l", on: true });
+  assert.equal(t.flippers.find((x) => x.sector === 2 && x.dir === 1)!.on, false);
+
+  // Кулька падає на лівий фліпер Злого духа — він її відбиває
+  for (let i = 0; i < 40 && !t.balls.length; i++) f.advance(100);
+  let saved = 0;
+  for (let k = 0; k < 10; k++) {
+    for (let i = 0; i < 40 && t.balls.length !== 1; i++) f.advance(100);
+    const b = t.balls[0];
+    Object.assign(b, { saveUntil: 0, x: fx + 55, y: fy - 140, vx: 0, vy: 250, toucher: null });
+    let up = false;
+    for (let i = 0; i < 40 && t.balls.includes(b); i++) {
+      f.advance(20);
+      if (b.vy < -300) up = true;
+    }
+    if (up) saved++;
+  }
+  assert.ok(saved >= 6, `Злий дух відбив ${saved} з 10`);
+  // Нікому не нараховано ні балів за відбивання, ні стоків у секторі Злого духа
+  assert.equal(f.pub.points.p2, 0);
+  assert.equal(f.pub.lives.p0, PB_LIVES);
+  assert.equal(f.pub.lives.p1, PB_LIVES);
+  game.dispose();
+});
+
+test("кулька в секторі Злого духа не забирає життів і не застрягає", () => {
+  const f = fakeContext<PbPublic, PbPrivate>(["Оля", "Петро", "Іра"]);
+  const game = new PinballGame(f.ctx);
+  game.start();
+  f.until("vote");
+  for (const id of ["p0", "p1", "p2"]) game.onAction(id, { t: "vote", mode: "versus" });
+  f.advance(PB_TIMING.ready + 100);
+  const t = game.table!;
+  for (let k = 0; k < PB_LIVES; k++) {
+    for (let i = 0; i < 40 && !t.balls.length; i++) f.advance(100);
+    Object.assign(t.balls[0], { saveUntil: 0, x: PINBALL.w - 300, y: PINBALL.h + 50, vy: 100 });
+    f.advance(50);
+  }
+  assert.deepEqual(f.pub.ghosts, [false, false, true]);
+  for (let i = 0; i < 40 && !t.balls.length; i++) f.advance(100);
+  Object.assign(t.balls[0], { saveUntil: 0, x: PINBALL.w - 300, y: PINBALL.h + 50, vy: 100 });
+  f.advance(50);
+  assert.ok(f.pub.notes.some((n) => n.kind === "ghost" && n.who === "p2"));
+  assert.equal(f.pub.lives.p2, 0);
+  // Нова кулька з'являється після паузи
+  f.advance(PB_TIMING.relaunch + 100);
+  assert.equal(t.balls.length, 1);
+  // Довга гра: кульки весь час рухаються, а не висять у полі
+  let stuck = 0;
+  for (let s = 0; s < 60; s++) {
+    const before = t.balls.map((b) => [b.x, b.y]);
+    f.advance(1000);
+    t.balls.forEach((b, i) => before[i] && Math.hypot(b.x - before[i][0], b.y - before[i][1]) < 1 && stuck++);
+    if (f.pub.phase !== "play") break;
+  }
+  assert.equal(stuck, 0);
   game.dispose();
 });
