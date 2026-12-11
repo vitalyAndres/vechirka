@@ -13,7 +13,7 @@ export interface Track {
   author: string;
 }
 
-/** Набори треків: звичайна вечірка, хіп-хоп біти для «Енімема», чарівна музика для «Гарі Шпротера» */
+/** Набори треків: звичайна вечірка і хіп-хоп біти для «Енімема» */
 export const PLAYLISTS = {
   party: [
     { file: "funky-house.mp3", title: "Funky House", author: "Of Far Different Nature" },
@@ -27,13 +27,6 @@ export const PLAYLISTS = {
     { file: "headspin.mp3", title: "Headspin", author: "congusbongus" },
     { file: "potential-rap.mp3", title: "Potential Rap", author: "pro-sensory" },
     { file: "funky-hiphop-jam.mp3", title: "Funky Hip Hop Lofi Jam", author: "omfgdude" },
-  ],
-  magic: [
-    { file: "magic-town.mp3", title: "Magic Town", author: "controllerhead" },
-    { file: "fairy-adventure.mp3", title: "Fairy Adventure", author: "MintoDog" },
-    { file: "magic-space.mp3", title: "Magic Space", author: "CodeManu" },
-    { file: "wizard-town.mp3", title: "RPG Town", author: "KarateStudios" },
-    { file: "midnights-dream.mp3", title: "A Midnight's Dream", author: "Tsorthan Grove" },
   ],
 } satisfies Record<string, Track[]>;
 export type PlaylistName = keyof typeof PLAYLISTS;

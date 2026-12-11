@@ -19,13 +19,3 @@
 | headspin.mp3 | Headspin | congusbongus | https://opengameart.org/content/headspin |
 | potential-rap.mp3 | Potential Rap | pro-sensory | https://opengameart.org/content/potential-rap |
 | funky-hiphop-jam.mp3 | Funky Hip Hop Lofi Jam | omfgdude | https://opengameart.org/content/funky-hip-hop-lofi-jam |
-
-## Чарівна музика (гра «Гарі Шпротер»)
-
-| Файл | Трек | Автор | Джерело |
-|---|---|---|---|
-| magic-town.mp3 | Magic Town | controllerhead | https://opengameart.org/content/magic-town |
-| fairy-adventure.mp3 | Fairy Adventure | MintoDog | https://opengameart.org/content/fairy-adventure |
-| magic-space.mp3 | Magic Space | CodeManu | https://opengameart.org/content/magic-space |
-| wizard-town.mp3 | RPG Town (з «2 Whimsical RPG Themes») | KarateStudios | https://opengameart.org/content/2-whimsical-rpg-themes |
-| midnights-dream.mp3 | A Midnight's Dream | Tsorthan Grove | https://opengameart.org/content/a-midnights-dream |

@@ -17,7 +17,6 @@ export * from "./words";
 export * from "./night";
 export * from "./sea";
 export * from "./powerpointer";
-export * from "./shproter";
 export * from "./telephone";
 export * from "./tanks";
 export * from "./pinball";
