@@ -38,8 +38,8 @@ test("сховище: нова гра отримує стартові питан
   assert.equal(base(upgraded, "alias")[0].counts.approved, ALIAS_WORDS.length);
   assert.equal(base(upgraded, "closer")[0].counts.approved, CLOSER_QUESTIONS.length);
   assert.equal(base(upgraded, "wisdom")[0].counts.approved, WISDOM_SAYINGS.length);
-  assert.equal(upgraded.listPacks("bluff").length, 2, "старі ігри не дублюються: базовий і 18+");
-  assert.equal(upgraded.listPacks("duel").filter((p) => p.adult).length, 1, "набір 18+ не дублюється");
+  assert.equal(upgraded.listPacks("bluff").length, 3, "старі ігри не дублюються: базовий і два набори 18+");
+  assert.equal(upgraded.listPacks("duel").filter((p) => p.adult).length, 2, "набори 18+ не дублюються");
   // Видалений редактором базовий набір не повертається
   upgraded.deletePack(base(upgraded, "quiz")[0].id);
   assert.equal(base(new ContentStore(file), "quiz").length, 0);
@@ -92,14 +92,15 @@ test("сховище: стартове наповнення і фільтри д
 test("сховище: вбудовані набори 18+ валідні й помітні в режимі 18+", () => {
   const s = new ContentStore(":memory:");
   for (const seed of ADULT_SEEDS) {
-    const pack = s.listPacks(seed.game).find((p) => p.adult);
+    const pack = s.listPacks(seed.game).find((p) => p.adult && p.title.startsWith("Після опівночі"));
     assert.ok(pack, seed.game);
     assert.equal(pack.counts.approved, seed.items.length, `${seed.game}: усі елементи проходять перевірку`);
     assert.equal(s.gameContent(seed.game, false).some((c) => c.id.startsWith("x")), false, "без 18+ їх не видно");
     const mixed = s.gameContent(seed.game, true);
-    const grown = mixed.filter((c) => seed.items.some((i) => i.id === c.id)).length;
-    assert.equal(grown, seed.items.length);
-    assert.ok(mixed.length - grown <= grown, `${seed.game}: звичайних не більше, ніж дорослих`);
+    assert.equal(mixed.filter((c) => seed.items.some((i) => i.id === c.id)).length, seed.items.length);
+    const adultIds = new Set(s.listPacks(seed.game).filter((p) => p.adult).flatMap((p) => s.listItems(p.id).map((i) => i.id)));
+    const grown = mixed.filter((c) => adultIds.has(c.id)).length;
+    assert.ok(mixed.length - grown <= Math.ceil(grown / 2), `${seed.game}: звичайних щонайбільше половина від дорослих`);
   }
 });
 

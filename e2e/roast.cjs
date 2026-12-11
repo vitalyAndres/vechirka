@@ -1,5 +1,5 @@
 // Ведучий-«Перчик» 🌶️: що він каже за гру. Бліц-квіз, гравці тиснуть навмання.
-// ADULT=1 — увімкнути 18+ (якщо є набори 18+). node e2e/roast.cjs [секунд]
+// ADULT=1 — увімкнути 18+; GAME — назва гри (типово «Бліц-квіз»). node e2e/roast.cjs [секунд]
 const { chromium, devices } = require('playwright');
 const { mockVoice } = require('./voiceMock.cjs');
 const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
@@ -17,6 +17,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await host.goto(`${BASE}/host`);
   await host.waitForSelector('text=Заходьте з телефонів');
   const code = (await host.locator('section .h-24').allInnerTexts()).join('').trim();
+  if (process.env.ADULT) {
+    await host.click('text=/18\\+ вимкнено/');
+    await host.waitForSelector('text=/18\\+ увімкнено/');
+  }
   const phones = [];
   for (const n of ['Оля', 'Петро', 'Марта']) {
     const p = await (await browser.newContext({ ...devices['Pixel 7'] })).newPage();
@@ -27,13 +31,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.waitForSelector('text=Ти в грі!');
     phones.push(p);
   }
-  await phones[0].click('text=Бліц-квіз');
+  await phones[0].click(`text=${process.env.GAME ?? 'Бліц-квіз'}`);
   await phones[0].click('text=Всі в зборі');
   const t0 = Date.now();
   while (Date.now() - t0 < SECS * 1000) {
     for (const [i, p] of phones.entries()) {
       await p.locator('button.sticker').nth((i + Math.floor(Date.now() / 7000)) % 4).click({ timeout: 300 }).catch(() => {});
       await p.click(`text=${['Обережно', 'Ризик', 'Ва-банк'][i]}`, { timeout: 100 }).catch(() => {});
+      const f = p.locator('[data-alb="text"]');
+      if (await f.count().catch(() => 0)) {
+        if (!(await f.first().inputValue().catch(() => 'x'))) await f.first().fill(['Мамин борщ', 'Сусідський кіт', 'Розсіл'][i]).catch(() => {});
+        await p.locator('form button:not([type=button])').last().click({ timeout: 200 }).catch(() => {});
+      }
+      await p.locator('[data-alb^="opt-"]').nth(i % 2).click({ timeout: 200 }).catch(() => {});
     }
     await sleep(700);
   }

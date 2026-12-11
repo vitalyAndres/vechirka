@@ -19,6 +19,7 @@ import { CLOSER_QUESTIONS, CLOSER_SEED_REVISION } from "../games/closer/content.
 import { WISDOM_SAYINGS } from "../games/wisdom/content.ts";
 import { bundledImages } from "../games/powerpointer/images.ts";
 import { ADULT_SEEDS } from "./adult.ts";
+import { ADULT_HOT_SEEDS } from "./adultHot.ts";
 
 export interface ContentItem<T = any> {
   id: string;
@@ -194,25 +195,31 @@ export class ContentStore {
     this.reseed();
   }
 
-  /** Вбудовані набори 18+ — окремо від базових, теж один раз для кожної гри */
+  /** Вбудовані набори 18+ — окремо від базових, теж один раз для кожної гри (і для кожного з наборів 18+) */
   private seedAdult() {
-    for (const seed of ADULT_SEEDS) {
-      const key = `seeded18:${seed.game}`;
-      if (this.db.prepare("SELECT value FROM meta WHERE key = ?").get(key)) continue;
-      const spec = CONTENT_SPECS[seed.game];
-      const exists = this.db.prepare("SELECT 1 FROM items WHERE id = ?");
-      this.tx(() => {
-        const now = Date.now();
-        const mark = () => this.db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)").run(key, String(now));
-        // Набір уже колись додано (база без прапорця) — не дублюємо
-        if (seed.items.some(({ id }) => exists.get(id))) return void mark();
-        const pack = this.insertPack({ game: seed.game, title: "Після опівночі 🔞", description: seed.description, adult: true, enabled: true });
-        for (const { id, data } of seed.items) {
-          const v = spec.validate(data);
-          if (v.ok) this.insertItem(pack.id, v.data, "approved", "seed", id, now);
-        }
-        mark();
-      });
+    const sets = [
+      { seeds: ADULT_SEEDS, prefix: "seeded18", title: "Після опівночі 🔞" },
+      { seeds: ADULT_HOT_SEEDS, prefix: "seeded18hot", title: "Без гальм 🌶️🔞" },
+    ];
+    for (const { seeds, prefix, title } of sets) {
+      for (const seed of seeds) {
+        const key = `${prefix}:${seed.game}`;
+        if (this.db.prepare("SELECT value FROM meta WHERE key = ?").get(key)) continue;
+        const spec = CONTENT_SPECS[seed.game];
+        const exists = this.db.prepare("SELECT 1 FROM items WHERE id = ?");
+        this.tx(() => {
+          const now = Date.now();
+          const mark = () => this.db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)").run(key, String(now));
+          // Набір уже колись додано (база без прапорця) — не дублюємо
+          if (seed.items.some(({ id }) => exists.get(id))) return void mark();
+          const pack = this.insertPack({ game: seed.game, title, description: seed.description, adult: true, enabled: true });
+          for (const { id, data } of seed.items) {
+            const v = spec.validate(data);
+            if (v.ok) this.insertItem(pack.id, v.data, "approved", "seed", id, now);
+          }
+          mark();
+        });
+      }
     }
   }
 
@@ -437,7 +444,7 @@ export class ContentStore {
 
   /**
    * Контент для гри. У режимі 18+ дорослих питань зазвичай набагато менше, ніж звичайних, —
-   * тож звичайних беремо не більше, ніж дорослих, щоб «Після опівночі» справді відчувалося.
+   * тож звичайних беремо щонайбільше половину від кількості дорослих, щоб 18+ справді відчувалося.
    */
   gameContent<T>(game: string, adult: boolean, random: () => number = Math.random): ContentItem<T>[] {
     if (!adult) return this.approvedContent<T>(game, false);
@@ -450,12 +457,13 @@ export class ContentStore {
     const toItem = (r: Row) => ({ id: String(r.id), data: JSON.parse(String(r.data)) as T });
     const grown = rows.filter((r) => r.adult);
     const plain = rows.filter((r) => !r.adult);
-    if (grown.length === 0 || plain.length <= grown.length) return rows.map(toItem);
+    const keep = Math.ceil(grown.length / 2);
+    if (grown.length === 0 || plain.length <= keep) return rows.map(toItem);
     for (let i = plain.length - 1; i > 0; i--) {
       const j = Math.floor(random() * (i + 1));
       [plain[i], plain[j]] = [plain[j], plain[i]];
     }
-    return [...grown, ...plain.slice(0, grown.length)].map(toItem);
+    return [...grown, ...plain.slice(0, keep)].map(toItem);
   }
 
   /** Чи є в грі хоч один увімкнений дорослий набір зі схваленим контентом */

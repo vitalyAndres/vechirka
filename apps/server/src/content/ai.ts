@@ -85,7 +85,7 @@ Players can be of any gender, so avoid gendered verb forms about the player (wri
 
 function audience(pack: PackView) {
   return pack.adult
-    ? `This pack is marked 18+: adult humor, innuendo, drinking and dating jokes, mild profanity are fine. Still no hate speech, no slurs, no content about minors, nothing humiliating about real private people.`
+    ? `This pack is marked 18+ for a party of adults who want it spicy: frank sex jokes, body humor, drinking, embarrassing confessions and strong Ukrainian profanity (мат) are welcome — be bold, not bland or censored. Hard limits: nothing involving minors, no sexual violence or non-consent, no hate speech or slurs against groups, nothing about real private people.`
     : `This pack is for a general audience (adults and teenagers together): keep it clean — no profanity, no sexual content, no cruelty.`;
 }
 

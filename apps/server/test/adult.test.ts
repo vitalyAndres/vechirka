@@ -8,14 +8,14 @@ import { EMOJI_TITLES, EMOJI_TITLES_ADULT } from "../src/games/emoji/content.ts"
 import { MANUAL_TOPICS, MANUAL_TOPICS_ADULT, MANUAL_WORDS, MANUAL_WORDS_ADULT } from "../src/games/manual/content.ts";
 import { fakeContext } from "./fakeContext.ts";
 
-test("18+: без режиму — лише звичайне, з режимом — дорослого не менше половини", () => {
+test("18+: без режиму — лише звичайне, з режимом — дорослого близько двох третин", () => {
   const regular = Array.from({ length: 20 }, (_, i) => `r${i}`);
   const grown = ["a", "b", "c"];
   const r = () => 0.5;
   assert.deepEqual(withAdult(regular, grown, false, r), regular);
   assert.deepEqual(withAdult(regular, grown, undefined, r), regular);
   const mixed = withAdult(regular, grown, true, r);
-  assert.equal(mixed.length, 6);
+  assert.equal(mixed.length, 5);
   assert.deepEqual(mixed.slice(0, 3), grown);
   assert.deepEqual(withAdult(regular, [], true, r), regular);
 });
