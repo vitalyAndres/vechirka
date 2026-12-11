@@ -82,6 +82,20 @@ export const sfx = {
   },
   /** Хтось відповів */
   pop: () => tone({ freq: 700, to: 1100, dur: 0.08, type: "sine", vol: 0.25 }),
+  /** Тріск дерев'яного вузла */
+  crack: () => {
+    noise(0.16, 0.4, 0, 2600);
+    tone({ freq: 220, to: 70, dur: 0.18, type: "square", vol: 0.07 });
+  },
+  splash: () => {
+    noise(0.7, 0.3, 0, 500);
+    noise(0.4, 0.15, 0.1, 1800);
+  },
+  /** Будівельний «клац», коли деталь стає на місце */
+  clank: () => {
+    tone({ freq: 520, to: 380, dur: 0.07, type: "triangle", vol: 0.12 });
+    noise(0.05, 0.1, 0, 3000);
+  },
   tick: () => tone({ freq: 1200, dur: 0.05, type: "square", vol: 0.06 }),
   tickUrgent: () => tone({ freq: 1600, dur: 0.07, type: "square", vol: 0.1 }),
   whoosh: () => noise(0.35, 0.25, 0, 900),

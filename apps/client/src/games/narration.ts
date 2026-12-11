@@ -38,6 +38,7 @@ import {
   type HockeyPublic,
   type QuizPublic,
 } from "@vechirka/shared";
+import type { JkPublic } from "@vechirka/shared";
 import type { PlayerView } from "../lib/types";
 
 export interface Line {
@@ -787,6 +788,43 @@ export function pinballLine(g: PbPublic, byId: Names): Line | null {
     case "over":
       if (g.mode === "coop") return { key: "over", text: `Гру завершено! Командний рахунок: ${g.team}.` };
       return { key: "over", text: g.result?.winner ? `Перемога: ${name(byId, g.result.winner)}!` : "Гру завершено!" };
+    default:
+      return null;
+  }
+}
+
+export function junkLine(g: JkPublic, byId: Names): Line | null {
+  const lvl = g.level;
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: "Будуємо з мотлоху! Кожен додає з телефона балки, пружини, ящики, шини й вентилятори. Потім вмикаємо фізику — і дивимося, чи встоїть.",
+      };
+    case "level":
+      return g.attempt > 1
+        ? { key: `level-${g.round}-${g.attempt}`, text: "Друга спроба! Конструкція лишається — латайте її новими деталями." }
+        : { key: `level-${g.round}`, text: `Рівень ${g.round + 1}: ${lvl.title}. ${lvl.hint}` };
+    case "build":
+      return { key: `build-${g.round}-${g.attempt}`, text: pick(["Будуємо! Трикутники — найміцніші.", "До роботи! Кінці балок прилипають до болтів.", "Мотлох у руки — і вперед!"]) };
+    case "sim":
+      return {
+        key: `sim-${g.round}-${g.attempt}`,
+        text: lvl.kind === "bridge" ? pick(["Візок рушає! Тримайте кулаки.", "Поїхали! Зараз дізнаємося, чи це міст, чи пастка."]) : pick(["Сейф падає! Тримайся, вежо.", "Увага… сейф у повітрі!"]),
+      };
+    case "result": {
+      const o = g.outcome;
+      if (!o) return null;
+      const key = `result-${g.round}-${g.attempt}`;
+      if (o.ok) return { key, text: pick(["Тріумф інженерії!", "Встояло! Хто б міг подумати.", "Ідеально! Мотлох, а працює."]) };
+      const weak = o.weak ? ` Перша тріщина — у вузлі: ${name(byId, o.weak)}.` : "";
+      const fail = o.reason === "fell" ? "Візок у прірві!" : o.reason === "dropped" ? "Сейф упав!" : o.reason === "stuck" ? "Візок застряг." : "Час вийшов.";
+      return { key, text: `${pick(["Епічно!", "Ой-ой-ой.", "Красиво розвалилося!"])} ${fail}${weak}` };
+    }
+    case "over": {
+      const ok = g.history.filter((h) => h.ok).length;
+      return { key: "over", text: `Будівельний сезон завершено: вдалих конструкцій ${ok} з ${g.rounds}.` };
+    }
     default:
       return null;
   }

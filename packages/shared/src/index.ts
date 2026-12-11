@@ -21,3 +21,4 @@ export * from "./shproter";
 export * from "./telephone";
 export * from "./tanks";
 export * from "./pinball";
+export * from "./junk";
