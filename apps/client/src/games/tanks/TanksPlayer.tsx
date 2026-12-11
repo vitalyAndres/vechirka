@@ -9,6 +9,7 @@ import { useWakeLock } from "../../lib/useWakeLock";
 import { FinalPlayer } from "../Final";
 import { Watch } from "../common";
 import type { PlayerGameProps } from "../types";
+import { withBots } from "./TanksHost";
 
 export function TanksPlayer({ room, state, players, me, priv }: PlayerGameProps<TanksPrivate>) {
   const g = useGamePublic<TanksPublic>(state);
@@ -23,6 +24,7 @@ export function TanksPlayer({ room, state, players, me, priv }: PlayerGameProps<
       <Watch room={room} emoji="🪖" title={`Твій танк — ${TANK_COLOR_NAMES[color]}`}>
         {swatch}
         <p className="text-lg font-bold text-cream/70">Джойстик — їхати, червона кнопка — стріляти. Снаряди відскакують від стін, тож обережно: свій рикошет теж влучає.</p>
+        {g.bots.length > 0 && <p className="text-base font-bold text-cream/60">🤖 З вами воюють боти: {g.bots.map((b) => b.name).join(", ")}</p>}
       </Watch>
     );
 
@@ -40,7 +42,7 @@ export function TanksPlayer({ room, state, players, me, priv }: PlayerGameProps<
     );
   }
 
-  return <Controller room={room} g={g} me={me} priv={priv} byId={new Map(players.map((p) => [p.id, p]))} />;
+  return <Controller room={room} g={g} me={me} priv={priv} byId={withBots(players, g)} />;
 }
 
 function TankBadge({ color, small }: { color: number; small?: boolean }) {
@@ -75,7 +77,11 @@ function Controller({ room, g, me, priv, byId }: { room: Room; g: TanksPublic; m
         room={room}
         emoji={k?.self ? "🤦" : "💥"}
         title={k?.self ? "Власний рикошет!" : "Танк підбито"}
-        text={killer ? `Влучання — ${killer}${k!.bounces ? ` (рикошет ×${k!.bounces})` : ""}. Чекай наступного раунду.` : "Буває! Чекай наступного раунду."}
+        text={
+          (killer ? `Влучання — ${killer}${k!.bounces ? ` (рикошет ×${k!.bounces})` : ""}.` : "Буває!") +
+          (k?.quip && k.quip.by !== me.id ? ` ${byId.get(k.quip.by)?.name}: «${k.quip.text}»` : "") +
+          " Чекай наступного раунду."
+        }
       />
     );
   }

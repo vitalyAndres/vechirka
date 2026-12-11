@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TANKS, TANKS_POINTS, type TanksPrivate, type TanksPublic } from "@vechirka/shared";
+import { TANKS, TANKS_BOT_NAMES, TANKS_MIN_TANKS, TANKS_POINTS, type TanksPrivate, type TanksPublic } from "@vechirka/shared";
 import { Arena, makeMaze, mazeSize, reachable, reflect, spawnCells } from "../src/games/tanks/arena.ts";
-import { TANKS_ROUNDS, TANKS_TIMING, TanksGame } from "../src/games/tanks/TanksGame.ts";
+import { TankBot } from "../src/games/tanks/bot.ts";
+import { TANKS_BOTS, TANKS_ROUNDS, TANKS_TIMING, TanksGame } from "../src/games/tanks/TanksGame.ts";
 import { fakeContext } from "./fakeContext.ts";
 
 function rng(seed: number) {
@@ -129,6 +130,7 @@ test("лабіринт зв'язний, танки з'являються в рі
 });
 
 test("раунди: відлік, влучання, переможець раунду, фінал з нагородами", () => {
+  TANKS_BOTS.minTanks = 0;
   const f = fakeContext<TanksPublic, TanksPrivate>(["Оля", "Петро", "Марта"]);
   const game = new TanksGame(f.ctx);
   game.start();
@@ -168,5 +170,75 @@ test("раунди: відлік, влучання, переможець рау�
   f.until("final");
   assert.ok(f.pub.awards.some((x) => x.id === "sniper" && x.playerId === o.id));
   assert.ok(f.pub.awards.some((x) => x.id === "self" && x.playerId === m.id));
+  game.dispose();
+  TANKS_BOTS.minTanks = TANKS_MIN_TANKS;
+});
+
+test("уявний постріл: пряме влучання і рикошет навколо стіни", () => {
+  const a = box(600, 400);
+  a.addTank("me", 0, 100, 200, 0);
+  a.addTank("foe", 1, 500, 200, 0);
+  assert.equal(a.trace("me", 0), "foe");
+  // Стіна посередині закриває пряму лінію — пряме не влучає, а знайдеться кут з рикошетом від стелі
+  a.walls.push([296, 100, 8, 300]);
+  assert.equal(a.trace("me", 0), "me", "прямо в стіну — повернеться в себе");
+  let found = false;
+  for (let i = 0; i < 360 && !found; i++) if (a.trace("me", (i / 180) * Math.PI) === "foe") found = true;
+  assert.ok(found, "є кут з рикошетом");
+});
+
+test("бот знаходить і підбиває суперника в лабіринті", () => {
+  let wins = 0;
+  for (const seed of [3, 11, 29, 47, 58]) {
+    const { cols, rows } = mazeSize(2);
+    const random = rng(seed);
+    const a = new Arena(makeMaze(cols, rows, random), cols * TANKS.cell, rows * TANKS.cell);
+    const [s1, s2] = spawnCells(2, cols, rows, random);
+    a.addTank("bot:0", 0, (s1[0] + 0.5) * TANKS.cell, (s1[1] + 0.5) * TANKS.cell, 0);
+    a.addTank("dummy", 1, (s2[0] + 0.5) * TANKS.cell, (s2[1] + 0.5) * TANKS.cell, 0);
+    const bot = new TankBot("bot:0", random, 0.9);
+    let now = 0;
+    for (let i = 0; i < 60 * 25 && a.tanks.get("dummy")!.alive && a.tanks.get("bot:0")!.alive; i++) {
+      now += 1000 / 60;
+      if (bot.update(a, now)) a.fire("bot:0");
+      a.step(1 / 60);
+    }
+    if (!a.tanks.get("dummy")!.alive) wins++;
+  }
+  assert.ok(wins >= 4, `бот переміг ${wins} з 5`);
+});
+
+test("мало гравців — додаються боти; балів і нагород боти не отримують", () => {
+  const f = fakeContext<TanksPublic, TanksPrivate>(["Оля", "Петро"]);
+  const game = new TanksGame(f.ctx);
+  game.start();
+  f.until("round");
+  assert.equal(f.pub.bots.length, TANKS_MIN_TANKS - 2);
+  assert.equal(Object.keys(f.pub.colors).length, TANKS_MIN_TANKS);
+  assert.equal(new Set(f.pub.bots.map((b) => b.name)).size, f.pub.bots.length);
+  assert.ok(f.pub.bots.every((b) => TANKS_BOT_NAMES.some((n) => n.name === b.name)));
+  assert.equal(game.arena!.tanks.size, TANKS_MIN_TANKS);
+  let botKills = 0;
+  let quips = 0;
+  for (let r = 1; r <= TANKS_ROUNDS; r++) {
+    f.until("roundEnd");
+    botKills += f.pub.kills.filter((k) => k.killer?.startsWith("bot:") || (k.self && k.victim.startsWith("bot:"))).length;
+    quips += f.pub.kills.filter((k) => k.quip).length;
+    if (r < TANKS_ROUNDS) f.until("round");
+  }
+  f.until("final");
+  assert.ok(botKills > 0, "боти воюють");
+  assert.ok(quips > 0, "боти жартують");
+  assert.ok(Object.keys(f.scores).every((id) => !id.startsWith("bot:")));
+  assert.ok(f.pub.awards.every((x) => !x.playerId.startsWith("bot:")));
+  assert.equal(Object.keys(f.priv).length, 2);
+  game.dispose();
+});
+
+test("з чотирма гравцями ботів немає", () => {
+  const f = fakeContext<TanksPublic, TanksPrivate>(["Оля", "Петро", "Марта", "Ярема"]);
+  const game = new TanksGame(f.ctx);
+  game.start();
+  assert.equal(f.pub.bots.length, 0);
   game.dispose();
 });

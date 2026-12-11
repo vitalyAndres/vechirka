@@ -13,6 +13,8 @@ export interface ArenaTank {
   color: number;
   name: string;
   avatar: number | null;
+  /** Емодзі замість аватарки (боти) */
+  emoji?: string;
 }
 
 interface Ev {
@@ -179,7 +181,7 @@ export function ArenaCanvas({
           if (!tr) trails.set(bb[0], (tr = []));
           tr.push({ x, y });
           if (tr.length > 6) tr.shift();
-          drawBullet(g, x, y, bb[3], tr);
+          drawBullet(g, x, y, bb[3], tr, TANK_COLORS[bb[4]] ?? "#1b1035");
         }
         for (const id of trails.keys()) if (!seen.has(id)) trails.delete(id);
         // Імена над танками
@@ -394,11 +396,12 @@ function drawTank(g: CanvasRenderingContext2D, tk: { color: number; x: number; y
   g.arc(0, 0, R * 0.55, 0, Math.PI * 2);
   g.fill();
   g.stroke();
-  if (who?.avatar != null) {
+  const face = who?.emoji ?? (who?.avatar != null ? AVATARS[who.avatar]?.emoji : null);
+  if (face) {
     g.font = `${R * 0.7}px ${EMOJI_FONT}`;
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.fillText(AVATARS[who.avatar]?.emoji ?? "", 0, 1.5);
+    g.fillText(face, 0, 1.5);
   }
   g.restore();
   // Щит
@@ -443,7 +446,7 @@ function drawTag(g: CanvasRenderingContext2D, x: number, y: number, who: ArenaTa
   g.font = `900 13px Nunito, system-ui, sans-serif`;
   g.textAlign = "center";
   g.textBaseline = "middle";
-  const label = who.name.length > 12 ? who.name.slice(0, 11) + "…" : who.name;
+  const label = who.name.length > 20 ? who.name.slice(0, 19) + "…" : who.name;
   const w = g.measureText(label).width + 10;
   const ty = y - TANKS.tankR - 16;
   g.fillStyle = "rgba(27,16,53,0.78)";
@@ -454,19 +457,20 @@ function drawTag(g: CanvasRenderingContext2D, x: number, y: number, who: ArenaTa
   g.fillText(label, x, ty + 0.5);
 }
 
-function drawBullet(g: CanvasRenderingContext2D, x: number, y: number, r: number, trail: { x: number; y: number }[]) {
+/** Снаряд кольору танка, що його випустив; темна обвідка — щоб жовтий і зелений видно на піску */
+function drawBullet(g: CanvasRenderingContext2D, x: number, y: number, r: number, trail: { x: number; y: number }[], color: string) {
   const big = r > TANKS.bulletR + 1;
   for (let i = 0; i < trail.length - 1; i++) {
-    g.globalAlpha = ((i + 1) / trail.length) * 0.3;
-    g.fillStyle = big ? "#ff7a45" : "#1b1035";
+    g.globalAlpha = ((i + 1) / trail.length) * 0.45;
+    g.fillStyle = color;
     g.beginPath();
     g.arc(trail[i].x, trail[i].y, r * (0.4 + (i / trail.length) * 0.5), 0, Math.PI * 2);
     g.fill();
   }
   g.globalAlpha = 1;
-  g.fillStyle = big ? "#ff7a45" : "#1b1035";
-  g.strokeStyle = big ? "#1b1035" : "#fff8ec";
-  g.lineWidth = big ? 3 : 1.5;
+  g.fillStyle = color;
+  g.strokeStyle = "#1b1035";
+  g.lineWidth = big ? 3 : 1.8;
   g.beginPath();
   g.arc(x, y, r, 0, Math.PI * 2);
   g.fill();

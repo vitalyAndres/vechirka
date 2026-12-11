@@ -1,5 +1,6 @@
 // «Танчики з рикошетами»: ТВ + 4 телефони. Боти тягнуть джойстик у випадкові боки
 // й стріляють (клацанням і затисканням кнопки), поки не скінчаться всі раунди.
+// PLAYERS=2 — двоє людей і двоє ботів.
 // Сервер: GAME_SPEED=2.
 const { chromium, devices } = require('playwright');
 const { mockVoice } = require('./voiceMock.cjs');
@@ -44,7 +45,7 @@ async function drive(p, seed) {
   await host.waitForSelector('text=Заходьте з телефонів');
   const code = (await host.locator('section .h-24').allInnerTexts()).join('').trim();
 
-  const names = ['Оля', 'Петро', 'Марта', 'Ярема'];
+  const names = ['Оля', 'Петро', 'Марта', 'Ярема'].slice(0, Number(process.env.PLAYERS) || 4);
   const phones = [];
   for (const n of names) {
     const p = await (await browser.newContext({ ...devices['iPhone 13'] })).newPage();
@@ -123,6 +124,11 @@ async function drive(p, seed) {
         }
       }
     }
+    if (g.phase === 'round' && g.kills.some((k) => k.quip) && !shots.has('quip')) {
+      shots.add('quip');
+      await sleep(400);
+      await host.screenshot({ path: `${S}/tanks-11-bot-quip.png` });
+    }
     if (g.phase === 'roundEnd') {
       if (!shots.has(`end-${g.round}`)) {
         shots.add(`end-${g.round}`);
@@ -144,6 +150,7 @@ async function drive(p, seed) {
   await host.screenshot({ path: `${S}/tanks-09-final.png` });
   await phones[0].screenshot({ path: `${S}/tanks-10-phone-final.png` });
   console.log('phase', g?.phase, 'rounds', g?.round, 'frames seen', frames, 'max bullets', maxBullets, 'kills', kills, 'self', selfKills);
+  console.log('bots', (g?.bots ?? []).map((b) => b.name).join(', '));
   console.log('wins', JSON.stringify(g?.wins), 'awards', (g?.awards ?? []).map((a) => a.title).join(', '));
   console.log('errors', errors.length, errors.slice(0, 5));
   await browser.close();

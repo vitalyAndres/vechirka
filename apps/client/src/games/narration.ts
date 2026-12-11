@@ -723,13 +723,17 @@ export function tanksLine(g: TanksPublic, byId: Names): Line | null {
     case "intro":
       return {
         key: "intro",
-        text: "Танчики з рикошетами! Джойстик веде танк, кнопка стріляє. Снаряди відскакують від стін, тож стережіться власних. Останній живий виграє раунд.",
+        text:
+          "Танчики з рикошетами! Джойстик веде танк, кнопка стріляє. Снаряди відскакують від стін, тож стережіться власних. Останній живий виграє раунд." +
+          (g.bots.length ? ` А ще з вами воюють боти: ${g.bots.map((b) => b.name).join(", ")}.` : ""),
       };
     case "round": {
       if (!g.live) return { key: `ready-${g.round}`, text: g.round === g.rounds ? "Останній раунд! На позиції!" : pick([`Раунд ${g.round}. На позиції!`, `Раунд ${g.round}! Заряджай!`]) };
       const k = g.kills[g.kills.length - 1];
       if (!k) return null;
       const key = `kill-${g.round}-${g.kills.length}`;
+      // Бот коментує влучання — читаємо його репліку
+      if (k.quip) return { key, text: `${name(byId, k.quip.by)}: ${k.quip.text}` };
       if (k.self) return { key, text: pick([`Ой! ${name(byId, k.victim)} — власним снарядом!`, "Рикошет повернувся додому!", `${name(byId, k.victim)}, це був твій снаряд!`]) };
       if (k.bounces >= 2) return { key, text: pick([`Рикошет! ${name(byId, k.killer)} влучає через стіни!`, `Яка траєкторія! Влучає ${name(byId, k.killer)}.`]) };
       return null;
@@ -738,7 +742,7 @@ export function tanksLine(g: TanksPublic, byId: Names): Line | null {
       const r = g.result;
       if (!r) return null;
       const key = `end-${g.round}`;
-      if (r.winner) return { key, text: pick([`Раунд за ${name(byId, r.winner)}!`, `${name(byId, r.winner)} — останній танк на полі!`]) };
+      if (r.winner) return { key, text: pick([`Перемога в раунді: ${name(byId, r.winner)}!`, `${name(byId, r.winner)} — останній танк на полі!`]) };
       if (r.survivors.length) return { key, text: `Час вийшов! Вижили: ${list(byId, r.survivors)}.` };
       return { key, text: "Ніхто не вижив. Рикошети не мають друзів." };
     }

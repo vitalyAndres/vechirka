@@ -325,6 +325,55 @@ export class Arena {
     return hits;
   }
 
+  /**
+   * Уявний постріл під кутом a: летить як справжній снаряд (з рикошетами) повз нерухомі танки.
+   * Повертає, у кого влучить першим (або null), — так боти шукають хитрі рикошети.
+   */
+  trace(owner: string, a: number, maxLen = 650): string | null {
+    const t = this.tanks.get(owner);
+    if (!t) return null;
+    const r = TANKS.bulletR;
+    const muzzle = TANKS.tankR + r + 2;
+    let x = t.x + Math.cos(a) * muzzle;
+    let y = t.y + Math.sin(a) * muzzle;
+    if (this.walls.some((w) => push(x, y, r, w))) {
+      x = t.x;
+      y = t.y;
+    }
+    let vx = Math.cos(a);
+    let vy = Math.sin(a);
+    let armed = false;
+    const STEP = 5;
+    for (let d = 0; d < maxLen; d += STEP) {
+      x += vx * STEP;
+      y += vy * STEP;
+      for (const w of this.walls) {
+        const p = push(x, y, r, w);
+        if (!p) continue;
+        x += p.dx;
+        y += p.dy;
+        if (vx * p.nx + vy * p.ny < 0) [vx, vy] = reflect(vx, vy, p.nx, p.ny);
+      }
+      for (const o of this.tanks.values()) {
+        if (!o.alive) continue;
+        const dist = Math.hypot(o.x - x, o.y - y);
+        if (o.id === owner && !armed) {
+          if (dist > TANKS.tankR + r + 1) armed = true;
+          continue;
+        }
+        if (dist <= TANKS.tankR + r + 2) return o.id;
+      }
+    }
+    return null;
+  }
+
+  /** Чи можна проїхати з клітинки (c, r) у сусідню (c2, r2) */
+  passable(c: number, r: number, c2: number, r2: number): boolean {
+    const x = ((c + c2) / 2 + 0.5) * C;
+    const y = ((r + r2) / 2 + 0.5) * C;
+    return !this.walls.some(([wx, wy, ww, wh]) => x >= wx && x <= wx + ww && y >= wy && y <= wy + wh);
+  }
+
   /** Новий ящик з бонусом у вільній клітинці подалі від танків */
   dropCrate(random: () => number, cols: number, rows: number) {
     for (let i = 0; i < 20; i++) {

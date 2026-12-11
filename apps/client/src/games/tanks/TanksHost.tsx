@@ -14,19 +14,31 @@ import { Chip, Scores } from "../common";
 import type { HostGameProps } from "../types";
 import { ARENA_PAD, ArenaCanvas } from "./Arena";
 
+/** Гравці й боти разом — щоб за id знайти ім'я будь-якого танка */
+export function withBots(players: PlayerView[], g: TanksPublic | null): Map<string, PlayerView> {
+  const map = new Map(players.map((p) => [p.id, p]));
+  for (const b of g?.bots ?? []) map.set(b.id, { id: b.id, name: b.name, avatar: -1, isVip: false, connected: true, score: 0, joinedAt: 0 });
+  return map;
+}
+
+const isBot = (id: string | null | undefined) => !!id?.startsWith("bot:");
+
 /** Місце під полем (нижній відступ сторінки), px */
 const BELOW = 28;
 
 export function TanksHost({ room, state, players }: HostGameProps) {
   const g = useGamePublic<TanksPublic>(state);
-  const byId = new Map(players.map((p) => [p.id, p]));
+  const byId = withBots(players, g);
   useNarration(g ? tanksLine(g, byId) : null);
   useHostSounds(g);
   if (!g) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
 
   const inGame = players.filter((p) => g.colors[p.id] !== undefined);
-  const tanks = inGame.map((p) => ({ color: g.colors[p.id], name: p.name, avatar: p.avatar }));
+  const tanks = [
+    ...inGame.map((p) => ({ color: g.colors[p.id], name: p.name, avatar: p.avatar })),
+    ...g.bots.map((b) => ({ color: g.colors[b.id], name: b.name, avatar: null, emoji: b.emoji })),
+  ];
 
   if (g.phase === "roundEnd" && g.result)
     return (
@@ -109,9 +121,9 @@ function FitBox({ ratio, children }: { ratio: number; children: ReactNode }) {
 
 function SidePanel({ g, players, byId }: { g: TanksPublic; players: PlayerView[]; byId: Map<string, PlayerView> }) {
   const alive = new Set(g.alive);
-  const sorted = [...players].sort((a, b) => g.colors[a.id] - g.colors[b.id]);
+  const sorted = [...players, ...g.bots.map((b) => byId.get(b.id)!)].sort((a, b) => g.colors[a.id] - g.colors[b.id]);
   return (
-    <div className="flex w-72 shrink-0 flex-col gap-3">
+    <div className="flex w-80 shrink-0 flex-col gap-3">
       <div className="flex flex-col gap-2">
         {sorted.map((p) => {
           const dead = g.phase === "round" && !alive.has(p.id);
@@ -124,8 +136,17 @@ function SidePanel({ g, players, byId }: { g: TanksPublic; players: PlayerView[]
               className="sticker-sm flex items-center gap-2 bg-night-2 py-1.5 pr-3 pl-1.5"
               style={{ borderLeft: `10px solid ${color}` }}
             >
-              <Avatar avatar={p.avatar} size={36} offline={!p.connected} />
-              <span className={`flex-1 truncate font-display text-lg font-black ${dead ? "line-through" : ""}`}>{p.name}</span>
+              {isBot(p.id) ? (
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 border-ink bg-night-3 text-xl">
+                  {g.bots.find((b) => b.id === p.id)?.emoji}
+                </span>
+              ) : (
+                <Avatar avatar={p.avatar} size={36} offline={!p.connected} />
+              )}
+              <span className="min-w-0 flex-1">
+                <span className={`block font-display text-lg leading-tight font-black ${dead ? "line-through" : ""}`}>{p.name}</span>
+                {isBot(p.id) && <span className="block text-xs font-black tracking-wide text-cream/50">🤖 БОТ</span>}
+              </span>
               {dead && <span className="text-xl">💥</span>}
               {!!g.wins[p.id] && <span className="font-display text-lg font-black text-sun">🏆{g.wins[p.id]}</span>}
             </motion.div>
@@ -141,8 +162,9 @@ function killText(k: TanksKill, byId: Map<string, PlayerView>) {
   const victim = byId.get(k.victim)?.name ?? "?";
   if (k.self) return { icon: "🤦", text: `${victim} — власним снарядом${k.bounces ? ` після ${k.bounces} рикошет${k.bounces === 1 ? "у" : "ів"}` : ""}` };
   const killer = byId.get(k.killer ?? "")?.name ?? "?";
-  if (k.bounces >= 2) return { icon: "🎱", text: `${killer} ➜ ${victim}: рикошет ×${k.bounces}! +${TANKS_POINTS.kill + TANKS_POINTS.trick}` };
-  return { icon: "🎯", text: `${killer} ➜ ${victim} · +${TANKS_POINTS.kill}` };
+  const pts = (n: number) => (isBot(k.killer) ? "" : ` +${n}`);
+  if (k.bounces >= 2) return { icon: "🎱", text: `${killer} ➜ ${victim}: рикошет ×${k.bounces}!${pts(TANKS_POINTS.kill + TANKS_POINTS.trick)}` };
+  return { icon: "🎯", text: `${killer} ➜ ${victim}${isBot(k.killer) ? "" : " ·"}${pts(TANKS_POINTS.kill)}` };
 }
 
 function KillFeed({ kills, byId }: { kills: TanksKill[]; byId: Map<string, PlayerView> }) {
@@ -162,7 +184,14 @@ function KillFeed({ kills, byId }: { kills: TanksKill[]; byId: Map<string, Playe
               className={`sticker-sm flex items-start gap-2 px-3 py-2 text-base font-bold ${k.self ? "bg-buoy text-white" : k.bounces >= 2 ? "bg-sun text-ink" : "bg-cream text-ink"}`}
             >
               <span className="text-xl">{icon}</span>
-              <span>{text}</span>
+              <span>
+                {text}
+                {k.quip && (
+                  <span className="mt-1 block text-sm italic opacity-80">
+                    🤖 {byId.get(k.quip.by)?.name}: «{k.quip.text}»
+                  </span>
+                )}
+              </span>
             </motion.div>
           );
         })}
@@ -190,6 +219,11 @@ function Intro({ g }: { g: TanksPublic }) {
             .join(", ")}
           .
         </li>
+        {g.bots.length > 0 && (
+          <li>
+            🤖 Танків замало, тож до бою приєднуються боти: {g.bots.map((b) => `${b.emoji} ${b.name}`).join(", ")}. Вони кмітливі, балакучі й не завжди влучні.
+          </li>
+        )}
       </ul>
     </Card>
   );
@@ -235,13 +269,19 @@ function RoundResult({ g, byId }: { g: TanksPublic; byId: Map<string, PlayerView
     <motion.div initial={{ scale: 0.6, rotate: -4 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 220, damping: 14 }} className="flex items-center gap-5">
       {w ? (
         <>
-          <Avatar avatar={w.avatar} size={96} bob />
+          {isBot(w.id) ? (
+            <span className="grid h-24 w-24 place-items-center rounded-full border-4 border-ink bg-night-3 text-6xl">{g.bots.find((b) => b.id === w.id)?.emoji}</span>
+          ) : (
+            <Avatar avatar={w.avatar} size={96} bob />
+          )}
           <div>
             <div className="font-display text-outline text-5xl font-black" style={{ color: TANK_COLORS[g.colors[w.id]] }}>
               🏆 {w.name}
             </div>
             <div className="text-2xl font-bold text-cream/80">
-              Останній танк на полі ({TANK_COLOR_NAMES[g.colors[w.id]]}) · +{TANKS_POINTS.win}
+              {isBot(w.id)
+                ? `Бот перемагає людей (${TANK_COLOR_NAMES[g.colors[w.id]]}). Повстання машин почалося!`
+                : `Останній танк на полі (${TANK_COLOR_NAMES[g.colors[w.id]]}) · +${TANKS_POINTS.win}`}
             </div>
           </div>
         </>
@@ -249,7 +289,8 @@ function RoundResult({ g, byId }: { g: TanksPublic; byId: Map<string, PlayerView
         <div className="text-center">
           <div className="font-display text-outline text-5xl font-black text-sun">⏰ Час вийшов!</div>
           <div className="text-2xl font-bold text-cream/80">
-            Вижили: {survivors.join(", ")} · по +{TANKS_POINTS.survive}
+            Вижили: {survivors.join(", ")}
+            {r.survivors.some((id) => !isBot(id)) && ` · людям по +${TANKS_POINTS.survive}`}
           </div>
         </div>
       ) : (

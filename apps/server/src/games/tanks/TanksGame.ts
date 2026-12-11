@@ -1,9 +1,13 @@
 import {
   TANKS,
+  TANKS_BOT_NAMES,
+  TANKS_BOT_QUIPS,
+  TANKS_MIN_TANKS,
   TANKS_POINTS,
   TANKS_POWER_LIST,
   getGame,
   type TanksAward,
+  type TanksBot,
   type TanksFrame,
   type TanksKill,
   type TanksPhase,
@@ -13,6 +17,8 @@ import {
 } from "@vechirka/shared";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { Arena, makeMaze, mazeSize, spawnCells } from "./arena.ts";
+import { TankBot } from "./bot.ts";
+import { shuffle } from "../util.ts";
 
 /** Тривалості, мс */
 export const TANKS_TIMING = {
@@ -23,6 +29,8 @@ export const TANKS_TIMING = {
   /** Лишився один — ще трохи чекаємо: раптом його доб'є власний рикошет */
   lastStand: 1800,
   roundEnd: 6000,
+  /** Живими лишились самі боти: стільки ще дивимось на їхню бійку */
+  botsOnly: 4000,
   /** Як часто з'являються ящики з бонусами */
   crate: 6000,
 };
@@ -32,6 +40,8 @@ if (speed !== 1) for (const k of Object.keys(TANKS_TIMING) as (keyof typeof TANK
 
 export const TANKS_TICK = 1000 / 60;
 export const TANKS_ROUNDS = 7;
+/** Налаштування ботів (тести можуть вимкнути: minTanks = 0) */
+export const TANKS_BOTS = { minTanks: TANKS_MIN_TANKS };
 
 interface Stats {
   kills: number;
@@ -47,7 +57,12 @@ export class TanksGame implements GameInstance {
   private cancelTimer: (() => void) | null = null;
   private stopLoop: (() => void) | null = null;
 
+  /** Живі гравці */
   private ids: string[] = [];
+  /** Усі танки: гравці, потім боти */
+  private tankIds: string[] = [];
+  private bots: TanksBot[] = [];
+  private brains: TankBot[] = [];
   private round = 0;
   private cols = 8;
   private rows = 5;
@@ -70,11 +85,17 @@ export class TanksGame implements GameInstance {
 
   start() {
     this.ids = this.ctx.players().map((p) => p.id);
-    for (const id of this.ids) {
-      this.stats.set(id, { kills: 0, tricks: 0, selfKills: 0, wins: 0, deaths: 0 });
-      this.wins.set(id, 0);
-    }
-    ({ cols: this.cols, rows: this.rows } = mazeSize(this.ids.length));
+    for (const id of this.ids) this.stats.set(id, { kills: 0, tricks: 0, selfKills: 0, wins: 0, deaths: 0 });
+    // Мало гравців — доповнюємо ботами зі смішними іменами
+    const need = Math.max(0, TANKS_BOTS.minTanks - this.ids.length);
+    this.bots = shuffle(TANKS_BOT_NAMES, () => this.ctx.random())
+      .slice(0, need)
+      .map((b, i) => ({ id: `bot:${i}`, name: b.name, emoji: b.emoji }));
+    // Різна вправність: хтось снайпер, хтось — ходяча катастрофа
+    this.brains = this.bots.map((b, i) => new TankBot(b.id, () => this.ctx.random(), [0.75, 0.45, 0.9, 0.6][i % 4]));
+    this.tankIds = [...this.ids, ...this.bots.map((b) => b.id)];
+    for (const id of this.tankIds) this.wins.set(id, 0);
+    ({ cols: this.cols, rows: this.rows } = mazeSize(this.tankIds.length));
     this.startedAt = this.ctx.now();
     this.newArena();
     this.enter("intro", TANKS_TIMING.intro, () => this.nextRound());
@@ -114,8 +135,8 @@ export class TanksGame implements GameInstance {
   private newArena() {
     const walls = makeMaze(this.cols, this.rows, () => this.ctx.random());
     const arena = new Arena(walls, this.cols * TANKS.cell, this.rows * TANKS.cell);
-    const cells = spawnCells(this.ids.length, this.cols, this.rows, () => this.ctx.random());
-    this.ids.forEach((id, i) => {
+    const cells = spawnCells(this.tankIds.length, this.cols, this.rows, () => this.ctx.random());
+    this.tankIds.forEach((id, i) => {
       const [c, r] = cells[i];
       const x = (c + 0.5) * TANKS.cell;
       const y = (r + 0.5) * TANKS.cell;
@@ -124,6 +145,7 @@ export class TanksGame implements GameInstance {
     });
     this.arena = arena;
     this.walls = walls;
+    for (const b of this.brains) b.reset();
   }
 
   private nextRound() {
@@ -153,6 +175,7 @@ export class TanksGame implements GameInstance {
     if (!arena) return;
     if (this.live) {
       for (const t of arena.tanks.values()) if (!this.isOnline(t.id)) t.joy = { x: 0, y: 0 };
+      for (const b of this.brains) if (b.update(arena, now)) arena.fire(b.id);
       const hits = arena.step(dt);
       for (const h of hits) this.onHit(h.bullet.owner, h.victim, h.bullet.bounces, h.shielded);
       if (now >= this.crateAt && arena.crates.length < 2) {
@@ -168,7 +191,7 @@ export class TanksGame implements GameInstance {
     const frame: TanksFrame = {
       t: r(now - this.startedAt),
       k: [...arena.tanks.values()].map((t) => [t.color, r(t.x), r(t.y), r(t.a * 100), (t.alive ? 1 : 0) | (t.shield ? 2 : 0) | (t.turbo > 0 ? 4 : 0)]),
-      b: arena.bullets.map((b) => [b.id, r(b.x), r(b.y), b.r]),
+      b: arena.bullets.map((b) => [b.id, r(b.x), r(b.y), b.r, arena.tanks.get(b.owner)?.color ?? -1]),
       c: arena.crates.map((c) => [c.x, c.y, TANKS_POWER_LIST.indexOf(c.power)]),
       e: arena.readEvents(),
     };
@@ -176,18 +199,32 @@ export class TanksGame implements GameInstance {
     for (const id of this.ids) this.sendPrivate(id);
   }
 
+  private isBot(id: string) {
+    return id.startsWith("bot:");
+  }
+
   private isOnline(id: string) {
+    if (this.isBot(id)) return true;
     return this.ctx.players().some((p) => p.id === id && p.connected);
   }
 
   private onHit(owner: string, victim: string, bounces: number, shielded: boolean) {
     if (shielded) return this.sendPrivate(victim);
     const self = owner === victim;
-    const killer = this.ids.includes(owner) ? owner : null;
-    this.kills.push({ killer: self ? null : killer, victim, self, bounces });
-    this.stats.get(victim)!.deaths++;
-    if (self) this.stats.get(victim)!.selfKills++;
-    else if (killer) {
+    const killer = this.tankIds.includes(owner) ? owner : null;
+    const kill: TanksKill = { killer: self ? null : killer, victim, self, bounces };
+    // Боти коментують
+    const say = (by: string, lines: string[]) => (kill.quip = { by, text: lines[Math.floor(this.ctx.random() * lines.length)] });
+    if (self && this.isBot(victim)) say(victim, TANKS_BOT_QUIPS.self);
+    else if (killer && this.isBot(killer)) say(killer, TANKS_BOT_QUIPS.kill);
+    else if (this.isBot(victim)) say(victim, TANKS_BOT_QUIPS.died);
+    this.kills.push(kill);
+    const vs = this.stats.get(victim);
+    if (vs) {
+      vs.deaths++;
+      if (self) vs.selfKills++;
+    }
+    if (!self && killer && !this.isBot(killer)) {
       const st = this.stats.get(killer)!;
       st.kills++;
       let pts = TANKS_POINTS.kill;
@@ -215,6 +252,8 @@ export class TanksGame implements GameInstance {
     if (this.phase !== "round" || !this.live || this.lastStandAt !== null) return;
     const alive = this.aliveIds().filter((id) => this.isOnline(id));
     if (alive.length <= 1) this.lastStandAt = this.ctx.now() + TANKS_TIMING.lastStand;
+    // Люди вибули, лишились самі боти — даємо їм ще трохи посваритись і завершуємо
+    else if (!alive.some((id) => !this.isBot(id))) this.lastStandAt = this.ctx.now() + TANKS_TIMING.botsOnly;
   }
 
   private endRound() {
@@ -225,11 +264,13 @@ export class TanksGame implements GameInstance {
     if (survivors.length === 1) {
       winner = survivors[0];
       this.wins.set(winner, (this.wins.get(winner) ?? 0) + 1);
-      this.stats.get(winner)!.wins++;
-      this.ctx.addScore(winner, TANKS_POINTS.win);
-      this.gain(winner, TANKS_POINTS.win);
+      if (!this.isBot(winner)) {
+        this.stats.get(winner)!.wins++;
+        this.ctx.addScore(winner, TANKS_POINTS.win);
+        this.gain(winner, TANKS_POINTS.win);
+      }
     } else
-      for (const id of survivors) {
+      for (const id of survivors.filter((x) => !this.isBot(x))) {
         this.ctx.addScore(id, TANKS_POINTS.survive);
         this.gain(id, TANKS_POINTS.survive);
       }
@@ -284,7 +325,8 @@ export class TanksGame implements GameInstance {
       w: a?.w ?? 0,
       h: a?.h ?? 0,
       walls: this.walls,
-      colors: Object.fromEntries(this.ids.map((id, i) => [id, i])),
+      colors: Object.fromEntries(this.tankIds.map((id, i) => [id, i])),
+      bots: this.bots,
       alive: this.aliveIds(),
       kills: this.kills,
       result: this.result,
