@@ -1,11 +1,13 @@
-// «Паверпоінтер» в адмінці: базовий набір картинок, новий набір, пошук в Openverse,
+// «Паверпоінтер» в адмінці: базовий набір картинок, новий набір, ключ і пошук у Pixabay,
 // позначення й додавання, видалення.
-// Сервер: ADMIN_PASSWORD=test-pass, чиста CONTENT_DB і DATA_DIR; PP_IMAGES_API — справжній Openverse або імітація.
+// Сервер: ADMIN_PASSWORD=test-pass, чиста CONTENT_DB і DATA_DIR; PIXABAY_API — справжній Pixabay або імітація
+// (node e2e/fake-pixabay.cjs, тоді PIXABAY_API=http://127.0.0.1:4599/api). Ключ — PIXABAY_KEY (для імітації — за замовчуванням).
 const { chromium } = require('playwright');
 const S = process.argv[2] ?? require('os').tmpdir();
 const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
 const PASS = process.env.ADMIN_PASSWORD ?? 'test-pass';
 const Q = process.env.QUERY ?? 'goat';
+const KEY = process.env.PIXABAY_KEY ?? 'test-key-0000000000';
 
 (async () => {
   const browser = await chromium.launch();
@@ -25,7 +27,7 @@ const Q = process.env.QUERY ?? 'goat';
 
   // базовий набір картинок
   await page.click('nav button:has-text("Паверпоінтер")');
-  await page.waitForSelector('text=Пошук в Openverse');
+  await page.waitForSelector('text=Пошук картинок');
   await page.waitForTimeout(1200);
   const baseCount = await page.locator('img[src*="/pp/preview/"]').count();
   console.log('BASE IMAGES', baseCount);
@@ -38,6 +40,15 @@ const Q = process.env.QUERY ?? 'goat';
   await page.click('[role=dialog] button:has-text("Створити")');
   await page.waitForSelector('text=Знайдіть картинки');
   await page.click('[data-testid=pp-open-search]');
+  // Ключ Pixabay: спершу хибний (помилка), потім правильний
+  await page.waitForSelector('[data-testid=pp-key-form]');
+  await shot('02a-key');
+  await page.fill('[data-testid=pp-key-input]', 'wrong-key-000000000');
+  await page.click('[data-testid=pp-key-save]');
+  await page.waitForSelector('text=недійсний');
+  await page.fill('[data-testid=pp-key-input]', KEY);
+  await page.click('[data-testid=pp-key-save]');
+  await page.waitForSelector('[data-testid=pp-search-input]');
   await page.fill('[data-testid=pp-search-input]', Q);
   await page.click('[data-testid=pp-search]');
   await page.waitForSelector('[data-testid=pp-result]', { timeout: 30000 });

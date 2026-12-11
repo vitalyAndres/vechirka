@@ -162,7 +162,7 @@ export class ContentStore {
         },
       },
       powerpointer: {
-        description: "Дивні фото в суспільному надбанні / CC0 з Openverse. Додавайте свої через «Пошук в Openverse».",
+        description: "Дивні фото в суспільному надбанні / CC0 з Openverse. Додавайте свої через «Пошук картинок» (Pixabay).",
         fill: (packId, now) => {
           for (const img of bundledImages()) this.insertItem(packId, img, "approved", "seed", `ppimg-${img.id.slice(0, 13)}`, now);
         },
@@ -470,6 +470,20 @@ export class ContentStore {
   }
 
   /** Ідентифікатори всіх картинок «Паверпоінтера» в будь-якому наборі */
+  /** Налаштування адмінки (таблиця meta) */
+  getSetting(key: string): string | null {
+    const row = this.db.prepare("SELECT value FROM meta WHERE key = ?").get(`setting:${key}`) as { value: string } | undefined;
+    return row?.value ?? null;
+  }
+
+  setSetting(key: string, value: string | null) {
+    if (value === null) this.db.prepare("DELETE FROM meta WHERE key = ?").run(`setting:${key}`);
+    else
+      this.db
+        .prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+        .run(`setting:${key}`, value);
+  }
+
   imageIds(): Set<string> {
     const rows = this.db.prepare("SELECT i.data FROM items i JOIN packs p ON p.id = i.pack_id WHERE p.game = 'powerpointer'").all() as Row[];
     return new Set(rows.map((r) => String(JSON.parse(String(r.data)).id)));

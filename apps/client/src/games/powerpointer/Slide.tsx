@@ -26,7 +26,7 @@ export function Photo({ picture, credit = true, className = "" }: { picture: PPP
       />
       {credit && (
         <div className="absolute right-0 bottom-0 max-w-full truncate rounded-tl-lg bg-ink/60 px-2 py-0.5 text-[0.65rem] font-bold text-cream/90">
-          📷 {picture.credit} · Openverse
+          📷 {picture.credit}
         </div>
       )}
     </div>

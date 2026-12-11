@@ -16,39 +16,45 @@ import { fakeContext } from "./fakeContext.ts";
 const BUNDLE = path.resolve(import.meta.dirname, "../assets/pp-images");
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "vk-pp-"));
 
-// ---------- Імітація Openverse ----------
+// ---------- Імітація Pixabay ----------
 
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(5000, 7)]);
-const uuid = (n: number) => `${String(n).padStart(8, "0")}-0000-4000-8000-000000000000`;
+const KEY = "12345-goodkey0000000000";
 let mode: "ok" | "busy" | "down" = "ok";
 let lastQuery: URLSearchParams | null = null;
+let apiCalls = 0;
+let origin = "";
+const hit = (n: number, q: string) => ({
+  id: n,
+  pageURL: `https://pixabay.com/photos/${n}/`,
+  tags: `${q}, tag ${n}`,
+  webformatURL: `${origin}/img/${n}.jpg`,
+  imageWidth: 640,
+  imageHeight: 480,
+  user: `автор ${n}`,
+});
 const fake = http.createServer((req, res) => {
   const url = new URL(req.url!, "http://x");
-  if (mode === "busy") return void res.writeHead(429, { "retry-after": "42" }).end();
+  const img = url.pathname.match(/^\/img\/(\d+)\.jpg$/);
+  if (img) return void (img[1] === "13" ? res.writeHead(404).end() : res.writeHead(200, { "content-type": "image/jpeg" }).end(JPEG));
+  if (url.pathname !== "/api/") return void res.writeHead(404).end();
+  apiCalls++;
+  if (mode === "busy") return void res.writeHead(429, { "x-ratelimit-reset": "42" }).end("Too many");
   if (mode === "down") return void res.writeHead(503).end();
-  const thumb = url.pathname.match(/^\/v1\/images\/([0-9a-f-]{36})\/thumb\/$/);
-  if (thumb) return void (thumb[1] === uuid(13) ? res.writeHead(424).end() : res.writeHead(200, { "content-type": "image/jpeg" }).end(JPEG));
-  if (url.pathname === "/v1/images/") {
-    lastQuery = url.searchParams;
-    const page = Number(url.searchParams.get("page"));
-    const results = Array.from({ length: 4 }, (_, i) => ({
-      id: uuid(page * 10 + i),
-      title: `${url.searchParams.get("q")} ${i}`,
-      creator: `автор ${i}`,
-      license: "by-sa",
-      license_version: "2.0",
-      source: "flickr",
-      foreign_landing_url: `https://example.org/${i}`,
-      mature: i === 3,
-      width: 800,
-      height: 600,
-    }));
-    return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ results, page_count: 5, result_count: 100 }));
-  }
-  res.writeHead(404).end();
+  if (url.searchParams.get("key") !== KEY) return void res.writeHead(400).end("[ERROR 400] Invalid or missing API key");
+  const json = (o: unknown) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(o));
+  const id = url.searchParams.get("id");
+  if (id) return void json({ total: 1, totalHits: 1, hits: [hit(Number(id), "by id")] });
+  lastQuery = url.searchParams;
+  const page = Number(url.searchParams.get("page"));
+  if (page > 5) return void res.writeHead(400).end('[ERROR 400] "page" is out of valid range.');
+  const q = url.searchParams.get("q") ?? "";
+  json({ total: 1000, totalHits: 100, hits: Array.from({ length: 4 }, (_, i) => hit(page * 10 + i, q)) });
 });
 await new Promise<void>((r) => fake.listen(0, "127.0.0.1", r));
-process.env.PP_IMAGES_API = `http://127.0.0.1:${(fake.address() as AddressInfo).port}/v1`;
+origin = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
+process.env.PIXABAY_API = `${origin}/api`;
+delete process.env.PIXABAY_API_KEY;
 
 // ---------- Адмінка ----------
 
@@ -86,6 +92,9 @@ test("вбудований набір: фото в суспільному над
   }
   assert.equal(ppLicenseLabel("by-nc-sa", "2.0"), "CC BY-NC-SA 2.0");
   assert.equal(ppCredit({ creator: "", license: "pdm", licenseVersion: "", source: "wikimedia" }), "автор невідомий · суспільне надбання · wikimedia");
+  assert.equal(ppLicenseLabel("pixabay"), "ліцензія Pixabay");
+  assert.ok(CONTENT_SPECS.powerpointer.validate({ id: "px-12345", license: "pixabay" }).ok);
+  assert.ok(!CONTENT_SPECS.powerpointer.validate({ id: "px-1a", license: "pixabay" }).ok);
 });
 
 test("сховище: базовий набір картинок створюється один раз і йде в гру", () => {
@@ -96,38 +105,78 @@ test("сховище: базовий набір картинок створює�
   assert.equal(store.imageIds().size, bundledImages().length);
 });
 
-test("адмінка: пошук в Openverse, позначка «вже є», додавання вибраних з файлами, видалення прибирає файли", async () => {
+test("адмінка: без ключа Pixabay пошуку немає; хибний ключ не зберігається, правильний — так", async () => {
   mode = "ok";
   resetImageCaches();
   assert.equal((await call("/pp/search?q=goat")).status, 401, "без входу не можна");
   await call("/login", { json: { password: "секрет" } });
+  assert.deepEqual((await call("/pp/key")).body, { configured: false, fromEnv: false });
+  const none = await call("/pp/search?q=goat");
+  assert.equal(none.status, 400);
+  assert.match(none.body.error, /ключ Pixabay/);
+  const bad = await call("/pp/key", { json: { key: "99999-wrongkey00000000" } });
+  assert.equal(bad.status, 400);
+  assert.match(bad.body.error, /недійсний/);
+  assert.equal((await call("/pp/key", { json: { key: "не ключ" } })).status, 400);
+  assert.deepEqual((await call("/pp/key")).body, { configured: false, fromEnv: false });
+  assert.deepEqual((await call("/pp/key", { json: { key: KEY } })).body, { configured: true, fromEnv: false });
+  assert.equal(store.getSetting("pixabay_key"), KEY);
+  assert.ok(!JSON.stringify((await call("/pp/key")).body).includes(KEY), "ключ на клієнт не віддаємо");
+  // Ключ зі змінної середовища важливіший і в адмінці не змінюється
+  process.env.PIXABAY_API_KEY = "env-key-000000000000";
+  assert.deepEqual((await call("/pp/key")).body, { configured: true, fromEnv: true });
+  assert.equal((await call("/pp/key", { json: { key: KEY } })).status, 400);
+  delete process.env.PIXABAY_API_KEY;
+});
 
-  const found = await call("/pp/search?q=goat&page=2&free=1");
+test("адмінка: пошук у Pixabay, кеш, позначка «вже є», додавання з файлами, видалення прибирає файли", async () => {
+  mode = "ok";
+  resetImageCaches();
+  const found = await call("/pp/search?q=goat&page=2");
   assert.equal(found.status, 200);
-  assert.equal(lastQuery?.get("license"), "cc0,pdm", "лише вільні ліцензії");
-  assert.equal(lastQuery?.get("mature"), "false");
+  assert.equal(lastQuery?.get("safesearch"), "true");
+  assert.equal(lastQuery?.get("image_type"), "photo");
+  assert.equal(lastQuery?.get("lang"), "en");
+  assert.equal(found.body.pageCount, 5);
   const results = found.body.results as (PPImageData & { inLibrary: boolean })[];
-  assert.equal(results.length, 3, "«дорослі» відкинуто");
+  assert.equal(results.length, 4);
   assert.deepEqual(
-    { id: results[0].id, license: results[0].license, licenseVersion: results[0].licenseVersion, url: results[0].url, inLibrary: results[0].inLibrary },
-    { id: uuid(20), license: "by-sa", licenseVersion: "2.0", url: "https://example.org/0", inLibrary: false },
+    { id: results[0].id, license: results[0].license, source: results[0].source, url: results[0].url, creator: results[0].creator, inLibrary: results[0].inLibrary },
+    { id: "px-20", license: "pixabay", source: "pixabay", url: "https://pixabay.com/photos/20/", creator: "автор 20", inLibrary: false },
   );
+  assert.equal(ppCredit(results[0]), "автор 20 · ліцензія Pixabay · pixabay");
 
-  const preview = await call(`/pp/preview/${uuid(21)}`);
+  // Однаковий запит — з кешу (Pixabay просить кешувати добу)
+  const calls = apiCalls;
+  await call("/pp/search?q=goat&page=2");
+  assert.equal(apiCalls, calls);
+  // Кирилиця — мовою з підтримкою; сторінка за межами — порожньо
+  await call("/pp/search?q=клоун");
+  assert.equal(lastQuery?.get("lang"), "ru");
+  const far = await call("/pp/search?q=goat&page=9");
+  assert.deepEqual(far.body.results, []);
+
+  const preview = await call(`/pp/preview/${results[1].id}`);
   assert.equal(preview.status, 200);
   assert.equal((preview.body as Buffer).length, JPEG.length);
+  assert.equal((await call("/pp/preview/px-abc")).status, 404);
 
   const pack = (await call("/packs", { json: { game: "powerpointer", title: "Мої кози" } })).body;
-  const failing = { ...results[0], id: uuid(13) };
+  const failing = { ...results[0], id: "px-13" };
   const report = await call(`/packs/${pack.id}/pp-images`, { json: { images: [...results, results[0], failing, { id: "../../etc" }] } });
-  assert.deepEqual(report.body, { added: 3, duplicates: 1, failed: 2 });
+  assert.deepEqual(report.body, { added: 4, duplicates: 1, failed: 2 });
   for (const r of results) assert.ok(fs.existsSync(path.join(imageDir(), `${r.id}.jpg`)), "файл на диску");
+
+  // Після перезапуску (кеш порожній) адресу картинки знаходимо за id
+  resetImageCaches();
+  const late = await call(`/packs/${pack.id}/pp-images`, { json: { images: [{ ...results[0], id: "px-777" }] } });
+  assert.deepEqual(late.body, { added: 1, duplicates: 0, failed: 0 });
 
   const again = await call("/pp/search?q=goat&page=2");
   assert.ok((again.body.results as { inLibrary: boolean }[]).every((r) => r.inLibrary), "уже в бібліотеці");
 
   // CSV і ШІ для картинок — ні
-  assert.equal((await call(`/packs/${pack.id}/import`, { json: { csv: "id\n" + uuid(1) } })).status, 400);
+  assert.equal((await call(`/packs/${pack.id}/import`, { json: { csv: "id\npx-1" } })).status, 400);
 
   // Видалили картинку — файл прибрано; видалили набір — теж
   const items = (await call(`/packs/${pack.id}/items`)).body as { id: string; data: PPImageData }[];
@@ -139,7 +188,8 @@ test("адмінка: пошук в Openverse, позначка «вже є», �
   assert.equal(store.imageIds().size, bundledImages().length, "базовий набір не чіпали");
 });
 
-test("адмінка: Openverse зайнятий чи лежить — зрозуміла помилка", async () => {
+test("адмінка: Pixabay зайнятий чи лежить — зрозуміла помилка", async () => {
+  resetImageCaches();
   mode = "busy";
   const busy = await call("/pp/search?q=cat");
   assert.equal(busy.status, 502);

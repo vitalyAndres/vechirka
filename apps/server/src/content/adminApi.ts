@@ -1,10 +1,10 @@
 import express, { type Request, type Response } from "express";
-import { CONTENT_SPECS, GAMES, GENERATE_MAX, toList, type GenerateReport, type ItemStatus, type PPAddReport } from "@vechirka/shared";
+import { CONTENT_SPECS, GAMES, GENERATE_MAX, toList, type GenerateReport, type ItemStatus, type PPAddReport, type PPKeyState } from "@vechirka/shared";
 import type { ContentStore } from "./store.ts";
 import { AdminAuth } from "./auth.ts";
 import { parseCsv, rowsToRecords, toCsv } from "./csv.ts";
 import { AiError, aiConfigured, claudeGenerator, type DraftGenerator } from "./ai.ts";
-import { OpenverseError, previewRoute, pruneImages, saveImage, searchOpenverse } from "../games/powerpointer/images.ts";
+import { ImageSearchError, checkKey, previewRoute, pruneImages, saveImage, searchImages } from "../games/powerpointer/images.ts";
 
 const STATUSES: ItemStatus[] = ["draft", "approved"];
 const str = (v: unknown, max = 500) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -121,7 +121,7 @@ export function adminRouter({ store, password, generate = claudeGenerator }: Adm
   r.post("/packs/:id/import", (req, res) => {
     const pack = packOr404(req, res);
     if (!pack) return;
-    if (CONTENT_SPECS[pack.game].media) return res.status(400).json({ error: "Картинки додаються через пошук в Openverse" });
+    if (CONTENT_SPECS[pack.game].media) return res.status(400).json({ error: "Картинки додаються через пошук картинок" });
     const text = typeof req.body.csv === "string" ? req.body.csv : "";
     if (!text.trim()) return res.status(400).json({ error: "Порожній файл" });
     const spec = CONTENT_SPECS[pack.game];
@@ -156,7 +156,7 @@ export function adminRouter({ store, password, generate = claudeGenerator }: Adm
   r.post("/packs/:id/generate", async (req, res) => {
     const pack = packOr404(req, res);
     if (!pack) return;
-    if (CONTENT_SPECS[pack.game].media) return res.status(400).json({ error: "Картинки додаються через пошук в Openverse" });
+    if (CONTENT_SPECS[pack.game].media) return res.status(400).json({ error: "Картинки додаються через пошук картинок" });
     const count = Math.max(1, Math.min(GENERATE_MAX, Number(req.body.count) || 10));
     const kind = ["duel", "showdown", "mix"].includes(req.body.kind) ? req.body.kind : "mix";
     try {
@@ -183,23 +183,48 @@ export function adminRouter({ store, password, generate = claudeGenerator }: Adm
     }
   });
 
-  // ---------- Картинки «Паверпоінтера»: пошук в Openverse ----------
+  // ---------- Картинки «Паверпоінтера»: пошук у Pixabay ----------
+
+  const pixabayKey = () => process.env.PIXABAY_API_KEY?.trim() || store.getSetting("pixabay_key");
+  const keyState = (): PPKeyState => ({ configured: !!pixabayKey(), fromEnv: !!process.env.PIXABAY_API_KEY?.trim() });
+
+  r.get("/pp/key", (_req, res) => res.json(keyState()));
+
+  r.post("/pp/key", async (req, res) => {
+    if (keyState().fromEnv) return res.status(400).json({ error: "Ключ задано змінною PIXABAY_API_KEY на сервері" });
+    const key = str(req.body?.key, 100);
+    if (!key) {
+      store.setSetting("pixabay_key", null);
+      return res.json(keyState());
+    }
+    if (!/^[0-9a-zA-Z-]{10,60}$/.test(key)) return res.status(400).json({ error: "Це не схоже на ключ Pixabay" });
+    try {
+      await checkKey(key);
+    } catch (e) {
+      if (e instanceof ImageSearchError) return res.status(400).json({ error: e.message });
+      throw e;
+    }
+    store.setSetting("pixabay_key", key);
+    res.json(keyState());
+  });
 
   r.get("/pp/search", async (req, res) => {
     const q = str(req.query.q, 100);
     if (!q) return res.status(400).json({ error: "Введіть, що шукати" });
-    const page = Math.max(1, Math.min(50, Number(req.query.page) || 1));
+    const key = pixabayKey();
+    if (!key) return res.status(400).json({ error: "Спершу додайте ключ Pixabay" });
+    const page = Math.max(1, Math.min(25, Number(req.query.page) || 1));
     try {
       const ids = store.imageIds();
-      res.json(await searchOpenverse(q, page, req.query.free === "1", (id) => ids.has(id)));
+      res.json(await searchImages(key, q, page, (id) => ids.has(id)));
     } catch (e) {
-      if (e instanceof OpenverseError) return res.status(502).json({ error: e.message });
-      console.error("Пошук в Openverse:", e);
+      if (e instanceof ImageSearchError) return res.status(502).json({ error: e.message });
+      console.error("Пошук картинок:", e);
       res.status(500).json({ error: "Не вдалося виконати пошук" });
     }
   });
 
-  r.get("/pp/preview/:id", previewRoute);
+  r.get("/pp/preview/:id", previewRoute(pixabayKey));
 
   r.post("/packs/:id/pp-images", async (req, res) => {
     const pack = packOr404(req, res);
@@ -219,7 +244,7 @@ export function adminRouter({ store, password, generate = claudeGenerator }: Adm
         report.duplicates++;
         continue;
       }
-      if (!(await saveImage(v.data.id))) {
+      if (!(await saveImage(pixabayKey(), v.data.id))) {
         report.failed++;
         continue;
       }

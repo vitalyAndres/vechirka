@@ -104,7 +104,7 @@ export function PackPanel({
         {spec.media ? (
           <>
             <button className="btn-sm bg-sun text-ink" onClick={() => setDialog({ kind: "images" })} data-testid="pp-open-search">
-              🔎 Пошук в Openverse
+              🔎 Пошук картинок (Pixabay)
             </button>
             <a className="btn-sm bg-night-3" href={adminApi.exportUrl(pack.id)} download>
               📤 Список авторів (CSV)
@@ -185,7 +185,7 @@ export function PackPanel({
           <span className="text-4xl">🫙</span>
           {items.length === 0
             ? spec.media
-              ? "Порожньо. Знайдіть картинки через «Пошук в Openverse»."
+              ? "Порожньо. Знайдіть картинки через «Пошук картинок»."
               : "Порожньо. Додайте вручну, імпортуйте CSV або згенеруйте з ШІ."
             : "Нічого не знайдено."}
         </div>
@@ -215,7 +215,7 @@ export function PackPanel({
                 <div className="min-w-0 flex-1">
                   <ItemPreview game={pack.game} item={it} />
                   <div className="mt-1 text-xs text-cream/40">
-                    {it.status === "draft" ? "📝 чернетка" : "✅ схвалено"} · {spec.media && it.source === "manual" ? "з Openverse" : (SOURCES[it.source] ?? it.source)}
+                    {it.status === "draft" ? "📝 чернетка" : "✅ схвалено"} · {spec.media && it.source === "manual" ? (String(it.data.id).startsWith("px-") ? "з Pixabay" : "з Openverse") : (SOURCES[it.source] ?? it.source)}
                   </div>
                 </div>
                 <div className="flex shrink-0 gap-1">

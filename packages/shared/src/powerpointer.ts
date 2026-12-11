@@ -23,25 +23,28 @@ export type PPPicture = { type: "photo"; id: string; title: string; credit: stri
 /** Шлях до картинки на сервері гри */
 export const ppImagePath = (id: string) => `/pp-img/${id}`;
 
-/** Ідентифікатор картинки Openverse (UUID) */
-export const PP_IMAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** Ідентифікатор картинки: px-123 — з Pixabay; UUID — з Openverse (вбудований набір і додані раніше) */
+export const PP_IMAGE_ID = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|px-[0-9]{1,12})$/;
+
+/** Картинка з Pixabay */
+export const ppFromPixabay = (id: string) => id.startsWith("px-");
 
 /** Картинка в наборі адмінки: файл лежить на сервері, тут — опис і авторство */
 export interface PPImageData {
-  /** Ідентифікатор в Openverse */
+  /** Ідентифікатор картинки (див. PP_IMAGE_ID) */
   id: string;
   title: string;
   creator: string;
-  /** cc0, pdm, by, by-sa, by-nc… */
+  /** pixabay, cc0, pdm, by, by-sa, by-nc… */
   license: string;
   licenseVersion: string;
-  /** flickr, wikimedia… */
+  /** pixabay, flickr, wikimedia… */
   source: string;
   /** Сторінка оригіналу */
   url: string;
 }
 
-/** Результат пошуку в Openverse для адмінки */
+/** Результат пошуку картинок (Pixabay) для адмінки */
 export interface PPSearchResult extends PPImageData {
   width: number | null;
   height: number | null;
@@ -56,6 +59,13 @@ export interface PPSearchPage {
   total: number;
 }
 
+/** Стан ключа Pixabay в адмінці (сам ключ на клієнт не віддаємо) */
+export interface PPKeyState {
+  configured: boolean;
+  /** Ключ заданий змінною середовища PIXABAY_API_KEY — в адмінці його не змінити */
+  fromEnv: boolean;
+}
+
 export interface PPAddReport {
   added: number;
   duplicates: number;
@@ -67,6 +77,7 @@ export function ppLicenseLabel(license: string, version?: string | null) {
   const l = license.toLowerCase();
   if (l === "pdm") return "суспільне надбання";
   if (l === "cc0") return "CC0";
+  if (l === "pixabay") return "ліцензія Pixabay";
   return `CC ${l.toUpperCase()}${version ? ` ${version}` : ""}`;
 }
 

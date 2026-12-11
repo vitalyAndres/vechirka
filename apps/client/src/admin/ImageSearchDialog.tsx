@@ -1,10 +1,10 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { motion } from "framer-motion";
-import { ppCredit, type PackView, type PPAddReport, type PPImageData, type PPSearchResult } from "@vechirka/shared";
+import { ppCredit, type PackView, type PPAddReport, type PPImageData, type PPKeyState, type PPSearchResult } from "@vechirka/shared";
 import { adminApi } from "./api";
 import { ErrorBox, Modal } from "./Modal";
 
-/** Підказки для пошуку: англійською Openverse знаходить набагато більше */
+/** Підказки для пошуку: англійською Pixabay знаходить набагато більше */
 const IDEAS = [
   "taxidermy", "garden gnome", "mannequin", "rubber chicken", "goat", "llama", "clown", "creepy doll",
   "vintage advertisement", "scarecrow", "inflatable", "strange sculpture", "mascot costume", "victorian photograph",
@@ -21,10 +21,11 @@ const pick = ({ id, title, creator, license, licenseVersion, source, url }: PPSe
   url,
 });
 
-/** Пошук картинок у відкритій бібліотеці Openverse: позначте придатні — і вони підуть у набір */
+/** Пошук картинок у фотобанку Pixabay: позначте придатні — і вони підуть у набір */
 export function ImageSearchDialog({ pack, onClose, onDone }: { pack: PackView; onClose: () => void; onDone: (r: PPAddReport) => void }) {
   const [q, setQ] = useState("");
-  const [free, setFree] = useState(false);
+  const [key, setKey] = useState<PPKeyState | null>(null);
+  const [editKey, setEditKey] = useState(false);
   const [results, setResults] = useState<PPSearchResult[] | null>(null);
   const [page, setPage] = useState(1);
   const [pageCount, setPageCount] = useState(0);
@@ -32,7 +33,14 @@ export function ImageSearchDialog({ pack, onClose, onDone }: { pack: PackView; o
   const [chosen, setChosen] = useState<Map<string, PPImageData>>(new Map());
   const [busy, setBusy] = useState<"search" | "more" | "add" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const lastQuery = useRef({ q: "", free: false });
+  const lastQuery = useRef({ q: "" });
+
+  useEffect(() => {
+    adminApi
+      .ppKey()
+      .then(setKey)
+      .catch((e) => setError((e as Error).message));
+  }, []);
 
   async function search(query: string, p: number) {
     const text = query.trim();
@@ -40,8 +48,8 @@ export function ImageSearchDialog({ pack, onClose, onDone }: { pack: PackView; o
     setBusy(p === 1 ? "search" : "more");
     setError(null);
     try {
-      const r = await adminApi.ppSearch(text, p, free);
-      lastQuery.current = { q: text, free };
+      const r = await adminApi.ppSearch(text, p);
+      lastQuery.current = { q: text };
       setResults((prev) => (p === 1 ? r.results : [...(prev ?? []), ...r.results.filter((x) => !prev?.some((y) => y.id === x.id))]));
       setPage(p);
       setPageCount(r.pageCount);
@@ -80,9 +88,29 @@ export function ImageSearchDialog({ pack, onClose, onDone }: { pack: PackView; o
   return (
     <Modal title={`🔎 Картинки для «${pack.title}»`} onClose={busy === "add" ? () => {} : onClose} wide>
       <p className="text-sm text-cream/75">
-        Пошук у відкритій бібліотеці <b>Openverse</b> (Wikimedia Commons, Flickr, музеї; Creative Commons і суспільне надбання). Позначте
-        картинки, про які смішно розповідати, — у грі асистент обиратиме лише з відібраних. Англійською знаходиться значно більше.
+        Фото з фотобанку{" "}
+        <a href="https://pixabay.com/" target="_blank" rel="noreferrer" className="font-black text-sun underline">
+          Pixabay
+        </a>{" "}
+        (ліцензія Pixabay: безкоштовно, без обов'язкового зазначення автора). Позначте картинки, про які смішно розповідати, — у грі
+        асистент обиратиме лише з відібраних. Англійською знаходиться значно більше.
+        {key?.configured && !key.fromEnv && !editKey && (
+          <button type="button" className="ml-2 text-xs font-bold text-cream/50 underline hover:text-cream" onClick={() => setEditKey(true)}>
+            🔑 змінити ключ
+          </button>
+        )}
       </p>
+      {key && (!key.configured || editKey) ? (
+        <KeySetup
+          state={key}
+          onSaved={(k) => {
+            setKey(k);
+            setEditKey(false);
+          }}
+          onCancel={key.configured ? () => setEditKey(false) : undefined}
+        />
+      ) : (
+      <>
       <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
         <input
           className="field min-w-0 flex-1"
@@ -98,10 +126,6 @@ export function ImageSearchDialog({ pack, onClose, onDone }: { pack: PackView; o
         </button>
       </form>
       <div className="flex flex-wrap items-center gap-1.5">
-        <label className="mr-2 flex items-center gap-1.5 text-sm font-bold">
-          <input type="checkbox" checked={free} onChange={(e) => setFree(e.target.checked)} />
-          Лише суспільне надбання й CC0
-        </label>
         {IDEAS.map((idea) => (
           <button
             key={idea}
@@ -117,6 +141,9 @@ export function ImageSearchDialog({ pack, onClose, onDone }: { pack: PackView; o
         ))}
       </div>
 
+      </>
+      )}
+
       <ErrorBox error={error} />
 
       {results !== null &&
@@ -125,7 +152,7 @@ export function ImageSearchDialog({ pack, onClose, onDone }: { pack: PackView; o
         ) : (
           <>
             <div className="text-xs text-cream/50">
-              Знайдено {total > results.length ? `понад ${total}` : results.length} · клацніть, щоб позначити
+              Знайдено {total >= 500 ? "понад 500" : Math.max(total, results.length)} · клацніть, щоб позначити
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {results.map((r) => {
@@ -179,5 +206,68 @@ export function ImageSearchDialog({ pack, onClose, onDone }: { pack: PackView; o
         </button>
       </div>
     </Modal>
+  );
+}
+
+/** Ключ Pixabay: безкоштовний, зберігається на сервері (на клієнт не повертається) */
+function KeySetup({ state, onSaved, onCancel }: { state: PPKeyState; onSaved: (k: PPKeyState) => void; onCancel?: () => void }) {
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      onSaved(await adminApi.ppSetKey(value.trim()));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="flex flex-col gap-3 rounded-2xl border-2 border-dashed border-sun/40 p-4" data-testid="pp-key-form">
+      <div className="font-display text-xl font-black">🔑 {state.configured ? "Новий ключ Pixabay" : "Потрібен ключ Pixabay"}</div>
+      <ol className="list-decimal pl-5 text-sm text-cream/80">
+        <li>
+          Зареєструйтеся безкоштовно на{" "}
+          <a href="https://pixabay.com/accounts/register/" target="_blank" rel="noreferrer" className="font-bold text-sun underline">
+            pixabay.com
+          </a>
+          .
+        </li>
+        <li>
+          Відкрийте{" "}
+          <a href="https://pixabay.com/api/docs/" target="_blank" rel="noreferrer" className="font-bold text-sun underline">
+            документацію API
+          </a>{" "}
+          — у розділі «Parameters» біля поля <b>key</b> буде ваш ключ.
+        </li>
+        <li>Вставте його сюди. Ключ зберігається лише на сервері гри.</li>
+      </ol>
+      <div className="flex flex-wrap gap-2">
+        <input
+          className="field min-w-0 flex-1 font-mono"
+          autoFocus
+          maxLength={100}
+          placeholder="12345678-abcdef0123456789abcdef012"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          data-testid="pp-key-input"
+        />
+        <button className="btn-sm bg-sun text-ink" disabled={!value.trim() || busy} data-testid="pp-key-save">
+          {busy ? "Перевіряю…" : "Зберегти"}
+        </button>
+        {onCancel && (
+          <button type="button" className="btn-sm bg-night-3" onClick={onCancel}>
+            Скасувати
+          </button>
+        )}
+      </div>
+      <ErrorBox error={error} />
+    </form>
   );
 }
