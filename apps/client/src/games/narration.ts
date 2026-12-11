@@ -23,6 +23,8 @@ import {
   type ShPublic,
   type TelPublic,
   type TanksPublic,
+  type PbPublic,
+  PB_MODES,
   EMOJI_KINDS,
   WISDOM_SAGES,
   type WisdomPublic,
@@ -746,6 +748,43 @@ export function tanksLine(g: TanksPublic, byId: Names): Line | null {
       if (r.survivors.length) return { key, text: `Час вийшов! Вижили: ${list(byId, r.survivors)}.` };
       return { key, text: "Ніхто не вижив. Рикошети не мають друзів." };
     }
+    default:
+      return null;
+  }
+}
+
+// ---------- «Пінбол на двох-чотирьох» ----------
+
+export function pinballLine(g: PbPublic, byId: Names): Line | null {
+  switch (g.phase) {
+    case "intro":
+      return { key: "intro", text: "Пінбол! Внизу поля в кожного свій сектор із двома фліперами. Тримайте кульку в грі й засвічуйте вогники." };
+    case "vote":
+      return { key: "vote", text: "Обирайте режим на телефонах: разом чи кожен за себе?" };
+    case "play": {
+      if (!g.live) return g.mode ? { key: "mode", text: `Режим: ${PB_MODES[g.mode].title.toLowerCase()}! Три, два, один…` } : null;
+      const n = g.notes[g.notes.length - 1];
+      if (!n) return null;
+      const key = `note-${n.id}`;
+      const who = name(byId, n.who);
+      switch (n.kind) {
+        case "drain":
+          return g.mode === "coop"
+            ? { key, text: g.balls > 0 ? pick([`Ой! Кулька пропала в секторі: ${who}.`, "Мінус кулька! Множник згорів."]) : "Остання кулька…" }
+            : { key, text: pick([`${who} втрачає життя!`, `Діра в секторі: ${who}!`]) };
+        case "multiball":
+          return { key, text: "Мультибол!" };
+        case "out":
+          return { key, text: `${who} вибуває!` };
+        case "save":
+          return { key, text: pick(["Страховка!", "Пощастило — кулька повертається."]) };
+        default:
+          return null;
+      }
+    }
+    case "over":
+      if (g.mode === "coop") return { key: "over", text: `Гру завершено! Командний рахунок: ${g.team}.` };
+      return { key: "over", text: g.result?.winner ? `Перемога: ${name(byId, g.result.winner)}!` : "Гру завершено!" };
     default:
       return null;
   }

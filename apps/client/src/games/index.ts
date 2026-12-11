@@ -37,6 +37,8 @@ import { TelephoneHost } from "./telephone/TelephoneHost";
 import { TelephonePlayer } from "./telephone/TelephonePlayer";
 import { TanksHost } from "./tanks/TanksHost";
 import { TanksPlayer } from "./tanks/TanksPlayer";
+import { PinballHost } from "./pinball/PinballHost";
+import { PinballPlayer } from "./pinball/PinballPlayer";
 
 export const GAME_VIEWS: Record<string, GameViews> = {
   bluff: { Host: BluffHost, Player: BluffPlayer },
@@ -58,4 +60,5 @@ export const GAME_VIEWS: Record<string, GameViews> = {
   shproter: { Host: ShproterHost, Player: ShproterPlayer },
   telephone: { Host: TelephoneHost, Player: TelephonePlayer },
   tanks: { Host: TanksHost, Player: TanksPlayer },
+  pinball: { Host: PinballHost, Player: PinballPlayer },
 };
