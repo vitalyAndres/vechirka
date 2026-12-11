@@ -230,6 +230,18 @@ export const GAMES: GameInfo[] = [
     available: true,
     emoji: "📞",
   },
+  {
+    id: "tanks",
+    title: "Танчики з рикошетами",
+    tagline: "Лабіринт, танки й снаряди, що відбиваються від стін",
+    description:
+      "Вид зверху на лабіринт, кожен керує танком з телефона: джойстик і кнопка «Вогонь!». Снаряди відбиваються від стін і влучають у будь-кого — і в автора теж. Раунди по пів хвилини, у лабіринті — дріб, ядра, щити й турбо. Хто останній вижив — той і переміг.",
+    minPlayers: 2,
+    maxPlayers: 8,
+    minutes: 6,
+    available: true,
+    emoji: "🪖",
+  },
 ];
 
 export function getGame(id: string): GameInfo | undefined {

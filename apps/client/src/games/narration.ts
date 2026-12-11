@@ -22,6 +22,7 @@ import {
   type PPPublic,
   type ShPublic,
   type TelPublic,
+  type TanksPublic,
   EMOJI_KINDS,
   WISDOM_SAGES,
   type WisdomPublic,
@@ -710,6 +711,37 @@ export function telephoneLine(g: TelPublic, byId: Names): Line | null {
     }
     case "final":
       return { key: "final", text: "Ось і все! Дякуємо художникам і тлумачам." };
+    default:
+      return null;
+  }
+}
+
+// ---------- «Танчики з рикошетами» ----------
+
+export function tanksLine(g: TanksPublic, byId: Names): Line | null {
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: "Танчики з рикошетами! Джойстик веде танк, кнопка стріляє. Снаряди відскакують від стін, тож стережіться власних. Останній живий виграє раунд.",
+      };
+    case "round": {
+      if (!g.live) return { key: `ready-${g.round}`, text: g.round === g.rounds ? "Останній раунд! На позиції!" : pick([`Раунд ${g.round}. На позиції!`, `Раунд ${g.round}! Заряджай!`]) };
+      const k = g.kills[g.kills.length - 1];
+      if (!k) return null;
+      const key = `kill-${g.round}-${g.kills.length}`;
+      if (k.self) return { key, text: pick([`Ой! ${name(byId, k.victim)} — власним снарядом!`, "Рикошет повернувся додому!", `${name(byId, k.victim)}, це був твій снаряд!`]) };
+      if (k.bounces >= 2) return { key, text: pick([`Рикошет! ${name(byId, k.killer)} влучає через стіни!`, `Яка траєкторія! Влучає ${name(byId, k.killer)}.`]) };
+      return null;
+    }
+    case "roundEnd": {
+      const r = g.result;
+      if (!r) return null;
+      const key = `end-${g.round}`;
+      if (r.winner) return { key, text: pick([`Раунд за ${name(byId, r.winner)}!`, `${name(byId, r.winner)} — останній танк на полі!`]) };
+      if (r.survivors.length) return { key, text: `Час вийшов! Вижили: ${list(byId, r.survivors)}.` };
+      return { key, text: "Ніхто не вижив. Рикошети не мають друзів." };
+    }
     default:
       return null;
   }

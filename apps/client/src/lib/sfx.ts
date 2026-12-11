@@ -127,6 +127,28 @@ export const sfx = {
     tone({ freq: 277, dur: 1.1, type: "sawtooth", vol: 0.08 });
     tone({ freq: 330, dur: 1.1, type: "square", vol: 0.05 });
   },
+  /** Танк вистрілив */
+  shot: () => {
+    noise(0.08, 0.18, 0, 700);
+    tone({ freq: 210, to: 90, dur: 0.1, type: "square", vol: 0.08 });
+  },
+  /** Снаряд відбився від стіни */
+  ricochet: () => tone({ freq: 1500 + Math.random() * 600, to: 900, dur: 0.05, type: "triangle", vol: 0.05 }),
+  /** Танк підбито */
+  boom: () => {
+    noise(0.6, 0.4, 0, 260);
+    noise(0.35, 0.25, 0.04, 900);
+    tone({ freq: 120, to: 40, dur: 0.5, type: "sawtooth", vol: 0.15 });
+  },
+  /** Щит вберіг */
+  shieldHit: () => {
+    tone({ freq: 1320, to: 660, dur: 0.25, type: "sine", vol: 0.15 });
+    tone({ freq: 990, dur: 0.2, type: "triangle", vol: 0.08, delay: 0.05 });
+  },
+  /** Підібрано бонус */
+  pickup: () => {
+    [660, 880, 1320].forEach((f, i) => tone({ freq: f, dur: 0.12, type: "triangle", vol: 0.15, delay: i * 0.06 }));
+  },
   reaction: () => tone({ freq: 900 + Math.random() * 500, dur: 0.06, type: "sine", vol: 0.08 }),
 };
 
