@@ -222,7 +222,28 @@ function setFieldValue(el: HTMLInputElement | HTMLTextAreaElement, value: string
  * Пакість у мить дотику дзьоба. Повертає вкрадене (для дзьоба), якщо щось вкрадено.
  * Ігри можуть і самі відреагувати: подія "vk-alb" на window з act у detail.
  */
-function applyFx(act: AlbAct): string | null {
+/** Куди дзьобати: для полів — випадкове заповнене, щоб дзьоб і пакість влучили в одне й те саме місце */
+function pickTarget(act: AlbAct): Element | null {
+  if (!act.el) return null;
+  const all = [...document.querySelectorAll(`[data-alb="${CSS.escape(act.el)}"]`)];
+  if (act.fx !== "word" && act.fx !== "digit") return all[0] ?? null;
+  const fields = all.filter((f): f is HTMLInputElement | HTMLTextAreaElement => "value" in f);
+  const filled = fields.filter((f) => f.value.trim());
+  const base = filled.length ? filled : fields;
+  // Лише ті, що видно: не за краєм екрана і не під липкою кнопкою
+  const seen = base.filter((f) => {
+    const r = f.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > innerHeight || r.width === 0) return false;
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!hit && (hit === f || f.contains(hit));
+  });
+  const pool = seen.length ? seen : base;
+  const pick = pool[Math.floor(Math.random() * pool.length)] ?? all[0] ?? null;
+  if (pick && !seen.includes(pick as HTMLInputElement)) pick.scrollIntoView({ block: "center" });
+  return pick;
+}
+
+function applyFx(act: AlbAct, target: Element | null): string | null {
   window.dispatchEvent(new CustomEvent("vk-alb", { detail: act }));
   if (!act.fx || !act.el) return null;
   const sel = `[data-alb="${CSS.escape(act.el)}"]`;
@@ -235,12 +256,10 @@ ${sel}::after{visibility:visible;content:"🪶";position:absolute;inset:0;displa
     setTimeout(() => st.remove(), ALB_STEAL_SECONDS * 1000);
     return null;
   }
-  // Кілька полів — краде з випадкового заповненого
-  const fields = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(sel)].filter((f) => "value" in f);
-  const filled = fields.filter((f) => f.value.trim());
-  const pool = filled.length ? filled : fields;
-  const field = pool[Math.floor(Math.random() * pool.length)];
-  if (!field) return null;
+  // Ціль обрано заздалегідь (pickTarget); якщо React її вже перемалював — беремо живе поле
+  const live = target?.isConnected ? target : document.querySelector(sel);
+  if (!live || !("value" in live)) return null;
+  const field = live as HTMLInputElement | HTMLTextAreaElement;
   const val = field.value;
   if (act.fx === "digit") {
     if (!/\d/.test(val)) return null;
@@ -270,16 +289,16 @@ export function AlbatrossLayer({ room, mode, meId }: { room: Room; mode: "tv" | 
       // Для автотестів: що й коли витворив альбатрос
       (window as unknown as { __alb?: unknown }).__alb = { ...act, mode, at: Date.now() };
       // Пакість робить той, хто її бачить зблизька: телефон-жертва або ТВ
+      const el = pickTarget(act);
       if (act.fx && (mode === "phone") === !!act.phone) {
         timers.push(
           setTimeout(() => {
-            const stolen = applyFx(act);
+            const stolen = applyFx(act, el);
             if (stolen) setShow((s) => (s && s.id === act.id ? { ...s, loot: stolen } : s));
           }, ALB_CONTACT_MS),
         );
-      } else if (mode === "phone" || !act.phone) timers.push(setTimeout(() => applyFx({ ...act, fx: undefined }), ALB_CONTACT_MS));
+      } else if (mode === "phone" || !act.phone) timers.push(setTimeout(() => applyFx({ ...act, fx: undefined }, el), ALB_CONTACT_MS));
       if (mode === "phone") {
-        const el = act.el ? document.querySelector(`[data-alb="${act.el}"]`) : null;
         setShow(makeShow(act, el, "phone"));
         buzz(60);
         return;
@@ -290,7 +309,6 @@ export function AlbatrossLayer({ room, mode, meId }: { room: Room; mode: "tv" | 
         timers.push(setTimeout(() => setShow(makeShow({ ...act, kind: "peek", el: undefined }, null, "tv", { carry: true })), ALB_CONTACT_MS + 300));
         return;
       }
-      const el = act.el ? document.querySelector(`[data-alb="${act.el}"]`) : null;
       setShow(makeShow(act, el, "tv"));
     });
     return () => {

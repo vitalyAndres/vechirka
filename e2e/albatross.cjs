@@ -99,10 +99,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
           await p.click('[data-testid=send]', { timeout: 300 }).catch(() => {});
         }
       }
+      // Енімем: обрати псевдонім і режим читання
+      if (GAME === 'rap') {
+        await p.click('[data-testid=nick-ok]', { timeout: 100 }).catch(() => {});
+        if (process.env.SUBMIT) await p.click('[data-testid=mode-tts]', { timeout: 100 }).catch(() => {});
+      }
       // Емодзі: автор складає ребус
       if (GAME === 'emoji' && (await p.locator('[data-testid=palette] button').count().catch(() => 0))) {
         const draft = await p.locator('[data-testid=draft] button:not([aria-label="Порожньо"])').count();
         if (draft < 3) await p.locator('[data-testid=palette] button').nth(draft * 3).click({ timeout: 300 }).catch(() => {});
+        else if (process.env.SUBMIT) await p.click('[data-testid=compose-ok]', { timeout: 300 }).catch(() => {});
       }
     }
     // «Збудуй міст»: щось поставити, щоб альбатросу було що тягнути

@@ -125,6 +125,8 @@ export class AliasGame implements GameInstance {
   albatross(): AlbPlan | null {
     if (this.phase !== "word" || !this.card) return null;
     const wordTimer = { endsAt: this.wordEndsAt };
+    // Поки підказка одна — інколи зачекати наступної, щоб було що цупити з екрана (планувальник спробує ще)
+    if (this.cluesShown < 2 && this.ctx.random() < 0.7 && albHasTime(this.ctx, wordTimer, 14_000)) return null;
     if (this.cluesShown > 1 && this.ctx.random() < 0.6 && albHasTime(this.ctx, wordTimer, 6000)) {
       const i = Math.floor(this.ctx.random() * this.cluesShown);
       return {
