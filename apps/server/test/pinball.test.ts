@@ -285,3 +285,17 @@ test("кулька в «кишені» біля осі фліпера не за�
   }
   assert.ok(away, "кулька покинула кишеню");
 });
+
+test("альбатрос тримає кульку, а потім підкидає вгору", () => {
+  const t = table(3, 5);
+  const b = t.launch();
+  run(t, 0.5);
+  t.hold(b, 1);
+  const x = b.x;
+  const y = b.y;
+  run(t, 0.9);
+  assert.equal(b.x, x);
+  assert.equal(b.y, y, "у дзьобі не рухається");
+  run(t, 0.2);
+  assert.ok(b.vy < -500 || b.y < y - 20, "злетіла вгору");
+});

@@ -16,8 +16,9 @@ import {
   type WordsPublic,
 } from "@vechirka/shared";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
+import { ALB_CONTACT_MS, type AlbPlan } from "@vechirka/shared";
 import { shuffle } from "../util.ts";
-import { commonWords, makeGrid, ukWords, type WordList } from "./dictionary.ts";
+import { commonWords, makeGrid, randomLetter, solveGrid, ukWords, type WordList } from "./dictionary.ts";
 
 /** Тривалості фаз, мс */
 export const WORDS_TIMING = {
@@ -107,6 +108,30 @@ export class WordsGame implements GameInstance {
     this.last.clear();
     this.roundStart = this.ctx.now();
     this.enter("play", WORDS_TIMING.play, () => this.endRound());
+  }
+
+  /** Альбатрос клює літеру — вона стає іншою. Шукати доводиться заново */
+  albatross(): AlbPlan | null {
+    if (this.phase !== "play" || !this.timer || this.timer.endsAt - this.ctx.now() < ALB_CONTACT_MS + 15_000) return null;
+    const cell = Math.floor(this.ctx.random() * this.grid.length);
+    const old = this.grid[cell];
+    let letter = old;
+    for (let k = 0; k < 20 && (letter === old || letter === "Ь"); k++) letter = randomLetter(this.ctx.random).toUpperCase();
+    const round = this.round;
+    this.ctx.schedule(ALB_CONTACT_MS, () => {
+      if (this.round !== round || this.phase !== "play") return;
+      this.grid = this.grid.map((l, i) => (i === cell ? letter : l));
+      this.all = solveGrid(this.grid.map((l) => l.toLowerCase()), this.common);
+      this.publish();
+    });
+    return {
+      kind: "peck",
+      phone: null,
+      el: `words-${cell}`,
+      pecks: 2,
+      loot: old,
+      say: `Альбатрос виклював літеру ${old}! Тепер там ${letter}.`,
+    };
   }
 
   private endRound() {

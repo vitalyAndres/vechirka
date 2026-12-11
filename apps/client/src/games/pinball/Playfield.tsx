@@ -1,10 +1,10 @@
 import { useEffect, useRef } from "react";
 import type { Room } from "@colyseus/sdk";
-import { GameMsg, PB_COLORS, PB_EVENT, PB_GHOST, PINBALL, type PbFrame, type PbPublic } from "@vechirka/shared";
+import { GameMsg, PB_COLORS, PB_PAD, PB_EVENT, PB_GHOST, PINBALL, type PbFrame, type PbPublic } from "@vechirka/shared";
 import { sfx } from "../../lib/sfx";
 
 const RENDER_DELAY = 45;
-export const PB_PAD = 14;
+export { PB_PAD } from "@vechirka/shared";
 
 interface Ev {
   t: number;
@@ -196,7 +196,7 @@ export function PlayfieldCanvas({ room, geo, dim }: { room: Room; geo: Geo; dim?
     return () => cancelAnimationFrame(raf);
   }, [buf, offset, events]);
 
-  return <canvas ref={canvas} className="block h-full w-full" data-testid="playfield" />;
+  return <canvas ref={canvas} className="block h-full w-full" data-testid="playfield" data-alb="pinball-field" />;
 }
 
 function drawBoard(g: CanvasRenderingContext2D, geo: Geo, W: number, H: number) {

@@ -49,6 +49,8 @@ export interface Ball {
   still: number;
   ax: number;
   ay: number;
+  /** Кульку тримає альбатрос до цього моменту (с від початку), потім підкидає */
+  held?: number;
 }
 
 export interface Flipper {
@@ -138,6 +140,13 @@ export class Table {
     return b;
   }
 
+  /** Альбатрос хапає кульку: вона завмирає на seconds, потім злітає вгору */
+  hold(ball: Ball, seconds: number) {
+    ball.held = this.time + seconds;
+    ball.vx = 0;
+    ball.vy = 0;
+  }
+
   setFlipper(sector: number, side: "l" | "r", on: boolean) {
     const f = this.flippers.find((x) => x.sector === sector && (side === "l" ? x.dir === 1 : x.dir === -1));
     if (!f || f.on === on) return;
@@ -160,6 +169,18 @@ export class Table {
         f.w = move / h;
       }
       for (const b of this.balls) {
+        if (b.held !== undefined) {
+          if (this.time < b.held) {
+            b.vx = 0;
+            b.vy = 0;
+            b.still = 0;
+            continue;
+          }
+          // Альбатрос відпускає — кулька летить угору
+          b.held = undefined;
+          b.vy = -1000 - this.random() * 300;
+          b.vx = (this.random() - 0.5) * 700;
+        }
         b.vy += P.gravity * h;
         b.x += b.vx * h;
         b.y += b.vy * h;

@@ -1,4 +1,7 @@
 import {
+  ALB_CONTACT_MS,
+  type AlbPlan,
+  PB_PAD,
   PB_COOP_BALLS,
   PB_LIVES,
   PB_MAX_MULT,
@@ -107,6 +110,25 @@ export class PinballGame implements GameInstance {
   dispose() {
     this.cancelTimer?.();
     this.stopLoop?.();
+  }
+
+  /** Альбатрос хапає кульку дзьобом, тримає й підкидає вгору */
+  albatross(): AlbPlan | null {
+    const t = this.table;
+    if (this.phase !== "play" || !this.live || !t) return null;
+    const balls = t.balls.filter((b) => b.held === undefined && b.y > 150 && b.y < PINBALL.flipperY - 120);
+    if (!balls.length) return null;
+    const b = balls[Math.floor(this.ctx.random() * balls.length)];
+    t.hold(b, ALB_CONTACT_MS / 1000 + 0.9);
+    const W = PINBALL.w + PB_PAD * 2;
+    const H = PINBALL.h + PB_PAD * 2;
+    return {
+      kind: "grab",
+      phone: null,
+      el: "pinball-field",
+      at: [(b.x + PB_PAD) / W, (b.y + PB_PAD) / H],
+      say: "Альбатрос ловить кульку! Тримає… тримає… і підкидає!",
+    };
   }
 
   onAction(playerId: string, raw: unknown) {

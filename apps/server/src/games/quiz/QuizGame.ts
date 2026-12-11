@@ -1,4 +1,7 @@
 import {
+  ALB_CONTACT_MS,
+  ALB_STEAL_SECONDS,
+  type AlbPlan,
   FLASH_THEMES,
   QUIZ_BETS,
   QUIZ_TWISTS,
@@ -258,7 +261,40 @@ export class QuizGame implements GameInstance {
     this.enter("twist", QUIZ_TIMING.twist, () => (this.twist === "bet" ? this.enter("bet", QUIZ_TIMING.bet, () => this.askQuestion()) : this.askQuestion()));
   }
 
+  /** Альбатрос: хто без якого варіанта лишився */
+  private stolen = new Map<string, number>();
+
+  albatross(): AlbPlan | null {
+    const q = this.question;
+    if (this.phase !== "question" || !q || !this.timer || this.twist === "runaway") return null;
+    // Має лишитися досить часу, щоб украдене встигло повернутися
+    if (this.timer.endsAt - this.ctx.now() < ALB_CONTACT_MS + ALB_STEAL_SECONDS * 1000 + 3000) return null;
+    const victims = this.ctx.players().filter((p) => p.connected && !this.answers.has(p.id) && !this.stolen.has(p.id));
+    if (!victims.length) return null;
+    const v = victims[Math.floor(this.ctx.random() * victims.length)];
+    const option = Math.floor(this.ctx.random() * 4);
+    const qid = q;
+    this.ctx.schedule(ALB_CONTACT_MS, () => {
+      if (this.question !== qid || this.phase !== "question") return;
+      this.stolen.set(v.id, option);
+      this.sendPrivates();
+      this.ctx.schedule(ALB_STEAL_SECONDS * 1000, () => {
+        if (this.stolen.get(v.id) !== option) return;
+        this.stolen.delete(v.id);
+        this.sendPrivates();
+      });
+    });
+    return {
+      kind: "grab",
+      phone: v.id,
+      el: `quiz-opt-${option}`,
+      loot: q.options[option],
+      say: `Альбатрос цупить варіант відповіді прямо з телефона! Тримайся, ${v.name}!`,
+    };
+  }
+
   private askQuestion() {
+    this.stolen.clear();
     const players = this.ctx.players();
     this.orders.clear();
     for (const p of players) this.orders.set(p.id, this.twist === "shuffle" ? shuffle([0, 1, 2, 3], this.ctx.random) : [0, 1, 2, 3]);
@@ -408,6 +444,8 @@ export class QuizGame implements GameInstance {
     if (a.t === "answer" && this.phase === "question") {
       const option = Number(a.option);
       if (this.answers.has(playerId) || !Number.isInteger(option) || option < 0 || option > 3) return;
+      // Украденого варіанта на телефоні немає — і натиснути його не можна
+      if (this.stolen.get(playerId) === option) return;
       this.answers.set(playerId, { option, at: now });
       this.afterInput(() => this.endQuestion(), this.answers.size);
       return;
@@ -559,6 +597,7 @@ export class QuizGame implements GameInstance {
         order: this.orders.get(p.id) ?? [0, 1, 2, 3],
         handicap: this.phase === "question" && this.handicapped.includes(p.id),
         pick: this.answers.get(p.id)?.option ?? null,
+        stolen: this.phase === "question" ? (this.stolen.get(p.id) ?? null) : null,
         pressed: this.phase === "trap" || this.phase === "trapReveal" ? (press?.result ?? "none") : "none",
         bet: this.bets.get(p.id) ?? null,
         last: this.phase === "reveal" || this.phase === "trapReveal" ? (this.last.get(p.id) ?? null) : null,

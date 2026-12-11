@@ -76,7 +76,7 @@ const FREQ: [string, number][] = [
 const FREQ_SUM = FREQ.reduce((s, [, n]) => s + n, 0);
 const VOWELS = new Set([..."аеиіоуяюєї"]);
 
-function randomLetter(random: () => number) {
+export function randomLetter(random: () => number) {
   let r = random() * FREQ_SUM;
   for (const [l, n] of FREQ) if ((r -= n) < 0) return l;
   return "о";

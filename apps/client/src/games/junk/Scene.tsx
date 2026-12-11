@@ -217,7 +217,7 @@ export function JunkScene({ room, g }: { room: Room; g: JkPublic }) {
     return () => cancelAnimationFrame(raf);
   }, [buf, offset, events]);
 
-  return <canvas ref={canvas} className="block h-full w-full" data-testid="junk-scene" />;
+  return <canvas ref={canvas} className="block h-full w-full" data-testid="junk-scene" data-alb="junk-scene" />;
 }
 
 /** Останній кадр — для табло прогресу (оновлюється 10 разів на секунду) */

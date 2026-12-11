@@ -163,6 +163,17 @@ export const sfx = {
   pickup: () => {
     [660, 880, 1320].forEach((f, i) => tone({ freq: f, dur: 0.12, type: "triangle", vol: 0.15, delay: i * 0.06 }));
   },
+  /** Альбатрос: хрипке «ка-а-ак!» */
+  squawk: () => {
+    tone({ freq: 620, to: 380, dur: 0.18, type: "sawtooth", vol: 0.09 });
+    tone({ freq: 700, to: 420, dur: 0.22, type: "sawtooth", vol: 0.08, delay: 0.2 });
+    tone({ freq: 1240, to: 760, dur: 0.2, type: "square", vol: 0.025, delay: 0.2 });
+  },
+  /** Дзьоб стукає */
+  peck: () => {
+    tone({ freq: 1800, to: 900, dur: 0.03, type: "square", vol: 0.08 });
+    noise(0.05, 0.12, 0, 2600);
+  },
   reaction: () => tone({ freq: 900 + Math.random() * 500, dur: 0.06, type: "sine", vol: 0.08 }),
 };
 

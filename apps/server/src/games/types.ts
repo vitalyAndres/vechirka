@@ -1,4 +1,4 @@
-import type { GameInfo } from "@vechirka/shared";
+import type { AlbPlan, GameInfo } from "@vechirka/shared";
 
 export interface GamePlayer {
   id: string;
@@ -36,6 +36,11 @@ export interface GameInstance {
   onAction(playerId: string, action: unknown): void;
   /** Гравець відключився або повернувся */
   onConnectionChange?(playerId: string): void;
+  /**
+   * Альбатрос хоче нашкодити: гра обирає пакість (і сама застосовує її через ALB_CONTACT_MS)
+   * або повертає null, якщо зараз не час (тоді він спробує трохи згодом).
+   */
+  albatross?(): AlbPlan | null;
   dispose(): void;
 }
 

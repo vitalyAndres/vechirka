@@ -1,4 +1,6 @@
 import {
+  ALB_CONTACT_MS,
+  type AlbPlan,
   SEA_CARDS,
   SEA_EVENTS,
   SEA_FLEET,
@@ -276,6 +278,42 @@ export class SeaGame implements GameInstance {
         if (moved) ship.cells = moved.cells;
       }
     }
+  }
+
+  /** Альбатрос клює випадкову невідому клітинку: як постріл нічий, без балів */
+  albatross(): AlbPlan | null {
+    if (this.phase !== "aim" || !this.timer || this.timer.endsAt - this.ctx.now() < ALB_CONTACT_MS + 3000) return null;
+    const free = this.cells.map((v, i) => (v === "" ? i : -1)).filter((i) => i >= 0);
+    if (!free.length) return null;
+    // Частіше цілиться в кораблі — так веселіше
+    const decks = free.filter((c) => this.shipAt(c));
+    const pool = decks.length && this.ctx.random() < 0.5 ? decks : free;
+    const cell = pool[Math.floor(this.ctx.random() * pool.length)];
+    const round = this.round;
+    this.ctx.schedule(ALB_CONTACT_MS, () => {
+      if (this.round !== round || this.cells[cell] !== "") return;
+      const obj = this.objects.get(cell);
+      if (this.shipAt(cell)) {
+        this.hitDeck(cell);
+        this.checkSunk();
+      } else if (obj === "mine") {
+        this.objects.delete(cell);
+        this.cells[cell] = "x";
+      } else {
+        // Скарб альбатрос просто ковтає
+        this.objects.delete(cell);
+        this.cells[cell] = "m";
+      }
+      this.refresh();
+    });
+    const at = this.shipAt(cell);
+    return {
+      kind: "peck",
+      phone: null,
+      el: `sea-${cell}`,
+      pecks: 3,
+      say: at ? "Альбатрос клює море… і влучає в корабель! Хто ж там ховався?" : "Альбатрос дзьобає море. Шукає рибку, а знаходить проблеми.",
+    };
   }
 
   private startAim() {

@@ -17,6 +17,7 @@ import { allocateRoomCode, releaseRoomCode } from "./codes.ts";
 import { GAME_DEFINITIONS } from "../games/registry.ts";
 import { contentStore } from "../content/store.ts";
 import type { GameContext, GameInstance } from "../games/types.ts";
+import { Albatross } from "./albatross.ts";
 
 /** Скільки секунд чекаємо на повернення після обриву зв'язку (автоперепідключення SDK). */
 const RECONNECT_SECONDS = 45;
@@ -60,6 +61,17 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
   private lastReaction = new Map<string, number>();
   /** Інтервали поточної гри — гарантовано зупиняємо разом з нею */
   private gameIntervals = new Set<ReturnType<typeof setInterval>>();
+  /** Маскот-шкідник: зрідка прилітає під час гри */
+  private albatross = new Albatross({
+    game: () => this.game,
+    schedule: (ms, fn) => {
+      const t = this.clock.setTimeout(fn, ms);
+      return () => t.clear();
+    },
+    now: () => Date.now(),
+    random: Math.random,
+    send: (act) => this.broadcast(ServerMsg.Albatross, act),
+  });
 
   onCreate() {
     const code = allocateRoomCode();
@@ -386,9 +398,11 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     this.state.phase = "playing";
     this.game = def.create(ctx);
     this.game.start();
+    this.albatross.onGameStart();
   }
 
   private disposeGame() {
+    this.albatross.stop();
     this.game?.dispose();
     this.game = null;
     for (const id of this.gameIntervals) clearInterval(id);

@@ -21,6 +21,7 @@ import { MusicButton } from "../components/MusicButton";
 import { useBackgroundMusic } from "../lib/music";
 import { SoundUnlockHint, VoiceButton } from "../components/VoiceButton";
 import { ReactionLayer } from "../components/Reactions";
+import { AlbatrossLayer } from "../components/Albatross";
 
 /** Одна спроба створення на вкладку (захист від подвійного запуску ефектів у StrictMode). */
 let hostRoomPromise: Promise<Room> | null = null;
@@ -117,6 +118,7 @@ export default function Host() {
       <div className="flex min-h-full flex-col gap-4 p-6 lg:px-12 lg:py-8">
         <Backdrop dense />
         <ReactionLayer room={room} players={players} />
+        <AlbatrossLayer room={room} mode="tv" />
         <ConnectionBanner status={status} />
         <header className="flex items-center justify-between">
           <Logo size="sm" />

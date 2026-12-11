@@ -1,5 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { isMuted } from "./sfx";
+import { flavor, getPersona, type PersonaId } from "./persona";
 
 /**
  * Озвучка ведучого через вбудований синтез мовлення браузера (Web Speech API).
@@ -14,6 +15,8 @@ export interface VoiceSettings {
   /** voiceURI вибраного голосу; null — найкращий доступний */
   voice: string | null;
   rate: number;
+  /** Характер ведучого */
+  persona: PersonaId;
 }
 
 const synth: SpeechSynthesis | null = typeof window !== "undefined" && "speechSynthesis" in window ? window.speechSynthesis : null;
@@ -26,9 +29,9 @@ let snapshot = { settings, voices, supported: !!synth };
 function load(): VoiceSettings {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<VoiceSettings> | null;
-    return { on: raw?.on ?? true, voice: raw?.voice ?? null, rate: clampRate(raw?.rate ?? 1.05) };
+    return { on: raw?.on ?? true, voice: raw?.voice ?? null, rate: clampRate(raw?.rate ?? 1.05), persona: getPersona(raw?.persona).id };
   } catch {
-    return { on: true, voice: null, rate: 1.05 };
+    return { on: true, voice: null, rate: 1.05, persona: "classic" };
   }
 }
 
@@ -83,6 +86,11 @@ export function useVoice() {
     },
     () => snapshot,
   );
+}
+
+/** Поточний характер ведучого */
+export function currentPersona() {
+  return getPersona(settings.persona);
 }
 
 function currentVoice() {
@@ -187,7 +195,9 @@ function pump() {
   const u = new SpeechSynthesisUtterance(next.text);
   u.voice = voice;
   u.lang = voice.lang;
-  u.rate = settings.rate;
+  const persona = currentPersona();
+  u.rate = Math.min(2, Math.max(0.5, settings.rate * persona.rate));
+  u.pitch = persona.pitch;
   u.onend = () => finish(u);
   u.onerror = () => finish(u);
   current = u;
@@ -272,8 +282,8 @@ export function useStopSpeechOnUnmount() {
   useEffect(() => () => stopSpeech(), []);
 }
 
-/** Репліка ведучого: { key, text } або null. Звучить, коли змінюється key. */
+/** Репліка ведучого: { key, text } або null. Звучить, коли змінюється key. Ведучий додає свій коментар. */
 export function useNarration(line: { key: string; text: string } | null) {
-  useSpeak(line?.key, () => line?.text);
+  useSpeak(line?.key, () => line && flavor(currentPersona(), line.key, line.text));
   useStopSpeechOnUnmount();
 }

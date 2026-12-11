@@ -1,0 +1,95 @@
+// Альбатрос Шкодько: ТВ + телефони, сервер з ALBATROSS=often (прилітає за 8 с і далі кожні 25 с).
+// GAME=sea|quiz|words|pinball — у якій грі чекати пакостей. Скриншоти кількох моментів кожної появи.
+// node e2e/albatross.cjs <тека для скриншотів>
+const { chromium, devices } = require('playwright');
+const { mockVoice } = require('./voiceMock.cjs');
+const S = process.argv[2] ?? require('os').tmpdir();
+const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
+const GAME = process.env.GAME ?? 'sea';
+const TITLES = { sea: 'Морський бій', quiz: 'Бліц-квіз', words: 'Перегони слів', pinball: 'Пінбол', junk: 'Збудуй міст' };
+const COUNT = Number(process.env.COUNT ?? 2);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+(async () => {
+  const browser = await chromium.launch();
+  const errors = [];
+  const hostCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await mockVoice(hostCtx);
+  const host = await hostCtx.newPage();
+  host.on('pageerror', (e) => errors.push('host: ' + e.message));
+  await host.goto(`${BASE}/host`);
+  await host.waitForSelector('text=Заходьте з телефонів');
+  const code = (await host.locator('section .h-24').allInnerTexts()).join('').trim();
+  const phones = [];
+  const ids = [];
+  for (const n of ['Оля', 'Петро', 'Марта']) {
+    const p = await (await browser.newContext({ ...devices['iPhone 13'] })).newPage();
+    p.on('pageerror', (e) => errors.push(n + ': ' + e.message));
+    p.setDefaultTimeout(2500);
+    await p.goto(`${BASE}/?code=${code}`);
+    await p.fill('input[autocomplete=nickname]', n);
+    await p.click('text=Погнали!');
+    await p.waitForSelector('text=Ти в грі!');
+    phones.push(p);
+  }
+  await phones[0].click(`text=${TITLES[GAME]}`);
+  await phones[0].click('text=Всі в зборі');
+  let seen = 0;
+  let last = null;
+  const t0 = Date.now();
+  while (seen < COUNT && Date.now() - t0 < 240_000) {
+    const a = await host.evaluate(() => window.__alb).catch(() => null);
+    if (a && a.id !== last) {
+      last = a.id;
+      seen++;
+      console.log(`альбатрос #${a.id}: ${a.kind} ${a.el ?? ''} ${a.phone ? 'телефон' : 'ТВ'} ${a.loot ?? ''} | ${a.say ?? ''}`);
+      let page = host;
+      // Телефон-жертва ставить __alb лише собі — трохи почекаємо на нього
+      for (let k = 0; a.phone && page === host && k < 10; k++) {
+        for (const p of phones) {
+          const pa = await p.evaluate(() => window.__alb).catch(() => null);
+          if (pa && pa.id === a.id) page = p;
+        }
+        if (page === host) await new Promise((r) => setTimeout(r, 30));
+      }
+      const shots = [900, 1530, 2000, 2600];
+      console.log(`  затримка виявлення: ${Date.now() - (a.at ?? Date.now())} мс`);
+      const start = a.at ?? Date.now(); // відлік від появи, а не від виявлення
+      for (const ms of shots) {
+        await sleep(Math.max(0, ms - (Date.now() - start)));
+        await page.screenshot({ path: `${S}/alb-${GAME}-${a.id}-${ms}.png` });
+      }
+      if (a.phone) {
+        await sleep(400);
+        await host.screenshot({ path: `${S}/alb-${GAME}-${a.id}-tv-loot.png` });
+      }
+      await sleep(a.phone ? 5500 : 3000);
+      await (a.phone ? page : host).screenshot({ path: `${S}/alb-${GAME}-${a.id}-after.png` });
+    }
+    // Щоб гра йшла: розставити флот / відповідати навмання
+    for (const p of phones) {
+      await p.locator('[data-ready]').click({ timeout: 80 }).catch(() => {});
+    }
+    // «Збудуй міст»: щось поставити, щоб альбатросу було що тягнути
+    if (GAME === 'junk') {
+      for (const p of phones) {
+        const chips = p.locator('[data-testid^=jk-kind-]');
+        if (!(await chips.count().catch(() => 0))) continue;
+        await chips.nth(Math.floor(Math.random() * (await chips.count()))).click({ timeout: 300 }).catch(() => {});
+        const box = await p.locator('[data-testid=jk-canvas]').boundingBox().catch(() => null);
+        if (!box) continue;
+        const ax = box.x + box.width * (0.3 + Math.random() * 0.4), ay = box.y + box.height * 0.55;
+        await p.mouse.move(ax, ay);
+        await p.mouse.down();
+        await p.mouse.move(ax + box.width * 0.15, ay - 4, { steps: 6 });
+        await p.mouse.up();
+        const btn = p.locator('[data-testid=jk-place]');
+        if (await btn.isEnabled({ timeout: 200 }).catch(() => false)) await btn.click({ timeout: 300 }).catch(() => {});
+        else await p.click('text=✖', { timeout: 200 }).catch(() => {});
+      }
+    }
+    await sleep(250);
+  }
+  console.log('появ:', seen, '| помилки:', errors.length ? errors : 'немає');
+  await browser.close();
+})();

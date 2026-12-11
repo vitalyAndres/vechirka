@@ -154,6 +154,8 @@ export interface QuizPrivate {
   order: number[];
   handicap: boolean;
   pick: number | null;
+  /** Варіант, який зараз тримає в дзьобі альбатрос (на телефоні його немає) */
+  stolen: number | null;
   pressed: "none" | "early" | "ok" | "late" | "wrong";
   bet: QuizBetLevel | null;
   /** Результат останнього питання/пастки */

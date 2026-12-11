@@ -14,6 +14,7 @@ import { GameCard, startBlocker } from "../components/GameCard";
 import { Buoy } from "../components/Logo";
 import { Backdrop } from "../components/Backdrop";
 import { ReactionBar } from "../components/Reactions";
+import { AlbatrossLayer } from "../components/Albatross";
 import { buzz } from "../lib/sfx";
 import { GAME_VIEWS } from "../games";
 import { useGamePrivate } from "../lib/useGame";
@@ -112,6 +113,7 @@ export default function Play() {
   return (
     <div className="mx-auto flex min-h-full max-w-md flex-col gap-4 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
       <Backdrop />
+      {room && <AlbatrossLayer room={room} mode="phone" meId={me.id} />}
       <ConnectionBanner status={status} />
 
       <header className="sticker-sm flex items-center gap-3 bg-night-2 px-3 py-2">

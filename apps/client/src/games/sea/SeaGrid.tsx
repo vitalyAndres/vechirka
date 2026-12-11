@@ -51,6 +51,7 @@ export function SeaGrid({ size, cells, owners, colors, ships, myColor, highlight
             key={i}
             type="button"
             data-sea={i}
+            data-alb={`sea-${i}`}
             disabled={!onTap}
             onClick={() => onTap?.(i)}
             className="relative flex items-center justify-center overflow-hidden rounded-[4px] text-[min(2.2vw,1.6rem)] leading-none disabled:cursor-default"

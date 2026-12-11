@@ -125,16 +125,26 @@ function Answer({ g, q, priv, send }: { g: QuizPublic; q: QuizQuestionView; priv
       >
         {order.map((i) => {
           const st = QUIZ_OPTION_STYLES[i];
+          // Альбатрос тримає цей варіант у дзьобі — на його місці лише порожня рамка
+          if (priv?.stolen === i)
+            return (
+              <div key={i} data-alb={`quiz-opt-${i}`} className="flex min-h-32 items-center justify-center rounded-3xl border-4 border-dashed border-cream/30 text-4xl opacity-60">
+                🪶
+              </div>
+            );
           return (
-            <button
+            <motion.button
               key={i}
+              data-alb={`quiz-opt-${i}`}
+              initial={{ scale: 0.6, rotate: -8 }}
+              animate={{ scale: 1, rotate: 0 }}
               onClick={() => pick(i)}
               className="sticker flex min-h-32 flex-col items-center justify-center gap-1 p-3 text-center font-black text-ink transition active:scale-95"
               style={{ background: shuffled ? "#e8e1f5" : st.color }}
             >
               {!shuffled && <span className="text-3xl opacity-70">{st.shape}</span>}
               {!hidden && <span className="text-lg leading-tight">{q.options[i]}</span>}
-            </button>
+            </motion.button>
           );
         })}
       </motion.div>

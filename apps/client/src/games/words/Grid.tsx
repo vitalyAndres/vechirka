@@ -1,4 +1,5 @@
 import { forwardRef } from "react";
+import { motion } from "framer-motion";
 import { WORDS_COLORS, WORDS_SIZE } from "@vechirka/shared";
 
 export const playerColor = (colors: Record<string, number>, id: string | null | undefined) =>
@@ -34,6 +35,7 @@ export const WordsGrid = forwardRef<HTMLDivElement, Props>(function WordsGrid({ 
             <div
               key={i}
               data-cell={i}
+              data-alb={`words-${i}`}
               className={`font-display relative flex items-center justify-center rounded-[18%] border-[3px] border-ink font-black transition-colors duration-300 ${big ? "text-[min(5vw,8vh)]" : "text-[min(9vw,5.5dvh)]"}`}
               style={{
                 background: own ?? "#fff8ec",
@@ -42,7 +44,10 @@ export const WordsGrid = forwardRef<HTMLDivElement, Props>(function WordsGrid({ 
                 transform: inPath ? "scale(1.06)" : undefined,
               }}
             >
-              {l}
+              {/* Нова літера (альбатрос дзьобнув) — «вискакує» */}
+              <motion.span key={l} initial={{ scale: 0.2, rotate: -25 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 380, damping: 14 }}>
+                {l}
+              </motion.span>
               {i === gold && (
                 <span className={`absolute -top-[14%] -right-[10%] ${big ? "text-[min(2.6vw,4vh)]" : "text-[5vw]"}`} title="Золота літера: слово ×2">
                   ⭐

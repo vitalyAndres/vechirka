@@ -30,6 +30,9 @@ export const PINBALL = {
   maxBalls: 3,
 };
 
+/** Поля навколо столу на канвасі ТВ, в одиницях столу */
+export const PB_PAD = 14;
+
 export const PB_POINTS = {
   bumper: 10,
   target: 25,

@@ -43,6 +43,8 @@ export const ServerMsg = {
   Notice: "notice",
   /** { playerId, emoji } */
   Reaction: "reaction",
+  /** AlbAct: альбатрос Шкодько щось витворяє */
+  Albatross: "albatross",
 } as const;
 
 /** Коди помилок входу (передаються в тексті помилки) */

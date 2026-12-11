@@ -1,4 +1,8 @@
 import {
+  ALB_CONTACT_MS,
+  JK_KINDS,
+  JUNK as JK_WORLD,
+  type AlbPlan,
   JK_LEVELS,
   JK_COLORS,
   JK_POINTS,
@@ -198,6 +202,33 @@ export class JunkGame implements GameInstance {
     this.sendPrivate(id);
     this.publish();
     this.checkAllReady();
+  }
+
+  /** Альбатрос висмикує чужу деталь з будови — вона повертається власнику в руку */
+  albatross(): AlbPlan | null {
+    if (this.phase !== "build" || !this.timer || this.timer.endsAt - this.ctx.now() < ALB_CONTACT_MS + 6000) return null;
+    const mine = this.items.filter((it) => this.itemAttempt.get(it.id) === this.attempt);
+    if (!mine.length) return null;
+    const it = mine[Math.floor(this.ctx.random() * mine.length)];
+    const c = it.b ? [(it.a[0] + it.b[0]) / 2, (it.a[1] + it.b[1]) / 2] : it.a;
+    this.ctx.schedule(ALB_CONTACT_MS, () => {
+      if (this.phase !== "build" || !this.items.includes(it)) return;
+      this.items = this.items.filter((x) => x !== it);
+      this.hands.get(it.owner)?.push(it.kind);
+      const st = this.stats.get(it.owner);
+      if (st) st.placed--;
+      this.ready.delete(it.owner);
+      this.sendPrivate(it.owner);
+      this.publish();
+    });
+    return {
+      kind: "grab",
+      phone: null,
+      el: "junk-scene",
+      at: [c[0] / JK_WORLD.w, 1 - c[1] / JK_WORLD.h],
+      loot: JK_KINDS[it.kind].emoji,
+      say: "Альбатрос тягне деталь з будови! Нічого, вона повернулася власнику — ставте знову.",
+    };
   }
 
   private undo(id: string) {

@@ -20,4 +20,5 @@ export * from "./powerpointer";
 export * from "./telephone";
 export * from "./tanks";
 export * from "./pinball";
+export * from "./albatross";
 export * from "./junk";

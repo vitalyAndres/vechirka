@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { setVoiceSettings, speak, useVoice } from "../lib/speech";
+import { currentPersona, setVoiceSettings, speak, useVoice } from "../lib/speech";
+import { PERSONAS } from "../lib/persona";
 
-const SAMPLE = "Привіт! Я ведучий цієї вечірки. Готові грати?";
+const sample = () => currentPersona().sample;
 
 /** Кнопка озвучки ведучого з налаштуваннями (голос, швидкість) */
 export function VoiceButton() {
@@ -51,6 +52,30 @@ export function VoiceButton() {
                   Читати питання й оголошення
                   <input type="checkbox" className="h-5 w-5 accent-sun" checked={settings.on} onChange={(e) => setVoiceSettings({ on: e.target.checked })} />
                 </label>
+                <div className="flex flex-col gap-1 text-sm font-bold text-cream/70">
+                  Характер ведучого
+                  <div className="grid grid-cols-5 gap-1.5" role="radiogroup">
+                    {PERSONAS.map((p) => (
+                      <button
+                        key={p.id}
+                        role="radio"
+                        aria-checked={settings.persona === p.id}
+                        title={`${p.name} — ${p.blurb}`}
+                        data-testid={`persona-${p.id}`}
+                        className={`flex flex-col items-center rounded-xl border-2 border-ink py-1.5 text-2xl transition ${settings.persona === p.id ? "bg-sun text-ink" : "bg-night-2 hover:-translate-y-0.5"}`}
+                        onClick={() => {
+                          setVoiceSettings({ persona: p.id });
+                          setTimeout(() => speak(p.sample, { force: true }), 50);
+                        }}
+                      >
+                        {p.emoji}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-cream">
+                    {PERSONAS.find((p) => p.id === settings.persona)?.name}: <span className="font-normal text-cream/70">{PERSONAS.find((p) => p.id === settings.persona)?.blurb}</span>
+                  </span>
+                </div>
                 <label className="flex flex-col gap-1 text-sm font-bold text-cream/70">
                   Голос
                   <select
@@ -58,7 +83,7 @@ export function VoiceButton() {
                     value={current?.voiceURI}
                     onChange={(e) => {
                       setVoiceSettings({ voice: e.target.value });
-                      setTimeout(() => speak(SAMPLE, { force: true }), 50);
+                      setTimeout(() => speak(sample(), { force: true }), 50);
                     }}
                   >
                     {voices.map((v) => (
@@ -81,7 +106,7 @@ export function VoiceButton() {
                     className="accent-sun"
                   />
                 </label>
-                <button className="btn-secondary" onClick={() => speak(SAMPLE, { force: true })}>
+                <button className="btn-secondary" onClick={() => speak(sample(), { force: true })}>
                   ▶ Перевірити
                 </button>
                 <p className="text-xs text-cream/50">✨ — нейронний голос, звучить найприродніше. Голос береться з системи цього пристрою.</p>
