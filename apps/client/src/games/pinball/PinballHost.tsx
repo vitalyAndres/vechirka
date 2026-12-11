@@ -162,11 +162,14 @@ function Toasts({ notes, byId }: { notes: PbNote[]; byId: Map<string, PlayerView
   const [shown, setShown] = useState<PbNote | null>(null);
   const last = notes[notes.length - 1];
   useEffect(() => {
-    if (!last || !NOTE_TEXT[last.kind](byId.get(last.who ?? "")?.name ?? "")) return;
-    setShown(last);
-    const t = setTimeout(() => setShown((s) => (s?.id === last.id ? null : s)), 2200);
-    return () => clearTimeout(t);
+    if (last && NOTE_TEXT[last.kind](byId.get(last.who ?? "")?.name ?? "")) setShown(last);
   }, [last?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Таймер прив'язаний до показаної плашки: подія без напису його не скасує, і плашка завжди зникне
+  useEffect(() => {
+    if (!shown) return;
+    const t = setTimeout(() => setShown(null), 2200);
+    return () => clearTimeout(t);
+  }, [shown?.id]);
   const view = shown ? NOTE_TEXT[shown.kind](byId.get(shown.who ?? "")?.name ?? "") : null;
   return (
     <div className="pointer-events-none absolute inset-x-0 top-[22%] flex justify-center">

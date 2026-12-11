@@ -16,10 +16,10 @@ export const TANKS = {
   pelletR: 3.5,
   tankSpeed: 135,
   turnRate: 5.5,
-  bulletSpeed: 270,
+  bulletSpeed: 200,
   /** Скільки секунд живе снаряд */
-  bulletLife: 7,
-  pelletLife: 2.2,
+  bulletLife: 8.5,
+  pelletLife: 2.8,
   bigLife: 10,
   /** Звичайних снарядів одного танка одночасно на полі */
   maxBullets: 5,

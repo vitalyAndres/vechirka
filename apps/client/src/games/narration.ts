@@ -582,7 +582,7 @@ export function seaLine(g: SeaPublic, byId: Names): Line | null {
         text: "Морський бій! Усі флоти — в одному морі. Щораунду всі стріляють одночасно. Шукайте скарби з фішечками, обходьте міни і не дивуйтеся падлянкам.",
       };
     case "place":
-      return { key: "place", text: "Ховайте кораблі! Перемішайте флот на телефоні й тисніть «Готово»." };
+      return { key: "place", text: "Ховайте кораблі! Перемішайте флот на телефоні й тисніть «Готово». І проголосуйте за режим: дванадцять раундів чи до талого." };
     case "event": {
       const e = SEA_EVENTS[g.event!];
       if (g.event === "kraken" && g.kraken.length) return { key: `ev-${g.round}`, text: `Кракен! Він напав на корабель лідера: ${name(byId, g.owners[g.kraken[0]])}.` };
@@ -591,7 +591,16 @@ export function seaLine(g: SeaPublic, byId: Names): Line | null {
     case "aim":
       return {
         key: `aim-${g.round}`,
-        text: g.round === g.totalRounds ? "Останній раунд! Бали подвоєно. Вогонь!" : g.round === 1 ? "Раунд перший. Цільтеся!" : `Раунд ${g.round}.`,
+        text:
+          g.round === g.totalRounds
+            ? "Останній раунд! Бали подвоєно. Вогонь!"
+            : g.round === 1
+              ? g.mode === "last"
+                ? "Граємо до талого: бій триває, поки на плаву не лишиться один флот. Цільтеся!"
+                : "Раунд перший. Цільтеся!"
+              : g.supply
+                ? `Раунд ${g.round}. Підвезли фішечки — добивайте!`
+                : `Раунд ${g.round}.`,
       };
     case "resolve": {
       const parts: string[] = [];

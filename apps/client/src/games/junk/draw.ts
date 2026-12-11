@@ -406,3 +406,32 @@ export function drawCargoIdle(g: CanvasRenderingContext2D, level: JkLevel) {
     [x + 0.8, y + 0.5, 0],
   ]);
 }
+
+/** Вітер: смуги, що летять у бік вітру, і табличка з напрямком */
+export function drawWind(g: CanvasRenderingContext2D, level: JkLevel, a: number, now: number) {
+  const W = level.wind ?? 0;
+  if (!W) return;
+  const dir = Math.sign(W);
+  const k = Math.min(1, Math.abs(a) / Math.abs(W));
+  const t = now / 1000;
+  g.save();
+  g.lineCap = "round";
+  g.strokeStyle = "#e6f7ff";
+  g.lineWidth = 0.08;
+  for (let i = 0; i < 22; i++) {
+    const y = 2.5 + ((i * 7.31) % 17);
+    const speed = 6 + (i % 5) * 2;
+    const len = 1.2 + (i % 3) * 0.7;
+    const span = JUNK.w + 8;
+    let x = ((i * 13.7 + t * speed * (0.4 + k)) % span) - 4;
+    if (dir < 0) x = JUNK.w - x;
+    g.globalAlpha = 0.12 + 0.4 * k;
+    g.beginPath();
+    g.moveTo(x, y + Math.sin(t * 2 + i) * 0.15);
+    g.lineTo(x - dir * len, y + Math.sin(t * 2 + i + 0.5) * 0.15);
+    g.stroke();
+  }
+  g.restore();
+  const x = dir > 0 ? level.view[0] + 1.6 : level.view[2] - 1.6;
+  label(g, dir > 0 ? "💨 вітер →" : "← вітер 💨", x, level.view[3] + 0.9, 0.8, "#e6f7ff");
+}

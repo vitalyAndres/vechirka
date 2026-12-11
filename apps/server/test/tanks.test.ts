@@ -47,7 +47,7 @@ test("снаряд відскакує від стіни і зберігає шв
   assert.ok(a.fire("x"));
   const b = a.bullets[0];
   const speed = Math.hypot(b.vx, b.vy);
-  run(a, 1.2);
+  run(a, 1.8);
   const b2 = a.bullets[0];
   assert.ok(b2.bounces >= 1, "відбився");
   assert.ok(Math.abs(Math.hypot(b2.vx, b2.vy) - speed) < 1e-6, "швидкість та сама");

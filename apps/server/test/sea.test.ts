@@ -182,3 +182,50 @@ test("події: шторм змиває «мимо», течія перено�
     assert.ok(["hit", "sunk"].includes(shot.results[0]), shot.results[0]);
   }
 });
+
+test("«До талого»: голоси за режим, раунди без ліміту, підвезення фішечок і кінець — коли лишився один флот", () => {
+  const { f, g } = setup(["Оля", "Тарас", "Іра"], 2, [null, null, null, null, null, null, null, null, null, null]);
+  g.onAction("p0", { type: "mode", mode: "last" });
+  f.until("place");
+  assert.deepEqual(f.pub.votes, { p0: "last" });
+  g.onAction("p1", { type: "mode", mode: "last" });
+  g.onAction("p2", { type: "mode", mode: "rounds" });
+  g.onAction("p2", { type: "mode", mode: "bogus" });
+  for (const id of ["p0", "p1", "p2"]) g.onAction(id, { type: "ready" });
+  f.until("aim");
+  assert.equal(f.pub.mode, "last");
+  assert.equal(f.pub.totalRounds, 0, "без ліміту");
+
+  // Стріляємо в порожнечу: звичайний ліміт (2 раунди) не закінчує гру
+  const pass = () => {
+    const free = empty(g).filter((c) => g.cells[c] === "");
+    ["p0", "p1", "p2"].forEach((id, i) => g.onAction(id, { type: "aim", cell: free[i] }));
+    f.until("resolve");
+    f.until("aim");
+  };
+  for (const id of ["p0", "p1", "p2"]) g.hands.set(id, []);
+  pass();
+  pass();
+  assert.equal(f.pub.round, 3);
+  assert.equal(f.pub.supply, true, "після звичайних раундів підвезли фішечки");
+  assert.ok(f.priv.p0.hand.length === 1 && f.priv.p2.hand.length === 1);
+  pass();
+  assert.equal(f.pub.supply, false);
+
+  // Топимо флоти Тараса й Іри — гра закінчується, перемога за Олею
+  for (const id of ["p1", "p2"]) for (const s of g.fleets.get(id)!) s.hits = [...s.cells];
+  const free = empty(g).filter((c) => g.cells[c] === "");
+  ["p0", "p1", "p2"].forEach((id, i) => g.onAction(id, { type: "aim", cell: free[i] }));
+  f.until("final");
+  assert.ok(f.scores.p0 >= SEA_POINTS.lastAfloat);
+});
+
+test("без голосів — звичайні раунди", () => {
+  const { f, g } = setup(["Оля", "Тарас"], 6);
+  f.until("place");
+  g.onAction("p0", { type: "ready" });
+  g.onAction("p1", { type: "ready" });
+  f.until("aim");
+  assert.equal(f.pub.mode, "rounds");
+  assert.equal(f.pub.totalRounds, 6);
+});

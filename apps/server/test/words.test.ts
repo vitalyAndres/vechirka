@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WORDS_CELL_POINTS, WORDS_ROUNDS, WORDS_SIZE, wordPoints, wordsAdjacent, type WordsPrivate, type WordsPublic } from "@vechirka/shared";
 import { WordsGame, WORDS_TIMING } from "../src/games/words/WordsGame.ts";
-import { fromWords, makeGrid, solveGrid, ukWords } from "../src/games/words/dictionary.ts";
+import { commonWords, fromWords, makeGrid, solveGrid, ukWords } from "../src/games/words/dictionary.ts";
 import { fakeContext } from "./fakeContext.ts";
 
 /** Шлях слова по сітці (перший знайдений) */
@@ -134,4 +134,16 @@ test("повна гра: три раунди, фінальний ×2, нагор
   assert.ok(t.pub.awards.some((a) => a.id === "long"));
   assert.ok(t.pub.awards.some((a) => a.id === "fast"));
   game.dispose();
+});
+
+test("вживані слова: тисячі звичних слів без лайки; сітка й підказки — лише з них", () => {
+  const common = commonWords();
+  assert.ok(common.size > 4000, `слів: ${common.size}`);
+  for (const w of ["мама", "вода", "родина", "дерево", "балкон", "ходити", "добрий"]) assert.ok(common.has(w), w);
+  for (const w of ["шлюха", "дупа", "конечно", "суддів"]) assert.ok(!common.has(w), w);
+  let seed = 9;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const { all } = makeGrid(random, common);
+  assert.ok(all.size >= 15, `слів у сітці: ${all.size}`);
+  for (const w of all) assert.ok(common.has(w), w);
 });

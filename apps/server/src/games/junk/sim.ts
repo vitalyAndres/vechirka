@@ -195,6 +195,7 @@ export class JunkSim {
       this.time += h;
       this.applyQuake(h);
       this.applyFans();
+      this.applyWind();
       this.world.step(h, 10, 8);
       this.checkBonds(1 / h);
       this.cleanup();
@@ -215,6 +216,25 @@ export class JunkSim {
 
   quakeOffset() {
     return this.ground.getPosition().x;
+  }
+
+  /** Вітер поривами: вмикається за секунду після старту, дме на все, що рухається */
+  private applyWind() {
+    const W = this.level.wind;
+    if (!W || this.time < 1) return;
+    const a = this.windNow();
+    for (let b = this.world.getBodyList(); b; b = b.getNext()) {
+      if (!b.isDynamic()) continue;
+      b.applyForceToCenter(new Vec2(a * b.getMass(), 0), true);
+    }
+  }
+
+  /** Поточна сила вітру, м/с² (0 — тиша) */
+  windNow() {
+    const W = this.level.wind;
+    if (!W || this.time < 1) return 0;
+    const ramp = Math.min(1, (this.time - 1) / 1.5);
+    return W * ramp * (0.7 + 0.3 * Math.sin(this.time * 1.7) + 0.15 * Math.sin(this.time * 4.3));
   }
 
   private applyFans() {

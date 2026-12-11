@@ -262,6 +262,7 @@ export class JunkGame implements GameInstance {
       o,
       c,
       q: Math.round(sim.quakeOffset() * 100),
+      w: Math.round(sim.windNow() * 10),
       p: sim.status(),
       e: sim.readEvents(),
     };

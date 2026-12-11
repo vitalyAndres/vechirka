@@ -3,7 +3,9 @@ import {
   SEA_EVENTS,
   SEA_FLEET,
   SEA_HAND_MAX,
+  SEA_LAST_CAP,
   SEA_POINTS,
+  SEA_SUPPLY_EVERY,
   SEA_REROLLS,
   getGame,
   seaArea,
@@ -13,6 +15,7 @@ import {
   type SeaCardKind,
   type SeaCell,
   type SeaEventKind,
+  type SeaMode,
   type SeaPhase,
   type SeaPrivate,
   type SeaPublic,
@@ -80,6 +83,9 @@ export class SeaGame implements GameInstance {
   private ready = new Set<string>();
 
   round = 0;
+  mode: SeaMode | null = null;
+  private votes = new Map<string, SeaMode>();
+  private supply = false;
   event: SeaEventKind | null = null;
   private lastEvent: SeaEventKind | null = null;
   private kraken: number[] = [];
@@ -168,7 +174,16 @@ export class SeaGame implements GameInstance {
     return out;
   }
 
+  /** Скільки раундів максимум у поточному режимі */
+  private get limit() {
+    return this.mode === "last" ? SEA_LAST_CAP : this.totalRounds;
+  }
+
   private startBattle() {
+    // Режим — за більшістю голосів; нічия — жереб; ніхто не голосував — звичайна партія
+    const last = [...this.votes.values()].filter((m) => m === "last").length;
+    const rounds = this.votes.size - last;
+    this.mode = last > rounds ? "last" : rounds > last ? "rounds" : this.votes.size ? (this.ctx.random() < 0.5 ? "last" : "rounds") : "rounds";
     // Скарби й міни — на вільних клітинках
     const free = shuffle(
       this.cells.map((_, i) => i).filter((c) => !this.shipAt(c)),
@@ -194,7 +209,7 @@ export class SeaGame implements GameInstance {
 
   private pickEvent(): SeaEventKind | null {
     if (this.forcedEvents) return this.forcedEvents[this.round - 1] ?? null;
-    if (this.round === this.totalRounds) return "gold";
+    if (this.mode !== "last" && this.round === this.totalRounds) return "gold";
     if (this.round < 3 || this.ctx.random() > 0.4) return null;
     const pool = EVENT_KINDS.filter((e) => e !== this.lastEvent && e !== "gold");
     return pool[Math.floor(this.ctx.random() * pool.length)];
@@ -202,8 +217,17 @@ export class SeaGame implements GameInstance {
 
   private nextRound() {
     const alive = this.ids.filter((id) => this.afloat(id) > 0);
-    if (this.round >= this.totalRounds || (this.ids.length > 1 && alive.length <= 1)) return this.finish();
+    if (this.round >= this.limit || (this.ids.length > 1 && alive.length <= 1) || !alive.length) return this.finish();
     this.round++;
+    // «До талого»: після звичайних 12 раундів регулярно підвозимо фішечки, щоб добити останні кораблі
+    this.supply = this.mode === "last" && this.round > this.totalRounds && (this.round - this.totalRounds) % SEA_SUPPLY_EVERY === 1;
+    if (this.supply) {
+      const pool = CARD_KINDS.filter((k) => !SEA_CARDS[k].nasty && k !== "radar");
+      for (const id of this.ids) {
+        const hand = this.hands.get(id)!;
+        if (hand.length < SEA_HAND_MAX) hand.push(pool[Math.floor(this.ctx.random() * pool.length)]);
+      }
+    }
     this.aims.clear();
     this.shots = [];
     this.kraken = [];
@@ -495,6 +519,12 @@ export class SeaGame implements GameInstance {
   onAction(playerId: string, raw: unknown) {
     if (!raw || typeof raw !== "object" || !this.stats.has(playerId)) return;
     const a = raw as Record<string, unknown>;
+    // Голос за режим — поки триває вступ і розстановка (можна передумати)
+    if (a.type === "mode" && (this.phase === "intro" || this.phase === "place") && (a.mode === "rounds" || a.mode === "last")) {
+      this.votes.set(playerId, a.mode);
+      this.refresh();
+      return;
+    }
     if (this.phase === "place") {
       if (this.ready.has(playerId)) return;
       if (a.type === "reroll" && (this.rerolls.get(playerId) ?? 0) > 0) {
@@ -569,7 +599,10 @@ export class SeaGame implements GameInstance {
       serverNow: this.ctx.now(),
       size: this.size,
       round: this.round,
-      totalRounds: this.totalRounds,
+      totalRounds: this.mode === "last" ? 0 : this.totalRounds,
+      mode: this.mode,
+      votes: Object.fromEntries(this.votes),
+      supply: this.supply,
       event: this.event,
       kraken: this.kraken,
       cells: this.cells,

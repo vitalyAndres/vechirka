@@ -15,8 +15,7 @@ import {
   drawSky,
   drawWater,
   setView,
-  type Rect,
-} from "./draw";
+  type Rect, drawWind } from "./draw";
 
 const RENDER_DELAY = 50;
 const WORLD: Rect = [0, 0, JUNK.w, JUNK.h];
@@ -158,6 +157,8 @@ export function JunkScene({ room, g }: { room: Room; g: JkPublic }) {
       } else drawCargoIdle(ctx, g.level);
 
       drawWater(ctx, g.level, now);
+      // Вітер: поки будують — ледь помітний, у симуляції — за силою поривів
+      if (g.level.wind) drawWind(ctx, g.level, fr ? (fr.b.w ?? 0) / 10 : g.level.wind * 0.3, now);
 
       for (let i = bits.length - 1; i >= 0; i--) {
         const b = bits[i];

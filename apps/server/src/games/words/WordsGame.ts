@@ -17,7 +17,7 @@ import {
 } from "@vechirka/shared";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { shuffle } from "../util.ts";
-import { makeGrid, ukWords, type WordList } from "./dictionary.ts";
+import { commonWords, makeGrid, ukWords, type WordList } from "./dictionary.ts";
 
 /** Тривалості фаз, мс */
 export const WORDS_TIMING = {
@@ -50,10 +50,18 @@ export class WordsGame implements GameInstance {
   private stats = new Map<string, { words: number; steals: number; longest: string }>();
   private awards: WordsAward[] = [];
 
+  private words: WordList;
+  /** Вживані слова: з них будуємо сітку й підказки «можна було знайти» */
+  private common: WordList;
+
   constructor(
     private ctx: GameContext<WordsPublic, WordsPrivate>,
-    private words: WordList = ukWords(),
-  ) {}
+    words?: WordList,
+    common?: WordList,
+  ) {
+    this.words = words ?? ukWords();
+    this.common = common ?? words ?? commonWords();
+  }
 
   start() {
     this.ctx.players().forEach((p, i) => (this.colors[p.id] = i));
@@ -85,7 +93,7 @@ export class WordsGame implements GameInstance {
   private nextRound() {
     this.round++;
     if (this.round > WORDS_ROUNDS) return this.finish();
-    const { grid, all } = makeGrid(this.ctx.random, this.words);
+    const { grid, all } = makeGrid(this.ctx.random, this.common);
     this.grid = grid;
     this.all = all;
     // Золота клітинка — не на краю, щоб через неї проходило більше слів
@@ -105,7 +113,7 @@ export class WordsGame implements GameInstance {
     const m = this.multiplier;
     for (const o of this.owners) if (o) this.cellPts[o] = (this.cellPts[o] ?? 0) + WORDS_CELL_POINTS * m;
     for (const [id, pts] of Object.entries(this.cellPts)) this.ctx.addScore(id, pts);
-    // Що можна було знайти: найдовше й кілька звичайних (найдовші часто надто рідкісні)
+    // Що можна було знайти: найдовше й кілька звичайних (усі — з вживаних слів)
     const taken = new Set(this.found.map((f) => f.word.toLowerCase()));
     const rest = [...this.all].filter((w) => !taken.has(w));
     const longest = [...rest].sort((a, b) => b.length - a.length || a.localeCompare(b)).slice(0, 1);
@@ -166,7 +174,7 @@ export class WordsGame implements GameInstance {
       const lower = word.toLowerCase();
       const prev = this.found.find((f) => f.word === word);
       if (prev) this.reply(playerId, word, prev.by === playerId ? "mine" : "taken", 0, prev.by);
-      else if (!this.words.has(lower)) this.reply(playerId, word, "unknown");
+      else if (!this.words.has(lower) && !this.common.has(lower)) this.reply(playerId, word, "unknown");
       else this.take(playerId, word, cells);
     }
     this.publish();
@@ -210,7 +218,8 @@ export class WordsGame implements GameInstance {
       gold: this.gold,
       owners: inRound ? this.owners : [],
       found: inRound ? this.found : [],
-      total: inRound ? this.all.size : 0,
+      // Скільки слів є в сітці: вживані плюс рідкісні, які гравці таки знайшли
+      total: inRound ? this.all.size + this.found.filter((f) => !this.all.has(f.word.toLowerCase())).length : 0,
       missed: this.phase === "roundEnd" ? this.missed : [],
       wordPts: this.phase === "roundEnd" ? this.wordPts : {},
       cellPts: this.phase === "roundEnd" ? this.cellPts : {},

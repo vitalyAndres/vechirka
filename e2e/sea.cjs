@@ -1,11 +1,13 @@
 // «Морський бій: спільне море»: ТВ + телефони (PLAYERS, типово 4). Боти перемішують флот,
 // стріляють поруч із влучаннями або навмання, грають фішечки й падлянки.
 // Сервер краще запускати з GAME_SPEED=2 і SEA_ROUNDS=8 (SEA_EVENTS=,,fog,kraken,… — події по раундах).
+// MODE=last — боти голосують за «До талого» (гра триває, поки на плаву не лишиться один флот).
 const { chromium, devices } = require('playwright');
 const { mockVoice } = require('./voiceMock.cjs');
 const S = process.argv[2] ?? require('os').tmpdir();
 const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
 const N = Number(process.env.PLAYERS ?? 4);
+const MODE = process.env.MODE;
 const rnd = (n) => Math.floor(Math.random() * n);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -65,6 +67,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   async function play(p, i, g) {
     if (g.phase === 'place') {
       if (!(await p.locator('[data-ready]').count())) return;
+      // MODE=last|rounds — за який режим голосують боти (останній бот — проти, для наочності)
+      if (MODE) await p.locator(`[data-mode=${i === N - 1 && N > 2 ? (MODE === 'last' ? 'rounds' : 'last') : MODE}]`).click().catch(() => {});
       await sleep(300 + rnd(1500));
       if (Math.random() < 0.5) await p.locator('text=Перемішати').click().catch(() => {});
       await sleep(300);

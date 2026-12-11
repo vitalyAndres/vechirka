@@ -4,10 +4,12 @@ import {
   GameMsg,
   SEA_CARDS,
   SEA_EVENTS,
+  SEA_MODES,
   seaArea,
   seaPattern,
   type SeaAction,
   type SeaCardKind,
+  type SeaMode,
   type SeaPrivate,
   type SeaPublic,
 } from "@vechirka/shared";
@@ -34,7 +36,7 @@ export function SeaPlayer({ room, state, players, me, priv }: PlayerGameProps<Se
     case "intro":
       return <Watch room={room} emoji="🚢" title="Морський бій" text="Дивіться на екран: зараз пояснимо правила" />;
     case "place":
-      return <Place g={g} priv={priv} send={send} color={color} />;
+      return <Place g={g} priv={priv} send={send} color={color} meId={me.id} />;
     case "event": {
       const e = SEA_EVENTS[g.event!];
       return <Watch room={room} emoji={e.emoji} title={e.title} text={e.text} />;
@@ -46,9 +48,31 @@ export function SeaPlayer({ room, state, players, me, priv }: PlayerGameProps<Se
   }
 }
 
-function Place({ g, priv, send, color }: { g: SeaPublic; priv: SeaPrivate; send: Send; color: string }) {
+function Place({ g, priv, send, color, meId }: { g: SeaPublic; priv: SeaPrivate; send: Send; color: string; meId: string }) {
+  const vote = g.votes[meId];
   return (
     <div className="flex flex-1 flex-col gap-3">
+      <div>
+        <p className="mb-1 text-center text-sm font-bold text-cream/70">Режим гри — голосуйте:</p>
+        <div className="grid grid-cols-2 gap-2">
+          {(Object.keys(SEA_MODES) as SeaMode[]).map((m) => (
+            <button
+              key={m}
+              data-mode={m}
+              onClick={() => {
+                buzz(10);
+                send({ type: "mode", mode: m });
+              }}
+              className={`sticker-sm px-2 py-2 text-left ${vote === m ? "bg-sun text-ink" : "bg-night-3 text-cream"}`}
+            >
+              <div className="font-display text-lg font-black">
+                {SEA_MODES[m].emoji} {SEA_MODES[m].title} {vote === m ? "✔" : ""}
+              </div>
+              <div className="text-xs font-bold opacity-80">{SEA_MODES[m].text}</div>
+            </button>
+          ))}
+        </div>
+      </div>
       <p className="font-display text-outline text-center text-2xl font-black text-sun">Ваш флот у спільному морі</p>
       <p className="text-center text-sm font-bold text-cream/70">Кораблі суперників — десь поруч. Не подобається розстановка? Перемішайте!</p>
       <SeaGrid size={g.size} cells={g.cells} owners={g.owners} colors={g.colors} ships={priv.ships} myColor={color} />
@@ -116,7 +140,8 @@ function Aim({ g, priv, send, color, players, meId }: { g: SeaPublic; priv: SeaP
     <div className="flex flex-1 flex-col gap-2">
       <div className="flex items-center justify-between text-sm font-bold">
         <span>
-          Раунд {g.round}/{g.totalRounds}
+          {g.totalRounds ? `Раунд ${g.round}/${g.totalRounds}` : `Раунд ${g.round} · 🔥 до талого`}
+          {g.supply && " · 📦 +фішечка"}
           {g.event && ` · ${SEA_EVENTS[g.event].emoji} ${SEA_EVENTS[g.event].title}`}
         </span>
         <span>{priv.shield ? "🛡️ щит" : ""}</span>

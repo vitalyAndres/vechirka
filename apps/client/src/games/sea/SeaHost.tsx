@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { SEA_CARDS, SEA_EVENTS, SEA_FLEET, type SeaPublic, type SeaShotResult, type SeaShotView } from "@vechirka/shared";
+import { SEA_CARDS, SEA_EVENTS, SEA_FLEET, SEA_MODES, type SeaMode, type SeaPublic, type SeaShotResult, type SeaShotView } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import { seaLine } from "../narration";
@@ -46,9 +46,10 @@ export function SeaHost({ room, state, players }: HostGameProps) {
             <Chip className="bg-sky text-ink">⚓ Флоти виходять у море</Chip>
           ) : (
             <Chip>
-              Раунд {g.round}/{g.totalRounds}
+              {g.totalRounds ? `Раунд ${g.round}/${g.totalRounds}` : `Раунд ${g.round} · 🔥 до талого`}
             </Chip>
           )}
+          {g.supply && g.phase !== "resolve" && <Chip className="bg-mint text-ink">📦 Підвезли фішечки всім!</Chip>}
           {g.event && (
             <Chip className="bg-grape text-cream">
               {SEA_EVENTS[g.event].emoji} {SEA_EVENTS[g.event].title}
@@ -61,12 +62,13 @@ export function SeaHost({ room, state, players }: HostGameProps) {
           <Sea g={g} />
           <AnimatePresence>{g.phase === "event" && g.event && <EventBanner g={g} byId={byId} />}</AnimatePresence>
           {g.phase === "place" && (
-            <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-black/30">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-6 rounded-xl bg-black/30">
               <p className="font-display text-outline text-center text-5xl font-black text-sun">
                 Ховайте кораблі!
                 <br />
                 <span className="text-3xl text-cream">📱 Перемішайте флот на телефоні й тисніть «Готово»</span>
               </p>
+              <ModeVotes g={g} byId={byId} />
             </div>
           )}
         </div>
@@ -92,6 +94,30 @@ function useSounds(g: SeaPublic | null) {
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
+/** Голосування за режим під час розстановки */
+function ModeVotes({ g, byId }: { g: SeaPublic; byId: ById }) {
+  return (
+    <div className="flex gap-4">
+      {(Object.keys(SEA_MODES) as SeaMode[]).map((m) => {
+        const who = Object.entries(g.votes).filter(([, v]) => v === m);
+        return (
+          <div key={m} className="card min-w-64 p-4 text-center">
+            <div className="font-display text-3xl font-black">
+              {SEA_MODES[m].emoji} {SEA_MODES[m].title}
+            </div>
+            <div className="mt-2 flex min-h-12 flex-wrap justify-center gap-1">
+              {who.map(([id]) => {
+                const p = byId.get(id);
+                return p ? <Avatar key={id} avatar={p.avatar} size={44} /> : null;
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function Intro({ g }: { g: SeaPublic }) {
   useEffect(() => once(`sea-intro-${g.serverNow}`, sfx.gong), [g.serverNow]);
   const rows: ReactNode[] = [
@@ -100,6 +126,7 @@ function Intro({ g }: { g: SeaPublic }) {
     <>🎁 У морі — скарби з фішечками: 💣 бомба, 🔥 залп, 🎯 подвійний, 🚀 торпеда, 📡 радар, 🛡️ щит.</>,
     <>😈 І падлянки для суперників: 🦑 чорнило, 🪝 абордаж, 🌀 вир. Обережно: 💥 міни!</>,
     <>⛈️ Море теж грає: туман, шторм, кракен, течія, магнітна буря. Останній раунд — бали ×2.</>,
+    <>🗳️ Режим обираєте на телефонах: ⏱️ 12 раундів або 🔥 «До талого» — поки на плаву не лишиться один флот.</>,
   ];
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-6 text-center">

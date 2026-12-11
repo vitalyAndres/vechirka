@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { WORDS_MAX, WORDS_MIN, WORDS_SIZE, wordsAdjacent } from "@vechirka/shared";
 
 /**
@@ -14,6 +15,23 @@ export interface WordList {
 }
 
 let cache: WordList | null = null;
+let commonCache: WordList | null = null;
+
+/**
+ * Вживані слова (≈6 тис.): частотний список із субтитрів, відфільтрований словником ВЕСУМ
+ * (лише початкові форми, без рідкісних, застарілих, жаргонних і грубих). Див. scripts/build-common-words.mjs.
+ * З них будуємо сітку й показуємо, що можна було знайти; приймаємо ж будь-яке слово зі словника.
+ */
+export function commonWords(): WordList {
+  if (commonCache) return commonCache;
+  const file = join(dirname(fileURLToPath(import.meta.url)), "../../../assets/uk-common-words.txt");
+  const words = readFileSync(file, "utf8")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith("#"));
+  commonCache = fromWords(words);
+  return commonCache;
+}
 
 export function ukWords(): WordList {
   if (cache) return cache;

@@ -30,6 +30,17 @@ export const SEA_EVENTS: Record<SeaEventKind, { emoji: string; title: string; te
   drift: { emoji: "🌊", title: "Течія", text: "Течія підхопила один із цілих кораблів кожного флоту й перенесла деінде" },
 };
 
+/** Режими: звичайна партія на 12 раундів або «До талого» — поки на плаву не лишиться один флот */
+export type SeaMode = "rounds" | "last";
+export const SEA_MODES: Record<SeaMode, { emoji: string; title: string; text: string }> = {
+  rounds: { emoji: "⏱️", title: "12 раундів", text: "Класика: перемагає той, у кого більше балів після 12 раундів" },
+  last: { emoji: "🔥", title: "До талого", text: "Без ліміту раундів: б'ємося, поки на плаву не лишиться один флот" },
+};
+/** «До талого»: після 12-го раунду кожні 3 раунди всім підвозять фішечку, щоб бій не затягувався */
+export const SEA_SUPPLY_EVERY = 3;
+/** «До талого»: запобіжник від нескінченної гри */
+export const SEA_LAST_CAP = 60;
+
 /** Розмір моря й флот від кількості гравців */
 export function seaSize(players: number) {
   return players <= 3 ? 10 : players <= 5 ? 12 : 14;
@@ -92,7 +103,13 @@ export interface SeaPublic {
   serverNow: number;
   size: number;
   round: number;
+  /** 0 — без ліміту («До талого») */
   totalRounds: number;
+  /** Обраний режим (до початку бою — null) і голоси за режим */
+  mode: SeaMode | null;
+  votes: Record<string, SeaMode>;
+  /** «До талого»: цього раунду всім підвезли фішечку */
+  supply: boolean;
   event: SeaEventKind | null;
   /** Кракен: які клітинки зачепив */
   kraken: number[];
@@ -135,6 +152,7 @@ export interface SeaPrivate {
 export type SeaAction =
   | { type: "reroll" }
   | { type: "ready" }
+  | { type: "mode"; mode: SeaMode }
   | { type: "aim"; cell: number; card?: SeaCardKind; cell2?: number; vertical?: boolean; target?: string };
 
 /** Клітинки, у які б'є постріл із фішечкою (без торпеди — вона пливе) */

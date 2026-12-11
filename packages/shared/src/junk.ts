@@ -60,6 +60,8 @@ export interface JkLevel {
   load: number;
   /** Землетрус: амплітуда, м */
   quake: number;
+  /** Вітер: прискорення вбік, м/с² (плюс — вправо), поривами */
+  wind?: number;
 }
 
 const rect = (x0: number, y0: number, x1: number, y1: number): JkPt[] => [
@@ -151,6 +153,86 @@ export const JK_LEVELS: JkLevel[] = [
     load: 1.3,
     quake: 0.3,
   },
+  {
+    id: "climb",
+    kind: "bridge",
+    title: "Підйом на кручу",
+    hint: "Правий берег на три метри вищий: міст має бути ще й пандусом. Візок важчий за перший.",
+    ground: [rect(0, 0, 13, 7), rect(25, 0, 40, 10), rect(13, 0, 25, 1)],
+    water: 2,
+    bolts: [
+      [13, 7],
+      [13, 4],
+      [25, 10],
+      [25, 6.5],
+    ],
+    view: [9, 1.5, 29, 16],
+    start: [5, 7],
+    goalX: 30,
+    load: 1.25,
+    quake: 0,
+  },
+  {
+    id: "gusty",
+    kind: "tower",
+    title: "Вітряна вежа",
+    hint: "Вища вежа, лише три болти, а збоку дме поривчастий вітер. Сейф має не злетіти з верхівки!",
+    ground: [rect(-3, 0, 43, 2)],
+    water: null,
+    bolts: [
+      [17, 2],
+      [20, 2],
+      [23, 2],
+    ],
+    view: [11, 1, 29, 15],
+    dropX: 20,
+    goalY: 9,
+    load: 1.2,
+    quake: 0,
+    wind: 4,
+  },
+  {
+    id: "abyss",
+    kind: "bridge",
+    title: "Прірва",
+    hint: "Найширша ущелина без жодної скелі посередині, візок важкий, а вітер дме назустріч. Болти — лише на схилах.",
+    ground: [rect(0, 0, 11, 9), rect(29, 0, 40, 9), rect(11, 0, 29, 1)],
+    water: 2,
+    bolts: [
+      [11, 9],
+      [11, 6],
+      [11, 3],
+      [29, 9],
+      [29, 6],
+      [29, 3],
+    ],
+    view: [7, 1.5, 33, 19],
+    start: [4, 9],
+    goalX: 33,
+    load: 1.6,
+    quake: 0,
+    wind: -1.5,
+  },
+  {
+    id: "storm",
+    kind: "tower",
+    title: "Буря",
+    hint: "Фінал: найвища вежа, земля трясеться і дме вітер. Тримайте важкий сейф 10 секунд!",
+    ground: [rect(-3, 0, 43, 2)],
+    water: null,
+    bolts: [
+      [16, 2],
+      [18.5, 2],
+      [21.5, 2],
+      [24, 2],
+    ],
+    view: [10, 1, 30, 16],
+    dropX: 20,
+    goalY: 9.5,
+    load: 1.3,
+    quake: 0.3,
+    wind: -3,
+  },
 ];
 
 export interface JkItem {
@@ -231,6 +313,8 @@ export interface JkFrame {
   c: number[][];
   /** Зсув землі (землетрус) ×100 */
   q: number;
+  /** Вітер зараз, м/с² ×10 (0 — тиша) */
+  w?: number;
   /** Міст: прогрес ×100; вежа: скільки секунд ще тримати ×10 (-1 — сейф ще падає) */
   p: number;
   e: [number, number, number][];

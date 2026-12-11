@@ -45,8 +45,10 @@ export interface Ball {
   toucher: number | null;
   /** До якого часу (с від початку) кулька застрахована */
   saveUntil: number;
-  /** Скільки секунд кулька майже стоїть */
+  /** Скільки секунд кулька тупцює на місці (не відходить від точки ax, ay) */
   still: number;
+  ax: number;
+  ay: number;
 }
 
 export interface Flipper {
@@ -128,6 +130,8 @@ export class Table {
       toucher: null,
       saveUntil: save ? this.time + P.ballSave : 0,
       still: 0,
+      ax: 0,
+      ay: 0,
     };
     this.balls.push(b);
     this.events.push([PB_EVENT.launch, Math.round(b.x), Math.round(b.y)]);
@@ -163,11 +167,15 @@ export class Table {
       }
       this.collideBalls();
     }
-    // Стік і «застряглі» кульки
+    // Стік і «застряглі» кульки: застряглою вважаємо кульку, що 2 с не відходить далі ніж на 28 px
+    // (навіть якщо тремтить між стінкою і фліпером зі швидкістю)
     const keep: Ball[] = [];
     for (const b of this.balls) {
-      const sp = Math.hypot(b.vx, b.vy);
-      b.still = sp < 30 ? b.still + dt : 0;
+      if (Math.hypot(b.x - b.ax, b.y - b.ay) > 28) {
+        b.ax = b.x;
+        b.ay = b.y;
+        b.still = 0;
+      } else b.still += dt;
       if (b.still > 2) {
         // Поштовх столу
         b.vy = -500 - this.random() * 300;
@@ -277,8 +285,12 @@ export class Table {
       b.y += ny * (R - d);
       // Швидкість поверхні фліпера в точці дотику
       const omega = f.dir === 1 ? f.w : -f.w;
-      const rx = cx - f.x;
-      const ry = cy - f.y;
+      // Біля самої осі плече майже нуль, і кулька в «кишені» між напрямною й фліпером не вилітала б:
+      // беремо плече щонайменше третину довжини фліпера
+      const arm = Math.hypot(cx - f.x, cy - f.y);
+      const lever = Math.max(arm, P.flipperLen / 3) / (arm || 1);
+      const rx = arm > 1e-6 ? (cx - f.x) * lever : ux * (P.flipperLen / 3);
+      const ry = arm > 1e-6 ? (cy - f.y) * lever : uy * (P.flipperLen / 3);
       const sx = -omega * ry;
       const sy = omega * rx;
       const rvx = b.vx - sx;

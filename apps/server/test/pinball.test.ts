@@ -250,3 +250,38 @@ test("кулька в секторі Злого духа не забирає ж�
   assert.equal(stuck, 0);
   game.dispose();
 });
+
+test("кулька в «кишені» біля осі фліпера не застрягає: удар фліпером її викидає, а тремтіння на місці лікує поштовх", () => {
+  const t = table(2);
+  const f = t.flippers.find((x) => x.sector === 0 && x.dir === 1)!;
+  // Фліпер піднято, кулька лежить на самій осі
+  t.setFlipper(0, "l", true);
+  run(t, 0.3);
+  ball(t, f.x, f.y - PINBALL.ballR - PINBALL.flipperR);
+  run(t, 0.5);
+  // Відпустили й ударили знову — кулька має відлетіти вгору
+  t.setFlipper(0, "l", false);
+  run(t, 0.08);
+  t.setFlipper(0, "l", true);
+  let top = Infinity;
+  for (let i = 0; i < 60; i++) {
+    run(t, 1 / 60);
+    if (t.balls[0]) top = Math.min(top, t.balls[0].y);
+  }
+  assert.ok(top < f.y - 60, `кулька злетіла: ${Math.round(top)}`);
+
+  // Гравець безладно клацає, а кулька тремтить у кишені — за кілька секунд її виштовхує
+  const t2 = table(2, 5);
+  const f2 = t2.flippers.find((x) => x.sector === 0 && x.dir === 1)!;
+  t2.setFlipper(0, "l", true);
+  run(t2, 0.3);
+  ball(t2, f2.x, f2.y - PINBALL.ballR - PINBALL.flipperR);
+  let away = false;
+  for (let i = 0; i < 60 * 4 && !away; i++) {
+    if (i % 6 === 0) t2.setFlipper(0, "l", i % 12 === 0);
+    run(t2, 1 / 60);
+    const b = t2.balls[0];
+    if (!b || Math.hypot(b.x - f2.x, b.y - f2.y) > 80) away = true;
+  }
+  assert.ok(away, "кулька покинула кишеню");
+});
