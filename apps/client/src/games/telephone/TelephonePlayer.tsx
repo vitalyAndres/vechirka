@@ -36,14 +36,22 @@ function Seconds({ g }: { g: TelPublic }) {
   return <span className={`font-display text-2xl font-black ${seconds <= 5 ? "animate-shake text-buoy" : "text-sun"}`}>⏱ {seconds}</span>;
 }
 
-/** Коли час вийшов — здаємо те, що є */
+/**
+ * Коли час вийшов — здаємо те, що є.
+ * Нове завдання (приватне повідомлення) приходить раніше за новий таймер (патч стану): на повільних
+ * телефонах (часто Android) екран встигав намалюватися зі старим таймером на нулі й одразу здавав
+ * порожній малюнок. Тому здаємо, лише якщо самі бачили, як цей таймер ішов.
+ */
 function useAutoSubmit(g: TelPublic, submit: () => void) {
   const { seconds, active } = useCountdown(g.timer, g.serverNow);
+  const armed = useRef(false);
   const fired = useRef(false);
   const cb = useRef(submit);
   cb.current = submit;
   useEffect(() => {
-    if (active && seconds <= 0 && !fired.current) {
+    if (!active) return;
+    if (seconds > 0) armed.current = true;
+    else if (armed.current && !fired.current) {
       fired.current = true;
       cb.current();
     }

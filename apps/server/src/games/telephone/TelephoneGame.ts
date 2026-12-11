@@ -24,7 +24,7 @@ import { TEL_PHRASES, TEL_PHRASES_ADULT, TEL_SILENCE } from "./content.ts";
 export const TEL_TIMING = {
   intro: 10_000,
   write: 50_000,
-  draw: 30_000,
+  draw: 60_000,
   describe: 30_000,
   /** Після нуля на таймері ще чекаємо останні чернетки з телефонів */
   grace: 1500,
