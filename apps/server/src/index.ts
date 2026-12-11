@@ -11,6 +11,7 @@ import { contentStore } from "./content/store.ts";
 import { adminRouter } from "./content/adminApi.ts";
 import { adminPassword } from "./content/auth.ts";
 import { ppImageRoute } from "./games/powerpointer/images.ts";
+import { ttsRouter } from "./tts/index.ts";
 
 const port = Number(process.env.PORT ?? 2567);
 const dataDir = process.env.DATA_DIR ?? path.resolve(import.meta.dirname, "../data");
@@ -40,6 +41,8 @@ const server = defineServer({
     // Картинки «Паверпоінтера» (завантажені сервером або з вбудованого набору)
     app.get("/pp-img/:id", ppImageRoute);
     app.use("/api/admin", adminRouter({ store, password: admin.password }));
+    // Озвучка ведучого безкоштовними голосами: Edge, Google, Piper (офлайн)
+    app.use("/api/tts", ttsRouter({ dataDir }));
     // У продакшні той самий сервер віддає зібраний клієнт.
     if (fs.existsSync(clientDist)) {
       app.use(express.static(clientDist));

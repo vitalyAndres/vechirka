@@ -3,15 +3,32 @@ import { isMuted } from "./sfx";
 import { flavor, getPersona, type PersonaId } from "./persona";
 
 /**
- * Озвучка ведучого через вбудований синтез мовлення браузера (Web Speech API).
- * Говоримо лише українським голосом: інший голос читає кирилицю жахливо, тож без нього мовчимо.
- * Chrome дозволяє говорити лише після першого кліку на сторінці.
+ * Озвучка ведучого. Рушії (усі безкоштовні):
+ *  - browser — вбудований синтез браузера (Web Speech API), лише український голос;
+ *  - edge — нейронні Остап і Поліна від Microsoft через сервер гри (потрібен інтернет);
+ *  - google — голос Google Перекладача через сервер (потрібен інтернет);
+ *  - piper — офлайн-голоси Лада, Микита, Тетяна на комп'ютері з сервером (після `pnpm tts:piper`).
+ * auto — найкраще доступне; якщо серверний рушій не відповів, переходимо на наступний.
+ * Браузер дозволяє звук лише після першого кліку на сторінці.
  */
 
 const KEY = "vk.voice";
 
+export type EngineId = "auto" | "browser" | "edge" | "google" | "piper";
+type ServerEngine = "edge" | "google" | "piper";
+
+export interface ServerEngineInfo {
+  id: ServerEngine;
+  name: string;
+  online: boolean;
+  voices: { id: string; name: string }[];
+}
+
 export interface VoiceSettings {
   on: boolean;
+  engine: EngineId;
+  /** Вибраний голос для кожного серверного рушія */
+  engineVoice: Partial<Record<ServerEngine, string>>;
   /** voiceURI вибраного голосу; null — найкращий доступний */
   voice: string | null;
   rate: number;
@@ -23,15 +40,26 @@ const synth: SpeechSynthesis | null = typeof window !== "undefined" && "speechSy
 
 let settings: VoiceSettings = load();
 let voices: SpeechSynthesisVoice[] = [];
+let engines: ServerEngineInfo[] = [];
+/** Серверні рушії, що цього вечора не відповіли (немає інтернету тощо) */
+const failed = new Set<ServerEngine>();
 const listeners = new Set<() => void>();
-let snapshot = { settings, voices, supported: !!synth };
+let snapshot = { settings, voices, engines, active: "browser" as Exclude<EngineId, "auto"> | null, supported: !!synth };
 
 function load(): VoiceSettings {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<VoiceSettings> | null;
-    return { on: raw?.on ?? true, voice: raw?.voice ?? null, rate: clampRate(raw?.rate ?? 1.05), persona: getPersona(raw?.persona).id };
+    const engine = (["auto", "browser", "edge", "google", "piper"] as const).find((e) => e === raw?.engine) ?? "auto";
+    return {
+      on: raw?.on ?? true,
+      engine,
+      engineVoice: raw?.engineVoice ?? {},
+      voice: raw?.voice ?? null,
+      rate: clampRate(raw?.rate ?? 1.05),
+      persona: getPersona(raw?.persona).id,
+    };
   } catch {
-    return { on: true, voice: null, rate: 1.05, persona: "classic" };
+    return { on: true, engine: "auto", engineVoice: {}, voice: null, rate: 1.05, persona: "classic" };
   }
 }
 
@@ -40,8 +68,39 @@ function clampRate(r: number) {
 }
 
 function emit() {
-  snapshot = { settings, voices, supported: !!synth };
+  snapshot = { settings, voices, engines, active: activeEngine(), supported: !!synth };
   for (const l of listeners) l();
+}
+
+/** Які голоси є на сервері гри (Piper — лише якщо встановлено) */
+export async function loadEngines() {
+  try {
+    const res = await fetch("/api/tts/engines");
+    if (!res.ok) return;
+    engines = ((await res.json()) as { engines: ServerEngineInfo[] }).engines.filter((e) => e.voices.length);
+    emit();
+  } catch {
+    /* сервер старий або недоступний — лишається браузерний голос */
+  }
+}
+
+function serverEngine(id: ServerEngine) {
+  return engines.find((e) => e.id === id && !failed.has(id)) ?? null;
+}
+
+/** Рушій, яким говоримо зараз; null — нема чим */
+export function activeEngine(): Exclude<EngineId, "auto"> | null {
+  const browserOk = !!synth && voices.length > 0;
+  const chosen = settings.engine;
+  if (chosen === "browser") return browserOk ? "browser" : fallback();
+  if (chosen !== "auto") return serverEngine(chosen) ? chosen : fallback();
+  // Авто: нейронний голос браузера (Edge) — найкраще і без затримки; далі сервер
+  if (browserOk && quality(voices[0]) >= 4) return "browser";
+  return fallback();
+  function fallback() {
+    for (const id of ["edge", "piper", "google"] as const) if (serverEngine(id)) return id;
+    return browserOk ? "browser" : null;
+  }
 }
 
 function refreshVoices() {
@@ -73,6 +132,8 @@ if (synth) {
 
 export function setVoiceSettings(patch: Partial<VoiceSettings>) {
   settings = { ...settings, ...patch, rate: clampRate(patch.rate ?? settings.rate) };
+  // Ручний вибір рушія — даємо йому ще один шанс
+  if (patch.engine && patch.engine !== "auto" && patch.engine !== "browser") failed.delete(patch.engine);
   localStorage.setItem(KEY, JSON.stringify(settings));
   if (!settings.on) stopSpeech();
   emit();
@@ -99,7 +160,14 @@ function currentVoice() {
 
 /** Чи можемо зараз говорити */
 export function canSpeak() {
-  return !!synth && settings.on && !isMuted() && !!currentVoice();
+  return settings.on && !isMuted() && activeEngine() !== null;
+}
+
+/** Голос серверного рушія: вибраний або перший */
+function engineVoiceId(id: ServerEngine) {
+  const info = engines.find((e) => e.id === id);
+  const want = settings.engineVoice[id];
+  return info?.voices.find((v) => v.id === want)?.id ?? info?.voices[0]?.id ?? "";
 }
 
 /** Текст для читання вголос: без емодзі, пропуски — словом */
@@ -149,7 +217,7 @@ interface Pending {
 /** Скільки репліка може чекати своєї черги, мс */
 const MAX_WAIT = 6000;
 let queue: Pending[] = [];
-let current: SpeechSynthesisUtterance | null = null;
+let current: SpeechSynthesisUtterance | HTMLAudioElement | null = null;
 let watchdog: ReturnType<typeof setTimeout> | null = null;
 let keepAlive: ReturnType<typeof setInterval> | null = null;
 let resumeAt = 0;
@@ -168,7 +236,7 @@ function setSpeaking(on: boolean) {
   for (const cb of speakingListeners) cb(on);
 }
 
-function finish(u: SpeechSynthesisUtterance) {
+function finish(u: SpeechSynthesisUtterance | HTMLAudioElement) {
   if (current !== u) return;
   current = null;
   if (watchdog) clearTimeout(watchdog);
@@ -177,7 +245,7 @@ function finish(u: SpeechSynthesisUtterance) {
 }
 
 function pump() {
-  if (!synth || current) return;
+  if (current) return;
   const now = Date.now();
   if (now < resumeAt) {
     setTimeout(pump, resumeAt - now);
@@ -185,13 +253,20 @@ function pump() {
   }
   queue = queue.filter((q) => q.expires > now);
   const next = queue.shift();
-  const voice = currentVoice();
-  if (!next || !voice) {
+  const engine = activeEngine();
+  if (!next || !engine) {
     setSpeaking(false);
     if (keepAlive) clearInterval(keepAlive);
     keepAlive = null;
     return;
   }
+  if (engine === "browser") speakBrowser(next);
+  else speakServer(engine, next);
+}
+
+function speakBrowser(next: Pending) {
+  const voice = currentVoice();
+  if (!synth || !voice) return;
   const u = new SpeechSynthesisUtterance(next.text);
   u.voice = voice;
   u.lang = voice.lang;
@@ -222,14 +297,72 @@ function pump() {
   }
 }
 
+// ---------- Серверні голоси ----------
+
+const strikes = new Map<ServerEngine, number>();
+const preloaded = new Map<string, HTMLAudioElement>();
+
+function ttsUrl(engine: ServerEngine, text: string) {
+  const persona = currentPersona();
+  // Google не вміє швидкість — її робить сам плеєр
+  const rate = engine === "google" ? 1 : Math.min(2, Math.max(0.5, settings.rate * persona.rate));
+  const q = new URLSearchParams({ engine, voice: engineVoiceId(engine), rate: rate.toFixed(2), pitch: String(persona.pitch), text });
+  return `/api/tts?${q}`;
+}
+
+/** Наступне речення вантажимо, поки звучить поточне, — без пауз між ними */
+function preloadNext(engine: ServerEngine) {
+  const next = queue[0];
+  if (!next) return;
+  const url = ttsUrl(engine, next.text);
+  if (preloaded.has(url)) return;
+  const a = new Audio();
+  a.preload = "auto";
+  a.src = url;
+  preloaded.set(url, a);
+  if (preloaded.size > 4) preloaded.delete(preloaded.keys().next().value!);
+}
+
+function speakServer(engine: ServerEngine, next: Pending) {
+  const url = ttsUrl(engine, next.text);
+  const a = preloaded.get(url) ?? new Audio(url);
+  preloaded.delete(url);
+  if (engine === "google") a.playbackRate = Math.min(2, Math.max(0.5, settings.rate * currentPersona().rate));
+  a.onended = () => {
+    strikes.delete(engine);
+    finish(a);
+  };
+  a.onerror = () => {
+    if (current !== a) return;
+    // Двічі поспіль не відповів — на цей вечір переходимо на інший рушій, а репліку повторюємо ним
+    const n = (strikes.get(engine) ?? 0) + 1;
+    strikes.set(engine, n);
+    if (n >= 2) {
+      failed.add(engine);
+      emit();
+    }
+    queue.unshift(next);
+    finish(a);
+  };
+  current = a;
+  setSpeaking(true);
+  // Браузер ще не дозволив звук (не було кліку) — мовчки пропускаємо
+  a.play().catch((e: Error) => e.name === "NotAllowedError" && finish(a));
+  const estimate = (next.text.length * 110) / settings.rate + 10_000;
+  watchdog = setTimeout(() => {
+    if (current !== a) return;
+    a.pause();
+    finish(a);
+  }, estimate * 1.6);
+  preloadNext(engine);
+}
+
 /**
  * Сказати фразу. Поточне речення договорюється, а все, що ще чекало, замінюємо новою фразою
  * (гра вже пішла далі). queue: true — додати в кінець черги. force: перебити одразу (кнопка «Перевірити голос»).
  */
 export function speak(text: string, opts: { queue?: boolean; force?: boolean } = {}) {
-  if (!synth) return;
-  const voice = currentVoice();
-  if (!voice || (!opts.force && (!settings.on || isMuted()))) return;
+  if (!activeEngine() || (!opts.force && (!settings.on || isMuted()))) return;
   const clean = cleanForSpeech(text);
   if (!clean) return;
   const expires = Date.now() + MAX_WAIT;
@@ -249,7 +382,11 @@ function hardStop() {
   current = null;
   if (watchdog) clearTimeout(watchdog);
   watchdog = null;
-  if (u) {
+  if (u instanceof HTMLAudioElement) {
+    u.onended = null;
+    u.onerror = null;
+    u.pause();
+  } else if (u) {
     u.onend = null;
     u.onerror = null;
   }

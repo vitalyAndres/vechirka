@@ -23,6 +23,7 @@ import { SoundUnlockHint, VoiceButton } from "../components/VoiceButton";
 import { ReactionLayer } from "../components/Reactions";
 import { AlbatrossLayer } from "../components/Albatross";
 import { setRoster } from "../lib/roast";
+import { loadEngines } from "../lib/speech";
 
 /** Одна спроба створення на вкладку (захист від подвійного запуску ефектів у StrictMode). */
 let hostRoomPromise: Promise<Room> | null = null;
@@ -77,6 +78,8 @@ export default function Host() {
   const players = useMemo(() => (state ? sortedPlayers(state) : []), [state]);
   const displayHost = useJoinBase().replace(/^https?:\/\//, "");
 
+  // Які голоси має сервер гри (Edge, Google, Piper)
+  useEffect(() => void loadEngines(), []);
   // Ведучому — хто в кімнаті й скільки має балів, щоб підколювати адресно
   useEffect(() => setRoster(players, !!state?.adult), [players, state?.adult]);
 

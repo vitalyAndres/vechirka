@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { currentPersona, setVoiceSettings, speak, useVoice } from "../lib/speech";
+import { currentPersona, setVoiceSettings, speak, useVoice, type EngineId } from "../lib/speech";
 import { PERSONAS } from "../lib/persona";
 
 const sample = () => currentPersona().sample;
 
 /** Кнопка озвучки ведучого з налаштуваннями (голос, швидкість) */
 export function VoiceButton() {
-  const { settings, voices, supported } = useVoice();
+  const { settings, voices, engines, active, supported } = useVoice();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -17,19 +17,31 @@ export function VoiceButton() {
     return () => document.removeEventListener("pointerdown", close);
   }, [open]);
 
-  const available = supported && voices.length > 0;
-  const active = available && settings.on;
+  const available = active !== null;
+  const on = available && settings.on;
   const current = voices.find((v) => v.voiceURI === settings.voice) ?? voices[0];
+  const server = engines.find((e) => e.id === active);
+  const piperMissing = !engines.some((e) => e.id === "piper");
+  // Рушії, з яких можна вибрати: браузер — якщо має український голос, серверні — якщо сервер їх віддає
+  const choices: { id: EngineId; label: string; hint: string; disabled?: boolean }[] = [
+    { id: "auto", label: "Авто", hint: "Найкращий доступний голос" },
+    { id: "browser", label: "Браузер", hint: "Голос із системи цього пристрою", disabled: !(supported && voices.length) },
+    { id: "edge", label: "Edge ✨", hint: "Нейронні Остап і Поліна від Microsoft, безкоштовно, потрібен інтернет", disabled: !engines.some((e) => e.id === "edge") },
+    { id: "piper", label: "Piper", hint: piperMissing ? "Офлайн-голоси. Встановіть: pnpm tts:piper і перезапустіть сервер" : "Офлайн-голоси на комп'ютері з грою, без інтернету", disabled: piperMissing },
+    { id: "google", label: "Google", hint: "Голос Google Перекладача, безкоштовно, потрібен інтернет", disabled: !engines.some((e) => e.id === "google") },
+  ];
+  const chosen = choices.find((c) => c.id === settings.engine) ?? choices[0];
+  const try_ = () => setTimeout(() => speak(sample(), { force: true }), 50);
 
   return (
     <div ref={box} className="relative">
       <button
-        className={`sticker-sm flex h-11 items-center gap-1.5 px-3 text-lg font-black transition hover:-translate-y-0.5 ${active ? "bg-night-2" : "bg-night-2 opacity-60"}`}
+        className={`sticker-sm flex h-11 items-center gap-1.5 px-3 text-lg font-black transition hover:-translate-y-0.5 ${on ? "bg-night-2" : "bg-night-2 opacity-60"}`}
         title="Озвучка ведучого"
         onClick={() => setOpen((o) => !o)}
         data-testid="voice-button"
       >
-        🗣️<span className="text-sm">{active ? "Голос" : "Без голосу"}</span>
+        🗣️<span className="text-sm">{on ? "Голос" : "Без голосу"}</span>
       </button>
       <AnimatePresence>
         {open && (
@@ -43,8 +55,8 @@ export function VoiceButton() {
             {!available ? (
               <p className="text-sm font-bold text-tangerine">
                 {supported
-                  ? "У цього браузера немає українського голосу. Найкраще звучить Microsoft Edge (голоси Остап і Поліна), також підходить Chrome."
-                  : "Цей браузер не вміє синтезувати мовлення. Спробуй Microsoft Edge або Chrome."}
+                  ? "У цього браузера немає українського голосу, а сервер гри не віддає своїх. Найкраще звучить Microsoft Edge (Остап і Поліна), також підходить Chrome."
+                  : "Цей браузер не вміє синтезувати мовлення, а сервер гри не віддає своїх голосів. Спробуй Microsoft Edge або Chrome."}
               </p>
             ) : (
               <>
@@ -76,23 +88,67 @@ export function VoiceButton() {
                     {PERSONAS.find((p) => p.id === settings.persona)?.name}: <span className="font-normal text-cream/70">{PERSONAS.find((p) => p.id === settings.persona)?.blurb}</span>
                   </span>
                 </div>
+                <div className="flex flex-col gap-1 text-sm font-bold text-cream/70">
+                  Звідки голос
+                  <div className="grid grid-cols-5 gap-1" role="radiogroup">
+                    {choices.map((c) => (
+                      <button
+                        key={c.id}
+                        role="radio"
+                        aria-checked={settings.engine === c.id}
+                        disabled={c.disabled}
+                        title={c.hint}
+                        data-testid={`engine-${c.id}`}
+                        className={`rounded-lg border-2 border-ink px-1 py-1.5 text-xs font-black transition disabled:opacity-35 ${settings.engine === c.id ? "bg-sun text-ink" : "bg-night-2 text-cream hover:-translate-y-0.5"}`}
+                        onClick={() => {
+                          setVoiceSettings({ engine: c.id });
+                          try_();
+                        }}
+                      >
+                        {c.label}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="font-normal text-cream/60">
+                    {chosen.hint}
+                    {settings.engine === "auto" && active ? ` — зараз: ${choices.find((c) => c.id === active)?.label.replace(" ✨", "")}` : ""}
+                  </span>
+                </div>
                 <label className="flex flex-col gap-1 text-sm font-bold text-cream/70">
                   Голос
-                  <select
-                    className="rounded-xl border-2 border-ink bg-night-2 px-3 py-2 text-base text-cream"
-                    value={current?.voiceURI}
-                    onChange={(e) => {
-                      setVoiceSettings({ voice: e.target.value });
-                      setTimeout(() => speak(sample(), { force: true }), 50);
-                    }}
-                  >
-                    {voices.map((v) => (
-                      <option key={v.voiceURI} value={v.voiceURI}>
-                        {v.name.replace(/^Microsoft\s+/, "").replace(/\s*\(.*\)\s*$/, "")}
-                        {/natural|online|neural/i.test(v.name) ? " ✨" : ""}
-                      </option>
-                    ))}
-                  </select>
+                  {active === "browser" || !server ? (
+                    <select
+                      className="rounded-xl border-2 border-ink bg-night-2 px-3 py-2 text-base text-cream"
+                      value={current?.voiceURI}
+                      onChange={(e) => {
+                        setVoiceSettings({ voice: e.target.value });
+                        try_();
+                      }}
+                    >
+                      {voices.map((v) => (
+                        <option key={v.voiceURI} value={v.voiceURI}>
+                          {v.name.replace(/^Microsoft\s+/, "").replace(/\s*\(.*\)\s*$/, "")}
+                          {/natural|online|neural/i.test(v.name) ? " ✨" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <select
+                      className="rounded-xl border-2 border-ink bg-night-2 px-3 py-2 text-base text-cream"
+                      data-testid="server-voice"
+                      value={settings.engineVoice[server.id] ?? server.voices[0]?.id}
+                      onChange={(e) => {
+                        setVoiceSettings({ engineVoice: { ...settings.engineVoice, [server.id]: e.target.value } });
+                        try_();
+                      }}
+                    >
+                      {server.voices.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </label>
                 <label className="flex flex-col gap-1 text-sm font-bold text-cream/70">
                   Швидкість: {settings.rate.toFixed(2)}×
@@ -109,7 +165,7 @@ export function VoiceButton() {
                 <button className="btn-secondary" onClick={() => speak(sample(), { force: true })}>
                   ▶ Перевірити
                 </button>
-                <p className="text-xs text-cream/50">✨ — нейронний голос, звучить найприродніше. Голос береться з системи цього пристрою.</p>
+                <p className="text-xs text-cream/50">✨ — нейронний голос, звучить найприродніше. Усі варіанти безкоштовні; Edge і Google потребують інтернету на комп'ютері з грою, Piper працює без нього.</p>
               </>
             )}
           </motion.div>
