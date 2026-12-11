@@ -54,7 +54,7 @@ export function VoiceButton() {
                 </label>
                 <div className="flex flex-col gap-1 text-sm font-bold text-cream/70">
                   Характер ведучого
-                  <div className="grid grid-cols-5 gap-1.5" role="radiogroup">
+                  <div className="grid grid-cols-6 gap-1.5" role="radiogroup">
                     {PERSONAS.map((p) => (
                       <button
                         key={p.id}

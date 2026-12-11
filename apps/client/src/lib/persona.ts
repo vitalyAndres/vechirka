@@ -4,7 +4,9 @@
  * а звертається він до всіх гравців.
  */
 
-export type PersonaId = "classic" | "sport" | "drama" | "grumpy" | "pirate";
+import { roast } from "./roast";
+
+export type PersonaId = "classic" | "sport" | "drama" | "grumpy" | "pirate" | "spicy";
 export type Mood = "intro" | "win" | "fail" | "final" | "albatross" | "filler";
 
 export interface Persona {
@@ -17,6 +19,8 @@ export interface Persona {
   pitch: number;
   /** Привітання для кнопки «Перевірити» */
   sample: string;
+  /** Наскільки їдко підколює гравців (0 — ніколи, 1 — при кожній нагоді) */
+  heat: number;
   lines: Partial<Record<Mood, string[]>>;
 }
 
@@ -29,6 +33,7 @@ export const PERSONAS: Persona[] = [
     rate: 1,
     pitch: 1,
     sample: "Привіт! Тут ведучий цієї вечірки. Готові грати?",
+    heat: 0,
     lines: {
       albatross: ["Ой! Знову Западліст."],
     },
@@ -41,6 +46,7 @@ export const PERSONAS: Persona[] = [
     rate: 1.14,
     pitch: 1.12,
     sample: "Добрий вечір, шановні вболівальники! Трибуни повні, гравці на полі, починаємо!",
+    heat: 0.35,
     lines: {
       intro: ["Увага, увага! Стадіон завмер!", "Ми в прямому ефірі, друзі!", "Трибуни шаленіють, починаємо!"],
       win: ["Неймовірно! Це треба бачити в повторі!", "Яка точність! Яка техніка!", "Го-о-ол! Тобто, правильно!", "Це рівень збірної!"],
@@ -58,6 +64,7 @@ export const PERSONAS: Persona[] = [
     rate: 0.88,
     pitch: 0.86,
     sample: "О, друзі… Завіса піднімається. Сьогодні хтось переможе, а хтось… заплаче.",
+    heat: 0.35,
     lines: {
       intro: ["О, світе жорстокий… знову гра.", "Завіса піднімається. Хтось сьогодні заплаче.", "Тиша в залі. Доля чекає."],
       win: ["Яка краса… аж сльози на очах.", "Доля сьогодні усміхається.", "Браво! Браво! Квіти на сцену!"],
@@ -75,6 +82,7 @@ export const PERSONAS: Persona[] = [
     rate: 0.96,
     pitch: 0.9,
     sample: "Ну привіт. Знову ігри. Гаразд, давайте вже, тільки швидко.",
+    heat: 0.55,
     lines: {
       intro: ["Ну от, знову ці ігри.", "Гаразд, гаразд, починаємо. Тільки швидко.", "Хто це все придумав… Ну добре."],
       win: ["Ну, нормально. Не захоплює, але нормально.", "Навіть дивно, що вийшло.", "Гм. Пощастило."],
@@ -92,6 +100,7 @@ export const PERSONAS: Persona[] = [
     rate: 1,
     pitch: 0.8,
     sample: "Йо-хо-хо, команда! Свистати всіх нагору, сьогодні шукаємо скарби!",
+    heat: 0.35,
     lines: {
       intro: ["Йо-хо-хо, команда!", "Свистати всіх нагору!", "Підняти вітрила, гра починається!"],
       win: ["Тисяча чортів, влучно!", "Оце скарб!", "Повний трюм золота!"],
@@ -99,6 +108,24 @@ export const PERSONAS: Persona[] = [
       final: ["Скарб поділено, юнги!", "Рому всім! Тобто, соку.", "Кидаємо якір. Добре попливли!"],
       albatross: ["Чайка на палубі! Тримайте здобич!", "Тисяча чортів, знову той Западліст!"],
       filler: ["Арр!", "Вітер у вітрила!"],
+    },
+  },
+  {
+    id: "spicy",
+    emoji: "🌶️",
+    name: "Перчик",
+    blurb: "Їдко підколює кожного гравця. З 18+ — ще й лається",
+    rate: 1.06,
+    pitch: 1.04,
+    sample: "О, глядачі зібралися. Сподіваюся, граєте ви краще, ніж обираєте друзів. Хоча навряд.",
+    heat: 1,
+    lines: {
+      intro: ["Ну, почнімо цей цирк.", "Сідайте зручніше. Буде соромно.", "Нова гра — нові приводи для сорому."],
+      win: ["Гм. Випадковість.", "Навіть не знаю, що сказати. Підозріло.", "Ну хоч хтось."],
+      fail: ["Хто б сумнівався.", "Класика жанру.", "Чого й слід було чекати."],
+      final: ["Усе, вистава скінчилася. Можна ховати очі.", "Ну і вечір. Розповідатимете онукам. Або ні."],
+      albatross: ["О, найрозумніший гравець вечора прилетів!", "Нарешті хтось грає з душею. І це птах."],
+      filler: ["Ну-ну.", "Цікаво, цікаво…"],
     },
   },
 ];
@@ -128,7 +155,12 @@ let lastSpice = "";
 /** Додати до репліки коментар у характері; random — для тестів */
 export function flavor(persona: Persona, key: string, text: string, random: () => number = Math.random): string {
   if (persona.id === "classic" || !text) return text;
-  const mood = moodOf(key, text) ?? (random() < 0.12 ? "filler" : null);
+  // Спершу — підкол конкретним гравцям, а як не вийшло — звичайний коментар у характері
+  const sense = moodOf(key, text);
+  const jab = roast(sense, text, persona.heat, random);
+  // Питання й оголошення мають звучати останніми — підкол перед ними; після результату — в кінці
+  if (jab) return sense === "intro" || !sense ? `${jab} ${text}` : `${endSentence(text)} ${jab}`;
+  const mood = sense ?? (random() < 0.12 ? "filler" : null);
   if (!mood) return text;
   const pool = persona.lines[mood]?.filter((l) => l !== lastSpice) ?? [];
   // Вступ і фінал — завжди, решта — через раз, щоб не набридало
@@ -139,9 +171,16 @@ export function flavor(persona: Persona, key: string, text: string, random: () =
   return mood === "final" || mood === "win" || mood === "fail" ? `${text} ${spice}` : `${spice} ${text}`;
 }
 
+/** Закінчити речення, щоб підкол не злився з реплікою */
+function endSentence(text: string) {
+  const t = text.trimEnd();
+  return /[.!?…»"')]$/.test(t) ? t : `${t}.`;
+}
+
 /** Що каже ведучий, коли прилітає альбатрос */
 export function albatrossLine(persona: Persona, say: string, random: () => number = Math.random): string {
   const pool = persona.lines.albatross ?? [];
   if (!pool.length) return say;
-  return `${pool[Math.floor(random() * pool.length)]} ${say}`;
+  const jab = roast("albatross", say, persona.heat, random);
+  return `${pool[Math.floor(random() * pool.length)]} ${jab ? `${endSentence(say)} ${jab}` : say}`;
 }
