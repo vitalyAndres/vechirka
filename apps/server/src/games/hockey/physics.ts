@@ -66,6 +66,23 @@ export class Rink {
   hits: Record<HockeySide, number> = { left: 0, right: 0 };
   private lastHitAt: Record<HockeySide, number> = { left: -1e9, right: -1e9 };
   private stallFor = 0;
+  /** Шайбу тримає Западліст: до stealAt лежить, потім зникає в дзьобі, у heldUntil падає в центр */
+  private heldUntil = 0;
+  private stealAt = 0;
+
+  /** Западліст накриває шайбу (now — мс), через contactMs забирає, через totalMs кидає в центр */
+  hold(now: number, contactMs: number, totalMs: number, random = Math.random) {
+    this.puck.vx = 0;
+    this.puck.vy = 0;
+    this.stealAt = now + contactMs;
+    this.heldUntil = now + totalMs;
+    this.dropDir = random() < 0.5 ? -1 : 1;
+  }
+  private dropDir = 1;
+
+  get held() {
+    return this.heldUntil > 0;
+  }
 
   /** Шайба на половині того, хто пропустив (або в центрі); біти — додому */
   faceoff(toward: HockeySide | null, random = Math.random) {
@@ -74,6 +91,7 @@ export class Rink {
     for (const s of ["left", "right"] as const) this.paddles[s] = { ...HOME[s], vx: 0, vy: 0 };
     this.lastTouch = null;
     this.stallFor = 0;
+    this.heldUntil = 0;
   }
 
   readEvents() {
@@ -87,6 +105,20 @@ export class Rink {
    * Повертає сторону, яка забила, або null.
    */
   step(dt: number, now: number, puckActive: boolean): HockeySide | null {
+    if (this.heldUntil) {
+      if (now >= this.heldUntil) {
+        // Кидає шайбу в центр, легенько в бік одного з гравців
+        this.heldUntil = 0;
+        this.puck = { x: W / 2, y: H / 2, vx: this.dropDir * 220, vy: 0 };
+        this.stallFor = 0;
+      } else {
+        this.puck.vx = 0;
+        this.puck.vy = 0;
+        // У дзьобі — шайби на полі немає
+        if (now >= this.stealAt) this.puck = { x: -1000, y: -1000, vx: 0, vy: 0 };
+        puckActive = false;
+      }
+    }
     const n = PHYS.substeps;
     const h = dt / n;
     for (let i = 0; i < n; i++) {

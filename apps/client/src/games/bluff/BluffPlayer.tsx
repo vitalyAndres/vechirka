@@ -102,6 +102,7 @@ function Write({ g, priv, send }: { g: BluffPublic; priv: BluffPrivate | null; s
           <motion.form key="form" onSubmit={submit} className="flex flex-col gap-3" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
             <div className="relative">
               <input
+                data-alb="text"
                 className="input pr-14"
                 autoFocus
                 autoComplete="off"
@@ -145,6 +146,7 @@ function Choose({ g, priv, send }: { g: BluffPublic; priv: BluffPrivate | null; 
           return (
             <motion.button
               key={o.id}
+              data-alb={`opt-${i}`}
               initial={{ x: i % 2 ? 60 : -60, opacity: 0 }}
               animate={{ x: 0, opacity: 1, scale: picked ? 1.04 : 1, rotate: picked ? -1.5 : 0 }}
               transition={{ delay: i * 0.06 }}

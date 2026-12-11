@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { TEL_COLORS, TEL_ERASER, TEL_H, TEL_MAX_POINTS, TEL_MAX_STROKES, TEL_W, type TelDrawing, type TelStroke } from "@vechirka/shared";
+import { useEffect, useRef, useState } from "react";
+import { type AlbAct, TEL_COLORS, TEL_ERASER, TEL_H, TEL_MAX_POINTS, TEL_MAX_STROKES, TEL_W, type TelDrawing, type TelStroke } from "@vechirka/shared";
 import { buzz } from "../../lib/sfx";
 import { paint, strokePath, useCanvas } from "./Drawing";
 
@@ -22,6 +22,32 @@ export function Sketchpad({ onChange }: { onChange: (d: TelDrawing) => void }) {
     setCount(strokes.current.length);
     onChange(strokes.current.map((s) => ({ ...s, p: [...s.p] })));
   };
+
+  // Западліст топчеться по малюнку: два сліди трипалих лап
+  const onChangeRef = useRef(changed);
+  onChangeRef.current = changed;
+  useEffect(() => {
+    const onAlb = (e: Event) => {
+      const act = (e as CustomEvent<AlbAct>).detail;
+      if (act.fx !== "scribble") return;
+      const [fx, fy] = act.at ?? [0.5, 0.5];
+      for (let k = 0; k < 2; k++) {
+        const cx = Math.round(fx * TEL_W + (k ? 70 : -40));
+        const cy = Math.round(fy * TEL_H + (k ? -50 : 40));
+        const turn = k ? 0.3 : -0.2;
+        // Три пальці вперед і один короткий назад
+        for (const [a, l] of [[-0.6, 62], [0, 78], [0.6, 62], [Math.PI, 26]] as const) {
+          if (strokes.current.length >= TEL_MAX_STROKES) break;
+          const ang = -Math.PI / 2 + a + turn;
+          strokes.current.push({ c: 0, w: 1, p: [cx, cy, Math.round(cx + Math.cos(ang) * l), Math.round(cy + Math.sin(ang) * l)] });
+        }
+      }
+      redraw();
+      onChangeRef.current();
+    };
+    window.addEventListener("vk-alb", onAlb);
+    return () => window.removeEventListener("vk-alb", onAlb);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -60,6 +86,7 @@ export function Sketchpad({ onChange }: { onChange: (d: TelDrawing) => void }) {
       <canvas
         ref={ref}
         data-testid="sketchpad"
+        data-alb="draw"
         className="block aspect-[4/3] w-full touch-none rounded-xl border-[3px] border-ink bg-white shadow-[3px_4px_0_var(--color-ink)]"
         onPointerDown={down}
         onPointerMove={move}

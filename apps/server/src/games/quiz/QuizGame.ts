@@ -289,7 +289,7 @@ export class QuizGame implements GameInstance {
       phone: v.id,
       el: `quiz-opt-${option}`,
       loot: q.options[option],
-      say: `Альбатрос цупить варіант відповіді прямо з телефона! Тримайся, ${v.name}!`,
+      say: `Западліст цупить варіант відповіді прямо з телефона! Тримайся, ${v.name}!`,
     };
   }
 

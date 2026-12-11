@@ -183,6 +183,7 @@ function Write({ g, priv, send }: { g: RapPublic; priv: RapPrivate; send: Send }
               <span className="text-sm font-bold text-cream/60">{b.hint}</span>
             </span>
             <input
+              data-alb="text"
               className="input"
               value={words[i] ?? ""}
               maxLength={RAP_WORD_MAX}
@@ -315,7 +316,7 @@ function Vote({ g, meId, myVotes, send }: { g: RapPublic; meId: string; myVotes:
         </div>
         <Timer timer={g.timer} serverNow={g.serverNow} size={56} />
       </div>
-      {g.ballot.map((b) => {
+      {g.ballot.map((b, i) => {
         const mine = b.author === meId;
         const on = myVotes.includes(b.author);
         return (
@@ -327,6 +328,7 @@ function Vote({ g, meId, myVotes, send }: { g: RapPublic; meId: string; myVotes:
               send({ type: "vote", author: b.author });
             }}
             data-vote={b.author}
+            data-alb={`opt-${i}`}
             className={`sticker flex flex-col items-start gap-1 p-3 text-left ${mine ? "bg-night-3 opacity-50" : on ? "bg-sun text-ink ring-4 ring-cream" : "bg-cream text-ink"}`}
           >
             <span className="font-display flex w-full items-center justify-between text-xl font-black">

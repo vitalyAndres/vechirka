@@ -1,3 +1,4 @@
+import { ALB_CONTACT_MS, RINK_PAD, type AlbPlan } from "@vechirka/shared";
 import {
   HOCKEY_GOAL_POINTS,
   HOCKEY_STREAK_BONUS,
@@ -204,6 +205,22 @@ export class HockeyGame implements GameInstance {
     if (this.rink.hits.left !== this.sentHits.left || this.rink.hits.right !== this.sentHits.right) this.sendPrivates();
     if (scored) return this.goal(scored);
     if (active && !this.match.goldenGoal && this.timeLeft() <= 0) this.timeUp();
+  }
+
+  /** Западліст накриває шайбу дзьобом, забирає з поля й за мить кидає в центр */
+  albatross(): AlbPlan | null {
+    if (this.phase !== "play" || this.rink.held) return null;
+    if (!this.match?.goldenGoal && this.timeLeft() < ALB_CONTACT_MS + 4000) return null;
+    const b = this.rink.puck;
+    if (b.x < 260 || b.x > RINK.w - 260) return null;
+    this.rink.hold(this.ctx.now(), ALB_CONTACT_MS, ALB_CONTACT_MS + 1600, this.ctx.random);
+    return {
+      kind: "grab",
+      phone: null,
+      el: "hockey-rink",
+      at: [(b.x + RINK_PAD) / (RINK.w + 2 * RINK_PAD), (b.y + RINK_PAD) / (RINK.h + 2 * RINK_PAD)],
+      say: "Западліст забирає шайбу! Тримає… і кидає в центр. Грайте далі!",
+    };
   }
 
   private timeLeft() {

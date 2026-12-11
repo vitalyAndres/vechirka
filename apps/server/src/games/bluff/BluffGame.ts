@@ -1,3 +1,5 @@
+import { albOptionSteal, albWordSteal } from "../albatross.ts";
+import type { AlbPlan } from "@vechirka/shared";
 import {
   BLUFF_LIE_MAX,
   getGame,
@@ -328,6 +330,20 @@ export class BluffGame implements GameInstance {
   }
 
   // ---------- Публікація стану ----------
+
+  /** Западліст: під час письма підміняє слово, під час вибору ховає чужий варіант */
+  albatross(): AlbPlan | null {
+    if (this.phase === "write") return albWordSteal(this.ctx, this.timer, (id) => !this.lies.has(id));
+    if (this.phase === "choose")
+      return albOptionSteal(
+        this.ctx,
+        this.timer,
+        (id) => !this.choices.has(id),
+        () => this.options.map((o) => o.text),
+        (id, i) => !this.options[i].authors.includes(id),
+      );
+    return null;
+  }
 
   private publish() {
     const q = this.question;

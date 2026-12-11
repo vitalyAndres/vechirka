@@ -233,7 +233,7 @@ function Field({ room, g, players, course, dim }: { room: Room; g: GolfPublic; p
         <circle key={`sp-${b.id}`} ref={(el) => void (splashRefs.current[i] = el)} fill="none" stroke="#bfe6ff" strokeWidth={6} style={{ display: "none" }} />
       ))}
       {g.balls.map((b, i) => (
-        <g key={b.id} ref={(el) => void (ballRefs.current[i] = el)} transform={`translate(${b.x} ${b.y})`} data-ball={b.id}>
+        <g key={b.id} ref={(el) => void (ballRefs.current[i] = el)} transform={`translate(${b.x} ${b.y})`} data-ball={b.id} data-alb={`golf-ball-${b.id}`}>
           <BallArt color={b.color} avatar={avatars.get(b.id) ?? -1} halo />
           {showAims && b.shot && !b.done && (
             <g transform="translate(20 -26)">

@@ -43,7 +43,7 @@ export const ServerMsg = {
   Notice: "notice",
   /** { playerId, emoji } */
   Reaction: "reaction",
-  /** AlbAct: альбатрос Шкодько щось витворяє */
+  /** AlbAct: альбатрос Западліст щось витворяє */
   Albatross: "albatross",
 } as const;
 

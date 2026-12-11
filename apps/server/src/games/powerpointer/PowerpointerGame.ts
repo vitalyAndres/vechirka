@@ -1,3 +1,5 @@
+import { albWordSteal } from "../albatross.ts";
+import type { AlbPlan } from "@vechirka/shared";
 import {
   PP_AWARD_MAX,
   PP_AWARD_POINTS,
@@ -504,6 +506,22 @@ export class PowerpointerGame implements GameInstance {
   onConnectionChange() {
     this.checkAllDone();
     this.publish();
+  }
+
+  /** Западліст: перекошує слайд просто під час доповіді або підміняє слово в тексті на телефоні */
+  albatross(): AlbPlan | null {
+    if (this.phase === "present" && this.slideIndex > 0) {
+      return {
+        kind: "peck",
+        phone: null,
+        el: "pp-slide",
+        at: [0.15 + this.ctx.random() * 0.7, 0.85],
+        pecks: 2,
+        say: `Западліст клює слайд, і той перекошується! ${this.name(this.current!.speaker)}, продовжуйте, ніби так і задумано.`,
+      };
+    }
+    const { actors, done } = this.actorsAndDone();
+    return albWordSteal(this.ctx, this.timer, (id) => actors.includes(id) && !done.includes(id));
   }
 
   private actorsAndDone(): { actors: string[]; done: string[] } {

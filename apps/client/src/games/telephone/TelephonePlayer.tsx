@@ -134,6 +134,7 @@ function Write({ room, g, priv }: { room: Room; g: TelPublic; priv: TelPrivate }
         </div>
       )}
       <textarea
+        data-alb="text"
         className="input min-h-24 resize-none text-xl font-bold"
         maxLength={TEL_TEXT_MAX}
         placeholder={phrase ? "Наприклад: кіт керує літаком" : "Опиши одним реченням"}

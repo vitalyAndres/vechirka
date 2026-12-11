@@ -58,6 +58,7 @@ function Write({ room, g, priv }: { room: Room; g: WisdomPublic; priv: WisdomPri
         </div>
       </div>
       <textarea
+        data-alb="text"
         className="input min-h-28 resize-none text-2xl font-bold"
         autoFocus
         maxLength={WISDOM_ANSWER_MAX}
@@ -100,12 +101,13 @@ function Vote({ room, g, priv }: { room: Room; g: WisdomPublic; priv: WisdomPriv
       </div>
       <p className="text-sm font-bold text-cream/60">«{g.start}…»</p>
       <div className="flex flex-col gap-2">
-        {cards.map((c) => {
+        {cards.map((c, i) => {
           const own = c.key === mine;
           const on = priv?.myVote === c.key;
           return (
             <motion.button
               key={c.key}
+              data-alb={`opt-${i}`}
               whileTap={{ scale: 0.96 }}
               disabled={own}
               onClick={() => {

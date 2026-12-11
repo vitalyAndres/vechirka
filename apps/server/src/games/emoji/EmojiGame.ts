@@ -1,3 +1,5 @@
+import { albHasTime, albWordSteal } from "../albatross.ts";
+import type { AlbPlan } from "@vechirka/shared";
 import {
   EMOJI_ALL,
   EMOJI_AUTHOR_POINTS,
@@ -144,6 +146,34 @@ export class EmojiGame implements GameInstance {
     this.authorPoints = 0;
     this.hintLevel = 0;
     this.enter("compose", EMOJI_TIMING.compose, () => this.startGuess());
+  }
+
+  /** Западліст: псує ребус автора, ховає емодзі на ТВ або підміняє відгадку */
+  albatross(): AlbPlan | null {
+    const author = this.ctx.players().find((p) => p.id === this.author);
+    if (this.phase === "compose") {
+      if (!author?.connected || !this.draft.length || !albHasTime(this.ctx, this.timer, 8000)) return null;
+      return {
+        kind: "peck",
+        phone: author.id,
+        el: "draft",
+        pecks: 2,
+        say: `${author.name}, Западліст дзьобає ваш ребус! Здається, там з'явилося щось зайве.`,
+      };
+    }
+    if (this.phase !== "guess") return null;
+    if (this.emojis.length > 1 && this.ctx.random() < 0.6 && albHasTime(this.ctx, this.timer, 7000)) {
+      const i = Math.floor(this.ctx.random() * this.emojis.length);
+      return {
+        kind: "grab",
+        phone: null,
+        el: `emoji-${i}`,
+        fx: "hide",
+        loot: this.emojis[i],
+        say: "Западліст цупить емодзі з ребуса! Відгадуйте без нього.",
+      };
+    }
+    return albWordSteal(this.ctx, this.timer, (id) => id !== this.author && !this.solvers.some((s) => s.id === id));
   }
 
   private startGuess() {

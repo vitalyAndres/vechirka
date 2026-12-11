@@ -7,6 +7,9 @@
 export type TanksPhase = "intro" | "round" | "roundEnd" | "final";
 
 /** Розміри в одиницях поля */
+/** Рамка навколо поля на канвасі, в одиницях поля */
+export const TANKS_PAD = 16;
+
 export const TANKS = {
   cell: 100,
   wall: 8,

@@ -9,6 +9,9 @@ export const RINK = {
   paddleR: 56,
 } as const;
 
+/** Поле за бортиками на канвасі (ворота-кишені), у координатах поля */
+export const RINK_PAD = 70;
+
 export type HockeySide = "left" | "right";
 
 export type HockeyPhase = "intro" | "matchIntro" | "play" | "goal" | "paused" | "matchEnd" | "final";

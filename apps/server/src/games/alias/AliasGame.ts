@@ -1,3 +1,5 @@
+import { albHasTime, albWordSteal } from "../albatross.ts";
+import type { AlbPlan } from "@vechirka/shared";
 import {
   ALIAS_GUESS_MAX,
   ALIAS_LEVELS,
@@ -118,6 +120,24 @@ export class AliasGame implements GameInstance {
   private used = new Set<string>();
 
   constructor(private ctx: GameContext<AliasPublic, AliasPrivate>) {}
+
+  /** Западліст: ховає підказку на ТВ або підміняє відгадку на телефоні */
+  albatross(): AlbPlan | null {
+    if (this.phase !== "word" || !this.card) return null;
+    const wordTimer = { endsAt: this.wordEndsAt };
+    if (this.cluesShown > 1 && this.ctx.random() < 0.6 && albHasTime(this.ctx, wordTimer, 6000)) {
+      const i = Math.floor(this.ctx.random() * this.cluesShown);
+      return {
+        kind: "grab",
+        phone: null,
+        el: `clue-${i}`,
+        fx: "hide",
+        loot: "💡",
+        say: "Западліст цупить підказку! Доведеться згадувати, що там було.",
+      };
+    }
+    return albWordSteal(this.ctx, wordTimer, (id) => this.stats.has(id) && !this.guessed.includes(id));
+  }
 
   start() {
     for (const p of this.ctx.players()) {

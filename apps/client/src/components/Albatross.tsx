@@ -1,25 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Room } from "@colyseus/sdk";
-import { ALB_CONTACT_MS, ALB_TOTAL_MS, ServerMsg, type AlbAct } from "@vechirka/shared";
+import { ALB_CONTACT_MS, ALB_STEAL_SECONDS, ALB_TOTAL_MS, ALB_WORD, ServerMsg, type AlbAct } from "@vechirka/shared";
 import { buzz, sfx } from "../lib/sfx";
 import { speak, currentPersona } from "../lib/speech";
 import { albatrossLine } from "../lib/persona";
+import { BirdArt, INK, TIP, add, len, lerp, mul, norm, rot, sub, v, type Pose, type V } from "./AlbatrossArt";
 
 /**
- * Альбатрос Шкодько: довга шия з головою вигинається з-за нижнього краю екрана,
+ * Альбатрос Западліст: довга шия з головою вигинається з-за нижнього краю екрана,
  * роззирається, кліпає, цілиться — і клює або хапає дзьобом ціль (елемент з data-alb).
  * Жодних спливаючих повідомлень: лише анімація, звук і (на ТВ) голос ведучого.
  */
 
-type V = { x: number; y: number };
-const v = (x: number, y: number): V => ({ x, y });
-const add = (a: V, b: V) => v(a.x + b.x, a.y + b.y);
-const sub = (a: V, b: V) => v(a.x - b.x, a.y - b.y);
-const mul = (a: V, k: number) => v(a.x * k, a.y * k);
-const len = (a: V) => Math.hypot(a.x, a.y) || 1;
-const norm = (a: V) => mul(a, 1 / len(a));
-const lerp = (a: V, b: V, k: number) => v(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k);
-const rot = (a: V, t: number) => v(a.x * Math.cos(t) - a.y * Math.sin(t), a.x * Math.sin(t) + a.y * Math.cos(t));
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const easeOut = (x: number) => 1 - Math.pow(1 - clamp01(x), 3);
 const easeIn = (x: number) => Math.pow(clamp01(x), 3);
@@ -29,8 +21,6 @@ const easeOutBack = (x: number) => {
   return 1 + (c + 1) * t * t * t + c * t * t;
 };
 
-/** Кінчик дзьоба в системі голови (голова дивиться вздовж +x, шия кріпиться в 0,0) */
-const TIP = v(139, 6);
 /** Інтервал між клюваннями, мс */
 const PECK_GAP = 320;
 const EXIT_MS = 850;
@@ -60,6 +50,13 @@ interface Bit {
   color: string;
 }
 
+/** Звідки росте шия на ТВ: до цілі біля краю — з боку центру, щоб голова не ховалась за краєм */
+function tvBaseX(x: number, W: number, left: boolean) {
+  if (x < W * 0.3) return x + W * 0.2;
+  if (x > W * 0.7) return x - W * 0.2;
+  return left ? x - W * 0.22 : x + W * 0.22;
+}
+
 function makeShow(act: AlbAct, el: Element | null, mode: "tv" | "phone", opts: { carry?: boolean } = {}): Show {
   const W = window.innerWidth;
   const H = window.innerHeight;
@@ -80,7 +77,7 @@ function makeShow(act: AlbAct, el: Element | null, mode: "tv" | "phone", opts: {
   const base =
     mode === "phone"
       ? v(left ? -40 * scale : W + 40 * scale, Math.min(H + 60 * scale, target.y + H * 0.18))
-      : v(left ? Math.max(-30 * scale, target.x - W * 0.22) : Math.min(W + 30 * scale, target.x + W * 0.22), H + 90 * scale);
+      : v(tvBaseX(target.x, W, left), H + 90 * scale);
   const back = norm(sub(base, target));
   let hover = kind === "peek" ? target : add(add(target, mul(back, 105 * scale)), v(0, -30 * scale));
   // Голова має лишатись на екрані, навіть коли ціль біля краю
@@ -103,13 +100,6 @@ function makeShow(act: AlbAct, el: Element | null, mode: "tv" | "phone", opts: {
   };
 }
 
-interface Pose {
-  neck: V;
-  angle: number;
-  open: number;
-  blink: boolean;
-  carry: boolean;
-}
 
 /** Де голова в момент t (мс від початку появи) */
 function pose(s: Show, t: number): Pose {
@@ -124,6 +114,8 @@ function pose(s: Show, t: number): Pose {
   let angle = s.angle;
   let open = 0;
   let carry = s.carryFromStart;
+  let lid = 0.2;
+  let brow = 0.3;
 
   if (t < 800) {
     const k = easeOutBack(t / 800);
@@ -138,18 +130,25 @@ function pose(s: Show, t: number): Pose {
     // Роззирається, нахиляє голову, раз розкриває дзьоб («ка-а-ак!»)
     const p = (t - 800) / 1000;
     angle = s.angle + 0.42 * Math.sin(p * Math.PI * 1.3) - 0.12 * Math.sin(p * Math.PI * 4.1);
+    brow = 0.8 * Math.sin(p * Math.PI * 1.3);
+    lid = 0.35 - 0.25 * Math.sin(p * Math.PI * 1.3);
     neck = add(atHover, v(Math.sin(p * 5) * 6 * s.scale, Math.sin(p * 7) * 5 * s.scale));
     open = t > 1700 && t < 2300 ? Math.sin(((t - 1700) / 600) * Math.PI) : carry ? 0.25 + 0.25 * Math.sin(t / 90) : 0;
   } else if (t < C - 260) {
     // Придивляється до цілі
     const p = (t - 800) / 600;
     angle = s.angle + 0.3 * Math.sin(p * Math.PI * 1.5);
+    // Придивляється: спершу з цікавістю, потім мружиться
+    brow = 0.7 - 1.3 * clamp01(p);
+    lid = 0.12 + 0.35 * clamp01(p);
     neck = add(atHover, v(0, Math.sin(p * 9) * 4 * s.scale));
   } else if (t <= lastJab + 250) {
     // Замах і клювання: перший удар — рівно в ALB_CONTACT_MS
     const contact = sub(s.target, tipOff(s.angle));
     const windup = sub(atHover, mul(norm(sub(s.target, s.hover)), 28 * s.scale));
     open = s.kind === "grab" ? (t < C ? 1 : 0) : 0.35;
+    lid = 0.5;
+    brow = -1;
     carry = carry || (s.kind === "grab" && t >= C);
     if (t < C - 90) neck = lerp(atHover, windup, easeOut((t - (C - 260)) / 170));
     else {
@@ -167,74 +166,26 @@ function pose(s: Show, t: number): Pose {
     neck = add(atHover, v(0, -Math.abs(Math.sin(p * 6)) * 6 * s.scale));
     carry = carry || s.kind === "grab";
     open = carry ? 0.15 + 0.15 * Math.sin(t / 80) : 0;
+    // Задоволений собою
+    lid = 0.55;
+    brow = -0.4 + 0.3 * Math.sin(p * 5);
   }
-  return { neck, angle, open, blink, carry };
+  if (t >= T - EXIT_MS) {
+    lid = 0.4;
+    brow = 0.2;
+  }
+  if (blink) lid = 1;
+  return { neck, angle, open, lid, brow, carry };
 }
 
 /** Голова в системі координат голови (дивиться вздовж +x) */
-function Head({ open, blink }: { open: number; blink: boolean }) {
-  return (
-    <g strokeLinejoin="round" strokeLinecap="round">
-      {/* Нижня щелепа — відкривається */}
-      <g transform={`rotate(${open * 26} 60 4)`}>
-        <path d="M58 3 L122 5 C129 7 129 12 121 13 L62 16 Z" fill="#f0ae55" stroke="#0d0720" strokeWidth={4} />
-      </g>
-      {/* Голова */}
-      <ellipse cx={30} cy={-2} rx={38} ry={29} fill="#fffaf2" stroke="#0d0720" strokeWidth={4.5} />
-      <path d="M2 18 Q20 30 44 24" fill="none" stroke="#d9d2e6" strokeWidth={5} />
-      {/* Темна «брова» альбатроса */}
-      <path d="M26 -21 Q46 -30 63 -15 Q46 -20 29 -13 Z" fill="#6c6684" />
-      {/* Верхня щелепа з гачком */}
-      <path d="M56 -14 C84 -15 114 -11 134 -5 C143 -2 145 7 137 10 C135 5 131 3 124 3 L58 5 Z" fill="#f8cd7a" stroke="#0d0720" strokeWidth={4} />
-      <path d="M128 -4 C141 -2 144 6 137 10 C136 6 133 3 127 2 Z" fill="#e48a3e" />
-      <path d="M64 -4 L118 -2" stroke="#d99a45" strokeWidth={2.5} fill="none" />
-      <circle cx={67} cy={-6} r={2.4} fill="#0d0720" opacity={0.7} />
-      {/* Око */}
-      {blink ? (
-        <path d="M43 -9 Q50 -5 57 -9" stroke="#0d0720" strokeWidth={4} fill="none" />
-      ) : (
-        <g>
-          <circle cx={50} cy={-9} r={7} fill="#0d0720" />
-          <circle cx={52.5} cy={-11.5} r={2.4} fill="#fff" />
-        </g>
-      )}
-      {/* Чубчик */}
-      <path d="M4 -24 Q-2 -40 12 -36 Q10 -46 22 -38" fill="none" stroke="#0d0720" strokeWidth={3.5} />
-    </g>
-  );
-}
-
 function Bird({ s, t, bits }: { s: Show; t: number; bits: Bit[] }) {
   const p = pose(s, t);
-  const W = window.innerWidth;
-  const sc = s.scale;
-  const facing = Math.cos(p.angle) >= 0 ? 1 : -1;
-  const L = len(sub(p.neck, s.base));
-  const c1 = add(s.base, v(Math.sin(t / 260) * 26 * sc, -L * 0.55));
-  const c2 = sub(p.neck, mul(rot(v(1, 0), p.angle), L * 0.33));
-  const d = `M${s.base.x} ${s.base.y} C${c1.x} ${c1.y} ${c2.x} ${c2.y} ${p.neck.x} ${p.neck.y}`;
-  const tip = add(p.neck, mul(rot(TIP, p.angle), sc));
-  const deg = (p.angle * 180) / Math.PI;
+  const uid = `alb${useId().replace(/:/g, "")}`;
   const loot = p.carry && s.loot ? (s.loot.length > 22 ? s.loot.slice(0, 21) + "…" : s.loot) : null;
-  const lootW = loot ? Math.max(40, loot.length * 11 + 24) * sc : 0;
   return (
-    <svg className="pointer-events-none fixed inset-0 z-[60] h-full w-full overflow-visible" width={W} height={window.innerHeight}>
-      {/* Шия: обведення, біле пір'я і легка тінь */}
-      <path d={d} fill="none" stroke="#0d0720" strokeWidth={40 * sc} strokeLinecap="round" />
-      <path d={d} fill="none" stroke="#fffaf2" strokeWidth={31 * sc} strokeLinecap="round" />
-      <path d={d} fill="none" stroke="#e7e0f0" strokeWidth={9 * sc} strokeLinecap="round" transform={`translate(${-7 * sc} ${4 * sc})`} opacity={0.8} />
-      <g transform={`translate(${p.neck.x} ${p.neck.y}) rotate(${deg}) scale(${sc} ${sc * facing})`}>
-        <Head open={p.open} blink={p.blink} />
-      </g>
-      {/* Здобич звисає з кінчика дзьоба вперед — не закриває голову */}
-      {loot && (
-        <g transform={`translate(${tip.x} ${tip.y}) rotate(${Math.sin(t / 110) * 7 + 12 * facing})`}>
-          <rect x={facing > 0 ? -12 * sc : -lootW + 12 * sc} y={-6 * sc} width={lootW} height={28 * sc} rx={9 * sc} fill="#ffc53d" stroke="#0d0720" strokeWidth={3 * sc} />
-          <text x={facing > 0 ? -12 * sc + lootW / 2 : 12 * sc - lootW / 2} y={13 * sc} textAnchor="middle" fontSize={15 * sc} fontWeight={900} fill="#0d0720" fontFamily="system-ui, sans-serif">
-            {loot}
-          </text>
-        </g>
-      )}
+    <svg className="pointer-events-none fixed inset-0 z-[60] h-full w-full overflow-visible" width={window.innerWidth} height={window.innerHeight}>
+      <BirdArt p={p} base={s.base} sc={s.scale} t={t} loot={loot} uid={uid} />
       {bits.map((b, i) => {
         const age = (performance.now() - b.born) / 1000;
         return (
@@ -245,7 +196,7 @@ function Bird({ s, t, bits }: { s: Show; t: number; bits: Bit[] }) {
             rx={b.r}
             ry={b.r * 0.55}
             fill={b.color}
-            stroke="#0d0720"
+            stroke={INK}
             strokeWidth={1.5}
             opacity={1 - age / 0.9}
             transform={`rotate(${age * 400 + i * 40} ${b.x + b.vx * age} ${b.y + b.vy * age + 260 * age * age})`}
@@ -260,6 +211,52 @@ function Bird({ s, t, bits }: { s: Show; t: number; bits: Bit[] }) {
  * Шар з альбатросом. ТВ (mode="tv") показує пакості на полі й хизується краденим із телефонів;
  * телефон показує лише те, що діється саме з ним.
  */
+/** Записати значення в кероване React-поле так, щоб React це помітив */
+function setFieldValue(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(el, value);
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/**
+ * Пакість у мить дотику дзьоба. Повертає вкрадене (для дзьоба), якщо щось вкрадено.
+ * Ігри можуть і самі відреагувати: подія "vk-alb" на window з act у detail.
+ */
+function applyFx(act: AlbAct): string | null {
+  window.dispatchEvent(new CustomEvent("vk-alb", { detail: act }));
+  if (!act.fx || !act.el) return null;
+  const sel = `[data-alb="${CSS.escape(act.el)}"]`;
+  if (act.fx === "hide") {
+    // Стилем, а не зміною DOM — React перемальовує спокійно. На місці лишається пунктирна рамка з пір'їною
+    const st = document.createElement("style");
+    st.textContent = `${sel}{visibility:hidden!important;position:relative;pointer-events:none!important}
+${sel}::after{visibility:visible;content:"🪶";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:2rem;border:3px dashed rgba(255,250,240,.4);border-radius:14px}`;
+    document.head.append(st);
+    setTimeout(() => st.remove(), ALB_STEAL_SECONDS * 1000);
+    return null;
+  }
+  // Кілька полів — краде з випадкового заповненого
+  const fields = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(sel)].filter((f) => "value" in f);
+  const filled = fields.filter((f) => f.value.trim());
+  const pool = filled.length ? filled : fields;
+  const field = pool[Math.floor(Math.random() * pool.length)];
+  if (!field) return null;
+  const val = field.value;
+  if (act.fx === "digit") {
+    if (!/\d/.test(val)) return null;
+    setFieldValue(field, val.replace(/(\d)(\D*)$/, (_, d: string, rest: string) => `${d}0${rest}`));
+    return null;
+  }
+  if (act.fx === "word") {
+    const m = /(\S+)(\s*)$/.exec(val);
+    const next = m ? val.slice(0, m.index) + ALB_WORD + m[2] : val + ALB_WORD;
+    const max = field.maxLength > 0 ? field.maxLength : Infinity;
+    setFieldValue(field, next.slice(0, max));
+    return m ? m[1] : null;
+  }
+  return null;
+}
+
 export function AlbatrossLayer({ room, mode, meId }: { room: Room; mode: "tv" | "phone"; meId?: string }) {
   const [show, setShow] = useState<Show | null>(null);
   const [, setTick] = useState(0);
@@ -272,6 +269,15 @@ export function AlbatrossLayer({ room, mode, meId }: { room: Room; mode: "tv" | 
       if (mode === "phone" && act.phone !== meId) return;
       // Для автотестів: що й коли витворив альбатрос
       (window as unknown as { __alb?: unknown }).__alb = { ...act, mode, at: Date.now() };
+      // Пакість робить той, хто її бачить зблизька: телефон-жертва або ТВ
+      if (act.fx && (mode === "phone") === !!act.phone) {
+        timers.push(
+          setTimeout(() => {
+            const stolen = applyFx(act);
+            if (stolen) setShow((s) => (s && s.id === act.id ? { ...s, loot: stolen } : s));
+          }, ALB_CONTACT_MS),
+        );
+      } else if (mode === "phone" || !act.phone) timers.push(setTimeout(() => applyFx({ ...act, fx: undefined }), ALB_CONTACT_MS));
       if (mode === "phone") {
         const el = act.el ? document.querySelector(`[data-alb="${act.el}"]`) : null;
         setShow(makeShow(act, el, "phone"));

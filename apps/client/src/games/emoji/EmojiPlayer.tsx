@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { motion } from "framer-motion";
-import { EMOJI_GUESS_MAX, EMOJI_KINDS, EMOJI_MAX, EMOJI_PALETTE, GameMsg, type EmojiPrivate, type EmojiPublic } from "@vechirka/shared";
+import { EMOJI_GUESS_MAX, EMOJI_KINDS, EMOJI_MAX, EMOJI_PALETTE, GameMsg, type AlbAct, type EmojiPrivate, type EmojiPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { Timer } from "../../components/Timer";
 import { buzz } from "../../lib/sfx";
@@ -66,6 +66,24 @@ function Compose({ g, priv, send }: { g: EmojiPublic; priv: EmojiPrivate; send: 
     send({ type: "compose", emojis: next });
   };
 
+  // Западліст дзьобає ребус: одне емодзі підміняє своїм, випадковим
+  const latest = useRef({ draft, update });
+  latest.current = { draft, update };
+  useEffect(() => {
+    const onAlb = (e: Event) => {
+      if ((e as CustomEvent<AlbAct>).detail.el !== "draft") return;
+      const { draft: d, update: up } = latest.current;
+      const all = EMOJI_PALETTE.flatMap((p) => p.items);
+      const junk = all[Math.floor(Math.random() * all.length)];
+      if (d.length && Math.random() < 0.7) {
+        const i = Math.floor(Math.random() * d.length);
+        up(d.map((x, k) => (k === i ? junk : x)));
+      } else if (d.length < EMOJI_MAX) up([...d, junk]);
+    };
+    window.addEventListener("vk-alb", onAlb);
+    return () => window.removeEventListener("vk-alb", onAlb);
+  }, []);
+
   return (
     <div className="flex flex-1 flex-col gap-3">
       <div className="flex items-start justify-between gap-3">
@@ -80,7 +98,7 @@ function Compose({ g, priv, send }: { g: EmojiPublic; priv: EmojiPrivate; send: 
         <Timer timer={g.timer} serverNow={g.serverNow} size={56} />
       </div>
 
-      <div className="sticker flex min-h-20 items-center justify-center gap-1 bg-cream px-2 py-2" data-testid="draft">
+      <div className="sticker flex min-h-20 items-center justify-center gap-1 bg-cream px-2 py-2" data-testid="draft" data-alb="draft">
         {Array.from({ length: EMOJI_MAX }, (_, i) => (
           <button
             key={i}
@@ -175,6 +193,7 @@ function Guess({ g, meId, priv, send }: { g: EmojiPublic; meId: string; priv: Em
       <div className="flex flex-wrap justify-center gap-1 rounded-2xl bg-cream/10 p-2 text-4xl">{g.emojis.join(" ")}</div>
       <div className="font-display text-center text-xl font-black tracking-[0.2em]">{g.mask}</div>
       <input
+        data-alb="text"
         className="input text-xl"
         autoFocus
         autoComplete="off"

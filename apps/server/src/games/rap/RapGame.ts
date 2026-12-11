@@ -1,3 +1,5 @@
+import { albOptionSteal, albWordSteal } from "../albatross.ts";
+import type { AlbPlan } from "@vechirka/shared";
 import {
   RAP_BRAVE_BONUS,
   RAP_HYPE_MAX,
@@ -329,6 +331,20 @@ export class RapGame implements GameInstance {
   private votesFor(playerId: string) {
     const options = [...this.verses.keys()].filter((a) => a !== playerId).length;
     return Math.min(this.votesEach, options);
+  }
+
+  /** Западліст: підміняє слово в куплеті, що пишеться, або ховає чужий трек на голосуванні */
+  albatross(): AlbPlan | null {
+    if (this.phase === "write") return albWordSteal(this.ctx, this.timer, (id) => this.verses.get(id)?.words === null);
+    if (this.phase === "vote")
+      return albOptionSteal(
+        this.ctx,
+        this.timer,
+        (id) => this.verses.has(id) && (this.votes.get(id)?.length ?? 0) < this.votesFor(id),
+        () => this.order.map((id) => this.nicks.get(id)?.text ?? ""),
+        (id, i) => this.order[i] !== id && !(this.votes.get(id) ?? []).includes(this.order[i]),
+      );
+    return null;
   }
 
   private startVote() {

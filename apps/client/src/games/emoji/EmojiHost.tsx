@@ -147,6 +147,7 @@ function Guess({ g, byId, players }: { g: EmojiPublic; byId: ById; players: Play
             {g.emojis.map((e, i) => (
               <motion.span
                 key={i}
+                data-alb={`emoji-${i}`}
                 initial={{ scale: 0, rotate: -40 }}
                 animate={{ scale: 1, rotate: 0 }}
                 transition={{ delay: reveal ? 0 : i * 0.35, type: "spring", damping: 8 }}

@@ -1,3 +1,5 @@
+import { albOptionSteal, albWordSteal } from "../albatross.ts";
+import type { AlbPlan } from "@vechirka/shared";
 import {
   WISDOM_ANSWER_MAX,
   WISDOM_POINTS,
@@ -162,6 +164,20 @@ export class WisdomGame implements GameInstance {
   private canVote(id: string) {
     const mine = this.answers.get(id)?.key;
     return this.cards.some((c) => c.key !== mine);
+  }
+
+  /** Западліст: підміняє слово в мудрості, що пишеться, або ховає чужу відповідь на голосуванні */
+  albatross(): AlbPlan | null {
+    if (this.phase === "write") return albWordSteal(this.ctx, this.timer, (id) => this.stats.has(id) && !this.answers.has(id));
+    if (this.phase === "vote")
+      return albOptionSteal(
+        this.ctx,
+        this.timer,
+        (id) => this.canVote(id) && !this.votes.has(id),
+        () => this.cards.map((c) => `…${c.text}`),
+        (id, i) => this.cards[i].key !== this.answers.get(id)?.key,
+      );
+    return null;
   }
 
   private checkAllDone() {

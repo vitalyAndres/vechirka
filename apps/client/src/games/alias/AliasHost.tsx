@@ -191,6 +191,7 @@ function Play({ g, players, byId }: { g: AliasPublic; players: PlayerView[]; byI
               {w.clues.map((c, i) => (
                 <motion.div
                   key={i}
+                  data-alb={`clue-${i}`}
                   initial={{ scale: 0.6, opacity: 0, rotate: -3 }}
                   animate={{ scale: 1, opacity: 1, rotate: i % 2 ? 0.6 : -0.6 }}
                   transition={{ type: "spring", stiffness: 220, damping: 16 }}

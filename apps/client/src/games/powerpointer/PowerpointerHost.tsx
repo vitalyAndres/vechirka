@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { PP_AWARD_POINTS, PP_SLIDES, type PPPublic } from "@vechirka/shared";
+import { PP_AWARD_POINTS, PP_SLIDES, type AlbAct, type PPPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import { powerpointerLine } from "../narration";
@@ -234,7 +234,9 @@ function Present({ g, byId }: { g: PPPublic; byId: ById }) {
               exit={{ rotateY: 70, opacity: 0 }}
               transition={{ duration: 0.35 }}
             >
-              {g.slide && <Slide slide={g.slide} title={g.title} number={g.slideIndex + 1} total={PP_SLIDES.length} />}
+              <CrookedByAlbatross>
+                {g.slide && <Slide slide={g.slide} title={g.title} number={g.slideIndex + 1} total={PP_SLIDES.length} />}
+              </CrookedByAlbatross>
             </motion.div>
           </AnimatePresence>
           <Reactions ups={g.ups} downs={g.downs} />
@@ -402,5 +404,22 @@ function AwardsShow({ g, byId }: { g: PPPublic; byId: ById }) {
         })}
       </div>
     </div>
+  );
+}
+
+/** Западліст дзьобнув слайд — він перекошується й так висить до наступного (ключ слайда скидає стан) */
+function CrookedByAlbatross({ children }: { children: ReactNode }) {
+  const [tilt, setTilt] = useState(0);
+  useEffect(() => {
+    const onAlb = (e: Event) => {
+      if ((e as CustomEvent<AlbAct>).detail.el === "pp-slide") setTilt(Math.random() < 0.5 ? -8 : 7);
+    };
+    window.addEventListener("vk-alb", onAlb);
+    return () => window.removeEventListener("vk-alb", onAlb);
+  }, []);
+  return (
+    <motion.div data-alb="pp-slide" animate={{ rotate: tilt, y: tilt ? 18 : 0 }} transition={{ type: "spring", stiffness: 260, damping: 7 }} style={{ transformOrigin: tilt < 0 ? "15% 0%" : "85% 0%" }}>
+      {children}
+    </motion.div>
   );
 }

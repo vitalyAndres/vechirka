@@ -1,3 +1,5 @@
+import { albOptionSteal, albWordSteal } from "../albatross.ts";
+import type { AlbPlan } from "@vechirka/shared";
 import {
   MANUAL_BEST_BONUS,
   MANUAL_STEP_MAX,
@@ -276,6 +278,22 @@ export class ManualGame implements GameInstance {
   onConnectionChange() {
     this.checkAllDone();
     this.publish();
+  }
+
+  /** Западліст: підміняє слово в кроці, що пишеться, або ховає крок на голосуванні */
+  albatross(): AlbPlan | null {
+    const { actors, done } = this.actorsAndDone();
+    const busy = (id: string) => actors.includes(id) && !done.includes(id);
+    if (this.phase === "write") return albWordSteal(this.ctx, this.timer, busy);
+    if (this.phase === "vote")
+      return albOptionSteal(
+        this.ctx,
+        this.timer,
+        busy,
+        () => this.steps.map((s) => s.text ?? ""),
+        (id, i) => this.votable(id).includes(this.steps[i].index) && !(this.votes.get(id) ?? []).includes(this.steps[i].index),
+      );
+    return null;
   }
 
   private actorsAndDone() {

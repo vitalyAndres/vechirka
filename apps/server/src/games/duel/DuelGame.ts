@@ -1,3 +1,5 @@
+import { albOptionSteal, albWordSteal } from "../albatross.ts";
+import type { AlbPlan } from "@vechirka/shared";
 import {
   DUEL_ANSWER_MAX,
   DUEL_FORFEIT_POINTS,
@@ -201,6 +203,31 @@ export class DuelGame implements GameInstance {
     if (!m) return this.showScores();
     if (m.answers.size === 2) this.enter("vote", DUEL_TIMING.vote, () => this.resolveMatchup());
     else this.resolveMatchup();
+  }
+
+  /** Западліст: підміняє слово в жарті, що пишеться, або ховає варіант на голосуванні */
+  albatross(): AlbPlan | null {
+    if (this.phase === "write")
+      return albWordSteal(this.ctx, this.timer, (id) => this.matchups.some((m) => m.authors.includes(id) && !m.answers.has(id)));
+    if (this.phase === "showdownWrite") return albWordSteal(this.ctx, this.timer, (id) => !!this.showdown && !this.showdown.answers.has(id));
+    const m = this.matchup;
+    if (this.phase === "vote" && m)
+      return albOptionSteal(
+        this.ctx,
+        this.timer,
+        (id) => !m.authors.includes(id) && !this.votes.has(id),
+        () => m.authors.map((a) => m.answers.get(a) ?? ""),
+      );
+    const sd = this.showdown;
+    if (this.phase === "showdownVote" && sd)
+      return albOptionSteal(
+        this.ctx,
+        this.timer,
+        (id) => !this.votes.has(id),
+        () => sd.options.map((o) => o.text),
+        (id, i) => sd.options[i].author !== id,
+      );
+    return null;
   }
 
   private votersOf(m: Matchup) {

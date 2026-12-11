@@ -112,6 +112,7 @@ function Answer({ g, ghost, send }: { g: NightPublic; ghost: boolean; send: Send
             <button
               key={i}
               data-answer={i}
+              data-alb={`opt-${i}`}
               onClick={() => {
                 buzz(25);
                 send({ type: "answer", index: i });

@@ -1,3 +1,4 @@
+import { ALB_CONTACT_MS, type AlbPlan } from "@vechirka/shared";
 import {
   GOLF,
   GOLF_COURSES,
@@ -19,7 +20,8 @@ import {
   type GolfTwistKind,
 } from "@vechirka/shared";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
-import { GOLF_FRAME_T, GOLF_TRACK_STEP, simulateStroke, type StrokeOptions } from "./physics.ts";
+import { GOLF_FRAME_T, GOLF_TRACK_STEP, freeSpot, simulateStroke, type StrokeOptions } from "./physics.ts";
+import { albHasTime } from "../albatross.ts";
 
 /** Тривалості, мс */
 export const GOLF_TIMING = {
@@ -200,6 +202,38 @@ export class GolfGame implements GameInstance {
       if (this.twist) return this.enter("twist", GOLF_TIMING.twist, () => this.beginAim());
     }
     this.beginAim();
+  }
+
+  /** Западліст дзьобає чийсь м'ячик — той відкочується на нове місце (лише на вільне) */
+  albatross(): AlbPlan | null {
+    if (this.phase !== "aim" || !albHasTime(this.ctx, this.timer, 5000)) return null;
+    const pool = this.balls.filter((b) => !b.done && !b.holed);
+    const b = pool[Math.floor(this.ctx.random() * pool.length)];
+    if (!b) return null;
+    const course = this.course;
+    let to: [number, number] | null = null;
+    for (let k = 0; k < 30 && !to; k++) {
+      const a = this.ctx.random() * Math.PI * 2;
+      const d = 90 + this.ctx.random() * 110;
+      const x = Math.round(b.x + Math.cos(a) * d);
+      const y = Math.round(b.y + Math.sin(a) * d);
+      if (freeSpot(course, x, y) && Math.hypot(x - course.hole[0], y - course.hole[1]) > 120) to = [x, y];
+    }
+    if (!to) return null;
+    const hole = this.holeIdx;
+    this.ctx.schedule(ALB_CONTACT_MS, () => {
+      if (this.phase !== "aim" || this.holeIdx !== hole || b.done) return;
+      [b.x, b.y] = to;
+      this.publish();
+    });
+    const who = this.ctx.players().find((p) => p.id === b.id)?.name ?? "Гравці";
+    return {
+      kind: "peck",
+      phone: null,
+      el: `golf-ball-${b.id}`,
+      pecks: 1,
+      say: `${who}, Западліст штурхає ваш м'ячик дзьобом! Доведеться цілитися заново.`,
+    };
   }
 
   private beginAim() {

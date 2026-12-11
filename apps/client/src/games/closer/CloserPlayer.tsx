@@ -9,6 +9,7 @@ import {
   parseNumber,
   type CloserPrivate,
   type CloserPublic,
+  type AlbAct,
 } from "@vechirka/shared";
 import type { Room } from "@colyseus/sdk";
 import { useCountdown, useGamePublic } from "../../lib/useGame";
@@ -98,6 +99,16 @@ function Entry({ room, g, priv }: { room: Room; g: CloserPublic; priv: CloserPri
     setPresses(0);
   }, [priv?.qKey]);
 
+  // Западліст дописав нуль до надісланої відповіді — показуємо те саме в полі
+  useEffect(() => {
+    const onAlb = (e: Event) => {
+      if ((e as CustomEvent<AlbAct>).detail.fx !== "digit") return;
+      setText((t) => (/[1-9]/.test(t) ? t.replace(/(\d)(\D*)$/, (_, d: string, rest: string) => `${d}0${rest}`) : t));
+    };
+    window.addEventListener("vk-alb", onAlb);
+    return () => window.removeEventListener("vk-alb", onAlb);
+  }, []);
+
   // Жертва підлянки: цифри перемішані, і після кожного натискання ще й «їдуть»
   const digits = priv?.keypad ? priv.keypad.map((_, i, a) => a[(i + presses * 3) % a.length]) : NORMAL;
   const press = (fn: (t: string) => string) => {
@@ -145,7 +156,7 @@ function Entry({ room, g, priv }: { room: Room; g: CloserPublic; priv: CloserPri
       )}
 
       <div className="flex items-stretch gap-2">
-        <div className="input font-display flex min-h-16 flex-1 items-center justify-end gap-2 overflow-hidden text-4xl font-black" data-testid="number-display">
+        <div className="input font-display flex min-h-16 flex-1 items-center justify-end gap-2 overflow-hidden text-4xl font-black" data-testid="number-display" data-alb="number">
           <span className="truncate">{display(text, q.unit) || <span className="text-ink/30">?</span>}</span>
           {q.unit && !isYearUnit(q.unit) && <span className="shrink-0 text-2xl text-ink/50">{q.unit}</span>}
         </div>

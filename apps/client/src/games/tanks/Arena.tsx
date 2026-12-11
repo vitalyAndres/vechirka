@@ -1,12 +1,12 @@
 import { useEffect, useRef } from "react";
 import type { Room } from "@colyseus/sdk";
-import { AVATARS, GameMsg, TANKS, TANKS_EVENT, TANKS_POWERS, TANKS_POWER_LIST, TANK_COLORS, type TanksFrame, type TanksWall } from "@vechirka/shared";
+import { AVATARS, GameMsg, TANKS, TANKS_EVENT, TANKS_PAD, TANKS_POWERS, TANKS_POWER_LIST, TANK_COLORS, type TanksFrame, type TanksWall } from "@vechirka/shared";
 import { sfx } from "../../lib/sfx";
 
 /** Затримка відмальовування: буфер згладжує нерівномірний Wi-Fi */
 const RENDER_DELAY = 50;
 /** Відступ навколо лабіринту */
-export const ARENA_PAD = 16;
+export const ARENA_PAD = TANKS_PAD;
 const EMOJI_FONT = `"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
 
 export interface ArenaTank {
@@ -268,7 +268,7 @@ export function ArenaCanvas({
     return () => cancelAnimationFrame(raf);
   }, [buf, offset, events]);
 
-  return <canvas ref={canvas} className="block h-full w-full" data-testid="arena" />;
+  return <canvas ref={canvas} className="block h-full w-full" data-testid="arena" data-alb="tanks-arena" />;
 }
 
 /** Підлога, сітка й стіни — в окреме полотно */

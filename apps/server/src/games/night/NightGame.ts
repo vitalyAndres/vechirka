@@ -1,3 +1,5 @@
+import { albOptionSteal } from "../albatross.ts";
+import type { AlbPlan } from "@vechirka/shared";
 import {
   NIGHT_ALIVE_START,
   NIGHT_POINTS,
@@ -312,6 +314,18 @@ export class NightGame implements GameInstance {
   }
 
   // ---------- Дії гравців ----------
+
+  /** Западліст ховає варіант відповіді з телефона — серед ночі ще й птах шкодить */
+  albatross(): AlbPlan | null {
+    const q = this.question;
+    if (this.phase !== "question" || !q) return null;
+    return albOptionSteal(
+      this.ctx,
+      this.timer,
+      (id) => this.stats.has(id) && !this.answers.has(id),
+      () => q.options,
+    );
+  }
 
   onAction(playerId: string, raw: unknown) {
     if (!raw || typeof raw !== "object" || !this.stats.has(playerId)) return;

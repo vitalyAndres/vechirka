@@ -133,6 +133,7 @@ function Write({ g, prompts, error, send }: { g: DuelPublic; prompts: DuelPrompt
             />
             <div className="relative">
               <input
+                data-alb="text"
                 className="input pr-14"
                 autoFocus
                 autoComplete="off"
@@ -200,6 +201,7 @@ function Vote({ g, priv, send }: { g: DuelPublic; priv: DuelPrivate | null; send
           return (
             <motion.button
               key={side}
+              data-alb={`opt-${side}`}
               initial={{ x: side ? 60 : -60, opacity: 0 }}
               animate={{ x: 0, opacity: 1, scale: picked ? 1.04 : 1, rotate: picked ? -1.5 : 0 }}
               transition={{ delay: side * 0.08 }}
@@ -307,6 +309,7 @@ function ShowdownVote({ g, priv, send }: { g: DuelPublic; priv: DuelPrivate | nu
           return (
             <motion.button
               key={o.id}
+              data-alb={`opt-${i}`}
               initial={{ x: i % 2 ? 60 : -60, opacity: 0 }}
               animate={{ x: 0, opacity: 1, scale: picked ? 1.04 : 1, rotate: picked ? -1.5 : 0 }}
               transition={{ delay: i * 0.06 }}

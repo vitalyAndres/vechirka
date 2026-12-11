@@ -1,12 +1,17 @@
-// Альбатрос Шкодько: ТВ + телефони, сервер з ALBATROSS=often (прилітає за 8 с і далі кожні 25 с).
-// GAME=sea|quiz|words|pinball — у якій грі чекати пакостей. Скриншоти кількох моментів кожної появи.
+// Альбатрос Западліст: ТВ + телефони, сервер з ALBATROSS=often (прилітає за 8 с і далі кожні 25 с).
+// GAME=<ключ з TITLES нижче> — у якій грі чекати пакостей. Скриншоти кількох моментів кожної появи.
 // node e2e/albatross.cjs <тека для скриншотів>
 const { chromium, devices } = require('playwright');
 const { mockVoice } = require('./voiceMock.cjs');
 const S = process.argv[2] ?? require('os').tmpdir();
 const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
 const GAME = process.env.GAME ?? 'sea';
-const TITLES = { sea: 'Морський бій', quiz: 'Бліц-квіз', words: 'Перегони слів', pinball: 'Пінбол', junk: 'Збудуй міст' };
+const TITLES = {
+  sea: 'Морський бій', quiz: 'Бліц-квіз', words: 'Перегони слів', pinball: 'Пінбол', junk: 'Збудуй міст',
+  bluff: 'Вигадай!', duel: 'Хто смішніше?', hockey: 'Аерохокей', chapaev: 'Чапаєв', alias: 'Австралійський еліас',
+  closer: 'Ближче до правди', wisdom: 'Цитати мудрєців', golf: 'Міні-гольф', rap: 'Енімем', emoji: 'Емодзі-кіно',
+  manual: 'Абсурдна інструкція', night: 'До перших півнів', powerpointer: 'Паверпоінтер', telephone: 'Зіпсований телефон', tanks: 'Танчики',
+};
 const COUNT = Number(process.env.COUNT ?? 2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -69,6 +74,36 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // Щоб гра йшла: розставити флот / відповідати навмання
     for (const p of phones) {
       await p.locator('[data-ready]').click({ timeout: 80 }).catch(() => {});
+    }
+    // Щось вписати в поля, щоб Западлісту було що красти (не надсилаючи)
+    for (const p of phones) {
+      const fields = p.locator('[data-alb="text"]');
+      const n = await fields.count().catch(() => 0);
+      for (let i = 0; i < n; i++) {
+        const f = fields.nth(i);
+        if (!(await f.inputValue({ timeout: 200 }).catch(() => 'x'))) await f.fill('Велика червона панда', { timeout: 300 }).catch(() => {});
+      }
+      // SUBMIT=1 — ще й надсилати написане, щоб гра йшла далі (наприклад, до малювання)
+      if (process.env.SUBMIT && n) await p.locator('form button:not([type=button])').last().click({ timeout: 300 }).catch(() => {});
+      if (process.env.SUBMIT && (await p.locator('[data-testid=sketchpad]').count().catch(() => 0))) {
+        const box = await p.locator('[data-testid=sketchpad]').boundingBox();
+        await p.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.5);
+        await p.mouse.down();
+        await p.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.4, { steps: 5 });
+        await p.mouse.up();
+      }
+      // «Ближче до правди»: набрати й надіслати число
+      if (GAME === 'closer' && (await p.locator('[data-testid=keypad]').count().catch(() => 0))) {
+        if (!(await p.locator('[data-testid=sent]').count())) {
+          for (const d of ['1', '2']) await p.click(`[data-key="${d}"]`, { timeout: 300 }).catch(() => {});
+          await p.click('[data-testid=send]', { timeout: 300 }).catch(() => {});
+        }
+      }
+      // Емодзі: автор складає ребус
+      if (GAME === 'emoji' && (await p.locator('[data-testid=palette] button').count().catch(() => 0))) {
+        const draft = await p.locator('[data-testid=draft] button:not([aria-label="Порожньо"])').count();
+        if (draft < 3) await p.locator('[data-testid=palette] button').nth(draft * 3).click({ timeout: 300 }).catch(() => {});
+      }
     }
     // «Збудуй міст»: щось поставити, щоб альбатросу було що тягнути
     if (GAME === 'junk') {

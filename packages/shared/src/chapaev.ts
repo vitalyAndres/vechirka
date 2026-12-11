@@ -16,6 +16,9 @@ export const BOARD = {
   friction: 1300,
 } as const;
 
+/** Рамка дошки на канвасі, в одиницях дошки */
+export const BOARD_PAD = 46;
+
 /** Кольори гравців (індекс — порядок за столом) */
 export const CHAPAEV_COLORS = ["#ff4d4f", "#40a9ff", "#ffc53d", "#73d13d", "#b37feb", "#ff85c0", "#36cfc9", "#ff9c3d"] as const;
 

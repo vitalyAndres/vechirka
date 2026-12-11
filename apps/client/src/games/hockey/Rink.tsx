@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { Room } from "@colyseus/sdk";
-import { AVATARS, FRAME, GameMsg, HOCKEY_EVENT, RINK, type HockeyFrame } from "@vechirka/shared";
+import { AVATARS, FRAME, GameMsg, HOCKEY_EVENT, RINK, RINK_PAD, type HockeyFrame } from "@vechirka/shared";
 import { sfx } from "../../lib/sfx";
 
 const { w: W, h: H, puckR: PR, paddleR: R, goal: G } = RINK;
@@ -8,7 +8,7 @@ const GOAL_TOP = (H - G) / 2;
 /** Затримка відмальовування: невеликий буфер згладжує нерівномірний Wi-Fi */
 const RENDER_DELAY = 45;
 /** Поле за межами бортиків (ворота-кишені) */
-const PAD = 70;
+const PAD = RINK_PAD;
 
 export const SIDE_COLOR = { left: "#ff4d4f", right: "#40a9ff" } as const;
 export const SIDE_NAME = { left: "червоні", right: "сині" } as const;
@@ -168,7 +168,7 @@ export function RinkCanvas({
     return () => cancelAnimationFrame(raf);
   }, [buf, offset, events]);
 
-  return <canvas ref={canvas} className="block h-full w-full" style={{ aspectRatio: `${W + PAD * 2} / ${H + PAD * 2}` }} />;
+  return <canvas ref={canvas} data-alb="hockey-rink" className="block h-full w-full" style={{ aspectRatio: `${W + PAD * 2} / ${H + PAD * 2}` }} />;
 }
 
 function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {

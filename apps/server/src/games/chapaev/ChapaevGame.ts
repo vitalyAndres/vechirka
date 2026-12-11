@@ -1,3 +1,5 @@
+import { ALB_CONTACT_MS, BOARD_PAD, type AlbPlan } from "@vechirka/shared";
+import { albHasTime } from "../albatross.ts";
 import {
   BOARD,
   CHAPAEV_POINTS,
@@ -275,6 +277,42 @@ export class ChapaevGame implements GameInstance {
   }
 
   /** «Мішень»: шашку лідера (крім того, хто б'є) ставимо якомога ближче до центру */
+  /** Западліст дзьобає шашку — та відскакує на сусіднє вільне місце (з дошки не скидає) */
+  albatross(): AlbPlan | null {
+    if (this.phase !== "aim" || !albHasTime(this.ctx, this.timer, 5000)) return null;
+    const alive = this.discs.filter((d) => d.alive);
+    const disc = alive[Math.floor(this.ctx.random() * alive.length)];
+    if (!disc) return null;
+    const m = BOARD.discR * 1.5;
+    const free = (x: number, y: number) =>
+      x > m && y > m && x < BOARD.size - m && y < BOARD.size - m && alive.every((d) => d === disc || Math.hypot(d.x - x, d.y - y) >= BOARD.discR * 2.4);
+    let to: [number, number] | null = null;
+    for (let k = 0; k < 30 && !to; k++) {
+      const a = this.ctx.random() * Math.PI * 2;
+      const d = BOARD.discR * (2.5 + this.ctx.random() * 2);
+      const x = Math.round(disc.x + Math.cos(a) * d);
+      const y = Math.round(disc.y + Math.sin(a) * d);
+      if (free(x, y)) to = [x, y];
+    }
+    if (!to) return null;
+    const round = this.roundNo;
+    this.ctx.schedule(ALB_CONTACT_MS, () => {
+      if (this.phase !== "aim" || this.roundNo !== round || !disc.alive) return;
+      [disc.x, disc.y] = to;
+      this.publish();
+    });
+    const who = this.ctx.players().find((p) => p.id === disc.owner)?.name ?? "Гравці";
+    const S = BOARD.size + 2 * BOARD_PAD;
+    return {
+      kind: "peck",
+      phone: null,
+      el: "chapaev-board",
+      at: [(disc.x + BOARD_PAD) / S, (disc.y + BOARD_PAD) / S],
+      pecks: 1,
+      say: `${who}, Западліст штовхає вашу шашку! Дошка вже не та, що була.`,
+    };
+  }
+
   private placeTarget(player: string): string | null {
     const others = this.seats.filter((s) => s.id !== player && s.discs > 0);
     if (!others.length) return null;

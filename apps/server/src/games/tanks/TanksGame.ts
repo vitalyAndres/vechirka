@@ -1,3 +1,4 @@
+import { ALB_CONTACT_MS, TANKS_PAD, type AlbPlan } from "@vechirka/shared";
 import {
   TANKS,
   TANKS_BOT_NAMES,
@@ -131,6 +132,32 @@ export class TanksGame implements GameInstance {
   }
 
   // ---------- Раунди ----------
+
+  /** Западліст виклює стінку лабіринту — відкривається новий прохід (і нова лінія вогню) */
+  albatross(): AlbPlan | null {
+    const arena = this.arena;
+    if (this.phase !== "round" || !this.live || !arena) return null;
+    // Перші чотири стіни — зовнішня рамка, її не чіпає
+    const inner = this.walls.slice(4);
+    const wall = inner[Math.floor(this.ctx.random() * inner.length)];
+    if (!wall) return null;
+    const walls = this.walls;
+    this.ctx.schedule(ALB_CONTACT_MS, () => {
+      const i = walls.indexOf(wall);
+      if (this.arena !== arena || i < 4) return;
+      walls.splice(i, 1);
+      this.publish();
+    });
+    const [x, y, w, h] = wall;
+    return {
+      kind: "peck",
+      phone: null,
+      el: "tanks-arena",
+      at: [(x + w / 2 + TANKS_PAD) / (arena.w + 2 * TANKS_PAD), (y + h / 2 + TANKS_PAD) / (arena.h + 2 * TANKS_PAD)],
+      pecks: 3,
+      say: "Западліст виклює стінку з лабіринту! Тепер там прохід — обережно.",
+    };
+  }
 
   private newArena() {
     const walls = makeMaze(this.cols, this.rows, () => this.ctx.random());

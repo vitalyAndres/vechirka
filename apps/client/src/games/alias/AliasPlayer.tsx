@@ -145,6 +145,7 @@ function Guess({ room, g, me, priv }: { room: Room; g: AliasPublic; me: PlayerVi
           value={text}
           onChange={(e) => setText(e.target.value)}
           data-testid="guess-input"
+          data-alb="text"
         />
         <button className="btn-primary font-display px-5 text-xl" disabled={!text.trim() || guessed || g.phase !== "word"} aria-label="Надіслати">
           ➤

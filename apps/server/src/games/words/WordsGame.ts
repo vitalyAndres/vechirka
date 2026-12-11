@@ -130,7 +130,7 @@ export class WordsGame implements GameInstance {
       el: `words-${cell}`,
       pecks: 2,
       loot: old,
-      say: `Альбатрос виклював літеру ${old}! Тепер там ${letter}.`,
+      say: `Западліст виклював літеру ${old}! Тепер там ${letter}.`,
     };
   }
 

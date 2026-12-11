@@ -86,6 +86,7 @@ function Write({ g, priv, send }: { g: ManualPublic; priv: ManualPrivate; send: 
           <motion.form key={open.index} onSubmit={submit} initial={{ x: 60, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: -60, opacity: 0 }} className="flex flex-col gap-3">
             <SlotCard slot={open} />
             <textarea
+              data-alb="text"
               className="input min-h-28 resize-none text-xl font-bold"
               autoFocus
               maxLength={MANUAL_STEP_MAX}
@@ -146,7 +147,7 @@ function Vote({ g, priv, send }: { g: ManualPublic; priv: ManualPrivate | null; 
         </div>
         <Timer timer={g.timer} serverNow={g.serverNow} size={56} />
       </div>
-      {g.steps.map((s) => {
+      {g.steps.map((s, i) => {
         const own = mine.has(s.index) || s.auto;
         const on = votes.includes(s.index);
         return (
@@ -154,6 +155,7 @@ function Vote({ g, priv, send }: { g: ManualPublic; priv: ManualPrivate | null; 
             key={s.index}
             disabled={own}
             data-step={s.index}
+            data-alb={`opt-${i}`}
             onClick={() => {
               buzz(20);
               send({ type: "vote", index: s.index });

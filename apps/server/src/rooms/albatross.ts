@@ -2,7 +2,7 @@ import type { AlbAct, AlbPlan } from "@vechirka/shared";
 import type { GameInstance } from "../games/types.ts";
 
 /**
- * Коли з'являється альбатрос Шкодько.
+ * Коли з'являється альбатрос Западліст.
  *  ALBATROSS=rare (типово): приблизно в кожній третій грі, раз за гру, не частіше ніж раз на 6 хвилин;
  *  ALBATROSS=often: за 8 с після старту і далі кожні 25 с (для перевірки й показу);
  *  ALBATROSS=off: ніколи.

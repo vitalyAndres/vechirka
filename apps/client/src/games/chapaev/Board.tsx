@@ -1,14 +1,13 @@
 import { useEffect, useRef } from "react";
 import type { Room } from "@colyseus/sdk";
-import { AVATARS, BOARD, CHAPAEV_COLORS, GameMsg, type ChapaevAim, type ChapaevDisc, type ChapaevSeat, type ChapaevTrack, type ChapaevTwist } from "@vechirka/shared";
+import { AVATARS, BOARD, BOARD_PAD, CHAPAEV_COLORS, GameMsg, type ChapaevAim, type ChapaevDisc, type ChapaevSeat, type ChapaevTrack, type ChapaevTwist } from "@vechirka/shared";
 import { sfx } from "../../lib/sfx";
 import { burst } from "../../lib/confetti";
 
 const S = BOARD.size;
 const R = BOARD.discR;
 const CELL = S / BOARD.cells;
-/** Рамка дошки */
-export const BOARD_PAD = 46;
+export { BOARD_PAD };
 /** Скільки мс шашка «падає» за край */
 const FALL_MS = 380;
 
@@ -158,7 +157,7 @@ export function BoardCanvas(props: BoardProps) {
     return () => cancelAnimationFrame(raf);
   }, []);
 
-  return <canvas ref={canvas} className="block h-full w-full" data-testid="board" />;
+  return <canvas ref={canvas} className="block h-full w-full" data-testid="board" data-alb="chapaev-board" />;
 }
 
 function drawBoard(g: CanvasRenderingContext2D) {

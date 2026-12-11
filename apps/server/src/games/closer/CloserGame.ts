@@ -1,3 +1,5 @@
+import { albHasTime, albVictim } from "../albatross.ts";
+import { ALB_CONTACT_MS, type AlbPlan } from "@vechirka/shared";
 import {
   CLOSER_MAX,
   CLOSER_POINTS,
@@ -248,6 +250,32 @@ export class CloserGame implements GameInstance {
     this.publish();
     this.sendPrivate(playerId);
     this.checkAllDone();
+  }
+
+  /** Западліст дописує нуль до вже надісланої відповіді: тепер вона вдесятеро більша. Можна виправити */
+  albatross(): AlbPlan | null {
+    if (this.phase !== "question" || !this.card || !albHasTime(this.ctx, this.timer, 6000)) return null;
+    const v = albVictim(this.ctx, (id) => {
+      const g = this.guesses.get(id);
+      return g !== undefined && g !== 0 && Math.abs(g * 10) <= CLOSER_MAX;
+    });
+    if (!v) return null;
+    const card = this.card;
+    this.ctx.schedule(ALB_CONTACT_MS, () => {
+      const g = this.guesses.get(v.id);
+      if (this.phase !== "question" || this.card !== card || g === undefined || Math.abs(g * 10) > CLOSER_MAX) return;
+      this.guesses.set(v.id, g * 10);
+      this.publish();
+      this.sendPrivate(v.id);
+    });
+    return {
+      kind: "peck",
+      phone: v.id,
+      el: "number",
+      fx: "digit",
+      pecks: 2,
+      say: `${v.name}, Западліст дописує нуль до вашої відповіді! Встигнете виправити?`,
+    };
   }
 
   private checkAllDone() {

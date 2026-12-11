@@ -227,7 +227,7 @@ export class JunkGame implements GameInstance {
       el: "junk-scene",
       at: [c[0] / JK_WORLD.w, 1 - c[1] / JK_WORLD.h],
       loot: JK_KINDS[it.kind].emoji,
-      say: "Альбатрос тягне деталь з будови! Нічого, вона повернулася власнику — ставте знову.",
+      say: "Западліст тягне деталь з будови! Нічого, вона повернулася власнику — ставте знову.",
     };
   }
 

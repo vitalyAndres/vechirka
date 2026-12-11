@@ -127,7 +127,7 @@ export class PinballGame implements GameInstance {
       phone: null,
       el: "pinball-field",
       at: [(b.x + PB_PAD) / W, (b.y + PB_PAD) / H],
-      say: "Альбатрос ловить кульку! Тримає… тримає… і підкидає!",
+      say: "Западліст ловить кульку! Тримає… тримає… і підкидає!",
     };
   }
 

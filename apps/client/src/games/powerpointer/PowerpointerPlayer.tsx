@@ -126,6 +126,7 @@ function Titles({ g, priv, send }: { g: PPPublic; priv: PPPrivate; send: Send })
           <motion.form key={open.index} onSubmit={submit} initial={{ x: 60, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: -60, opacity: 0 }} className="flex flex-col gap-3">
             <TitleCard slot={open} />
             <input
+              data-alb="text"
               className="input text-xl"
               autoFocus
               maxLength={PP_FILL_MAX}
@@ -332,6 +333,7 @@ function Comment({ g, priv, send, speaker }: { g: PPPublic; priv: PPPrivate | nu
       {editing || !priv?.comment ? (
         <form onSubmit={submit} className="flex flex-col gap-3">
           <textarea
+            data-alb="text"
             className="input min-h-24 resize-none text-xl"
             autoFocus
             maxLength={PP_COMMENT_MAX}
@@ -386,6 +388,7 @@ function AwardWrite({ g, priv, send, players }: { g: PPPublic; priv: PPPrivate; 
         <Timer timer={g.timer} serverNow={g.serverNow} size={56} />
       </div>
       <input
+        data-alb="text"
         className="input text-xl"
         maxLength={PP_AWARD_MAX}
         placeholder="Наприклад: «Голос року»"

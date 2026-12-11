@@ -1,3 +1,5 @@
+import { albHasTime, albVictim, albWordSteal } from "../albatross.ts";
+import type { AlbPlan } from "@vechirka/shared";
 import {
   TEL_POINTS,
   TEL_TEXT_MAX,
@@ -132,6 +134,24 @@ export class TelephoneGame implements GameInstance {
   private online() {
     const ids = new Set(this.ids);
     return this.ctx.players().filter((p) => p.connected && ids.has(p.id));
+  }
+
+  /** Западліст: підміняє слово в описі або топчеться лапами по малюнку */
+  albatross(): AlbPlan | null {
+    const busy = (id: string) => this.ids.includes(id) && !this.submitted.has(id);
+    if (this.phase === "write" || this.phase === "describe") return albWordSteal(this.ctx, this.timer, busy);
+    if (this.phase !== "draw" || !albHasTime(this.ctx, this.timer, 8000)) return null;
+    const v = albVictim(this.ctx, busy);
+    if (!v) return null;
+    return {
+      kind: "peck",
+      phone: v.id,
+      el: "draw",
+      fx: "scribble",
+      at: [0.3 + this.ctx.random() * 0.4, 0.35 + this.ctx.random() * 0.3],
+      pecks: 2,
+      say: `${v.name}, Западліст топчеться по вашому малюнку! Тепер там сліди лап.`,
+    };
   }
 
   private checkAllDone() {
