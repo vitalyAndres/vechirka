@@ -781,13 +781,21 @@ export function junkLine(g: JkPublic, byId: Names): Line | null {
     case "level":
       return g.attempt > 1
         ? { key: `level-${g.round}-${g.attempt}`, text: "Друга спроба! Конструкція лишається — латайте її новими деталями." }
-        : { key: `level-${g.round}`, text: `Рівень ${g.round + 1}: ${lvl.title}. ${lvl.hint}` };
+        : { key: `level-${g.round}`, text: `${["Раунд перший, простий", "Раунд другий, середній", "Раунд третій, складний"][g.round] ?? `Раунд ${g.round + 1}`}: ${lvl.title}. ${lvl.hint}` };
     case "build":
       return { key: `build-${g.round}-${g.attempt}`, text: pick(["Будуємо! Трикутники — найміцніші.", "До роботи! Кінці балок прилипають до болтів.", "Мотлох у руки — і вперед!"]) };
     case "sim":
       return {
         key: `sim-${g.round}-${g.attempt}`,
-        text: lvl.kind === "bridge" ? pick(["Візок рушає! Тримайте кулаки.", "Поїхали! Зараз дізнаємося, чи це міст, чи пастка."]) : pick(["Сейф падає! Тримайся, вежо.", "Увага… сейф у повітрі!"]),
+        text: pick(
+          lvl.kind === "bridge"
+            ? ["Візок рушає! Тримайте кулаки.", "Поїхали! Зараз дізнаємося, чи це міст, чи пастка."]
+            : lvl.kind === "tower"
+              ? ["Сейф падає! Тримайся, вежо.", "Увага… сейф у повітрі!"]
+              : lvl.kind === "shelter"
+                ? ["Каменепад! Яйця, тримайтеся.", "Каміння летить! Зараз перевіримо дах."]
+                : ["М'яч покотився! Тільки б у лунку.", "Котимо! Зараз дізнаємося, чи це жолоб, чи трамплін у нікуди."],
+        ),
       };
     case "result": {
       const o = g.outcome;
@@ -795,7 +803,18 @@ export function junkLine(g: JkPublic, byId: Names): Line | null {
       const key = `result-${g.round}-${g.attempt}`;
       if (o.ok) return { key, text: pick(["Тріумф інженерії!", "Встояло! Хто б міг подумати.", "Ідеально! Мотлох, а працює."]) };
       const weak = o.weak ? ` Перша тріщина — у вузлі: ${name(byId, o.weak)}.` : "";
-      const fail = o.reason === "fell" ? "Візок у прірві!" : o.reason === "dropped" ? "Сейф упав!" : o.reason === "stuck" ? "Візок застряг." : "Час вийшов.";
+      const fail =
+        o.reason === "fell"
+          ? "Візок у прірві!"
+          : o.reason === "dropped"
+            ? "Сейф упав!"
+            : o.reason === "stuck"
+              ? "Візок застряг."
+              : o.reason === "hit"
+                ? "Камінь у кошику — яєчня на всіх!"
+                : o.reason === "lost"
+                  ? "М'яч пролетів повз лунку."
+                  : "Час вийшов.";
       return { key, text: `${pick(["Епічно!", "Ой-ой-ой.", "Красиво розвалилося!"])} ${fail}${weak}` };
     }
     case "over": {

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { JK_KINDS, JK_LEVELS, JUNK, type JkKind, type JkPublic } from "@vechirka/shared";
+import { JK_KINDS, JK_TASKS, JK_TIERS, JUNK, jkIcon, jkLevel, type JkKind, type JkPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import { junkLine } from "../narration";
@@ -67,7 +67,7 @@ function TopBar({ g }: { g: JkPublic }) {
       {g.phase !== "intro" && g.phase !== "over" && (
         <>
           <Chip>
-            Рівень {g.round + 1}/{g.rounds} · {g.level.kind === "bridge" ? "🌉" : "🗼"} {g.level.title}
+            {tierOf(g).emoji} Раунд {g.round + 1}/{g.rounds} · {jkIcon(g.level)} {g.level.title}
           </Chip>
           {g.attempt > 1 && <Chip className="bg-tangerine text-ink">🔧 Друга спроба</Chip>}
         </>
@@ -159,9 +159,9 @@ function LevelCard({ g }: { g: JkPublic }) {
   const repair = g.attempt > 1;
   return (
     <Card className="flex flex-col items-center gap-3">
-      <div className="text-7xl">{repair ? "🔧" : g.level.kind === "bridge" ? "🌉" : "🗼"}</div>
+      <div className="text-7xl">{repair ? "🔧" : jkIcon(g.level)}</div>
       <div className="font-display text-2xl font-black text-cream/70">
-        {repair ? "Друга спроба" : `Рівень ${g.round + 1} з ${g.rounds}`}
+        {repair ? "Друга спроба" : `Раунд ${g.round + 1} з ${g.rounds} · ${tierOf(g).emoji} ${tierOf(g).title} · ${JK_TASKS[g.level.kind].title}`}
       </div>
       <h2 className="font-display text-outline text-6xl font-black text-sun">{g.level.title}</h2>
       <p className="max-w-2xl text-2xl font-bold">{repair ? "Конструкція лишається. У кожного ще кілька деталей — латайте слабкі місця!" : g.level.hint}</p>
@@ -180,14 +180,26 @@ function BuildBanner({ g }: { g: JkPublic }) {
   );
 }
 
+function tierOf(g: JkPublic) {
+  return JK_TIERS.find((t) => t.id === g.level.tier) ?? JK_TIERS[0];
+}
+
 function SimStatus({ g }: { g: JkPublic }) {
   const f = useLatestFrame(g.round * 10 + g.attempt);
   if (!f) return null;
-  if (g.level.kind === "bridge")
+  if (g.level.kind === "shelter")
+    return (
+      <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2">
+        <div className="sticker bg-night-2 px-6 py-2 text-center font-display text-3xl font-black">
+          {f.p > 0 ? `🪨 Ще каменів: ${f.p}` : "🥚 Останні камені…"}
+        </div>
+      </div>
+    );
+  if (g.level.kind === "bridge" || g.level.kind === "deliver")
     return (
       <div className="pointer-events-none absolute top-3 left-1/2 w-[40%] -translate-x-1/2">
         <div className="sticker bg-night-2 p-2">
-          <div className="mb-1 text-center font-display text-xl font-black">🚚 А → Б: {f.p}%</div>
+          <div className="mb-1 text-center font-display text-xl font-black">{g.level.kind === "bridge" ? `🚚 А → Б: ${f.p}%` : `🏀 До лунки: ${f.p}%`}</div>
           <div className="h-4 overflow-hidden rounded-full bg-night-3">
             <div className="h-full w-full origin-left rounded-full bg-lime" style={{ transform: `scaleX(${f.p / 100})` }} />
           </div>
@@ -210,6 +222,10 @@ const REASON: Record<string, string> = {
   dropped: "Сейф упав нижче лінії!",
   stuck: "Візок застряг на півдорозі.",
   time: "Час вийшов.",
+  sheltered: "Жоден камінь не влучив — яйця цілі!",
+  hit: "Камінь влучив у кошик — яєчня!",
+  scored: "М'яч у лунці!",
+  lost: "М'яч проскочив повз лунку.",
 };
 
 function Result({ g, byId }: { g: JkPublic; byId: Map<string, PlayerView> }) {
@@ -240,10 +256,12 @@ function Over({ g }: { g: JkPublic }) {
       </h2>
       <div className="flex flex-col gap-2">
         {g.history.map((h, i) => {
-          const lvl = JK_LEVELS.find((l) => l.id === h.level);
+          const lvl = jkLevel(h.level);
+          const tier = JK_TIERS.find((t) => t.id === lvl?.tier);
           return (
             <div key={i} className={`sticker-sm flex items-center gap-3 px-4 py-2 ${h.ok ? "bg-lime text-ink" : "bg-night-2"}`}>
-              <span className="text-3xl">{lvl?.kind === "bridge" ? "🌉" : "🗼"}</span>
+              <span className="text-2xl">{tier?.emoji}</span>
+              <span className="text-3xl">{lvl ? jkIcon(lvl) : ""}</span>
               <span className="font-display w-72 text-left text-2xl font-black">{lvl?.title}</span>
               <span className="font-display text-2xl font-black">{h.ok ? "✅ встояло" : `💥 ${Math.round(h.progress * 100)}%`}</span>
             </div>

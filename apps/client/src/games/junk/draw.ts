@@ -84,7 +84,44 @@ export function drawGround(g: CanvasRenderingContext2D, level: JkLevel, dx: numb
   if (level.kind === "bridge") {
     const [sx, sy] = level.start!;
     sign(g, sx - 2.5, sy, "А", "#40a9ff");
-    flag(g, level.goalX!, level.start![1], now);
+    flag(g, level.goalX!, level.endY ?? level.start![1], now);
+  }
+  if (level.kind === "deliver") {
+    const [b0, b1] = level.basket!;
+    const floor = groundTop(level, (b0 + b1) / 2);
+    // Мішень над лункою
+    const y = floor + 2.4 + Math.sin(now / 300) * 0.15;
+    label(g, "🎯", (b0 + b1) / 2, y, 1.1);
+    g.fillStyle = "rgba(255,197,61,0.25)";
+    g.fillRect(b0 + 0.05, floor, b1 - b0 - 0.1, level.basket![2] - floor);
+  }
+  if (level.kind === "shelter") {
+    // Звідки летить каміння: скеля зверху й табличка
+    const R = level.rocks!;
+    g.fillStyle = "#4a2d1a";
+    g.strokeStyle = "#2b160c";
+    g.lineWidth = 0.1;
+    g.beginPath();
+    g.moveTo(R.x0 - 2.5, JUNK.h + 1);
+    g.lineTo(R.x0 - 1.5, JUNK.h - 1.2);
+    g.lineTo((R.x0 + R.x1) / 2, JUNK.h - 0.6);
+    g.lineTo(R.x1 + 1.5, JUNK.h - 1.3);
+    g.lineTo(R.x1 + 2.5, JUNK.h + 1);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    const k = 0.5 + 0.5 * Math.sin(now / 200);
+    g.save();
+    g.setLineDash([0.3, 0.3]);
+    g.strokeStyle = `rgba(255,120,80,${0.25 + 0.3 * k})`;
+    g.lineWidth = 0.08;
+    for (const x of [R.x0, R.x1]) {
+      g.beginPath();
+      g.moveTo(x, JUNK.h - 1.4);
+      g.lineTo(x, level.view[3]);
+      g.stroke();
+    }
+    g.restore();
   }
   g.restore();
   if (level.kind === "tower") {
@@ -98,7 +135,7 @@ export function drawGround(g: CanvasRenderingContext2D, level: JkLevel, dx: numb
     g.lineTo(level.view[2] + 2, level.goalY!);
     g.stroke();
     g.restore();
-    label(g, `${level.goalY! - 2} м`, level.view[2] + 1.2, level.goalY! + 0.5, 0.7, "#ffc53d");
+    label(g, `${Math.round((level.goalY! - groundTop(level, level.dropX!)) * 10) / 10} м`, level.view[2] + 1.2, level.goalY! + 0.5, 0.7, "#ffc53d");
     const ax = level.dropX!;
     const ay = level.view[3] + 0.9 + Math.sin(now / 250) * 0.2;
     drawSafe(g, ax, ay + 0.3, 0);
@@ -110,6 +147,16 @@ export function drawGround(g: CanvasRenderingContext2D, level: JkLevel, dx: numb
     g.closePath();
     g.fill();
   }
+}
+
+/** Верх землі під точкою x */
+export function groundTop(level: JkLevel, x: number) {
+  let top = 0;
+  for (const poly of level.ground) {
+    const xs = poly.map((p) => p[0]);
+    if (x >= Math.min(...xs) && x <= Math.max(...xs)) top = Math.max(top, ...poly.map((p) => p[1]));
+  }
+  return top;
 }
 
 function sign(g: CanvasRenderingContext2D, x: number, y: number, text: string, color: string) {
@@ -397,8 +444,130 @@ export function drawSafe(g: CanvasRenderingContext2D, x: number, y: number, a: n
   g.restore();
 }
 
-/** Вантаж до запуску: візок на старті */
+/** Кошик з яйцями */
+export function drawBasket(g: CanvasRenderingContext2D, x: number, y: number, a: number, broken = false) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(a);
+  // Яйця (або яєчня)
+  if (broken) {
+    g.fillStyle = "#fffbe6";
+    g.beginPath();
+    g.ellipse(0, 0.38, 0.75, 0.16, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "#ffc53d";
+    for (const ex of [-0.3, 0.25]) {
+      g.beginPath();
+      g.arc(ex, 0.42, 0.11, 0, Math.PI * 2);
+      g.fill();
+    }
+  } else {
+    g.fillStyle = "#fff7e0";
+    g.strokeStyle = "#0d0720";
+    g.lineWidth = 0.04;
+    for (const ex of [-0.38, 0, 0.38]) {
+      g.beginPath();
+      g.ellipse(ex, 0.38 + (ex === 0 ? 0.08 : 0), 0.17, 0.23, 0, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
+  }
+  g.fillStyle = "#d48806";
+  g.strokeStyle = "#0d0720";
+  g.lineWidth = 0.07;
+  g.beginPath();
+  g.moveTo(-0.7, 0.35);
+  g.lineTo(0.7, 0.35);
+  g.lineTo(0.55, -0.35);
+  g.lineTo(-0.55, -0.35);
+  g.closePath();
+  g.fill();
+  g.stroke();
+  g.strokeStyle = "#874d00";
+  g.lineWidth = 0.05;
+  for (const yy of [-0.12, 0.12]) {
+    g.beginPath();
+    g.moveTo(-0.65, yy);
+    g.lineTo(0.65, yy);
+    g.stroke();
+  }
+  g.restore();
+}
+
+export function drawRock(g: CanvasRenderingContext2D, x: number, y: number, a: number, r: number) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(a);
+  g.fillStyle = "#8c8c8c";
+  g.strokeStyle = "#262626";
+  g.lineWidth = 0.07;
+  g.beginPath();
+  for (let i = 0; i < 7; i++) {
+    const t = (i / 7) * Math.PI * 2;
+    const k = r * (0.88 + ((i * 37) % 10) / 60);
+    i ? g.lineTo(Math.cos(t) * k, Math.sin(t) * k) : g.moveTo(Math.cos(t) * k, Math.sin(t) * k);
+  }
+  g.closePath();
+  g.fill();
+  g.stroke();
+  g.fillStyle = "#bfbfbf";
+  g.beginPath();
+  g.arc(-r * 0.3, r * 0.25, r * 0.18, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+}
+
+export function drawBall(g: CanvasRenderingContext2D, x: number, y: number, a: number) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(a);
+  g.fillStyle = "#ff7a45";
+  g.strokeStyle = "#0d0720";
+  g.lineWidth = 0.07;
+  g.beginPath();
+  g.arc(0, 0, 0.5, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  g.lineWidth = 0.05;
+  g.beginPath();
+  g.moveTo(-0.5, 0);
+  g.lineTo(0.5, 0);
+  g.moveTo(0, -0.5);
+  g.lineTo(0, 0.5);
+  g.stroke();
+  g.beginPath();
+  g.arc(-0.75, 0, 0.45, -0.9, 0.9);
+  g.stroke();
+  g.beginPath();
+  g.arc(0.75, 0, 0.45, Math.PI - 0.9, Math.PI + 0.9);
+  g.stroke();
+  g.restore();
+}
+
+/** Вантаж у симуляції: c — кадр [x, y, a] у метрах */
+export function drawCargoLive(g: CanvasRenderingContext2D, level: JkLevel, c: number[][], broken: boolean) {
+  if (level.kind === "bridge") {
+    if (c.length >= 3) drawCart(g, c[0], c.slice(1));
+  } else if (level.kind === "tower") {
+    if (c[0]) drawSafe(g, c[0][0], c[0][1], c[0][2]);
+  } else if (level.kind === "deliver") {
+    if (c[0]) drawBall(g, c[0][0], c[0][1], c[0][2]);
+  } else {
+    if (c[0]) drawBasket(g, c[0][0], c[0][1], c[0][2], broken);
+    for (const r of c.slice(1)) if (r.length >= 3) drawRock(g, r[0], r[1], r[2], level.rocks!.r);
+  }
+}
+
+/** Вантаж до запуску: візок на старті, м'яч, кошик */
 export function drawCargoIdle(g: CanvasRenderingContext2D, level: JkLevel) {
+  if (level.kind === "deliver") {
+    drawBall(g, level.start![0], level.start![1], 0);
+    return;
+  }
+  if (level.kind === "shelter") {
+    drawBasket(g, level.target![0], level.target![1] + 0.36, 0);
+    return;
+  }
   if (level.kind !== "bridge") return;
   const [x, y] = level.start!;
   drawCart(g, [x, y + 1.05, 0], [
@@ -433,5 +602,5 @@ export function drawWind(g: CanvasRenderingContext2D, level: JkLevel, a: number,
   }
   g.restore();
   const x = dir > 0 ? level.view[0] + 1.6 : level.view[2] - 1.6;
-  label(g, dir > 0 ? "💨 вітер →" : "← вітер 💨", x, level.view[3] + 0.9, 0.8, "#e6f7ff");
+  label(g, dir > 0 ? "💨 вітер →" : "← вітер 💨", x, Math.min(level.view[3] + 0.9, JUNK.h - 0.8), 0.8, "#e6f7ff");
 }

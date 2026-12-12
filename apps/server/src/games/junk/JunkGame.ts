@@ -3,13 +3,15 @@ import {
   JK_KINDS,
   JUNK as JK_WORLD,
   type AlbPlan,
-  JK_LEVELS,
   JK_COLORS,
   JK_POINTS,
   JK_REPAIR_HAND,
   getGame,
   jkHandSize,
+  jkLevel,
+  jkPickLevels,
   jkPrepare,
+  type JkLevel,
   type JkAward,
   type JkFrame,
   type JkHand,
@@ -83,11 +85,21 @@ export class JunkGame implements GameInstance {
 
   constructor(private ctx: GameContext<JkPublic, JkPrivate>) {}
 
+  /** Рівні цієї гри: простий, середній, складний. Можна задати наперед (тести, JUNK_LEVELS=gap,quake,storm) */
+  levels: JkLevel[] = [];
+
   private get level() {
-    return JK_LEVELS[this.round];
+    return this.levels[this.round];
   }
 
   start() {
+    if (!this.levels.length) {
+      const forced = (process.env.JUNK_LEVELS ?? "")
+        .split(",")
+        .map((id) => jkLevel(id.trim()))
+        .filter((l): l is JkLevel => !!l);
+      this.levels = forced.length ? forced : jkPickLevels(() => this.ctx.random());
+    }
     this.ids = this.ctx
       .players()
       .slice(0, 8)
@@ -134,13 +146,14 @@ export class JunkGame implements GameInstance {
     this.itemAttempt.clear();
     this.outcome = null;
     this.sim = null;
-    this.deal(jkHandSize(this.ids.length), true);
+    this.deal(jkHandSize(this.ids.length) + (this.level.extra ?? 0), true);
     this.enter("level", JK_TIMING.level, () => this.startBuild());
   }
 
   /** Роздати деталі: не менше половини — балки, решта — випадковий мотлох */
   private deal(size: number, fresh: boolean) {
-    const bridge = this.level.kind === "bridge";
+    // Для мосту й доставки (доріжки) потрібні балки, для вежі й укриття ящики теж згодяться
+    const bridge = this.level.kind === "bridge" || this.level.kind === "deliver";
     const pool: [JkKind, number][] = [
       ["beam", 3],
       ["spring", 1.2],
@@ -327,7 +340,7 @@ export class JunkGame implements GameInstance {
         this.sim = null;
         this.enter("level", JK_TIMING.level, () => this.startBuild());
         this.sendAll();
-      } else if (this.round + 1 < JK_LEVELS.length) this.startLevel(this.round + 1);
+      } else if (this.round + 1 < this.levels.length) this.startLevel(this.round + 1);
       else this.endGame();
     });
   }
@@ -382,7 +395,7 @@ export class JunkGame implements GameInstance {
       serverNow: this.ctx.now(),
       timer: this.timer,
       round: this.round,
-      rounds: JK_LEVELS.length,
+      rounds: this.levels.length,
       attempt: this.attempt,
       attempts: 2,
       level: this.level,
@@ -391,6 +404,7 @@ export class JunkGame implements GameInstance {
       hands,
       outcome: this.outcome,
       history: this.history,
+      plan: this.levels.map((l) => l.id),
       awards: this.awards,
     });
   }

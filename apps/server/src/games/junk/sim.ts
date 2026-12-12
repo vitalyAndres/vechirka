@@ -1,10 +1,15 @@
 import { Body, Box, Circle, DistanceJoint, Polygon, RevoluteJoint, Vec2, WeldJoint, World, type Joint } from "planck";
 import { JK_EVENT, JUNK, type JkItem, type JkLevel, type JkOutcome, type JkPt } from "@vechirka/shared";
+import type { Contact } from "planck";
 
 /** Межі міцності зварних вузлів: сила, Н, і момент, Н·м */
 export const JK_STRENGTH = { force: 8000, torque: 4000, smooth: 0.12, hz: 3 };
 
-const DENSITY = { beam: 22, crate: 45, tyre: 14, cart: 60, safe: 70 };
+const DENSITY = { beam: 22, crate: 45, tyre: 14, cart: 60, safe: 70, rock: 40, basket: 25, ball: 6 };
+/** Каменепад: перший камінь, інтервал, скільки чекати після останнього, с */
+const ROCKS = { first: 1.5, every: 0.75, after: 3 };
+/** Доставка: межа часу і скільки м'яч має пролежати в лунці, с */
+const DELIVER = { limit: 20, settle: 0.6 };
 const CART_SPEED = 3.2;
 const SUB = 2;
 
@@ -52,6 +57,11 @@ export class JunkSim {
   private holdStart = 0;
   private startX = 0;
   private crackCooldown = 0;
+  /** Укриття: кошик, камені, скільки вже впало, влучання */
+  private basket: Body | null = null;
+  private rocks: Body[] = [];
+  private hit = false;
+  private inBasket = 0;
 
   constructor(
     private level: JkLevel,
@@ -64,6 +74,47 @@ export class JunkSim {
       this.ground.createFixture({ shape: new Polygon(poly.map(([x, y]) => new Vec2(x, y))), friction: 0.9 });
     this.build(items);
     if (level.kind === "bridge") this.spawnCart();
+    if (level.kind === "shelter") this.spawnBasket();
+    if (level.kind === "deliver") this.spawnBall();
+    this.world.on("begin-contact", (c: Contact) => this.onContact(c));
+  }
+
+  private onContact(c: Contact) {
+    if (!this.basket || this.hit) return;
+    const a = c.getFixtureA().getBody();
+    const b = c.getFixtureB().getBody();
+    const other = a === this.basket ? b : b === this.basket ? a : null;
+    if (other && this.rocks.includes(other)) this.hit = true;
+  }
+
+  /** Кошик з яйцями: важкенький, щоб камінь, що влучив у дах, не зсунув його вбік */
+  private spawnBasket() {
+    const [x, y] = this.level.target!;
+    const body = this.world.createBody({ type: "dynamic", position: new Vec2(x, y + 0.36) });
+    body.createFixture({ shape: new Box(0.7, 0.35), density: DENSITY.basket, friction: 1 });
+    this.basket = body;
+    this.cargo.push(body);
+  }
+
+  private spawnRock() {
+    const R = this.level.rocks!;
+    const x = R.x0 + this.random() * (R.x1 - R.x0);
+    const r = R.r * (0.85 + this.random() * 0.3);
+    const body = this.world.createBody({ type: "dynamic", position: new Vec2(x, JUNK.h - 1), angle: this.random() * 6 });
+    body.setLinearVelocity(new Vec2((this.random() - 0.5) * 1.2, -4));
+    body.createFixture({ shape: new Circle(r), density: DENSITY.rock, friction: 0.6, restitution: 0.25 });
+    this.rocks.push(body);
+    this.cargo.push(body);
+  }
+
+  private spawnBall() {
+    const [x, y] = this.level.start!;
+    this.startX = x;
+    const body = this.world.createBody({ type: "dynamic", position: new Vec2(x, y), bullet: true });
+    body.createFixture({ shape: new Circle(0.5), density: DENSITY.ball, friction: 0.6, restitution: 0.3 });
+    body.setLinearVelocity(new Vec2(this.level.push ?? 2, 0));
+    body.setAngularVelocity(-(this.level.push ?? 2) / 0.5);
+    this.cargo.push(body);
   }
 
   // ---------- Побудова ----------
@@ -179,7 +230,7 @@ export class JunkSim {
     }
     const safe = this.world.createBody({
       type: "dynamic",
-      position: new Vec2(x, Math.min(JUNK.h - 1, top + 1.6)),
+      position: new Vec2(x, Math.min(JUNK.h - 1, top + (this.level.dropH ?? 1.6))),
       angle: (this.random() - 0.5) * 0.3,
     });
     safe.createFixture({ shape: new Box(0.6, 0.6), density: DENSITY.safe * this.level.load, friction: 0.8 });
@@ -201,7 +252,8 @@ export class JunkSim {
       this.cleanup();
     }
     this.crackCooldown = Math.max(0, this.crackCooldown - dt);
-    this.outcome = this.level.kind === "bridge" ? this.judgeBridge(dt) : this.judgeTower();
+    const k = this.level.kind;
+    this.outcome = k === "bridge" ? this.judgeBridge(dt) : k === "tower" ? this.judgeTower() : k === "shelter" ? this.judgeShelter() : this.judgeDeliver(dt);
     return this.outcome;
   }
 
@@ -292,6 +344,8 @@ export class JunkSim {
 
   /** Те, що впало глибоко вниз, прибираємо */
   private cleanup() {
+    for (const r of this.rocks)
+      if (r.isActive() && r.getPosition().y < -3) r.setActive(false);
     for (const p of this.parts) {
       if (p.body && p.body.getPosition().y < -3) {
         this.world.destroyBody(p.body);
@@ -306,7 +360,7 @@ export class JunkSim {
     const goal = this.level.goalX!;
     const edge = this.level.bolts[0][0];
     const progress = Math.max(0, Math.min(1, (pos.x - edge) / (goal - edge)));
-    const top = this.level.start![1];
+    const top = Math.min(this.level.start![1], this.level.endY ?? this.level.start![1]);
     if (pos.x >= goal && pos.y > top - 1) {
       this.events.push([JK_EVENT.win, Math.round(pos.x * 100), Math.round(pos.y * 100)]);
       return { ok: true, progress: 1, weak: this.weak, reason: "goal" };
@@ -356,8 +410,70 @@ export class JunkSim {
     return null;
   }
 
-  /** Що показати на ТВ: міст — прогрес, вежа — скільки ще тримати (-1 — сейф падає) */
+  private judgeShelter(): JkOutcome | null {
+    const R = this.level.rocks!;
+    const due = Math.min(R.count, Math.floor((this.time - ROCKS.first) / ROCKS.every) + 1);
+    while (this.time >= ROCKS.first && this.rocks.length < due) this.spawnRock();
+    const fell = this.rocks.length;
+    const basket = this.basket!;
+    const pos = basket.getPosition();
+    const progress = Math.min(1, Math.max(0, (fell - 1) / R.count));
+    const [tx, ty] = this.level.target!;
+    if (this.hit) {
+      this.events.push([JK_EVENT.smash, Math.round(pos.x * 100), Math.round(pos.y * 100)]);
+      return { ok: false, progress, weak: this.weak, reason: "hit" };
+    }
+    // Кошик зіштовхнули або він перекинувся — яйця теж розбилися
+    if (Math.abs(pos.x - tx) > 2.5 || pos.y < ty - 0.8 || Math.abs(basket.getAngle()) > 1.2) {
+      this.events.push([JK_EVENT.smash, Math.round(pos.x * 100), Math.round(pos.y * 100)]);
+      return { ok: false, progress, weak: this.weak, reason: "hit" };
+    }
+    const last = ROCKS.first + (R.count - 1) * ROCKS.every;
+    if (fell >= R.count && this.time > last + ROCKS.after) {
+      this.events.push([JK_EVENT.win, Math.round(pos.x * 100), Math.round(pos.y * 100)]);
+      return { ok: true, progress: 1, weak: this.weak, reason: "sheltered" };
+    }
+    return null;
+  }
+
+  private deliverProgress(x: number) {
+    const [b0, b1] = this.level.basket!;
+    const goal = (b0 + b1) / 2;
+    return Math.max(0, Math.min(1, (x - this.startX) / (goal - this.startX)));
+  }
+
+  private judgeDeliver(dt: number): JkOutcome | null {
+    const ball = this.cargo[0];
+    const pos = ball.getPosition();
+    const [b0, b1, top] = this.level.basket!;
+    if (pos.x > b0 && pos.x < b1 && pos.y < top) {
+      this.inBasket += dt;
+      if (this.inBasket >= DELIVER.settle) {
+        this.events.push([JK_EVENT.win, Math.round(pos.x * 100), Math.round(pos.y * 100)]);
+        return { ok: true, progress: 1, weak: this.weak, reason: "scored" };
+      }
+      return null;
+    }
+    this.inBasket = 0;
+    const progress = Math.min(0.95, this.deliverProgress(pos.x));
+    const low = (this.level.water ?? 0) + 0.6;
+    // Упав у воду, а де води нема — опустився на три метри нижче кошика: звідти вже не підніметься
+    const sunk = this.level.water !== null ? pos.y < low : pos.y < top - 3;
+    if (sunk || pos.y < -1 || pos.x < -2 || pos.x > JUNK.w + 2) {
+      if (this.level.water !== null && pos.y < low) this.events.push([JK_EVENT.splash, Math.round(pos.x * 100), Math.round(pos.y * 100)]);
+      return { ok: false, progress, weak: this.weak, reason: "lost" };
+    }
+    const v = ball.getLinearVelocity().length();
+    this.still = v < 0.2 && this.time > 1.5 ? this.still + dt : 0;
+    if (this.still > 2.5) return { ok: false, progress, weak: this.weak, reason: "lost" };
+    if (this.time > DELIVER.limit) return { ok: false, progress, weak: this.weak, reason: "time" };
+    return null;
+  }
+
+  /** Що показати на ТВ: міст і доставка — прогрес, вежа — скільки ще тримати (-1 — сейф падає), укриття — скільки каменів лишилося */
   status(): number {
+    if (this.level.kind === "shelter") return Math.max(0, this.level.rocks!.count - this.rocks.length);
+    if (this.level.kind === "deliver") return this.inBasket > 0 ? 100 : Math.round(Math.min(0.95, this.deliverProgress(this.cargo[0].getPosition().x)) * 100);
     if (this.level.kind === "bridge") {
       const x = this.cargo[0].getPosition().x;
       const edge = this.level.bolts[0][0];

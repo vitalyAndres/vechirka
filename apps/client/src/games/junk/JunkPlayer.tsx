@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import type { Room } from "@colyseus/sdk";
-import { GameMsg, JK_KINDS, JUNK, jkNodes, jkPrepare, jkSnap, type JkKind, type JkPrivate, type JkPt, type JkPublic } from "@vechirka/shared";
+import { GameMsg, JK_KINDS, JUNK, jkIcon, jkNodes, jkPrepare, jkSnap, type JkKind, type JkPrivate, type JkPt, type JkPublic, type JkTask } from "@vechirka/shared";
+
+const WATCH: Record<JkTask, string> = {
+  bridge: "Візок рушає — дивись на екран!",
+  tower: "Сейф падає — дивись на екран!",
+  shelter: "Летить каміння — дивись на екран!",
+  deliver: "М'яч котиться — дивись на екран!",
+};
 import { useGamePublic } from "../../lib/useGame";
 import { buzz, sfx } from "../../lib/sfx";
 import { useWakeLock } from "../../lib/useWakeLock";
@@ -31,7 +38,7 @@ export function JunkPlayer({ room, state, players, me, priv }: PlayerGameProps<J
       return (
         <Watch
           room={room}
-          emoji={g.attempt > 1 ? "🔧" : g.level.kind === "bridge" ? "🌉" : "🗼"}
+          emoji={g.attempt > 1 ? "🔧" : jkIcon(g.level)}
           title={g.attempt > 1 ? "Друга спроба!" : g.level.title}
           text={g.attempt > 1 ? "Конструкція лишається — у тебе є ще кілька деталей, щоб її полатати." : g.level.hint}
         >
@@ -41,7 +48,7 @@ export function JunkPlayer({ room, state, players, me, priv }: PlayerGameProps<J
     case "build":
       return <Builder room={room} g={g} priv={priv} />;
     case "sim":
-      return <Watch room={room} emoji="👀" title="Перевірка!" text={g.level.kind === "bridge" ? "Візок рушає — дивись на екран!" : "Сейф падає — дивись на екран!"} />;
+      return <Watch room={room} emoji="👀" title="Перевірка!" text={WATCH[g.level.kind]} />;
     case "result": {
       const o = g.outcome;
       const mine = o?.weak === me.id;
@@ -116,7 +123,7 @@ function Builder({ room, g, priv }: { room: Room; g: JkPublic; priv: JkPrivate }
       <div className="flex items-center gap-2">
         <span className="inline-block h-4 w-4 shrink-0 rounded-full border-2 border-ink" style={{ background: priv.color }} />
         <div className="font-display truncate text-lg font-black">
-          {g.level.kind === "bridge" ? "🌉" : "🗼"} {g.level.title}
+          {jkIcon(g.level)} {g.level.title}
           {g.attempt > 1 && " · 🔧"}
         </div>
       </div>

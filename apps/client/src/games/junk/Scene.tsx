@@ -7,11 +7,10 @@ import {
   colorOf,
   drawBuildZone,
   drawCargoIdle,
-  drawCart,
+  drawCargoLive,
   drawGround,
   drawItemLive,
   drawItemStatic,
-  drawSafe,
   drawSky,
   drawWater,
   setView,
@@ -152,8 +151,7 @@ export function JunkScene({ room, g }: { room: Room; g: JkPublic }) {
       // Вантаж
       if (fr) {
         const c = fr.b.c.map((v, i) => mix(fr.a.c[i], v, fr.k).map((n) => n / 100));
-        if (g.level.kind === "bridge" && c.length >= 3) drawCart(ctx, c[0], c.slice(1));
-        else if (c[0]) drawSafe(ctx, c[0][0], c[0][1], c[0][2]);
+        drawCargoLive(ctx, g.level, c, g.outcome?.reason === "hit");
       } else drawCargoIdle(ctx, g.level);
 
       drawWater(ctx, g.level, now);
@@ -203,6 +201,11 @@ export function JunkScene({ room, g }: { room: Room; g: JkPublic }) {
         case JK_EVENT.thud:
           sfx.post();
           spray(ev.x, ev.y - 0.6, 8, "#bfbfbf", 2, 0.15);
+          break;
+        case JK_EVENT.smash:
+          sfx.crack();
+          spray(ev.x, ev.y + 0.3, 22, "#fff1b8", 4, 0.2);
+          spray(ev.x, ev.y + 0.3, 10, "#ffc53d", 3, 0.18);
           break;
         case JK_EVENT.win: {
           sfx.fanfare();
