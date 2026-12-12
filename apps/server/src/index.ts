@@ -1,5 +1,6 @@
 import { defineServer, defineRoom } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
+import { MAX_MESSAGE_BYTES } from "./net.ts";
 import express from "express";
 import path from "node:path";
 import fs from "node:fs";
@@ -20,7 +21,8 @@ const admin = adminPassword(dataDir);
 const clientDist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../client/dist");
 
 const server = defineServer({
-  transport: new WebSocketTransport(),
+  // Типова межа Colyseus — 4 КБ на повідомлення: більший малюнок у «Зіпсованому телефоні» обривав з'єднання гравця
+  transport: new WebSocketTransport({ maxPayload: MAX_MESSAGE_BYTES }),
   rooms: {
     [ROOM_NAME]: defineRoom(PartyRoom),
   },

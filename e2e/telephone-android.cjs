@@ -29,6 +29,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.fill('input[autocomplete=nickname]', ['Оля', 'Петро', 'Марта', 'Іра'][i]);
     await p.click('text=Погнали!');
     await p.waitForSelector('text=Ти в грі!');
+    // Скільки разів обірвалося з'єднання з сервером гри
+    p.drops = 0;
+    p.ws = 0;
+    p.on('websocket', (ws) => { p.ws++; ws.on('close', () => p.drops++); });
     phones.push(p);
   }
   await phones[0].click('text=Зіпсований телефон');
@@ -59,10 +63,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     if (!shown) ok = false;
     if (box && shown) {
       await p.touchscreen.tap(box.x + box.width * 0.3, box.y + box.height * 0.4);
-      await p.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.3);
-      await p.mouse.down();
-      await p.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.7, { steps: 8 });
-      await p.mouse.up();
+      // BIG=N — намалювати N довгих звивистих штрихів (великий малюнок, як справжній)
+      const strokes = Number(process.env.BIG) || 1;
+      for (let k = 0; k < strokes; k++) {
+        const y0 = 0.1 + 0.8 * ((k * 0.37) % 1);
+        await p.mouse.move(box.x + box.width * 0.05, box.y + box.height * y0);
+        await p.mouse.down();
+        for (let j = 1; j <= 30; j++)
+          await p.mouse.move(box.x + box.width * (0.05 + 0.9 * (j / 30)), box.y + box.height * (y0 + 0.08 * Math.sin(j * 0.9 + k)));
+        await p.mouse.up();
+      }
+      if (strokes > 1) await sleep(2500);
     }
     await p.screenshot({ path: `${S}/tel-android-${i}.png` });
   }
@@ -76,6 +87,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     if (!desc) ok = false;
     await phones[0].screenshot({ path: `${S}/tel-android-describe.png` });
   }
+  const drops = phones.map((p) => p.drops);
+  console.log("обриви з'єднання:", drops.join(', '), '| відкрито:', phones.map((p) => p.ws).join(', '));
+  if (drops.some((d) => d > 0)) ok = false;
   console.log(ok ? 'полотно видно всюди' : 'ПРОБЛЕМА', '| помилки:', errors.length ? errors : 'немає');
   await browser.close();
   process.exit(ok && !errors.length ? 0 : 1);
