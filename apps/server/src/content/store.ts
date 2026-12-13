@@ -15,7 +15,7 @@ import { DUEL_PROMPTS, SHOWDOWN_PROMPTS } from "../games/duel/content.ts";
 import { QUIZ_QUESTIONS, QUIZ_SEED_REVISION } from "../games/quiz/content.ts";
 import { NIGHT_QUESTIONS, NIGHT_SEED_REVISION } from "../games/night/content.ts";
 import { ALIAS_WORDS } from "../games/alias/content.ts";
-import { CLOSER_QUESTIONS, CLOSER_SEED_REVISION } from "../games/closer/content.ts";
+import { CLOSER_QUESTIONS, CLOSER_SEED_ADDED, CLOSER_SEED_REVISION } from "../games/closer/content.ts";
 import { WISDOM_SAYINGS } from "../games/wisdom/content.ts";
 import { bundledImages } from "../games/powerpointer/images.ts";
 import { ADULT_SEEDS } from "./adult.ts";
@@ -230,12 +230,13 @@ export class ContentStore {
   private reseed() {
     const note = (items: { id: string }[]) => items.map(({ id, ...data }) => ({ id, data: { ...data, note: "" } }));
     const plain = (items: { id: string }[]) => items.map(({ id, ...data }) => ({ id, data }));
-    const revisions: Record<string, { rev: number; items: () => { id: string; data: Record<string, unknown> }[] }> = {
+    /** added: у якій версії з'явилися нові вбудовані елементи — їх дописуємо в базовий набір */
+    const revisions: Record<string, { rev: number; items: () => { id: string; data: Record<string, unknown> }[]; added?: Record<number, (id: string) => boolean> }> = {
       quiz: { rev: QUIZ_SEED_REVISION, items: () => note(QUIZ_QUESTIONS) },
       night: { rev: NIGHT_SEED_REVISION, items: () => note(NIGHT_QUESTIONS) },
-      closer: { rev: CLOSER_SEED_REVISION, items: () => plain(CLOSER_QUESTIONS) },
+      closer: { rev: CLOSER_SEED_REVISION, items: () => plain(CLOSER_QUESTIONS), added: CLOSER_SEED_ADDED },
     };
-    for (const [game, { rev, items }] of Object.entries(revisions)) {
+    for (const [game, { rev, items, added }] of Object.entries(revisions)) {
       const key = `seedrev:${game}`;
       const row = this.db.prepare("SELECT value FROM meta WHERE key = ?").get(key) as Row | undefined;
       const current = row ? Number(row.value) : 1;
@@ -248,6 +249,14 @@ export class ContentStore {
             "AND pack_id IN (SELECT id FROM packs WHERE game = ?)",
         );
         for (const { id, data } of items()) update.run(JSON.stringify(data), dedupeKey(game, data), now, now, id, game);
+        // Нові вбудовані елементи — у базовий набір (якщо він є), без дублікатів
+        const base = this.db.prepare("SELECT p.id FROM packs p JOIN items i ON i.pack_id = p.id WHERE p.game = ? AND p.adult = 0 AND i.source = 'seed' LIMIT 1").get(game) as Row | undefined;
+        const isNew = (id: string) => Object.entries(added ?? {}).some(([r, test]) => Number(r) > current && test(id));
+        if (base)
+          for (const { id, data } of items()) {
+            if (!isNew(id) || this.db.prepare("SELECT 1 FROM items WHERE id = ?").get(id) || this.findDuplicate(game, dedupeKey(game, data))) continue;
+            this.insertItem(String(base.id), data, "approved", "seed", id, now);
+          }
         this.db.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, String(rev));
       });
     }

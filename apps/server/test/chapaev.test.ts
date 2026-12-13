@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BOARD, CHAPAEV_POINTS, CHAPAEV_TWIST_FX, type ChapaevPublic, type ChapaevTrack } from "@vechirka/shared";
+import { BOARD, CHAPAEV_COMEBACK_GAP, CHAPAEV_POINTS, CHAPAEV_TWIST_FX, type ChapaevPublic, type ChapaevTrack } from "@vechirka/shared";
 import { simulateShot } from "../src/games/chapaev/physics.ts";
 import { ChapaevGame, chapaevPlan, planChapaevTwists, CHAPAEV_TIMING } from "../src/games/chapaev/ChapaevGame.ts";
 import { fakeContext } from "./fakeContext.ts";
@@ -121,7 +121,7 @@ test("розстановка: дуель — ряди один навпроти 
   }
 });
 
-test("дуель: б'ють строго по черзі, очки за шашки, гра до двох перемог", () => {
+test("дуель: б'ють по черзі (окрім «Другого дихання»), очки за шашки, гра до двох перемог", () => {
   const f = fakeContext<ChapaevPublic, never>(["Оля", "Петро"]);
   const game = new ChapaevGame(f.ctx);
   game.start();
@@ -140,7 +140,14 @@ test("дуель: б'ють строго по черзі, очки за шашк
       if (f.pub.phase === "result") {
         f.advance(CHAPAEV_TIMING.result + 10);
         if (f.pub.phase === "twist") f.advance(CHAPAEV_TIMING.twist + 10);
-        if (f.pub.phase === "aim") assert.notEqual(f.pub.turn, before, "хід перейшов");
+        if (f.pub.phase === "aim") {
+          const me = f.pub.seats.find((s) => s.id === before)!;
+          const foe = f.pub.seats.find((s) => s.id !== before)!;
+          if (f.pub.bonus) {
+            assert.equal(f.pub.turn, before, "друге дихання — той самий гравець");
+            assert.ok(foe.discs - me.discs >= CHAPAEV_COMEBACK_GAP, "друге дихання лише тому, хто відстає");
+          } else assert.notEqual(f.pub.turn, before, "хід перейшов");
+        }
       }
     } else if (f.pub.phase === "roundEnd") {
       rounds++;
@@ -298,4 +305,71 @@ test("фішечки «Мішень», «Золотий удар» і «Бомб
   const t2 = f.frames.at(-1) as ChapaevTrack;
   assert.ok(t2.boom, "вибух у траєкторії");
   game.dispose();
+});
+
+/** Ставить шашки вручну: у кожного гравця — скільки сказано, решта поза дошкою */
+function setDiscs(game: ChapaevGame, counts: Record<string, number>) {
+  const g = game as unknown as { discs: { owner: string; alive: boolean }[]; seats: { id: string; discs: number }[] };
+  for (const s of g.seats) {
+    let left = counts[s.id] ?? s.discs;
+    for (const d of g.discs.filter((x) => x.owner === s.id)) {
+      d.alive = left > 0;
+      if (left > 0) left--;
+    }
+    s.discs = counts[s.id] ?? s.discs;
+  }
+}
+
+test("проти «хто перший, той і виграв»: друге дихання для того, хто відстає, і реванш — починає той, хто програв", () => {
+  const f = fakeContext<ChapaevPublic, never>(["Оля", "Петро"]);
+  const game = new ChapaevGame(f.ctx);
+  game.start();
+  f.until("roundIntro");
+  const first = f.pub.turn!;
+  assert.ok(first, "на заставці видно, хто починає");
+  f.until("aim");
+  assert.equal(f.pub.turn, first);
+  assert.equal(f.pub.bonus, false);
+  const other = f.pub.seats.find((s) => s.id !== first)!.id;
+  // Той, хто б'є, уже відстає на дві шашки — після удару б'є ще раз, але не втретє
+  setDiscs(game, { [first]: 5, [other]: 8 });
+  const shootAway = () => {
+    const mine = f.pub.discs.find((d) => d.owner === f.pub.turn && d.alive)!;
+    // Легенько вбік — нічого не зачепить
+    game.onAction(f.pub.turn!, { t: "shoot", disc: mine.id, dx: 1, dy: 0, power: 0.07 });
+    assert.equal(f.pub.phase, "rolling");
+    f.until("aim");
+  };
+  shootAway();
+  assert.equal(f.pub.turn, first, "друге дихання");
+  assert.equal(f.pub.bonus, true);
+  shootAway();
+  assert.equal(f.pub.turn, other, "лише один зайвий удар поспіль");
+  assert.equal(f.pub.bonus, false);
+  // Лідер не отримує зайвого удару
+  shootAway();
+  assert.equal(f.pub.turn, first);
+  // Раунд виграє той, хто починав, — наступний починає той, хто програв
+  setDiscs(game, { [first]: 1, [other]: 0 });
+  (game as unknown as { afterShot(): void }).afterShot();
+  assert.equal(f.pub.phase, "roundEnd");
+  assert.equal(f.pub.roundWinner, first);
+  f.until("roundIntro");
+  assert.equal(f.pub.turn, other, "раунд 2 починає той, хто програв раунд 1");
+  game.dispose();
+});
+
+test("перший раунд починає жереб, а не завжди перший у списку", () => {
+  const starters = new Set<string>();
+  for (let seed = 1; seed <= 12; seed++) {
+    const f = fakeContext<ChapaevPublic, never>(["А", "Б", "В"]);
+    let x = seed * 7919;
+    f.ctx.random = () => (x = (x * 16807) % 2147483647) / 2147483647;
+    const game = new ChapaevGame(f.ctx);
+    game.start();
+    f.until("roundIntro");
+    starters.add(f.players.find((p) => p.id === f.pub.turn)!.name);
+    game.dispose();
+  }
+  assert.ok(starters.size >= 2, [...starters].join(","));
 });

@@ -259,3 +259,20 @@ test("API: генерація ШІ додає чернетки і звітує �
   const items = (await api(`/packs/${pack.id}/items`)).body;
   assert.ok(items.every((i: { status: string; source: string }) => i.status === "draft" && i.source === "ai"));
 });
+
+test("сховище: нові вбудовані питання «Ближче до правди» дописуються в стару базу, видалені не повертаються", () => {
+  const file = path.join(os.tmpdir(), `vk-closer-add-${process.pid}-${Date.now()}.db`);
+  const first = new ContentStore(file);
+  const db = (first as unknown as { db: { exec(sql: string): void } }).db;
+  // Стара база (версія 2): відсоткових питань cl057+ ще не було
+  db.exec(`DELETE FROM items WHERE id GLOB 'cl0[5-9][0-9]' AND CAST(substr(id, 3) AS INTEGER) >= 57;
+    UPDATE meta SET value = '2' WHERE key = 'seedrev:closer';`);
+  const upgraded = new ContentStore(file);
+  const ids = () => new Set(upgraded.listItems(upgraded.listPacks("closer").find((p) => !p.adult)!.id).map((i) => i.id));
+  assert.ok(ids().has("cl057") && ids().has("cl093"), "нові питання з'явилися");
+  // Редактор видалив одне з нових — після перезапуску воно не повертається
+  db.exec(`DELETE FROM items WHERE id = 'cl060';`);
+  const again = new ContentStore(file);
+  assert.ok(!new Set(again.listItems(again.listPacks("closer").find((p) => !p.adult)!.id).map((i) => i.id)).has("cl060"));
+  for (const f of [file, file + "-wal", file + "-shm"]) fs.rmSync(f, { force: true });
+});

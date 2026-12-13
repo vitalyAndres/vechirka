@@ -1,6 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { isMuted } from "./sfx";
-import { flavor, getPersona, type PersonaId } from "./persona";
+import { flavorParts, getPersona, type PersonaId } from "./persona";
 
 /**
  * Озвучка ведучого. Рушії (усі безкоштовні):
@@ -193,7 +193,8 @@ function chunks(text: string) {
   for (const p of parts) {
     const s = p.trim();
     if (!s) continue;
-    if (out.length && out[out.length - 1].length + s.length < 160) out[out.length - 1] += " " + s;
+    // Короткі шматки: нова репліка гри чекає щонайбільше кінця поточного речення
+    if (out.length && out[out.length - 1].length + s.length < 90) out[out.length - 1] += " " + s;
     else out.push(s);
   }
   return out;
@@ -210,6 +211,8 @@ function chunks(text: string) {
  */
 interface Pending {
   text: string;
+  /** Коментар ведучого: його можна обірвати, щойно гра каже щось нове */
+  comment?: boolean;
   /** Після цього моменту репліка вже неактуальна */
   expires: number;
 }
@@ -218,6 +221,7 @@ interface Pending {
 const MAX_WAIT = 6000;
 let queue: Pending[] = [];
 let current: SpeechSynthesisUtterance | HTMLAudioElement | null = null;
+let currentIsComment = false;
 let watchdog: ReturnType<typeof setTimeout> | null = null;
 let keepAlive: ReturnType<typeof setInterval> | null = null;
 let resumeAt = 0;
@@ -260,6 +264,7 @@ function pump() {
     keepAlive = null;
     return;
   }
+  currentIsComment = !!next.comment;
   if (engine === "browser") speakBrowser(next);
   else speakServer(engine, next);
 }
@@ -361,23 +366,52 @@ function speakServer(engine: ServerEngine, next: Pending) {
  * Сказати фразу. Поточне речення договорюється, а все, що ще чекало, замінюємо новою фразою
  * (гра вже пішла далі). queue: true — додати в кінець черги. force: перебити одразу (кнопка «Перевірити голос»).
  */
-export function speak(text: string, opts: { queue?: boolean; force?: boolean } = {}) {
+export function speak(text: string, opts: { queue?: boolean; force?: boolean; before?: string | null; after?: string | null } = {}) {
   if (!activeEngine() || (!opts.force && (!settings.on || isMuted()))) return;
-  const clean = cleanForSpeech(text);
-  if (!clean) return;
-  const expires = Date.now() + MAX_WAIT;
-  const items = chunks(clean).map((t, i) => ({ text: t, expires: expires + i * 15000 }));
+  const now = Date.now();
+  const part = (t: string | null | undefined, comment: boolean, wait: number): Pending[] => {
+    const clean = t ? cleanForSpeech(t) : "";
+    return clean ? chunks(clean).map((c, i) => ({ text: c, comment, expires: now + wait + i * 15000 })) : [];
+  };
+  const main = part(text, false, MAX_WAIT);
+  if (!main.length) return;
+  // Коментар перед реплікою не має права її затримувати: не встиг початися за 1,5 с — пропускаємо
+  const items = [...part(opts.before, true, 1500), ...main, ...part(opts.after, true, MAX_WAIT + main.length * 15000)];
   if (opts.force) {
     hardStop();
-    resumeAt = Date.now() + 120;
+    resumeAt = now + 120;
+  } else if (!opts.queue && current && currentIsComment) {
+    // Гра вже каже нове — підкол обриваємо, не чекаючи кінця речення
+    interruptCurrent();
   }
   if (opts.queue) queue.push(...items);
   else queue = items;
   pump();
 }
 
+/** Обірвати лише те, що звучить зараз (черга лишається) */
+function interruptCurrent() {
+  const u = current;
+  current = null;
+  currentIsComment = false;
+  if (watchdog) clearTimeout(watchdog);
+  watchdog = null;
+  if (u instanceof HTMLAudioElement) {
+    u.onended = null;
+    u.onerror = null;
+    u.pause();
+  } else if (u) {
+    u.onend = null;
+    u.onerror = null;
+    synth?.cancel();
+    // speak() одразу після cancel() у Chrome інколи ковтає початок
+    resumeAt = Date.now() + 120;
+  }
+}
+
 function hardStop() {
   queue = [];
+  currentIsComment = false;
   const u = current;
   current = null;
   if (watchdog) clearTimeout(watchdog);
@@ -421,6 +455,12 @@ export function useStopSpeechOnUnmount() {
 
 /** Репліка ведучого: { key, text } або null. Звучить, коли змінюється key. Ведучий додає свій коментар. */
 export function useNarration(line: { key: string; text: string } | null) {
-  useSpeak(line?.key, () => line && flavor(currentPersona(), line.key, line.text));
+  const last = useRef<string | null>(null);
+  useEffect(() => {
+    if (!line?.key || line.key === last.current) return;
+    last.current = line.key;
+    const f = flavorParts(currentPersona(), line.key, line.text);
+    speak(f.main, { before: f.before, after: f.after });
+  }, [line?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useStopSpeechOnUnmount();
 }

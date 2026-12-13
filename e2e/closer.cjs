@@ -1,5 +1,6 @@
 // «Ближче до правди»: ТВ + 3 телефони. Бот бачить питання на ТВ і знає відповідь з вбудованого списку.
 // Оля відповідає майже точно, Петро — +30%, Марта — навмання (і на «шпигунах» передумує).
+// MODE=stat|wunder — за який режим голосують телефони (за замовчуванням stat).
 // Сервер: GAME_SPEED=2 CLOSER_TWISTS=spy,sabotage,compass,theft,golden,sniper,blitz,none — щоб побачити всі фішечки.
 const fs = require('fs');
 const path = require('path');
@@ -7,6 +8,7 @@ const { chromium, devices } = require('playwright');
 const { mockVoice } = require('./voiceMock.cjs');
 const S = process.argv[2] ?? require('os').tmpdir();
 const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
+const MODE = process.env.MODE ?? 'stat';
 
 const src = fs.readFileSync(path.join(__dirname, '../apps/server/src/games/closer/content.ts'), 'utf8');
 const answers = new Map();
@@ -18,6 +20,7 @@ const fmt = (n) => {
 };
 
 async function typeNumber(p, value) {
+  if (MODE === 'stat') value = Math.min(100, Math.max(0, value));
   const text = fmt(value);
   // Стираємо попереднє
   for (let i = 0; i < 14; i++) {
@@ -61,6 +64,17 @@ async function typeNumber(p, value) {
   await host.waitForTimeout(2500);
   await host.screenshot({ path: `${S}/closer-01-intro.png` });
 
+  // Голосування за режим
+  await phones[0].waitForSelector(`[data-testid=mode-${MODE}]`, { timeout: 15000 });
+  await phones[0].click(`[data-testid=mode-${MODE}]`);
+  await phones[1].click(`[data-testid=mode-${MODE}]`);
+  await host.waitForSelector('text=Обирайте режим на телефонах', { timeout: 20000 });
+  await host.waitForTimeout(600);
+  await host.screenshot({ path: `${S}/closer-01-vote.png` });
+  await phones[1].screenshot({ path: `${S}/closer-01-vote-phone.png` });
+  await phones[2].click(`[data-testid=mode-${MODE === 'stat' ? 'wunder' : 'stat'}]`);
+  let notPercent = 0;
+
   const shots = new Set();
   const answered = new Set();
   let questions = 0;
@@ -98,6 +112,7 @@ async function typeNumber(p, value) {
       questions++;
       const info = answers.get(qText);
       if (!info) unknown++;
+      if (info && MODE === 'stat' && info.unit !== '%') notPercent++;
       const a = info ? info.answer : 100;
       const chip = await host.locator('text=/Шпигуни|Компас|Крадіжка|Золоте|Пан або пропав|Бліц|Підлянка/').first().innerText({ timeout: 150 }).catch(() => '');
       const theft = /Крадіжка/.test(chip);
@@ -156,10 +171,11 @@ async function typeNumber(p, value) {
   const cut = await host.evaluate(() => window.__cut);
   console.log(`обірвано фраз: ${cut.length}${cut.length ? ' — ' + cut.join(' | ') : ''}`);
   console.log('музика:', JSON.stringify(await host.evaluate(() => window.__music?.())));
+  console.log(`режим: ${MODE} | не у відсотках: ${notPercent}`);
   console.log(`питань: ${questions} | невідомих: ${unknown} | підлянка: ${sabotaged ? 'так' : 'ні'} | фінал: ${finished ? 'так' : 'НІ'}`);
   console.log(`озвучено реплік: ${spoken.length}`);
   for (const line of spoken.slice(0, 14)) console.log('  🗣️ ' + line);
   console.log('errors:', errors.length ? errors.join('\n') : 'none');
   await browser.close();
-  process.exit(errors.length || !finished ? 1 : 0);
+  process.exit(errors.length || !finished || notPercent ? 1 : 0);
 })();

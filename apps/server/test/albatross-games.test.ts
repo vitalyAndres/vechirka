@@ -46,10 +46,12 @@ test("Вигадай!: під час письма — «кря» замість 
 
 test("Ближче до правди: дописує нуль до надісланої відповіді", () => {
   process.env.CLOSER_TWISTS = "none";
+  process.env.CLOSER_MODE = "wunder";
   const f = fakeContext<CloserPublic, CloserPrivate>(["Оля", "Петро"]);
   const game = new CloserGame(f.ctx);
   game.start();
   delete process.env.CLOSER_TWISTS;
+  delete process.env.CLOSER_MODE;
   f.until("question");
   assert.equal(game.albatross(), null, "ніхто ще не відповів");
   game.onAction("p0", { t: "guess", value: 42 });

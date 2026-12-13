@@ -33,7 +33,8 @@ export function SeaGrid({ size, cells, owners, colors, ships, myColor, highlight
   const grid = (
     <div
       className="grid aspect-square w-full gap-[2px] rounded-xl border-[3px] border-ink bg-[#0b3a5c] p-[3px]"
-      style={{ gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))` }}
+      // Рядки теж рівні: інакше клітинка з емодзі (🪙, ☠️) розтягує свій рядок
+      style={{ gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${size}, minmax(0, 1fr))` }}
     >
       {Array.from({ length: size * size }, (_, i) => {
         const v: SeaCell = blind ? "" : cells[i];
@@ -54,7 +55,7 @@ export function SeaGrid({ size, cells, owners, colors, ships, myColor, highlight
             data-alb={`sea-${i}`}
             disabled={!onTap}
             onClick={() => onTap?.(i)}
-            className="relative flex items-center justify-center overflow-hidden rounded-[4px] text-[min(2.2vw,1.6rem)] leading-none disabled:cursor-default"
+            className="relative flex min-h-0 min-w-0 items-center justify-center overflow-hidden rounded-[4px] p-0 text-[min(2.2vw,1.6rem)] leading-none disabled:cursor-default"
             style={{ background: bg, boxShadow: hl ? `inset 0 0 0 3px ${hl}` : own ? "inset 0 0 0 2px #0d0720" : undefined }}
           >
             {v === "m" && <span className="h-[22%] w-[22%] rounded-full bg-white/60" />}

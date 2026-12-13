@@ -4,7 +4,26 @@
  * Іноді трапляються фішечки й підлянки.
  */
 
-export type CloserPhase = "intro" | "twist" | "sabotage" | "question" | "reveal" | "scores" | "final";
+export type CloserPhase = "intro" | "vote" | "twist" | "sabotage" | "question" | "reveal" | "scores" | "final";
+
+/** Режим гри: «Статист» — лише відсотки від 0 до 100, «Вундеркінд» — усі питання */
+export type CloserMode = "stat" | "wunder";
+
+export const CLOSER_MODES: Record<CloserMode, { emoji: string; title: string; text: string }> = {
+  stat: {
+    emoji: "📊",
+    title: "Статист",
+    text: "Лише відсотки: від 0 до 100. Скільки води в кавуні, скільки суші вкрито лісом — вгадайте частку.",
+  },
+  wunder: {
+    emoji: "🧠",
+    title: "Вундеркінд",
+    text: "Усі питання: роки, кілометри, мільйони, відсотки — будь-яке число.",
+  },
+};
+
+/** Питання для «Статиста»: відповідь у відсотках від 0 до 100 */
+export const isPercentQuestion = (q: { unit: string; answer: number }) => q.unit.trim() === "%" && q.answer >= 0 && q.answer <= 100;
 
 export type CloserTwist = "golden" | "spy" | "blitz" | "theft" | "compass" | "sabotage" | "sniper";
 
@@ -70,6 +89,9 @@ export interface CloserAward {
 
 export interface CloserPublic {
   phase: CloserPhase;
+  /** Обраний режим (до кінця голосування — null) і хто за що голосує */
+  mode: CloserMode | null;
+  votes: Record<string, CloserMode>;
   serverNow: number;
   timer: { endsAt: number; duration: number } | null;
   /** Номер питання (1-based) і скільки всього */
@@ -93,6 +115,8 @@ export interface CloserPublic {
 }
 
 export interface CloserPrivate {
+  /** Мій голос за режим */
+  vote: CloserMode | null;
   /** Ключ поточного питання — щоб телефон очистив поле */
   qKey: string | null;
   myGuess: number | null;
@@ -103,7 +127,7 @@ export interface CloserPrivate {
   last: { index: number; crown: boolean; points: number; diff: number | null; place: number | null } | null;
 }
 
-export type CloserAction = { t: "guess"; value: number } | { t: "sabotage", target: string };
+export type CloserAction = { t: "guess"; value: number } | { t: "sabotage", target: string } | { t: "vote"; mode: CloserMode };
 
 /** Дані питання в базі */
 export interface CloserQuestionData {

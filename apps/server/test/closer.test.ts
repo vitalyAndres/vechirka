@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CLOSER_POINTS, closerSpec, formatWithUnit, median, parseNumber, type CloserPrivate, type CloserPublic } from "@vechirka/shared";
+import { CLOSER_POINTS, closerSpec, isPercentQuestion, formatWithUnit, median, parseNumber, type CloserPrivate, type CloserPublic } from "@vechirka/shared";
 import { CloserGame, CLOSER_TIMING, CLOSER_TOTAL, CLOSER_TWIST_COUNT, judge, planTwists } from "../src/games/closer/CloserGame.ts";
 import { CLOSER_QUESTIONS } from "../src/games/closer/content.ts";
 import { fakeContext } from "./fakeContext.ts";
@@ -9,12 +9,14 @@ function answerOf(pub: CloserPublic) {
   return CLOSER_QUESTIONS.find((q) => q.text === pub.question!.text)!.answer;
 }
 
-function setup(names = ["Оля", "Петро", "Марта"], twists = "") {
+function setup(names = ["Оля", "Петро", "Марта"], twists = "", mode = "wunder") {
   process.env.CLOSER_TWISTS = twists;
+  process.env.CLOSER_MODE = mode;
   const f = fakeContext<CloserPublic, CloserPrivate>(names);
   const game = new CloserGame(f.ctx);
   game.start();
   delete process.env.CLOSER_TWISTS;
+  delete process.env.CLOSER_MODE;
   return { f, game };
 }
 
@@ -242,16 +244,52 @@ test("бліц: менше часу на відповідь", () => {
 
 test("контент з адмінки має перевагу над вбудованим", () => {
   process.env.CLOSER_TWISTS = "none";
+  process.env.CLOSER_MODE = "wunder";
   const f = fakeContext<CloserPublic, CloserPrivate>(["А", "Б"], [
     { id: "db1", data: { category: "Тест", text: "Скільки котиків у кімнаті?", answer: 3, unit: "", note: "" } },
   ]);
   const game = new CloserGame(f.ctx);
   game.start();
   delete process.env.CLOSER_TWISTS;
+  delete process.env.CLOSER_MODE;
   f.until("question");
   assert.equal(f.pub.question!.text, "Скільки котиків у кімнаті?");
   f.until("reveal");
   f.until("question");
   assert.ok(CLOSER_QUESTIONS.some((q) => q.text === f.pub.question!.text), "далі — вбудовані");
   game.dispose();
+});
+
+test("режими: голосування більшістю; «Статист» — лише відсотки й відповіді 0–100", () => {
+  // Голосування: двоє за «Статиста», один за «Вундеркінда»; усі проголосували — не чекаємо таймера
+  const { f, game } = setup(["Оля", "Петро", "Марта"], "none", "");
+  f.until("vote");
+  game.onAction("p0", { t: "vote", mode: "stat" });
+  game.onAction("p1", { t: "vote", mode: "stat" });
+  game.onAction("p2", { t: "vote", mode: "wunder" });
+  game.onAction("p2", { t: "vote", mode: "bogus" });
+  assert.equal(f.priv.p2.vote, "wunder");
+  assert.deepEqual(f.pub.votes, { p0: "stat", p1: "stat", p2: "wunder" });
+  f.advance(1300);
+  assert.equal(f.pub.mode, "stat");
+  for (let i = 1; i <= CLOSER_TOTAL; i++) {
+    f.until("question");
+    const q = CLOSER_QUESTIONS.find((x) => x.text === f.pub.question!.text)!;
+    assert.ok(q.unit === "%" && q.answer >= 0 && q.answer <= 100, q.text);
+    // Понад 100 чи менше 0 — не приймаємо
+    game.onAction("p0", { t: "guess", value: 150 });
+    game.onAction("p0", { t: "guess", value: -5 });
+    assert.equal(f.priv.p0.myGuess, null);
+    game.onAction("p0", { t: "guess", value: 50 });
+    assert.equal(f.priv.p0.myGuess, 50);
+    f.until("reveal");
+  }
+  game.dispose();
+  // Нічия чи жодного голосу — жереб, але режим обрано завжди
+  const t = setup(["А", "Б"], "none", "");
+  t.f.until("question");
+  assert.ok(t.f.pub.mode === "stat" || t.f.pub.mode === "wunder");
+  t.game.dispose();
+  // Відсоткових питань вистачає на кілька ігор
+  assert.ok(CLOSER_QUESTIONS.filter((q) => isPercentQuestion(q)).length >= 40);
 });

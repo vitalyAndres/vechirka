@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { CHAPAEV_TWISTS, type ChapaevPublic, type ChapaevSeat, type ChapaevTwist } from "@vechirka/shared";
+import { CHAPAEV_COMEBACK_GAP, CHAPAEV_TWISTS, type ChapaevPublic, type ChapaevSeat, type ChapaevTwist } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import { chapaevLine } from "../narration";
@@ -43,7 +43,7 @@ export function ChapaevHost({ room, state, players }: HostGameProps) {
             className="pointer-events-none absolute inset-0 flex items-center justify-center p-10"
           >
             {g.phase === "intro" && <Intro g={g} count={players.length} />}
-            {g.phase === "roundIntro" && <RoundIntro g={g} />}
+            {g.phase === "roundIntro" && <RoundIntro g={g} byId={byId} />}
             {g.phase === "twist" && g.twist && <TwistCard twist={g.twist} byId={byId} />}
             {g.phase === "result" && <ShotToast g={g} byId={byId} />}
             {g.phase === "roundEnd" && <RoundEnd g={g} byId={byId} />}
@@ -139,7 +139,7 @@ function SidePanel({ g, byId }: { g: ChapaevPublic; byId: Map<string, PlayerView
           >
             <Avatar avatar={turn.avatar} size={72} offline={!turn.connected} bob />
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-bold text-cream/60">Б'є</div>
+              <div className={`text-sm font-bold ${g.bonus ? "text-sun" : "text-cream/60"}`}>{g.bonus ? "💨 Друге дихання — ще удар!" : "Б'є"}</div>
               <div className="font-display truncate text-3xl font-black" style={{ color: seatColor(turnSeat) }}>
                 {turn.name}
               </div>
@@ -217,7 +217,9 @@ function Intro({ g, count }: { g: ChapaevPublic; count: number }) {
       <h1 className="font-display text-outline mb-5 text-5xl font-black text-sun">Чапаєв</h1>
       <ul className="flex flex-col gap-3 text-left text-xl font-bold">
         <li>📱 Телефон — це пульт: обери шашку за номером (номери — над шашками на екрані), тягни від центру назад, як рогатку, і тисни «Удар!». Вгору на телефоні — вгору на екрані.</li>
-        <li>💥 Збий чужі шашки з дошки. Б'ємо строго по черзі: один удар — і хід переходить далі.</li>
+        <li>💥 Збий чужі шашки з дошки. Б'ємо по черзі: один удар — і хід переходить далі.</li>
+        <li>🎲 Перший раунд починає жереб, далі — той, кому в минулому раунді пощастило найменше.</li>
+        <li>💨 Друге дихання: хто відстає від лідера на {CHAPAEV_COMEBACK_GAP}+ шашки, б'є ще раз поспіль.</li>
         {duo ? (
           <li>⚔️ Дуель, по 8 шашок: перемагає, хто першим виграє два раунди.</li>
         ) : (
@@ -230,14 +232,20 @@ function Intro({ g, count }: { g: ChapaevPublic; count: number }) {
   );
 }
 
-function RoundIntro({ g }: { g: ChapaevPublic }) {
+function RoundIntro({ g, byId }: { g: ChapaevPublic; byId: Map<string, PlayerView> }) {
   const r = g.round!;
+  const first = byId.get(g.turn ?? "");
   return (
     <div className="flex flex-col items-center gap-3">
       <motion.div initial={{ scale: 3 }} animate={{ scale: 1 }} className="font-display text-outline text-8xl font-black text-sun">
         Раунд {r.number}
       </motion.div>
       <Chip className="bg-cream text-ink">{r.mode === "duo" ? "⚔️ Дуель" : "🌀 Усі проти всіх"} · {r.shotsLeft} ударів</Chip>
+      {first && (
+        <div className="font-display text-outline text-3xl font-black text-cream">
+          {r.number === 1 ? "🎲 Жереб: " : "🔄 Реванш: "}починає {first.name}
+        </div>
+      )}
     </div>
   );
 }

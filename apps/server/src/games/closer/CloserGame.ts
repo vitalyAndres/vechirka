@@ -2,9 +2,12 @@ import { albHasTime, albVictim } from "../albatross.ts";
 import { ALB_CONTACT_MS, type AlbPlan } from "@vechirka/shared";
 import {
   CLOSER_MAX,
+  CLOSER_MODES,
   CLOSER_POINTS,
   getGame,
+  isPercentQuestion,
   median,
+  type CloserMode,
   type CloserAward,
   type CloserPhase,
   type CloserPrivate,
@@ -21,6 +24,8 @@ import { CLOSER_QUESTIONS } from "./content.ts";
 /** Тривалості, мс */
 export const CLOSER_TIMING = {
   intro: 9000,
+  /** Голосування за режим */
+  vote: 12_000,
   twist: 4500,
   /** Аутсайдер обирає жертву */
   sabotage: 12_000,
@@ -144,6 +149,10 @@ export class CloserGame implements GameInstance {
   private awards: CloserAward[] = [];
   private used = new Set<string>();
   private lastCategory = "";
+  private mode: CloserMode | null = null;
+  private votes = new Map<string, CloserMode>();
+  /** CLOSER_MODE=stat|wunder — режим без жеребу (для перевірок); читаємо на старті */
+  private forcedMode: CloserMode | null = null;
 
   constructor(private ctx: GameContext<CloserPublic, CloserPrivate>) {}
 
@@ -154,7 +163,9 @@ export class CloserGame implements GameInstance {
       this.stats.set(p.id, { crowns: 0, exact: 0, worstMiss: 0 });
     }
     this.plan = planTwists(() => this.ctx.random());
-    this.enter("intro", CLOSER_TIMING.intro, () => this.nextQuestion());
+    const forced = process.env.CLOSER_MODE;
+    this.forcedMode = forced && forced in CLOSER_MODES ? (forced as CloserMode) : null;
+    this.enter("intro", CLOSER_TIMING.intro, () => this.enter("vote", CLOSER_TIMING.vote, () => this.chooseMode()));
   }
 
   dispose() {
@@ -166,6 +177,7 @@ export class CloserGame implements GameInstance {
     if (!raw || typeof raw !== "object" || !this.score.has(playerId)) return;
     const a = raw as { t?: unknown; value?: unknown; target?: unknown };
     if (a.t === "guess") return this.guess(playerId, a.value);
+    if (a.t === "vote") return this.vote(playerId, (raw as { mode?: unknown }).mode);
     if (a.t === "sabotage" && this.phase === "sabotage" && playerId === this.saboteur && !this.victim) {
       if (typeof a.target !== "string" || a.target === playerId || !this.score.has(a.target)) return;
       this.setVictim(a.target);
@@ -177,6 +189,28 @@ export class CloserGame implements GameInstance {
   }
 
   // ---------- Перебіг ----------
+
+  /** Голос за режим: можна ще на вступі; проголосували всі — не чекаємо таймера */
+  private vote(playerId: string, mode: unknown) {
+    if ((this.phase !== "intro" && this.phase !== "vote") || typeof mode !== "string" || !(mode in CLOSER_MODES)) return;
+    this.votes.set(playerId, mode as CloserMode);
+    this.publish();
+    this.sendPrivate(playerId);
+    if (this.phase === "vote" && this.online().every((p) => this.votes.has(p.id))) this.enter("vote", 1200, () => this.chooseMode());
+  }
+
+  /** Більшість голосів; нічия чи без голосів — жереб. CLOSER_MODE=stat — примусово (для перевірок) */
+  private chooseMode() {
+    if (this.forcedMode) this.mode = this.forcedMode;
+    else {
+      const count = (m: CloserMode) => [...this.votes.values()].filter((v) => v === m).length;
+      const modes = Object.keys(CLOSER_MODES) as CloserMode[];
+      const top = Math.max(...modes.map(count));
+      const best = modes.filter((m) => count(m) === top);
+      this.mode = best[Math.floor(this.ctx.random() * best.length)];
+    }
+    this.nextQuestion();
+  }
 
   private nextQuestion() {
     this.index++;
@@ -246,6 +280,8 @@ export class CloserGame implements GameInstance {
     if (this.phase !== "question" || !this.card) return;
     const v = typeof raw === "number" ? raw : Number.NaN;
     if (!Number.isFinite(v) || Math.abs(v) > CLOSER_MAX) return;
+    // «Статист»: лише від 0 до 100
+    if (this.mode === "stat" && (v < 0 || v > 100)) return;
     this.guesses.set(playerId, Math.round(v * 10_000) / 10_000);
     this.publish();
     this.sendPrivate(playerId);
@@ -257,13 +293,13 @@ export class CloserGame implements GameInstance {
     if (this.phase !== "question" || !this.card || !albHasTime(this.ctx, this.timer, 6000)) return null;
     const v = albVictim(this.ctx, (id) => {
       const g = this.guesses.get(id);
-      return g !== undefined && g !== 0 && Math.abs(g * 10) <= CLOSER_MAX;
+      return g !== undefined && g !== 0 && Math.abs(g * 10) <= this.maxGuess();
     });
     if (!v) return null;
     const card = this.card;
     this.ctx.schedule(ALB_CONTACT_MS, () => {
       const g = this.guesses.get(v.id);
-      if (this.phase !== "question" || this.card !== card || g === undefined || Math.abs(g * 10) > CLOSER_MAX) return;
+      if (this.phase !== "question" || this.card !== card || g === undefined || Math.abs(g * 10) > this.maxGuess()) return;
       this.guesses.set(v.id, g * 10);
       this.publish();
       this.sendPrivate(v.id);
@@ -276,6 +312,11 @@ export class CloserGame implements GameInstance {
       pecks: 2,
       say: `${v.name}, Западліст дописує нуль до вашої відповіді! Встигнете виправити?`,
     };
+  }
+
+  /** Найбільша можлива відповідь у цьому режимі */
+  private maxGuess() {
+    return this.mode === "stat" ? 100 : CLOSER_MAX;
   }
 
   private checkAllDone() {
@@ -402,9 +443,13 @@ export class CloserGame implements GameInstance {
       seenText.add(k);
       return true;
     });
-    let pool = unique.filter((c) => !this.used.has(c.id) && !this.ctx.usedContent.has(c.id));
-    if (!pool.length) pool = unique.filter((c) => !this.used.has(c.id));
-    if (!pool.length) pool = unique;
+    // «Статист» — лише відсоткові питання (якщо раптом їх немає зовсім — усі)
+    const fit = this.mode === "stat" ? unique.filter((c) => isPercentQuestion(c.data)) : unique;
+    const source = fit.length ? fit : unique;
+    let pool = source.filter((c) => !this.used.has(c.id) && !this.ctx.usedContent.has(c.id));
+    if (!pool.length) pool = source.filter((c) => !this.used.has(c.id));
+    if (!pool.length) pool = source;
+    // Схвалені з бази — першими, поки є невикористані
     const dbIds = new Set(fromDb.map((c) => c.id));
     const db = pool.filter((c) => dbIds.has(c.id));
     if (db.length) pool = db;
@@ -434,6 +479,8 @@ export class CloserGame implements GameInstance {
     const c = this.card;
     this.ctx.setPublic({
       phase: this.phase,
+      mode: this.mode,
+      votes: Object.fromEntries(this.votes),
       serverNow: this.ctx.now(),
       timer: this.timer,
       index: this.index,
@@ -464,6 +511,7 @@ export class CloserGame implements GameInstance {
 
   private sendPrivate(id: string) {
     this.ctx.setPrivate(id, {
+      vote: this.votes.get(id) ?? null,
       qKey: this.card ? `q${this.index}` : null,
       myGuess: this.phase === "question" || this.phase === "reveal" ? this.guesses.get(id) ?? null : null,
       keypad: id === this.victim && (this.phase === "question" || this.phase === "sabotage") ? this.keypad : null,

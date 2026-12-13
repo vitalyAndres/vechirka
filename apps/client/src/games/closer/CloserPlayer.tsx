@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   CLOSER_INPUT_MAX,
+  CLOSER_MODES,
   CLOSER_TWISTS,
   GameMsg,
   formatWithUnit,
   isYearUnit,
   parseNumber,
+  type CloserMode,
   type CloserPrivate,
   type CloserPublic,
   type AlbAct,
@@ -24,8 +26,7 @@ export function CloserPlayer({ room, state, players, me, priv }: PlayerGameProps
   const g = useGamePublic<CloserPublic>(state);
   if (!g) return null;
   if (g.phase === "final") return <FinalPlayer players={players} me={me} room={room} awards={g.awards} />;
-  if (g.phase === "intro")
-    return <Watch room={room} emoji="🎯" title="Ближче до правди" text="Відповідай числом на телефоні. Хто найближче — отримує корону 👑" />;
+  if (g.phase === "intro" || g.phase === "vote") return <VoteScreen room={room} g={g} priv={priv} />;
   if (g.phase === "twist" && g.twist) {
     const t = CLOSER_TWISTS[g.twist];
     return <Watch room={room} emoji={t.emoji} title={t.title} text={t.text} />;
@@ -87,6 +88,41 @@ function display(text: string, unit: string) {
   return `${neg ? "−" : ""}${grouped}${frac !== undefined ? "," + frac : ""}`;
 }
 
+/** Голос за режим (можна ще під час вступу) */
+function VoteScreen({ room, g, priv }: { room: Room; g: CloserPublic; priv: CloserPrivate | null }) {
+  const vote = (m: CloserMode) => {
+    buzz(15);
+    room.send(GameMsg.Action, { t: "vote", mode: m });
+  };
+  return (
+    <div className="flex flex-1 flex-col gap-4">
+      <div className="text-center text-6xl">🎯</div>
+      <div className="font-display text-outline text-center text-3xl font-black">Який режим?</div>
+      <div className="flex flex-col gap-3">
+        {(Object.keys(CLOSER_MODES) as CloserMode[]).map((m) => (
+          <button
+            key={m}
+            data-testid={`mode-${m}`}
+            onClick={() => vote(m)}
+            className={`sticker flex items-center gap-3 px-4 py-4 text-left transition ${priv?.vote === m ? "bg-sun text-ink" : "bg-night-2"}`}
+          >
+            <span className="text-5xl">{CLOSER_MODES[m].emoji}</span>
+            <span>
+              <span className="font-display block text-2xl font-black">
+                {CLOSER_MODES[m].title} {priv?.vote === m && "✔"}
+              </span>
+              <span className="text-sm font-bold opacity-80">{CLOSER_MODES[m].text}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+      <p className="text-center text-sm font-bold text-cream/60">
+        {g.phase === "intro" ? "Голосування вже відкрите — можна обрати заздалегідь." : "Більшість вирішує, нічия — жереб."}
+      </p>
+    </div>
+  );
+}
+
 function Entry({ room, g, priv }: { room: Room; g: CloserPublic; priv: CloserPrivate | null }) {
   const q = g.question!;
   const [text, setText] = useState("");
@@ -116,12 +152,15 @@ function Entry({ room, g, priv }: { room: Room; g: CloserPublic; priv: CloserPri
     setPresses((n) => n + 1);
     setText((t) => fn(t));
   };
+  // «Статист»: відповідь від 0 до 100 — більше ввести не дасть
+  const stat = g.mode === "stat";
   const typeDigit = (d: number) =>
     press((t) => {
       if (t.replace(/\D/g, "").length >= CLOSER_INPUT_MAX) return t;
-      if (t === "0") return String(d);
-      if (t === "-0") return `-${d}`;
-      return t + d;
+      const next = t === "0" ? String(d) : t === "-0" ? `-${d}` : t + d;
+      const v = parseNumber(next);
+      if (stat && v !== null && v > 100) return t;
+      return next;
     });
   const value = parseNumber(text);
   const sent = priv?.myGuess ?? null;
@@ -171,9 +210,13 @@ function Entry({ room, g, priv }: { room: Room; g: CloserPublic; priv: CloserPri
             {d}
           </motion.button>
         ))}
-        <button className={key} onClick={() => press((t) => (t.startsWith("-") ? t.slice(1) : `-${t}`))} aria-label="Мінус">
-          ±
-        </button>
+        {stat ? (
+          <span className="flex items-center justify-center font-display text-2xl font-black text-cream/40">0–100</span>
+        ) : (
+          <button className={key} onClick={() => press((t) => (t.startsWith("-") ? t.slice(1) : `-${t}`))} aria-label="Мінус">
+            ±
+          </button>
+        )}
         <motion.button layout className={key} onClick={() => typeDigit(digits[9])} data-key={digits[9]}>
           {digits[9]}
         </motion.button>

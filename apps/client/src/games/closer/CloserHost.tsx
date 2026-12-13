@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { CLOSER_TWISTS, formatNumber, formatWithUnit, isYearUnit, type CloserPublic, type CloserTwist } from "@vechirka/shared";
+import { CLOSER_MODES, CLOSER_TWISTS, formatNumber, formatWithUnit, isYearUnit, type CloserMode, type CloserPublic, type CloserTwist } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import type { PlayerView } from "../../lib/types";
@@ -33,6 +33,7 @@ export function CloserHost({ room, state, players }: HostGameProps) {
         className="flex min-h-0 flex-1 flex-col"
       >
         {g.phase === "intro" && <Intro g={g} />}
+        {g.phase === "vote" && <Vote g={g} byId={byId} />}
         {g.phase === "twist" && g.twist && <TwistCard twist={g.twist} />}
         {g.phase === "sabotage" && <Sabotage g={g} byId={byId} />}
         {(g.phase === "question" || g.phase === "reveal") && <Play g={g} players={players} byId={byId} />}
@@ -65,6 +66,8 @@ function Intro({ g }: { g: CloserPublic }) {
     ["📱", "Усі одночасно вводять число на телефонах"],
     ["👑", "Найближчий отримує корону. Більше корон — перемога!"],
   ] as const;
+  // Режим обирають одразу після вступу
+  const modes = (Object.keys(CLOSER_MODES) as CloserMode[]).map((m) => `${CLOSER_MODES[m].emoji} ${CLOSER_MODES[m].title}`).join(" чи ");
   return (
     <Big>
       <motion.div initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: -3 }} transition={{ type: "spring", damping: 9 }}>
@@ -87,6 +90,7 @@ function Intro({ g }: { g: CloserPublic }) {
         ))}
       </div>
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.2 }} className="flex flex-col items-center gap-3">
+        <div className="font-display text-2xl font-black text-cream/80">Зараз оберете режим: {modes}</div>
         <div className="font-display text-3xl font-black">😈 Іноді трапляються фішечки й підлянки…</div>
         <div className="flex gap-3">
           {(Object.keys(CLOSER_TWISTS) as CloserTwist[]).map((t, i) => (
@@ -103,6 +107,41 @@ function Intro({ g }: { g: CloserPublic }) {
           ))}
         </div>
       </motion.div>
+      <div className="w-full max-w-xl">
+        <TimerBar timer={g.timer} serverNow={g.serverNow} />
+      </div>
+    </Big>
+  );
+}
+
+/** Голосування за режим: два режими, під кожним — хто за нього */
+function Vote({ g, byId }: { g: CloserPublic; byId: Map<string, PlayerView> }) {
+  return (
+    <Big>
+      <div className="sticker bg-sun px-6 py-2 font-display text-4xl font-black text-ink">🗳️ Обирайте режим на телефонах!</div>
+      <div className="grid max-w-5xl grid-cols-2 gap-6">
+        {(Object.keys(CLOSER_MODES) as CloserMode[]).map((m, i) => {
+          const voters = Object.entries(g.votes)
+            .filter(([, v]) => v === m)
+            .map(([id]) => byId.get(id));
+          return (
+            <motion.div
+              key={m}
+              initial={{ y: 40, opacity: 0 }}
+              animate={{ y: 0, opacity: 1, rotate: i ? 1.5 : -1.5 }}
+              transition={{ delay: i * 0.2 }}
+              className="card flex flex-col items-center gap-2 p-6"
+            >
+              <div className="text-7xl">{CLOSER_MODES[m].emoji}</div>
+              <div className="font-display text-5xl font-black text-sun">{CLOSER_MODES[m].title}</div>
+              <p className="text-xl font-bold text-cream/80">{CLOSER_MODES[m].text}</p>
+              <div className="flex min-h-14 gap-2">
+                {voters.map((p) => p && <Avatar key={p.id} avatar={p.avatar} size={52} bob />)}
+              </div>
+            </motion.div>
+          );
+        })}
+      </div>
       <div className="w-full max-w-xl">
         <TimerBar timer={g.timer} serverNow={g.serverNow} />
       </div>
@@ -216,6 +255,11 @@ function Play({ g, players, byId }: { g: CloserPublic; players: PlayerView[]; by
         <Chip>
           Питання {q.index}/{q.total}
         </Chip>
+        {g.mode && (
+          <Chip>
+            {CLOSER_MODES[g.mode].emoji} {CLOSER_MODES[g.mode].title}
+          </Chip>
+        )}
         <Chip className="bg-grape text-cream">{q.category}</Chip>
         {twist && (
           <Chip className="bg-sun text-ink">

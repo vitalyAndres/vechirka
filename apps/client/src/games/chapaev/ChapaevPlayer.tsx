@@ -61,9 +61,9 @@ function Banner({ g, me, byId, seat }: { g: ChapaevPublic; me: PlayerView; byId:
     cls = t.sneaky ? "bg-buoy text-white" : "bg-grape text-cream";
   } else if (g.phase === "aim" && g.turn === me.id) {
     const t = g.twist ? CHAPAEV_TWISTS[g.twist.kind] : null;
-    text = `${t ? `${t.emoji} ${t.title} · ` : "Твій хід! "}${seconds} с`;
+    text = `${t ? `${t.emoji} ${t.title} · ` : g.bonus ? "💨 Друге дихання — бий ще раз! " : "Твій хід! "}${seconds} с`;
     cls = "bg-sun text-ink";
-  } else if (g.phase === "aim") text = `Б'є ${turn?.name ?? "…"}`;
+  } else if (g.phase === "aim") text = g.bonus ? `💨 Друге дихання: ${turn?.name ?? "…"} б'є ще раз` : `Б'є ${turn?.name ?? "…"}`;
   else if (g.phase === "rolling") text = g.last?.by === me.id ? "💨 Летить — дивись на екран!" : "💨 Дивись на екран!";
   else if (g.phase === "result" && g.last) {
     if (g.last.by === me.id) {
@@ -77,7 +77,7 @@ function Banner({ g, me, byId, seat }: { g: ChapaevPublic; me: PlayerView; byId:
     text = g.roundWinner === me.id ? "🏆 Раунд твій!" : g.roundWinner ? `Раунд виграє ${byId.get(g.roundWinner)?.name ?? ""}` : "🤝 Нічия";
     cls = g.roundWinner === me.id ? "bg-sun text-ink" : "bg-night-3 text-cream";
   }
-  if (!seat.discs && g.phase === "aim") text = `Ти вибув — вболівай! Б'є ${turn?.name ?? "…"}`;
+  if (!seat.discs && g.phase === "aim") text = `Тебе вибито — вболівай! Б'є ${turn?.name ?? "…"}`;
   return (
     <AnimatePresence mode="wait">
       <motion.div

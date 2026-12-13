@@ -102,6 +102,8 @@ export interface ChapaevPublic {
   discs: ChapaevDisc[];
   /** Чий удар */
   turn: string | null;
+  /** Цей удар — «Друге дихання»: гравець відстає і б'є ще раз поспіль */
+  bonus: boolean;
   /** Номер удару в грі — ключ для траєкторії */
   shot: number;
   /** Приціл гравця, що б'є (для ТВ) */
@@ -134,6 +136,9 @@ export interface ChapaevTrack {
   /** «Бомба»: [кадр, x, y] вибуху */
   boom?: [number, number, number];
 }
+
+/** «Друге дихання»: на скільки шашок треба відставати від лідера, щоб бити ще раз */
+export const CHAPAEV_COMEBACK_GAP = 2;
 
 export const CHAPAEV_POINTS = {
   knock: 100,

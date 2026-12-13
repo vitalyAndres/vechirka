@@ -45,6 +45,7 @@ const TAG = N === 2 ? 'duo' : 'ffa';
   let shotsShown = false;
   let resultShown = false;
   let roundEnds = 0;
+  let bonuses = 0;
   const twists = new Set();
   const deadline = Date.now() + 600_000;
   while (Date.now() < deadline) {
@@ -75,6 +76,14 @@ const TAG = N === 2 ? 'duo' : 'ffa';
       await host.waitForTimeout(150);
       continue;
     }
+    if (g.bonus) {
+      bonuses++;
+      if (bonuses === 1) {
+        await host.waitForTimeout(300);
+        await host.screenshot({ path: `${S}/chapaev-${TAG}-08-bonus.png` });
+        await shooter.screenshot({ path: `${S}/chapaev-${TAG}-08-phone-bonus.png` });
+      }
+    }
     const me = await shooter.locator('[data-player]').getAttribute('data-player');
     const mine = g.discs.filter((d) => d.alive && d.owner === me);
     const theirs = g.discs.filter((d) => d.alive && d.owner !== me);
@@ -96,7 +105,14 @@ const TAG = N === 2 ? 'duo' : 'ffa';
     const dx = (flip * (best.t.x - best.m.x)) / best.d;
     const dy = (flip * (best.t.y - best.m.y)) / best.d;
     const dir = { x: dx * Math.cos(jitter) - dy * Math.sin(jitter), y: dx * Math.sin(jitter) + dy * Math.cos(jitter) };
-    await padShoot(shooter, dir, 0.75 + Math.random() * 0.25, async () => {
+    // WEAK=1: другий гравець б'є кволо й навмання — щоб відставати й отримати «Друге дихання»
+    const weak = process.env.WEAK && shooter === phones[1] && !bonuses;
+    if (weak) {
+      const a = Math.random() * Math.PI * 2;
+      dir.x = Math.cos(a);
+      dir.y = Math.sin(a);
+    }
+    await padShoot(shooter, dir, weak ? 0.15 : 0.75 + Math.random() * 0.25, async () => {
       if (shotsShown) return;
       shotsShown = true;
       await host.waitForTimeout(300);
@@ -115,7 +131,7 @@ const TAG = N === 2 ? 'duo' : 'ffa';
   await host.screenshot({ path: `${S}/chapaev-${TAG}-07-final.png` });
   await phones[0].screenshot({ path: `${S}/chapaev-${TAG}-07-phone-final.png` });
   const finished = (await host.locator('text=Ще раз!').count()) > 0;
-  console.log(`гравців: ${N} | ударів: ${shots} | фінал: ${finished ? 'так' : 'НІ'} | фішечки: ${[...twists].join(', ') || '—'}`);
+  console.log(`гравців: ${N} | ударів: ${shots} | друге дихання: ${bonuses} | фінал: ${finished ? 'так' : 'НІ'} | фішечки: ${[...twists].join(', ') || '—'}`);
   console.log('errors:', errors.length ? errors.join('\n') : 'none');
   const spoken = await host.evaluate(() => window.__spoken);
   const cut = await host.evaluate(() => window.__cut);

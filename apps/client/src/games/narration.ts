@@ -5,6 +5,7 @@
  */
 import {
   ALIAS_LEVELS,
+  CLOSER_MODES,
   CLOSER_TWISTS,
   CHAPAEV_TWISTS,
   GOLF_TWISTS,
@@ -198,8 +199,12 @@ export function chapaevLine(g: ChapaevPublic, byId: Names): Line | null {
   switch (g.phase) {
     case "intro":
       return { key: "intro", text: "Чапаєв! Телефон — це пульт: обери шашку, тягни назад, як рогатку, і збий чужі шашки з дошки." };
-    case "roundIntro":
-      return r ? { key: `round-${r.number}`, text: `Раунд ${r.number}!` } : null;
+    case "roundIntro": {
+      if (!r) return null;
+      const first = g.turn ? name(byId, g.turn) : "";
+      const who = first ? (r.number === 1 ? ` Жереб каже: починає ${first}.` : ` Реванш: починає ${first}.`) : "";
+      return { key: `round-${r.number}`, text: `Раунд ${r.number}!${who}` };
+    }
     case "twist": {
       const tw = g.twist;
       if (!tw) return null;
@@ -210,6 +215,7 @@ export function chapaevLine(g: ChapaevPublic, byId: Names): Line | null {
       // Після оголошення фішечки не повторюємось
       if (g.twist) return null;
       const who = name(byId, g.turn);
+      if (g.bonus) return { key: `aim-${g.shot}-${g.turn}`, text: pick([`Друге дихання! ${who} б'є ще раз.`, `${who} відстає — тож ще один удар!`]) };
       return { key: `aim-${g.shot}-${g.turn}`, text: pick([`Б'є ${who}.`, `${who}, твій хід.`, `Цілиться ${who}.`]) };
     }
     case "result": {
@@ -255,46 +261,63 @@ export function aliasLine(g: AliasPublic, byId: Names): Line | null {
 
 // ---------- «Ближче до правди» ----------
 
-const UNIT_WORDS: Record<string, string> = {
-  м: "метрів",
-  км: "кілометрів",
-  кг: "кілограмів",
-  т: "тонн",
-  л: "літрів",
-  с: "секунд",
-  хв: "хвилин",
-  год: "годин",
-  "міс.": "місяців",
-  "м/с": "метрів за секунду",
-  "тис. км": "тисяч кілометрів",
-  "тис. км/с": "тисяч кілометрів за секунду",
-  "тис. км²": "тисяч квадратних кілометрів",
-  "млн років": "мільйонів років",
-  "млрд років": "мільярдів років",
+/** Одиниці для озвучки: [1, 2–4, 5+, дробове] — «21 кілометр», «3 тонни», «12 742 кілометри», «1,5 літра» */
+const UNIT_WORDS: Record<string, [string, string, string, string]> = {
+  м: ["метр", "метри", "метрів", "метра"],
+  км: ["кілометр", "кілометри", "кілометрів", "кілометра"],
+  кг: ["кілограм", "кілограми", "кілограмів", "кілограма"],
+  т: ["тонна", "тонни", "тонн", "тонни"],
+  л: ["літр", "літри", "літрів", "літра"],
+  с: ["секунда", "секунди", "секунд", "секунди"],
+  хв: ["хвилина", "хвилини", "хвилин", "хвилини"],
+  год: ["година", "години", "годин", "години"],
+  "міс.": ["місяць", "місяці", "місяців", "місяця"],
+  "м/с": ["метр за секунду", "метри за секунду", "метрів за секунду", "метра за секунду"],
+  "тис. км": ["тисяча кілометрів", "тисячі кілометрів", "тисяч кілометрів", "тисячі кілометрів"],
+  "тис. км/с": ["тисяча кілометрів за секунду", "тисячі кілометрів за секунду", "тисяч кілометрів за секунду", "тисячі кілометрів за секунду"],
+  "тис. км²": ["тисяча квадратних кілометрів", "тисячі квадратних кілометрів", "тисяч квадратних кілометрів", "тисячі квадратних кілометрів"],
+  "млн років": ["мільйон років", "мільйони років", "мільйонів років", "мільйона років"],
+  "млрд років": ["мільярд років", "мільярди років", "мільярдів років", "мільярда років"],
 };
 
-/** Число для озвучки: «мінус 89,2 градусів», «71 відсотків» (браузер сам узгодить як зможе) */
+/** Узгодження з числом: 1 відсоток, 3 відсотки, 73 відсотки, 20 відсотків, 72,5 відсотка */
+function agree(n: number, one: string, few: string, many: string, frac: string) {
+  const abs = Math.round(Math.abs(n) * 1000) / 1000;
+  if (!Number.isInteger(abs)) return frac;
+  const d = abs % 10;
+  const dd = abs % 100;
+  if (d === 1 && dd !== 11) return one;
+  if (d >= 2 && d <= 4 && (dd < 12 || dd > 14)) return few;
+  return many;
+}
+
+/** Число для озвучки: «мінус 89,2 градуса», «71 відсоток» */
 export function sayNumber(n: number, unit: string) {
   const abs = Math.abs(n);
   const num = `${n < 0 ? "мінус " : ""}${String(Math.round(abs * 1000) / 1000).replace(".", ",")}`;
   const u = unit.trim();
   if (!u || isYearUnit(u)) return num;
-  if (u === "%") return `${num} %`;
-  if (u === "°C") return `${num} °C`;
-  return `${num} ${UNIT_WORDS[u] ?? u}`;
+  if (u === "%") return `${num} ${agree(n, "відсоток", "відсотки", "відсотків", "відсотка")}`;
+  if (u === "°C") return `${num} ${agree(n, "градус", "градуси", "градусів", "градуса")} за Цельсієм`;
+  const w = UNIT_WORDS[u];
+  return `${num} ${w ? agree(n, ...w) : u}`;
 }
 
 export function closerLine(g: CloserPublic, byId: Names): Line | null {
   switch (g.phase) {
     case "intro":
       return { key: "intro", text: "Ближче до правди! Відповідь на кожне питання — число. Вводьте його на телефоні: хто найближче, той отримує корону." };
+    case "vote":
+      return { key: "vote", text: "Обирайте режим: Статист — лише відсотки, чи Вундеркінд — усі питання." };
     case "twist":
       return g.twist ? { key: `twist-${g.index}`, text: `${g.twist === "sabotage" || g.twist === "theft" || g.twist === "sniper" ? "Підлянка!" : "Фішечка!"} ${CLOSER_TWISTS[g.twist].title}. ${CLOSER_TWISTS[g.twist].text}` } : null;
     case "sabotage":
       if (g.victim) return { key: `victim-${g.index}`, text: `Жертва пастки — ${name(byId, g.victim)}!` };
       return { key: `sab-${g.index}`, text: `${name(byId, g.saboteur)}, обирай жертву.` };
     case "question":
-      return g.question ? { key: `q-${g.index}`, text: g.question.text } : null;
+      if (!g.question) return null;
+      // Перше питання — ще й оголошуємо обраний режим
+      return { key: `q-${g.index}`, text: g.index === 1 && g.mode ? `Режим: ${CLOSER_MODES[g.mode].title}! ${g.question.text}` : g.question.text };
     case "reveal": {
       const r = g.reveal;
       if (!r) return null;

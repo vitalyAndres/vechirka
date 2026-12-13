@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ROASTS, ROASTS_ADULT, namesIn, roast, standings } from "../../client/src/lib/roast.ts";
-import { PERSONAS, flavor, albatrossLine } from "../../client/src/lib/persona.ts";
+import { PERSONAS, flavor, flavorParts, albatrossLine } from "../../client/src/lib/persona.ts";
 
 const players = [
   { name: "Оля", score: 0 },
@@ -53,4 +53,17 @@ test("Перчик: підколює майже завжди, Класика —
   for (let i = 0; i < 100; i++) if (flavor(spicy, `k${i}`, text).length > text.length) hits++;
   assert.ok(hits > 80, `підколів ${hits}`);
   assert.ok(albatrossLine(spicy, "Марта, Западліст краде слово!").includes("Западліст"));
+});
+
+test("коментар ведучого не затримує питання: перед ним — лише короткий, довгий — після", () => {
+  for (const p of PERSONAS) {
+    for (let i = 0; i < 200; i++) {
+      const f = flavorParts(p, `q-${i}`, "Скільки ніг у павука?");
+      assert.ok(f.main.startsWith("Скільки ніг у павука"));
+      if (f.before) assert.ok(f.before.length <= 70, f.before);
+      assert.ok(!(f.before && f.after), "коментар лише з одного боку");
+    }
+    // Результати: коментар завжди після
+    for (let i = 0; i < 100; i++) assert.equal(flavorParts(p, `r-${i}`, "Ніхто не вгадав!").before, null);
+  }
 });

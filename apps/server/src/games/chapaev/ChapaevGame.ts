@@ -2,6 +2,7 @@ import { ALB_CONTACT_MS, BOARD_PAD, type AlbPlan } from "@vechirka/shared";
 import { albHasTime } from "../albatross.ts";
 import {
   BOARD,
+  CHAPAEV_COMEBACK_GAP,
   CHAPAEV_POINTS,
   CHAPAEV_TWIST_FX,
   CHAPAEV_TWISTS,
@@ -91,6 +92,10 @@ export class ChapaevGame implements GameInstance {
   private discs: ChapaevDisc[] = [];
   private turnIdx = 0;
   private turn: string | null = null;
+  /** Хто почав попередній раунд (індекс місця) */
+  private firstIdx = -1;
+  /** Поточний удар — «Друге дихання» (додатковий удар поспіль) */
+  private bonus = false;
   private shotNo = 0;
   private shotsLeft = 0;
   private aim: ChapaevAim | null = null;
@@ -173,8 +178,8 @@ export class ChapaevGame implements GameInstance {
   private nextRound() {
     this.roundNo++;
     const ids = this.order;
-    // Хто починає: по черзі від раунду до раунду
-    const first = (this.roundNo - 1) % ids.length;
+    const first = this.pickFirst();
+    this.firstIdx = first;
     this.seats = ids.map((id, i) => ({
       id,
       color: i,
@@ -191,10 +196,27 @@ export class ChapaevGame implements GameInstance {
     this.last = null;
     this.aim = null;
     this.twist = null;
+    this.bonus = false;
     this.twistAt = new Set(planChapaevTwists(this.plan.shots, ids.length, this.ctx.random, this.forcedTwists.join(",")));
     this.turnIdx = first;
-    this.turn = null;
+    // На заставці раунду вже видно, хто починає
+    this.turn = this.seats[first].id;
     this.enter("roundIntro", CHAPAEV_TIMING.roundIntro, () => this.beginTurn(this.seats[first].id));
+  }
+
+  /**
+   * Хто починає раунд. Перший раунд — випадково (розсадка вже перемішана).
+   * Далі починає той, хто програв попередній раунд (найгірше місце); за рівності — наступний після того, хто починав.
+   */
+  private pickFirst(): number {
+    const n = this.order.length;
+    if (this.firstIdx < 0 || !this.seats.length) return 0;
+    const worst = Math.max(...this.seats.map((s) => s.place ?? 1));
+    for (let k = 1; k <= n; k++) {
+      const i = (this.firstIdx + k) % n;
+      if ((this.seats[i]?.place ?? 1) === worst) return i;
+    }
+    return (this.firstIdx + 1) % n;
   }
 
   /** Розстановка шашок */
@@ -409,7 +431,14 @@ export class ChapaevGame implements GameInstance {
       const top = alive.filter((s) => score(s.id) === max);
       return this.endRound(top.length === 1 ? top[0].id : null, true);
     }
-    const next = this.nextAlive();
+    // «Друге дихання»: хто після свого удару відстає від лідера на 2+ шашки, б'є ще раз (не більше одного зайвого поспіль)
+    const by = this.last?.by;
+    const shooter = this.seats.find((s) => s.id === by);
+    const lead = Math.max(0, ...alive.filter((s) => s.id !== by).map((s) => s.discs));
+    const comeback =
+      !this.bonus && !!this.last && this.last.disc >= 0 && !!shooter && shooter.discs > 0 && lead - shooter.discs >= CHAPAEV_COMEBACK_GAP;
+    this.bonus = comeback;
+    const next = comeback ? shooter!.id : this.nextAlive();
     if (this.last && this.last.disc >= 0) {
       this.enter("result", CHAPAEV_TIMING.result, () => this.beginTurn(next));
     } else {
@@ -509,6 +538,7 @@ export class ChapaevGame implements GameInstance {
       seats: this.seats.map((s) => ({ ...s })),
       discs: this.discs.map((d) => ({ ...d })),
       turn: this.turn,
+      bonus: this.bonus && this.turn !== null,
       shot: this.shotNo,
       aim: this.aim,
       last: this.last,

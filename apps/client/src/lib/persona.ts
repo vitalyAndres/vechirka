@@ -152,23 +152,42 @@ export function moodOf(key: string, text: string): Mood | null {
 
 let lastSpice = "";
 
+/** Підкол перед реплікою — лише короткий: питання чи результат не мають чекати на довгий жарт */
+const SHORT_BEFORE = 70;
+
+/** Репліка ведучого з коментарем: before/after — коментар до чи після основного тексту */
+export interface FlavoredLine {
+  before: string | null;
+  main: string;
+  after: string | null;
+}
+
 /** Додати до репліки коментар у характері; random — для тестів */
-export function flavor(persona: Persona, key: string, text: string, random: () => number = Math.random): string {
-  if (persona.id === "classic" || !text) return text;
+export function flavorParts(persona: Persona, key: string, text: string, random: () => number = Math.random): FlavoredLine {
+  const plain = { before: null, main: text, after: null };
+  if (persona.id === "classic" || !text) return plain;
   // Спершу — підкол конкретним гравцям, а як не вийшло — звичайний коментар у характері
   const sense = moodOf(key, text);
+  const place = (comment: string, wantBefore: boolean): FlavoredLine =>
+    wantBefore && comment.length <= SHORT_BEFORE ? { before: comment, main: text, after: null } : { before: null, main: endSentence(text), after: comment };
   const jab = roast(sense, text, persona.heat, random);
-  // Питання й оголошення мають звучати останніми — підкол перед ними; після результату — в кінці
-  if (jab) return sense === "intro" || !sense ? `${jab} ${text}` : `${endSentence(text)} ${jab}`;
+  // Питання й оголошення краще звучать останніми — короткий підкол перед ними; після результату — в кінці
+  if (jab) return place(jab, sense === "intro" || !sense);
   const mood = sense ?? (random() < 0.12 ? "filler" : null);
-  if (!mood) return text;
+  if (!mood) return plain;
   const pool = persona.lines[mood]?.filter((l) => l !== lastSpice) ?? [];
   // Вступ і фінал — завжди, решта — через раз, щоб не набридало
   const chance = mood === "intro" || mood === "final" ? 1 : mood === "filler" ? 1 : 0.6;
-  if (!pool.length || random() >= chance) return text;
+  if (!pool.length || random() >= chance) return plain;
   const spice = pool[Math.floor(random() * pool.length)];
   lastSpice = spice;
-  return mood === "final" || mood === "win" || mood === "fail" ? `${text} ${spice}` : `${spice} ${text}`;
+  return place(spice, !(mood === "final" || mood === "win" || mood === "fail"));
+}
+
+/** Те саме одним рядком */
+export function flavor(persona: Persona, key: string, text: string, random: () => number = Math.random): string {
+  const f = flavorParts(persona, key, text, random);
+  return [f.before, f.main, f.after].filter(Boolean).join(" ");
 }
 
 /** Закінчити речення, щоб підкол не злився з реплікою */
