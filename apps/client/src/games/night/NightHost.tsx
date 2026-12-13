@@ -165,10 +165,11 @@ function TrialIntro({ g, byId }: { g: NightPublic; byId: ById }) {
   const info = NIGHT_TRIALS[g.trial!.kind];
   return (
     <Big>
-      <motion.div initial={{ scale: 0.2, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 180, damping: 11 }} className="text-[9rem]">
+      <motion.div initial={{ scale: 0.2, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 180, damping: 11 }} className="text-[7rem] leading-none">
         {info.emoji}
       </motion.div>
-      <h2 className="font-display text-outline text-7xl font-black text-sun">Випробування: {info.title}</h2>
+      {/* Довга назва («Коти в темряві») переноситься — тримаємо заголовок компактним, щоб аватарки внизу не обрізались */}
+      <h2 className="font-display text-outline text-6xl leading-tight font-black text-sun">Випробування: {info.title}</h2>
       <p className="card max-w-4xl bg-[#2b1638] text-3xl leading-snug font-bold">{info.rule}</p>
       <div className="flex flex-wrap justify-center gap-6">
         {g.victims.map((id) => (
