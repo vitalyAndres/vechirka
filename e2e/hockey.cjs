@@ -45,6 +45,8 @@ const W = 1600, H = 900;
     const pad = p.locator('[data-testid=touchpad]');
     if (!(await pad.count())) return null;
     const box = await pad.boundingBox();
+    // Тачпад міг зникнути між кроками (кінець матчу)
+    if (!box) return null;
     const side = (await p.locator('text=Ти — червоні').count()) ? 'left' : 'right';
     return { box, side };
   }

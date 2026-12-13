@@ -298,7 +298,9 @@ export function closerLine(g: CloserPublic, byId: Names): Line | null {
     case "reveal": {
       const r = g.reveal;
       if (!r) return null;
-      const answer = `Правильна відповідь — ${sayNumber(r.answer, r.unit)}.`;
+      // Одиниця може закінчуватися крапкою («тис.») — другу не ставимо
+      const said = sayNumber(r.answer, r.unit);
+      const answer = `Правильна відповідь — ${said}${said.endsWith(".") ? "" : "."}`;
       let who = "";
       if (!r.winners.length) who = " Ніхто не відповів!";
       else if (r.burned) who = " Але помилка завелика — корона згоріла!";
