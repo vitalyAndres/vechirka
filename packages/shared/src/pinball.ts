@@ -36,6 +36,18 @@ export const PB_PAD = 14;
 export const PB_POINTS = {
   bumper: 10,
   target: 25,
+  /** Рогатка біля стінки */
+  kicker: 5,
+  /** Цеглина замку */
+  brick: 40,
+  /** Усі цеглини розбито */
+  wall: 400,
+  /** Чорна діра проковтнула й виплюнула кульку */
+  hole: 150,
+  /** Портал */
+  portal: 30,
+  /** Підібраний бустер */
+  power: 50,
   /** Усі вогники засвічено */
   bank: 250,
   /** Останній, хто лишився з життями (режим «Кожен за себе») */
@@ -66,17 +78,98 @@ export const PB_GHOST = { name: "Злий дух", emoji: "👻", color: "#b48cf
 /** Кольори секторів за порядком гравців */
 export const PB_COLORS = ["#ff4d4f", "#2f80ff", "#52c41a", "#ffc53d"];
 
+// ---------- Арени ----------
+
+export type PbArenaId = "circus" | "space" | "castle" | "portals";
+
+export const PB_ARENAS: Record<PbArenaId, { emoji: string; title: string; text: string; bg: [string, string]; wall: string }> = {
+  circus: {
+    emoji: "🎪",
+    title: "Неоновий цирк",
+    text: "Класика: бампери, вогники під стелею й рогатки біля стінок.",
+    bg: ["#2b1d52", "#1b1035"],
+    wall: "#e6d5ff",
+  },
+  space: {
+    emoji: "🪐",
+    title: "Відкритий космос",
+    text: "Посередині — чорна діра: затягує кульку й виплюває з джекпотом. Навколо кружляють планети-бампери, а гравітація слабша.",
+    bg: ["#0b1a3a", "#050816"],
+    wall: "#91d5ff",
+  },
+  castle: {
+    emoji: "🏰",
+    title: "Облога замку",
+    text: "Вогники сховані за мурами. Розбийте цеглини — і за всю стіну буде великий бонус. Знизу — таємний хід нагору.",
+    bg: ["#3a2214", "#1a0f0a"],
+    wall: "#ffd591",
+  },
+  portals: {
+    emoji: "🌀",
+    title: "Лабіринт порталів",
+    text: "Дві пари порталів перекидають кульку через усе поле, а бампери їздять туди-сюди.",
+    bg: ["#132f2a", "#071512"],
+    wall: "#87e8de",
+  },
+};
+
+// ---------- Бустери ----------
+
+export type PbPowerId = "multi" | "shield" | "big" | "slow" | "fire" | "double" | "swap";
+
+export const PB_POWERS: Record<PbPowerId, { emoji: string; title: string; text: string; seconds: number; versusOnly?: boolean }> = {
+  multi: { emoji: "⚪", title: "Мультибол", text: "ще дві кульки на полі", seconds: 0 },
+  shield: { emoji: "🛡️", title: "Щит", text: "під фліперами пружина — кулька не впаде", seconds: 12 },
+  big: { emoji: "🦾", title: "Великі фліпери", text: "фліпери довші", seconds: 15 },
+  slow: { emoji: "🐢", title: "Сповільнення", text: "усе поле повільніше", seconds: 7 },
+  fire: { emoji: "🔥", title: "Вогняна кулька", text: "кулька дає втричі більше очок", seconds: 10 },
+  double: { emoji: "💰", title: "Подвійні очки", text: "усі очки ×2", seconds: 15 },
+  swap: { emoji: "🙃", title: "Плутанина", text: "у суперників переплутано кнопки", seconds: 8, versusOnly: true },
+};
+
+/** Бустер діє: на сектор (null — на всіх) до моменту until (час сервера, мс) */
+export interface PbEffect {
+  kind: PbPowerId;
+  sector: number | null;
+  until: number;
+}
+
+/** Трусонути стіл: перезарядка, мс; натиснув раніше — TILT і фліпери блокуються */
+export const PB_NUDGE = { cooldown: 6000, tilt: 2500 };
+
 /** Відрізок стіни: x1, y1, x2, y2 */
 export type PbSeg = [number, number, number, number];
 /** Коло: x, y, радіус */
 export type PbCircle = [number, number, number];
 /** Фліпер: x осі, y осі, напрям (1 — лівий, -1 — правий), сектор */
 export type PbFlipper = [number, number, number, number];
+/** Рухомий бампер: центр руху x, y, радіус, розмах ax, ay, кутова швидкість, фаза. Положення: x + ax·sin(θ), y + ay·cos(θ) */
+export type PbMover = [number, number, number, number, number, number, number];
+/** Цеглина: x, y, ширина, висота (лівий верхній кут) */
+export type PbBrick = [number, number, number, number];
+/** Пара порталів: x1, y1, x2, y2 (кулька влітає в будь-який і вилітає з другого) */
+export type PbPortal = [number, number, number, number];
+
+/** Особливості арени, що доповнюють базовий стіл */
+export interface PbExtras {
+  kickers: PbSeg[];
+  movers: PbMover[];
+  bricks: PbBrick[];
+  portals: PbPortal[];
+  /** Чорна діра: x, y, радіус притягання */
+  hole: PbCircle | null;
+  gravity: number;
+}
+
+export const PB_PORTAL_R = 26;
+export const PB_PICKUP_R = 24;
 
 export interface PbNote {
   id: number;
   /** ghost — кульку проковтнув Злий дух у секторі гравця, що вибув */
-  kind: "drain" | "save" | "bank" | "multiball" | "out" | "launch" | "ghost";
+  kind: "drain" | "save" | "bank" | "multiball" | "out" | "launch" | "ghost" | "power" | "wall" | "hole" | "tilt";
+  /** Для power — який бустер */
+  power?: PbPowerId;
   /** Чий сектор / хто відзначився */
   who: string | null;
 }
@@ -103,6 +196,10 @@ export interface PbPublic {
   bumpers: PbCircle[];
   targets: PbCircle[];
   flippers: PbFlipper[];
+  arena: PbArenaId;
+  extras: PbExtras;
+  /** Бустери, що зараз діють */
+  effects: PbEffect[];
   /** Власник кожного сектора */
   sectors: string[];
   /** Закриті пружиною сектори (гравець офлайн) */
@@ -125,18 +222,23 @@ export interface PbPublic {
 
 export interface PbPrivate {
   sector: number;
+  /** Коли можна знову трусонути стіл і до коли триває TILT (час сервера, мс) */
+  nudgeAt: number;
+  tiltUntil: number;
   mode: PbMode | null;
   lives: number;
   out: boolean;
   vote: PbMode | null;
 }
 
-export type PbAction = { t: "flip"; side: "l" | "r"; on: boolean } | { t: "vote"; mode: PbMode };
+export type PbAction = { t: "flip"; side: "l" | "r"; on: boolean } | { t: "vote"; mode: PbMode } | { t: "nudge" };
 
 /**
  * Кадр для ТВ (30 разів на секунду):
- * t — час від початку гри, мс; b — кульки [x, y]; f — кути фліперів ×100;
- * l — засвічені цілі (бітова маска); e — події [тип, x, y].
+ * t — час від початку гри, мс; b — кульки [x, y, вогняна 0/1]; f — кути фліперів ×100;
+ * l — засвічені цілі (бітова маска); e — події [тип, x, y];
+ * m — рухомі бампери [x, y]; k — цілі цеглини (бітова маска); u — бустери на полі [x, y, номер у PB_POWER_LIST];
+ * s — довжина фліперів ×100 від звичайної (якщо не всі звичайні).
  */
 export interface PbFrame {
   t: number;
@@ -144,6 +246,29 @@ export interface PbFrame {
   f: number[];
   l: number;
   e: number[][];
+  m?: number[][];
+  k?: number;
+  u?: number[][];
+  s?: number[];
 }
 
-export const PB_EVENT = { bumper: 1, target: 2, flip: 3, drain: 4, launch: 5, bank: 6, save: 7, gate: 8 } as const;
+export const PB_POWER_LIST = Object.keys(PB_POWERS) as PbPowerId[];
+
+export const PB_EVENT = {
+  bumper: 1,
+  target: 2,
+  flip: 3,
+  drain: 4,
+  launch: 5,
+  bank: 6,
+  save: 7,
+  gate: 8,
+  kicker: 9,
+  brick: 10,
+  portal: 11,
+  hole: 12,
+  spit: 13,
+  power: 14,
+  nudge: 15,
+  shield: 16,
+} as const;

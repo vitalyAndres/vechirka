@@ -1,6 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { PB_COLORS, PB_COOP_BALLS, PB_GHOST, PB_LIVES, PB_MODES, PB_POINTS, PINBALL, type PbMode, type PbNote, type PbPublic } from "@vechirka/shared";
+import {
+  PB_ARENAS,
+  PB_COLORS,
+  PB_COOP_BALLS,
+  PB_GHOST,
+  PB_LIVES,
+  PB_MODES,
+  PB_POINTS,
+  PB_POWERS,
+  PINBALL,
+  type PbMode,
+  type PbNote,
+  type PbPublic,
+} from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import { pinballLine } from "../narration";
@@ -70,6 +83,12 @@ function TopBar({ g }: { g: PbPublic }) {
           {m.emoji} {m.title}
         </Chip>
       )}
+      {g.arena && g.phase !== "intro" && g.phase !== "vote" && (
+        <Chip>
+          {PB_ARENAS[g.arena].emoji} {PB_ARENAS[g.arena].title}
+        </Chip>
+      )}
+      {g.phase === "play" && g.live && <Effects g={g} />}
       {g.mode === "coop" && g.phase === "play" && (
         <>
           <Chip className="bg-sun text-ink">🏆 {g.team.toLocaleString("uk")}</Chip>
@@ -85,6 +104,45 @@ function TopBar({ g }: { g: PbPublic }) {
       <div className="ml-auto">{g.phase === "play" && g.live && <Timer timer={g.timer} serverNow={g.serverNow} size={68} sound />}</div>
     </div>
   );
+}
+
+/** Активні бустери з таймерами */
+function Effects({ g }: { g: PbPublic }) {
+  const now = useServerNow(g);
+  const list = (g.effects ?? []).filter((e) => e.until > now);
+  return (
+    <div className="flex flex-wrap gap-2">
+      <AnimatePresence>
+        {list.map((e) => {
+          const p = PB_POWERS[e.kind];
+          const left = Math.ceil((e.until - now) / 1000);
+          const color = e.sector === null ? undefined : PB_COLORS[e.sector];
+          return (
+            <motion.span key={`${e.kind}-${e.sector}`} initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }}>
+              <Chip className={left <= 3 ? "animate-pulse bg-buoy text-white" : "bg-mint text-ink"}>
+                <span style={color ? { borderBottom: `4px solid ${color}` } : undefined}>
+                  {p.emoji} {p.title} {left}с
+                </span>
+              </Chip>
+            </motion.span>
+          );
+        })}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function useServerNow(g: PbPublic) {
+  const [, tick] = useState(0);
+  const offset = useRef(0);
+  useEffect(() => {
+    offset.current = g.serverNow - Date.now();
+  }, [g.serverNow]);
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 250);
+    return () => clearInterval(id);
+  }, []);
+  return Date.now() + offset.current;
 }
 
 function FitBox({ children, footer }: { children: ReactNode; footer: (w: number) => ReactNode }) {
@@ -147,7 +205,7 @@ function SectorCard({ g, i, p }: { g: PbPublic; i: number; p?: PlayerView }) {
   );
 }
 
-const NOTE_TEXT: Record<PbNote["kind"], (who: string) => { text: string; className: string } | null> = {
+const NOTE_TEXT: Record<PbNote["kind"], (who: string, n: PbNote) => { text: string; className: string } | null> = {
   drain: (who) => ({ text: `🕳️ Кулька пропала в секторі: ${who}`, className: "bg-buoy text-white" }),
   save: () => ({ text: "🛟 Страховка! Кулька повертається", className: "bg-mint text-ink" }),
   bank: (who) => ({ text: `🎆 Усі вогники!${who ? ` Ряд зібрано — ${who}` : ""} +${PB_POINTS.bank}`, className: "bg-sun text-ink" }),
@@ -155,6 +213,14 @@ const NOTE_TEXT: Record<PbNote["kind"], (who: string) => { text: string; classNa
   out: (who) => ({ text: `${PB_GHOST.emoji} ${who} вибуває — у сектор вселяється ${PB_GHOST.name}!`, className: "bg-night-3 text-cream" }),
   ghost: () => ({ text: `${PB_GHOST.emoji} ${PB_GHOST.name} ковтає кульку. Хе-хе-хе!`, className: "bg-grape text-white" }),
   launch: () => null,
+  power: (who, n) => {
+    const p = n.power ? PB_POWERS[n.power] : null;
+    if (!p) return null;
+    return { text: `${p.emoji} ${p.title}!${who ? ` Ловить: ${who}` : ""}`, className: "bg-mint text-ink" };
+  },
+  wall: (who) => ({ text: `🧱 Стіну зруйновано!${who ? ` Таран: ${who}` : ""} +${PB_POINTS.wall}`, className: "bg-sun text-ink" }),
+  hole: (who) => ({ text: `🕳️ Чорна діра ковтає кульку…${who ? ` (${who})` : ""} і випльовує!`, className: "bg-grape text-white" }),
+  tilt: (who) => ({ text: `⚠️ TILT! ${who} трусить надто часто — фліпери заблоковано`, className: "bg-buoy text-white" }),
 };
 
 /** Остання подія — великою плашкою зверху поля */
@@ -162,7 +228,7 @@ function Toasts({ notes, byId }: { notes: PbNote[]; byId: Map<string, PlayerView
   const [shown, setShown] = useState<PbNote | null>(null);
   const last = notes[notes.length - 1];
   useEffect(() => {
-    if (last && NOTE_TEXT[last.kind](byId.get(last.who ?? "")?.name ?? "")) setShown(last);
+    if (last && NOTE_TEXT[last.kind](byId.get(last.who ?? "")?.name ?? "", last)) setShown(last);
   }, [last?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Таймер прив'язаний до показаної плашки: подія без напису його не скасує, і плашка завжди зникне
   useEffect(() => {
@@ -170,7 +236,7 @@ function Toasts({ notes, byId }: { notes: PbNote[]; byId: Map<string, PlayerView
     const t = setTimeout(() => setShown(null), 2200);
     return () => clearTimeout(t);
   }, [shown?.id]);
-  const view = shown ? NOTE_TEXT[shown.kind](byId.get(shown.who ?? "")?.name ?? "") : null;
+  const view = shown ? NOTE_TEXT[shown.kind](byId.get(shown.who ?? "")?.name ?? "", shown) : null;
   return (
     <div className="pointer-events-none absolute inset-x-0 top-[22%] flex justify-center">
       <AnimatePresence>
@@ -202,6 +268,9 @@ function Intro() {
       <ul className="flex flex-col gap-2.5 text-left text-xl font-bold">
         <li>📱 Внизу поля — твій сектор із двома фліперами. Ліва й права кнопки на телефоні їх піднімають.</li>
         <li>🔟 Бампери дають очки, ⭐ вогники-цілі — більше. Засвітиш усі вогники — бонус і ще одна кулька!</li>
+        <li>🎁 На полі з'являються бустери: мультибол, щит, великі фліпери, вогняна кулька, подвійні очки… Влуч кулькою — і він твій.</li>
+        <li>🫨 Кнопка «Трусонути стіл» підкидає кульку у твоєму секторі. Але трусиш надто часто — TILT!</li>
+        <li>🗺️ Арена щоразу інша: цирк, космос із чорною дірою, замок зі стіною чи лабіринт порталів.</li>
         <li>🛟 Перші секунди після запуску кулька застрахована.</li>
         <li>🗳️ Зараз оберете режим: разом чи кожен за себе.</li>
       </ul>
@@ -265,6 +334,14 @@ function Countdown({ g }: { g: PbPublic }) {
       <motion.div key={s} initial={{ scale: 2.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="font-display text-outline text-[10rem] leading-none font-black">
         {s > 0 ? s : "Старт!"}
       </motion.div>
+      {g.arena && (
+        <div className="card max-w-2xl px-5 py-3 text-center">
+          <div className="font-display text-3xl font-black text-sun">
+            {PB_ARENAS[g.arena].emoji} {PB_ARENAS[g.arena].title}
+          </div>
+          <div className="text-lg font-bold text-cream/80">{PB_ARENAS[g.arena].text}</div>
+        </div>
+      )}
       {m && <div className="card max-w-2xl px-5 py-3 text-xl font-bold">{m.text}</div>}
     </div>
   );

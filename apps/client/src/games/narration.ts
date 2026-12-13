@@ -23,7 +23,9 @@ import {
   type TelPublic,
   type TanksPublic,
   type PbPublic,
+  PB_ARENAS,
   PB_MODES,
+  PB_POWERS,
   EMOJI_KINDS,
   WISDOM_SAGES,
   type WisdomPublic,
@@ -740,7 +742,13 @@ export function pinballLine(g: PbPublic, byId: Names): Line | null {
     case "vote":
       return { key: "vote", text: "Обирайте режим на телефонах: разом чи кожен за себе?" };
     case "play": {
-      if (!g.live) return g.mode ? { key: "mode", text: `Режим: ${PB_MODES[g.mode].title.toLowerCase()}! Три, два, один…` } : null;
+      if (!g.live)
+        return g.mode
+          ? {
+              key: "mode",
+              text: `Режим: ${PB_MODES[g.mode].title.toLowerCase()}! ${g.arena ? `Арена: ${PB_ARENAS[g.arena].title.toLowerCase()}. ${PB_ARENAS[g.arena].text} ` : ""}Три, два, один…`,
+            }
+          : null;
       const n = g.notes[g.notes.length - 1];
       if (!n) return null;
       const key = `note-${n.id}`;
@@ -758,6 +766,22 @@ export function pinballLine(g: PbPublic, byId: Names): Line | null {
           return { key, text: pick(["Злий дух ковтає кульку!", "Хе-хе-хе… Кулька зникає в секторі Злого духа."]) };
         case "save":
           return { key, text: pick(["Страховка!", "Пощастило — кулька повертається."]) };
+        case "power": {
+          const p = n.power ? PB_POWERS[n.power] : null;
+          if (!p) return null;
+          return {
+            key,
+            text: n.who
+              ? pick([`${p.title}! Ловить ${who}.`, `${who} хапає бустер: ${p.title.toLowerCase()}.`, `${p.title}! Нарешті ${who} хоч у щось влучає.`])
+              : pick([`${p.title}!`, `Бустер: ${p.title.toLowerCase()}!`]),
+          };
+        }
+        case "wall":
+          return { key, text: n.who ? pick([`Стіну знесено! ${who} — справжній таран.`, `Бабах! ${who} розносить замок по цеглині.`]) : "Стіну знесено!" };
+        case "hole":
+          return { key, text: pick(["Чорна діра ковтає кульку…", "Кульку засмоктало! Зараз виплюне.", "Ням. Космос голодний."]) };
+        case "tilt":
+          return { key, text: pick([`TILT! ${who} трусить стіл, як автомат із застряглим батончиком.`, `${who} — тілт! Руки геть від столу.`, `Тілт! Хтось тут забагато нервує — ${who}.`]) };
         default:
           return null;
       }

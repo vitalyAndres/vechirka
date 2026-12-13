@@ -5,9 +5,15 @@ import {
   PB_COOP_BALLS,
   PB_LIVES,
   PB_MAX_MULT,
+  PB_ARENAS,
+  PB_NUDGE,
   PB_POINTS,
+  PB_POWERS,
   PINBALL,
   getGame,
+  type PbArenaId,
+  type PbEffect,
+  type PbPowerId,
   type PbAward,
   type PbFrame,
   type PbMode,
@@ -29,6 +35,12 @@ export const PB_TIMING = {
   versus: 180_000,
   /** Пауза перед новою кулькою після стоку */
   relaunch: 1500,
+  /** Перший бустер після старту і далі — раз на скільки (мінімум + випадковий додаток) */
+  powerFirst: 5000,
+  powerEvery: 8000,
+  powerJitter: 4000,
+  /** Цеглини повертаються після повної стіни */
+  bricks: 3000,
   over: 7000,
 };
 
@@ -52,7 +64,11 @@ interface Stats {
   targets: number;
   drains: number;
   banks: number;
+  powers: number;
+  bricks: number;
 }
+
+const ARENAS = Object.keys(PB_ARENAS) as PbArenaId[];
 
 export class PinballGame implements GameInstance {
   private phase: PbPhase = "intro";
@@ -62,7 +78,12 @@ export class PinballGame implements GameInstance {
 
   private ids: string[] = [];
   table: Table | null = null;
+  private arena: PbArenaId = "circus";
   private geometry = makeTable(2);
+  private effects: PbEffect[] = [];
+  private nextPower = 0;
+  private nudgeAt = new Map<string, number>();
+  private tiltUntil = new Map<string, number>();
   private mode: PbMode | null = null;
   private votes = new Map<string, PbMode>();
   private live = false;
@@ -94,11 +115,14 @@ export class PinballGame implements GameInstance {
       .slice(0, 4)
       .map((p) => p.id);
     for (const id of this.ids) {
-      this.stats.set(id, { touches: 0, targets: 0, drains: 0, banks: 0 });
+      this.stats.set(id, { touches: 0, targets: 0, drains: 0, banks: 0, powers: 0, bricks: 0 });
       this.lives.set(id, PB_LIVES);
       this.points.set(id, 0);
     }
-    this.geometry = makeTable(this.ids.length);
+    // Арена: випадкова, або задана PINBALL_ARENA=space (для перевірок)
+    const forced = process.env.PINBALL_ARENA as PbArenaId | undefined;
+    this.arena = forced && ARENAS.includes(forced) ? forced : ARENAS[Math.floor(this.ctx.random() * ARENAS.length)];
+    this.geometry = makeTable(this.ids.length, this.arena);
     this.newTable();
     this.startedAt = this.ctx.now();
     this.lastTick = this.ctx.now();
@@ -134,6 +158,7 @@ export class PinballGame implements GameInstance {
   onAction(playerId: string, raw: unknown) {
     if (!raw || typeof raw !== "object") return;
     const a = raw as { t?: unknown; side?: unknown; on?: unknown; mode?: unknown };
+    if (a.t === "nudge") return this.nudge(playerId);
     if (a.t === "vote" && (this.phase === "intro" || this.phase === "vote") && (a.mode === "coop" || a.mode === "versus")) {
       if (!this.ids.includes(playerId)) return;
       this.votes.set(playerId, a.mode);
@@ -146,7 +171,10 @@ export class PinballGame implements GameInstance {
     if (a.t === "flip" && (a.side === "l" || a.side === "r")) {
       const sector = this.ids.indexOf(playerId);
       if (sector < 0 || !this.table || this.ghosts[sector]) return;
-      this.table.setFlipper(sector, a.side, a.on === true && this.phase === "play");
+      // «Плутанина»: ліва кнопка керує правим фліпером і навпаки
+      const side = this.swapped(sector) ? (a.side === "l" ? "r" : "l") : a.side;
+      if (this.swapped(sector)) this.table.setFlipper(sector, a.side, false);
+      this.table.setFlipper(sector, side, a.on === true && this.phase === "play");
     }
   }
 
@@ -163,8 +191,8 @@ export class PinballGame implements GameInstance {
   // ---------- Гра ----------
 
   private newTable() {
-    const g = this.geometry;
-    this.table = new Table(g.walls, g.bumpers, g.targets, g.flippers, () => this.ctx.random());
+    this.table = Table.from(this.geometry, () => this.ctx.random());
+    this.effects = [];
     this.ghosts = this.ids.map(() => false);
     this.hands.clear();
   }
@@ -186,6 +214,7 @@ export class PinballGame implements GameInstance {
     this.ctx.schedule(PB_TIMING.ready, () => {
       if (this.phase !== "play") return;
       this.live = true;
+      this.nextPower = this.ctx.now() + PB_TIMING.powerFirst;
       this.table!.launch();
       this.note("launch", null);
       this.publish();
@@ -201,6 +230,8 @@ export class PinballGame implements GameInstance {
     const table = this.table;
     if (!table) return;
     if (this.phase === "play" && this.live) {
+      this.updateEffects(now);
+      this.maybeSpawnPower(now);
       this.driveGhosts(now);
       for (const h of table.step(dt)) this.onHit(h);
     }
@@ -215,11 +246,20 @@ export class PinballGame implements GameInstance {
     table.lit.forEach((on, i) => (lit |= on ? 1 << i : 0));
     const frame: PbFrame = {
       t: r(now - this.startedAt),
-      b: table.balls.map((b) => [r(b.x), r(b.y)]),
+      b: table.balls.map((b) => [r(b.x), r(b.y), table.fire ? 1 : 0]),
       f: table.flippers.map((f) => r(table.angle(f) * 100)),
       l: lit,
       e: table.readEvents(),
     };
+    const ex = table.extras;
+    if (ex.movers.length) frame.m = ex.movers.map((m) => table.moverAt(m).slice(0, 2).map(r));
+    if (ex.bricks.length) {
+      let k = 0;
+      table.bricksUp.forEach((up, i) => (k |= up ? 1 << i : 0));
+      frame.k = k;
+    }
+    if (table.pickups.length) frame.u = table.pickups.map((p) => [p.x, p.y, Object.keys(PB_POWERS).indexOf(p.kind)]);
+    if (table.big.some(Boolean)) frame.s = table.flippers.map((f) => r((table.flipLen(f) / PINBALL.flipperLen) * 100));
     this.ctx.stream(frame);
   }
 
@@ -254,7 +294,117 @@ export class PinballGame implements GameInstance {
       case "drain":
         this.onDrain(h.sector, h.saved);
         return;
+      case "kicker":
+        this.score(h.ball.toucher, PB_POINTS.kicker);
+        return;
+      case "portal":
+        this.score(h.ball.toucher, PB_POINTS.portal);
+        return;
+      case "hole":
+        this.score(h.ball.toucher, PB_POINTS.hole);
+        this.note("hole", this.human(h.ball.toucher));
+        return;
+      case "brick": {
+        this.score(h.ball.toucher, PB_POINTS.brick);
+        const s = this.human(h.ball.toucher);
+        if (s) this.stats.get(s)!.bricks++;
+        if (h.all) {
+          this.score(h.ball.toucher, PB_POINTS.wall);
+          this.note("wall", s);
+          this.ctx.schedule(PB_TIMING.bricks, () => {
+            if (this.phase === "play") this.table?.resetBricks();
+          });
+        }
+        return;
+      }
+      case "power":
+        this.applyPower(h.power, h.ball.toucher);
+        return;
     }
+  }
+
+  /** Id гравця, чий фліпер торкався кульки (не Злий дух) */
+  private human(sector: number | null) {
+    return sector === null || this.ghosts[sector] ? null : this.ids[sector];
+  }
+
+  // ---------- Бустери й поштовхи ----------
+
+  private maybeSpawnPower(now: number) {
+    const t = this.table!;
+    if (now < this.nextPower) return;
+    this.nextPower = now + PB_TIMING.powerEvery + this.ctx.random() * PB_TIMING.powerJitter;
+    if (t.pickups.length >= 3) return;
+    const pool = (Object.keys(PB_POWERS) as PbPowerId[]).filter(
+      (k) => (!PB_POWERS[k].versusOnly || this.mode === "versus") && !(k === "multi" && t.balls.length >= PINBALL.maxBalls),
+    );
+    t.spawnPickup(pool[Math.floor(this.ctx.random() * pool.length)]);
+  }
+
+  private applyPower(kind: PbPowerId, toucher: number | null): void {
+    const t = this.table!;
+    const who = this.human(toucher);
+    if (who) this.stats.get(who)!.powers++;
+    this.score(toucher, PB_POINTS.power);
+    const def = PB_POWERS[kind];
+    if (kind === "multi") {
+      for (let k = 0; k < 2 && t.balls.length < PINBALL.maxBalls + 1; k++) t.launch();
+    } else {
+      // «Разом» — бустер на всіх; «Кожен за себе» — тому, хто відбив кульку (плутанина — усім іншим)
+      const personal = kind === "shield" || kind === "big" || kind === "double" || kind === "swap";
+      const sector = this.mode === "versus" && personal && who ? toucher : null;
+      if (kind === "swap" && sector === null) return this.applyPower("slow", toucher);
+      const until = this.ctx.now() + def.seconds * 1000;
+      // Той самий бустер ще діє — продовжуємо його
+      const same = this.effects.find((e) => e.kind === kind && e.sector === sector);
+      if (same) same.until = until;
+      else this.effects.push({ kind, sector, until });
+      if (kind === "swap") for (let i = 0; i < this.ids.length; i++) if (i !== sector) this.sendPrivateAt(i);
+    }
+    this.note("power", who, kind);
+  }
+
+  /** Бустери, що скінчились, прибираємо; столу виставляємо прапорці */
+  private updateEffects(now: number) {
+    const t = this.table!;
+    const before = this.effects.length;
+    const ended = this.effects.filter((e) => e.until <= now);
+    this.effects = this.effects.filter((e) => e.until > now);
+    if (this.effects.length !== before) this.dirty = true;
+    if (ended.some((e) => e.kind === "swap")) for (let i = 0; i < this.ids.length; i++) this.sendPrivateAt(i);
+    const on = (kind: PbPowerId, sector: number) => this.effects.some((e) => e.kind === kind && (e.sector === null || e.sector === sector));
+    for (let i = 0; i < t.sectors; i++) {
+      t.shields[i] = on("shield", i);
+      t.big[i] = on("big", i);
+      const id = this.ids[i];
+      const tilted = (this.tiltUntil.get(id) ?? 0) > now;
+      if (t.tilt[i] && !tilted) this.sendPrivate(id);
+      t.tilt[i] = tilted;
+    }
+    t.slow = this.effects.some((e) => e.kind === "slow");
+    t.fire = this.effects.some((e) => e.kind === "fire");
+  }
+
+  private swapped(sector: number) {
+    return this.effects.some((e) => e.kind === "swap" && e.sector !== null && e.sector !== sector);
+  }
+
+  /** Трусонути стіл: кульки в секторі підстрибують. Частіше ніж раз на 6 с — TILT, фліпери блокуються */
+  private nudge(playerId: string) {
+    const sector = this.ids.indexOf(playerId);
+    if (sector < 0 || this.phase !== "play" || !this.live || this.ghosts[sector] || !this.table) return;
+    const now = this.ctx.now();
+    if ((this.tiltUntil.get(playerId) ?? 0) > now) return;
+    if (now < (this.nudgeAt.get(playerId) ?? 0)) {
+      this.tiltUntil.set(playerId, now + PB_NUDGE.tilt);
+      this.nudgeAt.set(playerId, now + PB_NUDGE.tilt + PB_NUDGE.cooldown);
+      this.table.tilt[sector] = true;
+      this.note("tilt", playerId);
+    } else {
+      this.table.nudge(sector);
+      this.nudgeAt.set(playerId, now + PB_NUDGE.cooldown);
+    }
+    this.sendPrivate(playerId);
   }
 
   private onDrain(sector: number, saved: boolean) {
@@ -309,7 +459,15 @@ export class PinballGame implements GameInstance {
     });
   }
 
+  /** Множник бустерів: вогняна кулька ×3, подвійні очки ×2 */
+  private boost(sector: number | null) {
+    let k = this.table?.fire ? 3 : 1;
+    if (this.effects.some((e) => e.kind === "double" && (e.sector === null || e.sector === sector))) k *= 2;
+    return k;
+  }
+
   private score(sector: number | null, pts: number) {
+    pts *= this.boost(sector);
     if (this.mode === "coop") {
       const v = pts * this.mult;
       this.team += v;
@@ -378,8 +536,8 @@ export class PinballGame implements GameInstance {
     return this.ctx.players().some((p) => p.id === id && p.connected);
   }
 
-  private note(kind: PbNote["kind"], who: string | null) {
-    this.notes = [...this.notes, { id: ++this.noteId, kind, who }].slice(-6);
+  private note(kind: PbNote["kind"], who: string | null, power?: PbPowerId) {
+    this.notes = [...this.notes, { id: ++this.noteId, kind, who, ...(power ? { power } : {}) }].slice(-6);
     this.dirty = true;
   }
 
@@ -418,6 +576,10 @@ export class PinballGame implements GameInstance {
     if (g) out.push({ id: "targets", emoji: "💡", title: "Влучна рука", playerId: g[0], text: `засвічених цілей: ${g[1]}` });
     const b = best("banks", 1);
     if (b) out.push({ id: "banks", emoji: "🎆", title: "Мультибол", playerId: b[0], text: `повних рядів вогників: ${b[1]}` });
+    const pw = best("powers", 2);
+    if (pw) out.push({ id: "powers", emoji: "🎁", title: "Мисливець за бустерами", playerId: pw[0], text: `підібрано бустерів: ${pw[1]}` });
+    const br = best("bricks", 4);
+    if (br) out.push({ id: "bricks", emoji: "🧱", title: "Таран", playerId: br[0], text: `розбитих цеглин: ${br[1]}` });
     const d = best("drains", 2);
     if (d) out.push({ id: "drains", emoji: "🕳️", title: "Дірявий сектор", playerId: d[0], text: `кульок пропущено: ${d[1]}` });
     return out;
@@ -449,6 +611,9 @@ export class PinballGame implements GameInstance {
       bumpers: g.bumpers,
       targets: g.targets,
       flippers: g.flippers,
+      arena: this.arena,
+      extras: g.extras,
+      effects: this.effects,
       sectors: this.ids,
       gates: this.table?.gates ?? [],
       ghosts: [...this.ghosts],
@@ -463,12 +628,19 @@ export class PinballGame implements GameInstance {
     });
   }
 
+  private sendPrivateAt(sector: number) {
+    const id = this.ids[sector];
+    if (id) this.sendPrivate(id);
+  }
+
   private sendPrivate(id: string) {
     const sector = this.ids.indexOf(id);
     if (sector < 0) return;
     const lives = this.lives.get(id) ?? 0;
     const view: PbPrivate = {
       sector,
+      nudgeAt: this.nudgeAt.get(id) ?? 0,
+      tiltUntil: this.tiltUntil.get(id) ?? 0,
       mode: this.mode,
       lives,
       out: this.mode === "versus" && lives <= 0,
