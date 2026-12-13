@@ -39,6 +39,8 @@ import { PinballHost } from "./pinball/PinballHost";
 import { PinballPlayer } from "./pinball/PinballPlayer";
 import { JunkHost } from "./junk/JunkHost";
 import { JunkPlayer } from "./junk/JunkPlayer";
+import { WheelHost } from "./wheel/WheelHost";
+import { WheelPlayer } from "./wheel/WheelPlayer";
 
 export const GAME_VIEWS: Record<string, GameViews> = {
   bluff: { Host: BluffHost, Player: BluffPlayer },
@@ -61,4 +63,5 @@ export const GAME_VIEWS: Record<string, GameViews> = {
   tanks: { Host: TanksHost, Player: TanksPlayer },
   pinball: { Host: PinballHost, Player: PinballPlayer },
   junk: { Host: JunkHost, Player: JunkPlayer },
+  wheel: { Host: WheelHost, Player: WheelPlayer },
 };

@@ -4,6 +4,8 @@
  * Говоримо коротко: голос не має заважати грі.
  */
 import {
+  WHEEL_SECTORS,
+  type WheelPublic,
   ALIAS_LEVELS,
   CLOSER_MODES,
   CLOSER_TWISTS,
@@ -870,6 +872,68 @@ export function junkLine(g: JkPublic, byId: Names): Line | null {
       const ok = g.history.filter((h) => h.ok).length;
       return { key: "over", text: `Будівельний сезон завершено: вдалих конструкцій ${ok} з ${g.rounds}.` };
     }
+    default:
+      return null;
+  }
+}
+
+// ---------- «Крути-верти» ----------
+
+export function wheelLine(g: WheelPublic, byId: Names): Line | null {
+  const r = g.round;
+  const who = name(byId, g.turn);
+  const k = `${r?.number ?? 0}-${g.wheel.spin}`;
+  const l = g.last;
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: "Крути-верти! Крутіть барабан з телефона, називайте літери й розгадуйте слово. На барабані — бонуси, підлянки й покарання. Слова складні!",
+      };
+    case "roundIntro":
+      if (!r) return null;
+      return {
+        key: `round-${r.number}`,
+        text: `${r.mult > 1 ? "Фінальний раунд! Усі ставки вдвічі." : `Раунд ${r.number}.`} Тема — ${r.category.toLowerCase()}. ${r.clue}.`,
+      };
+    case "spin":
+      return { key: `spin-${k}-${g.turn}`, text: pick([`${who}, крути барабан!`, `Крутить ${who}.`, `${who}, твій хід.`]) };
+    case "letter":
+    case "lantern": {
+      const s = g.wheel.sector !== null ? WHEEL_SECTORS[g.wheel.sector] : null;
+      if (!s) return null;
+      if (s.kind === "points") return { key: `land-${k}`, text: `${(s.value ?? 0) * (r?.mult ?? 1)}! Літеру!` };
+      return { key: `land-${k}`, text: `${s.title}! ${s.text.replace(/\s*\(.*\)/, "")}.` };
+    }
+    case "event": {
+      if (!l || l.kind !== "sector") return null;
+      const s = WHEEL_SECTORS[l.sector];
+      return { key: `ev-${k}`, text: s.kind === "zero" ? l.text : `${s.title}! ${l.text}` };
+    }
+    case "task": {
+      const t = g.task;
+      if (!t) return null;
+      return { key: `task-${k}`, text: `${t.kind === "sport" ? "Фізкульт-привіт" : "Артист"}! ${name(byId, t.by)}: ${t.text}` };
+    }
+    case "solve":
+      return { key: `solve-${k}`, text: `${who} називає слово цілком! Ризиковано.` };
+    case "result": {
+      if (!l) return null;
+      const key = `res-${k}-${l.kind}`;
+      if (l.kind === "letter") {
+        if (!l.letter) return { key, text: "Час вийшов! Хід переходить далі." };
+        if (!l.count) return { key, text: pick([`Літери ${l.letter} немає. Хід далі.`, `${l.letter}? Мимо! Хід далі.`]) };
+        return { key, text: `Є літера ${l.letter}${l.count > 1 ? `, аж ${l.count} рази` : ""}! Плюс ${l.gained}.` };
+      }
+      if (l.kind === "lantern") return { key, text: `Ліхтарик відкриває літеру ${l.letter}.` };
+      if (l.kind === "solve") return { key, text: l.ok ? "Правильно! Слово розгадано!" : l.text ? "Ні! Очки раунду згоряють." : "Час вийшов!" };
+      if (l.kind === "task") return { key, text: l.ok ? "Зараховано! Крути ще раз." : "Халтура! Мінус очки, хід далі." };
+      return null;
+    }
+    case "roundEnd":
+      return g.answer ? { key: `rend-${r?.number}`, text: `Слово — ${g.answer.toLowerCase()}! Раунд виграє ${name(byId, g.winner)}.` } : null;
+    case "scores":
+      return { key: `scores-${r?.number}`, text: "Рахунок після раунду." };
     default:
       return null;
   }

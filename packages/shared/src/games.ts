@@ -254,6 +254,18 @@ export const GAMES: GameInfo[] = [
     available: true,
     emoji: "🏗️",
   },
+  {
+    id: "wheel",
+    title: "Крути-верти",
+    tagline: "Крути барабан, називай літери, розгадуй слово",
+    description:
+      "На екрані — загадка й складне слово за закритими клітинками. Крути барабан з телефона: очки за літеру, ліхтарик, злодюжка й бомба, а ще банкрутство й покарання — присідання, планка, пісня. Хто відкриє слово — виграє раунд.",
+    minPlayers: 2,
+    maxPlayers: 8,
+    minutes: 20,
+    available: true,
+    emoji: "🎡",
+  },
 ];
 
 export function getGame(id: string): GameInfo | undefined {

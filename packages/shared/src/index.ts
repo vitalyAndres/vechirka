@@ -22,3 +22,4 @@ export * from "./tanks";
 export * from "./pinball";
 export * from "./albatross";
 export * from "./junk";
+export * from "./wheel";
