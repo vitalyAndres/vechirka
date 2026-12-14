@@ -99,7 +99,9 @@ export function duckMusic(on: boolean) {
 }
 onSpeaking(duckMusic);
 
-const wanted = () => users > 0 && settings.on && !isMuted();
+/** Скільки екранів просять тиші (у грі звучить свій джингл) */
+let holds = 0;
+const wanted = () => users > 0 && holds === 0 && settings.on && !isMuted();
 /** Гучність, до якої тягнемо поточний трек */
 const target = () => (wanted() ? settings.volume * 0.6 * (ducked ? duckLevel : 1) : 0);
 
@@ -218,4 +220,16 @@ export function useBackgroundMusic() {
       clearInterval(poll);
     };
   }, []);
+}
+
+/** Гра просить тиші: фонова музика плавно стихає, поки on (наприклад, звучить рекламний джингл) */
+export function useMusicHold(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    holds++;
+    return () => {
+      holds--;
+      sync();
+    };
+  }, [on]);
 }

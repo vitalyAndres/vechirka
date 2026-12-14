@@ -158,6 +158,20 @@ function currentVoice() {
   return voices.find((v) => v.voiceURI === settings.voice) ?? voices[0] ?? null;
 }
 
+const MALE = /ostap|остап|mykyta|микита|dmytro|дмитро|male|чолов/i;
+const FEMALE = /polina|поліна|lesya|леся|lada|лада|tetiana|тетяна|female|жін|google/i;
+/** Чи схоже ім'я голосу на потрібну стать */
+function genderOf(name: string): "m" | "f" | null {
+  return MALE.test(name) ? "m" : FEMALE.test(name) ? "f" : null;
+}
+
+function browserVoiceFor(style?: SpeechStyle) {
+  const base = currentVoice();
+  if (!style?.gender || !base || genderOf(base.name) === style.gender) return base;
+  // Шукаємо голос тієї ж якості потрібної статі; немає — лишаємо вибраний
+  return voices.find((v) => genderOf(v.name) === style.gender && quality(v) >= quality(base) - 1) ?? base;
+}
+
 /** Чи можемо зараз говорити */
 export function canSpeak() {
   return settings.on && !isMuted() && activeEngine() !== null;
@@ -209,8 +223,16 @@ function chunks(text: string) {
  *  - speak() одразу після cancel() інколи ковтає початок — після cancel() чекаємо трохи;
  *  - onend інколи не приходить зовсім — страхуємося таймером.
  */
+/** Особливий голос для однієї фрази (диктор реклами): висота, темп, чоловічий чи жіночий тембр */
+export interface SpeechStyle {
+  pitch: number;
+  rate: number;
+  gender?: "m" | "f";
+}
+
 interface Pending {
   text: string;
+  style?: SpeechStyle;
   /** Коментар ведучого: його можна обірвати, щойно гра каже щось нове */
   comment?: boolean;
   /** Після цього моменту репліка вже неактуальна */
@@ -270,14 +292,14 @@ function pump() {
 }
 
 function speakBrowser(next: Pending) {
-  const voice = currentVoice();
+  const voice = browserVoiceFor(next.style);
   if (!synth || !voice) return;
   const u = new SpeechSynthesisUtterance(next.text);
   u.voice = voice;
   u.lang = voice.lang;
   const persona = currentPersona();
-  u.rate = Math.min(2, Math.max(0.5, settings.rate * persona.rate));
-  u.pitch = persona.pitch;
+  u.rate = Math.min(2, Math.max(0.5, settings.rate * (next.style?.rate ?? persona.rate)));
+  u.pitch = Math.min(2, Math.max(0, next.style?.pitch ?? persona.pitch));
   u.onend = () => finish(u);
   u.onerror = () => finish(u);
   current = u;
@@ -307,11 +329,22 @@ function speakBrowser(next: Pending) {
 const strikes = new Map<ServerEngine, number>();
 const preloaded = new Map<string, HTMLAudioElement>();
 
-function ttsUrl(engine: ServerEngine, text: string) {
+function styledRate(style?: SpeechStyle) {
+  return Math.min(2, Math.max(0.5, settings.rate * (style?.rate ?? currentPersona().rate)));
+}
+
+function ttsUrl(engine: ServerEngine, text: string, style?: SpeechStyle) {
   const persona = currentPersona();
   // Google не вміє швидкість — її робить сам плеєр
-  const rate = engine === "google" ? 1 : Math.min(2, Math.max(0.5, settings.rate * persona.rate));
-  const q = new URLSearchParams({ engine, voice: engineVoiceId(engine), rate: rate.toFixed(2), pitch: String(persona.pitch), text });
+  const rate = engine === "google" ? 1 : styledRate(style);
+  let voice = engineVoiceId(engine);
+  if (style?.gender) {
+    const info = engines.find((e) => e.id === engine);
+    const cur = info?.voices.find((v) => v.id === voice);
+    if (cur && genderOf(cur.name) !== style.gender) voice = info?.voices.find((v) => genderOf(v.name) === style.gender)?.id ?? voice;
+  }
+  const pitch = Math.min(1.5, Math.max(0.5, style?.pitch ?? persona.pitch));
+  const q = new URLSearchParams({ engine, voice, rate: rate.toFixed(2), pitch: String(pitch), text });
   return `/api/tts?${q}`;
 }
 
@@ -319,7 +352,7 @@ function ttsUrl(engine: ServerEngine, text: string) {
 function preloadNext(engine: ServerEngine) {
   const next = queue[0];
   if (!next) return;
-  const url = ttsUrl(engine, next.text);
+  const url = ttsUrl(engine, next.text, next.style);
   if (preloaded.has(url)) return;
   const a = new Audio();
   a.preload = "auto";
@@ -329,10 +362,10 @@ function preloadNext(engine: ServerEngine) {
 }
 
 function speakServer(engine: ServerEngine, next: Pending) {
-  const url = ttsUrl(engine, next.text);
+  const url = ttsUrl(engine, next.text, next.style);
   const a = preloaded.get(url) ?? new Audio(url);
   preloaded.delete(url);
-  if (engine === "google") a.playbackRate = Math.min(2, Math.max(0.5, settings.rate * currentPersona().rate));
+  if (engine === "google") a.playbackRate = styledRate(next.style);
   a.onended = () => {
     strikes.delete(engine);
     finish(a);
@@ -366,12 +399,12 @@ function speakServer(engine: ServerEngine, next: Pending) {
  * Сказати фразу. Поточне речення договорюється, а все, що ще чекало, замінюємо новою фразою
  * (гра вже пішла далі). queue: true — додати в кінець черги. force: перебити одразу (кнопка «Перевірити голос»).
  */
-export function speak(text: string, opts: { queue?: boolean; force?: boolean; before?: string | null; after?: string | null } = {}) {
+export function speak(text: string, opts: { queue?: boolean; force?: boolean; before?: string | null; after?: string | null; style?: SpeechStyle } = {}) {
   if (!activeEngine() || (!opts.force && (!settings.on || isMuted()))) return;
   const now = Date.now();
   const part = (t: string | null | undefined, comment: boolean, wait: number): Pending[] => {
     const clean = t ? cleanForSpeech(t) : "";
-    return clean ? chunks(clean).map((c, i) => ({ text: c, comment, expires: now + wait + i * 15000 })) : [];
+    return clean ? chunks(clean).map((c, i) => ({ text: c, comment, expires: now + wait + i * 15000, style: comment ? undefined : opts.style })) : [];
   };
   const main = part(text, false, MAX_WAIT);
   if (!main.length) return;

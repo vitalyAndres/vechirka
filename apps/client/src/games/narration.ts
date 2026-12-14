@@ -23,6 +23,7 @@ import {
   NIGHT_TRACK,
   type ManualPublic,
   type TalePublic,
+  type AdPublic,
   type PPPublic,
   type TelPublic,
   type TanksPublic,
@@ -537,6 +538,35 @@ export function taleLine(g: TalePublic, byId: Names): Line | null {
     }
     case "final":
       return { key: "final", text: "Казці кінець, а хто слухав — молодець! Видавати цю збірку не радимо." };
+    default:
+      return null;
+  }
+}
+
+// ---------- «Абсурдна реклама» ----------
+
+export function adLine(g: AdPublic, byId: Names): Line | null {
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: "Абсурдна реклама! Кожен отримує безглуздий продукт і дивну аудиторію. Напишіть слоган, оберіть музику й голос диктора — а я покажу рекламну паузу.",
+      };
+    case "roundIntro":
+      return { key: `round-${g.round}`, text: `Раунд ${g.round}.${g.multiplier > 1 ? " Очки подвоюються!" : ""} Брифи вже на телефонах. Продавайте!` };
+    case "write":
+      return { key: `write-${g.round}`, text: pick(["Замовники чекають. Пишіть слогани!", "Час продавати непотріб. Слогани — на телефонах!"]) };
+    case "show":
+      return null; // Ролик озвучує диктор, а не ведучий
+    case "vote":
+      return { key: `vote-${g.round}`, text: "Рекламна пауза закінчилась. Який ролик найкращий? Голосуйте!" };
+    case "result": {
+      const best = g.results.filter((r) => r.best && r.author);
+      if (!best.length) return { key: `result-${g.round}`, text: "Голосів немає. Продажі — нуль." };
+      return { key: `result-${g.round}`, text: `Найкращий ролик — ${best.map((r) => `«${r.product}» від ${name(byId, r.author)}`).join(" і ")}!` };
+    }
+    case "final":
+      return { key: "final", text: "Рекламна пауза закінчилась. Повертаємося до звичайного життя, якщо воно ще є." };
     default:
       return null;
   }

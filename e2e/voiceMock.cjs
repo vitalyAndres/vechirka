@@ -18,6 +18,7 @@ module.exports.mockVoice = async (context) => {
       current = queue.shift() ?? null;
       if (!current) return;
       window.__spoken.push(current.text);
+      (window.__spokenMeta ??= []).push({ text: current.text, pitch: current.pitch ?? 1, rate: current.rate ?? 1, voice: current.voice?.name ?? '' });
       const u = current;
       timer = setTimeout(() => {
         current = null;
