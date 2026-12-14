@@ -11,6 +11,8 @@ import {
   ServerMsg,
   canStart,
   getGame,
+  DEFAULT_THEME,
+  isThemeId,
 } from "@vechirka/shared";
 import { PartyState, Player } from "./state.ts";
 import { allocateRoomCode, releaseRoomCode } from "./codes.ts";
@@ -84,6 +86,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       hostConnected: false,
       adult: false,
       adultAvailable: false,
+      theme: DEFAULT_THEME,
     });
     this.refreshAdultAvailable();
 
@@ -92,6 +95,9 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       if (!this.canControl(client) || this.state.phase !== "lobby") return;
       this.refreshAdultAvailable();
       this.state.adult = on === true && this.state.adultAvailable;
+    });
+    this.onMessage(Msg.SetTheme, (client, id: unknown) => {
+      if (this.canControl(client) && isThemeId(id)) this.state.theme = id;
     });
     this.onMessage(Msg.SelectGame, (client, gameId: string) => this.handleSelectGame(client, gameId));
     this.onMessage(Msg.StartGame, (client) => this.handleStartGame(client));

@@ -1,6 +1,12 @@
 @import "tailwindcss";
 @import "@fontsource-variable/rubik";
 @import "@fontsource-variable/unbounded";
+@import "@fontsource/russo-one";
+@import "@fontsource-variable/nunito";
+@import "@fontsource/yeseva-one";
+@import "@fontsource-variable/caveat";
+@import "@fontsource-variable/pixelify-sans";
+@import "./themes.css";
 
 @theme {
   --font-sans: "Rubik Variable", system-ui, sans-serif;

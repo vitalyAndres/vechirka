@@ -1,0 +1,333 @@
+/*
+ * Теми оформлення. Усі кольори інтерфейсу — змінні Tailwind (--color-*), тож тема просто
+ * перевизначає їх на <html data-theme="…">. Плюс свій шрифт заголовків, характер «наліпок»
+ * і декорації фону (components/themes). Усі теми темні: світлий текст (cream) на темному тлі (night).
+ */
+
+/* ---------- 🌃 Неонове місто ---------- */
+:root[data-theme="neon"] {
+  --font-display: "Russo One", "Rubik Variable", system-ui, sans-serif;
+  --color-ink: #07020f;
+  --color-night: #0b0318;
+  --color-night-2: #1d0b3a;
+  --color-night-3: #33145e;
+  --color-buoy: #ff2f6d;
+  --color-buoy-dark: #d61a55;
+  --color-sun: #fdf04a;
+  --color-mint: #00ffc3;
+  --color-grape: #b026ff;
+  --color-sky: #22e4ff;
+  --color-pink: #ff2fd6;
+  --color-lime: #b4ff39;
+  --color-tangerine: #ff8a3d;
+  --color-cream: #f6f0ff;
+}
+:root[data-theme="neon"] :is(.sticker, .card) {
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--color-pink) 70%, transparent),
+    0 0 22px color-mix(in oklab, var(--color-pink) 45%, transparent),
+    4px 5px 0 var(--color-ink);
+}
+:root[data-theme="neon"] .sticker-sm {
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--color-sky) 70%, transparent),
+    0 0 14px color-mix(in oklab, var(--color-sky) 40%, transparent),
+    3px 4px 0 var(--color-ink);
+}
+:root[data-theme="neon"] .text-outline {
+  text-shadow:
+    0 0 12px color-mix(in oklab, var(--color-pink) 80%, transparent),
+    0 0 34px color-mix(in oklab, var(--color-grape) 70%, transparent);
+}
+:root[data-theme="neon"] .font-display {
+  letter-spacing: 0.01em;
+}
+
+/* ---------- 🐠 Морська глибина ---------- */
+:root[data-theme="ocean"] {
+  --font-display: "Nunito Variable", "Rubik Variable", system-ui, sans-serif;
+  --color-ink: #021624;
+  --color-night: #04213a;
+  --color-night-2: #073a5c;
+  --color-night-3: #0d5579;
+  --color-buoy: #ff6b5b;
+  --color-buoy-dark: #e04e40;
+  --color-sun: #ffd166;
+  --color-mint: #4ff0d0;
+  --color-grape: #7b6cf6;
+  --color-sky: #4cc9f0;
+  --color-pink: #ff8fab;
+  --color-lime: #9be15d;
+  --color-tangerine: #ff9f43;
+  --color-cream: #f1fbff;
+}
+/* Округлі «бульбашкові» наліпки з відблиском */
+:root[data-theme="ocean"] :is(.sticker, .card) {
+  border-radius: 2rem;
+  background-image: radial-gradient(ellipse 30% 18% at 14% 10%, rgb(255 255 255 / 0.22), transparent 70%);
+}
+:root[data-theme="ocean"] .sticker-sm {
+  border-radius: 1.3rem;
+  background-image: radial-gradient(ellipse 30% 26% at 14% 14%, rgb(255 255 255 / 0.2), transparent 70%);
+}
+:root[data-theme="ocean"] .font-display {
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+/* ---------- 🪐 Відкритий космос ---------- */
+:root[data-theme="space"] {
+  --color-ink: #05050f;
+  --color-night: #070818;
+  --color-night-2: #151a3d;
+  --color-night-3: #252c63;
+  --color-buoy: #ff5470;
+  --color-buoy-dark: #e03a57;
+  --color-sun: #ffd84d;
+  --color-mint: #5ef2e4;
+  --color-grape: #9b7bff;
+  --color-sky: #5aa9ff;
+  --color-pink: #ff7ad9;
+  --color-lime: #b8f25c;
+  --color-tangerine: #ffa14a;
+  --color-cream: #f4f3ff;
+}
+/* На темних картках — дрібний зоряний пил */
+:root[data-theme="space"] .card,
+:root[data-theme="space"] .sticker.bg-night-2 {
+  background-image:
+    radial-gradient(1px 1px at 12% 22%, rgb(255 255 255 / 0.5), transparent),
+    radial-gradient(1px 1px at 68% 14%, rgb(255 255 255 / 0.4), transparent),
+    radial-gradient(1.5px 1.5px at 84% 72%, rgb(255 255 255 / 0.45), transparent),
+    radial-gradient(1px 1px at 32% 80%, rgb(255 255 255 / 0.35), transparent),
+    radial-gradient(1px 1px at 52% 48%, rgb(255 255 255 / 0.25), transparent);
+}
+:root[data-theme="space"] .text-outline {
+  text-shadow: 0 0 26px color-mix(in oklab, var(--color-grape) 60%, transparent);
+}
+
+/* ---------- 🎄 Зимове свято ---------- */
+:root[data-theme="winter"] {
+  --font-display: "Yeseva One", "Rubik Variable", Georgia, serif;
+  --color-ink: #08142b;
+  --color-night: #0c1f3f;
+  --color-night-2: #16315c;
+  --color-night-3: #224579;
+  --color-buoy: #e8414e;
+  --color-buoy-dark: #c22f3b;
+  --color-sun: #ffd36e;
+  --color-mint: #7fe3d0;
+  --color-grape: #a78bfa;
+  --color-sky: #8ecbff;
+  --color-pink: #ff8fb1;
+  --color-lime: #7cc96a;
+  --color-tangerine: #ff9d4d;
+  --color-cream: #fbfdff;
+}
+/* Сніжні шапки на картках */
+:root[data-theme="winter"] :is(.sticker, .card) {
+  background-image:
+    radial-gradient(circle at 50% 0, #fff 0 9px, transparent 10px),
+    linear-gradient(#fff, #fff);
+  background-size:
+    22px 13px,
+    100% 4px;
+  background-repeat: repeat-x, no-repeat;
+  background-position:
+    4px 0,
+    0 0;
+}
+:root[data-theme="winter"] .font-display {
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+
+/* ---------- 🌻 Соняшникове поле ---------- */
+:root[data-theme="sunflower"] {
+  --font-display: "Yeseva One", "Rubik Variable", Georgia, serif;
+  --color-ink: #0b0f24;
+  --color-night: #0f1d4a;
+  --color-night-2: #1b2c66;
+  --color-night-3: #283d85;
+  --color-buoy: #d7263d;
+  --color-buoy-dark: #b01c30;
+  --color-sun: #ffcf33;
+  --color-mint: #5fd4b0;
+  --color-grape: #8f7bf0;
+  --color-sky: #3d8bff;
+  --color-pink: #ff7aa2;
+  --color-lime: #a7d43c;
+  --color-tangerine: #ff9a2e;
+  --color-cream: #fff9e6;
+}
+/* Вишита стрічка зверху на картках: червоні й чорні «хрестики»-ромби */
+:root[data-theme="sunflower"] :is(.sticker, .card) {
+  background-image:
+    linear-gradient(45deg, transparent 38%, #d7263d 38% 62%, transparent 62%),
+    linear-gradient(-45deg, transparent 38%, #d7263d 38% 62%, transparent 62%),
+    linear-gradient(45deg, transparent 44%, #0b0f24 44% 56%, transparent 56%),
+    linear-gradient(-45deg, transparent 44%, #0b0f24 44% 56%, transparent 56%);
+  background-size: 14px 8px, 14px 8px, 14px 8px, 14px 8px;
+  background-position: 0 3px, 0 3px, 7px 3px, 7px 3px;
+  background-repeat: repeat-x;
+}
+:root[data-theme="sunflower"] .font-display {
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+
+/* ---------- 🎃 Моторошна ніч ---------- */
+:root[data-theme="spooky"] {
+  --font-display: "Caveat Variable", "Rubik Variable", cursive;
+  --color-ink: #07030d;
+  --color-night: #120a1f;
+  --color-night-2: #24123a;
+  --color-night-3: #3a1d57;
+  --color-buoy: #e2283b;
+  --color-buoy-dark: #b81b2c;
+  --color-sun: #ff8a1f;
+  --color-mint: #7ae04a;
+  --color-grape: #a14cff;
+  --color-sky: #6aa7ff;
+  --color-pink: #ff5fa2;
+  --color-lime: #9bff3c;
+  --color-tangerine: #ffb347;
+  --color-cream: #f7f0ff;
+}
+/* Павутинка в кутку великих карток */
+:root[data-theme="spooky"] :is(.sticker, .card) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60' fill='none' stroke='%23ffffff' stroke-opacity='0.28' stroke-width='1'%3E%3Cpath d='M60 0 L0 0 M60 0 L0 30 M60 0 L15 52 M60 0 L42 60 M60 0 L60 60'/%3E%3Cpath d='M46 0 Q50 8 60 12 M30 0 Q38 16 60 26 M14 0 Q26 26 60 42 M2 0 Q18 36 60 58'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: top right;
+  background-size: 56px 56px;
+}
+:root[data-theme="spooky"] .font-display {
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  font-size-adjust: 0.62;
+}
+:root[data-theme="spooky"] .text-outline {
+  text-shadow: 0 0 22px color-mix(in oklab, var(--color-mint) 45%, transparent);
+}
+
+/* ---------- 👾 Ретро-аркада ---------- */
+:root[data-theme="arcade"] {
+  --font-display: "Pixelify Sans Variable", "Rubik Variable", monospace;
+  --color-ink: #000000;
+  --color-night: #08080f;
+  --color-night-2: #161630;
+  --color-night-3: #262650;
+  --color-buoy: #ff3b3b;
+  --color-buoy-dark: #d42424;
+  --color-sun: #fff23a;
+  --color-mint: #00e676;
+  --color-grape: #b14dff;
+  --color-sky: #2ad1ff;
+  --color-pink: #ff4dd2;
+  --color-lime: #c6ff00;
+  --color-tangerine: #ff9100;
+  --color-cream: #f2f2f2;
+}
+/* Квадратні пікселі замість заокруглень, «сходинкова» тінь */
+:root[data-theme="arcade"] :is(.sticker, .sticker-sm, .card, .input, .field, .btn-primary, .btn-secondary, .btn-sm) {
+  border-radius: 0 !important;
+}
+:root[data-theme="arcade"] :is(.sticker, .card) {
+  box-shadow:
+    4px 4px 0 var(--color-ink),
+    8px 8px 0 color-mix(in oklab, var(--color-ink) 55%, transparent);
+}
+:root[data-theme="arcade"] .font-display {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+:root[data-theme="arcade"] .text-outline {
+  text-shadow: 4px 4px 0 var(--color-grape);
+}
+
+/* ---------- Анімації декорацій ---------- */
+@keyframes th-twinkle {
+  0%, 100% { opacity: 0.25; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+@keyframes th-sway {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(4deg); }
+}
+@keyframes th-rise {
+  0% { transform: translate(0, 0) scale(0.6); opacity: 0; }
+  10% { opacity: 0.8; }
+  50% { transform: translate(14px, -55vh) scale(1); }
+  100% { transform: translate(-8px, -115vh) scale(1.1); opacity: 0; }
+}
+@keyframes th-fall {
+  0% { transform: translate(0, -10vh) rotate(0deg); }
+  50% { transform: translate(30px, 50vh) rotate(180deg); }
+  100% { transform: translate(-10px, 112vh) rotate(360deg); }
+}
+@keyframes th-swim {
+  from { transform: translateX(-20vw) scaleX(var(--dir, 1)); }
+  to { transform: translateX(120vw) scaleX(var(--dir, 1)); }
+}
+@keyframes th-swim-back {
+  from { transform: translateX(120vw) scaleX(-1); }
+  to { transform: translateX(-20vw) scaleX(-1); }
+}
+@keyframes th-beam {
+  0%, 100% { opacity: 0.18; transform: rotate(var(--r, 12deg)) scaleX(1); }
+  50% { opacity: 0.4; transform: rotate(calc(var(--r, 12deg) + 4deg)) scaleX(1.3); }
+}
+@keyframes th-grid {
+  from { background-position: 0 0; }
+  to { background-position: 0 60px; }
+}
+@keyframes th-flicker {
+  0%, 18%, 22%, 62%, 66%, 100% { opacity: 1; }
+  20%, 64% { opacity: 0.2; }
+}
+@keyframes th-comet {
+  0%, 82% { transform: translate(0, 0) rotate(-32deg); opacity: 0; }
+  84% { opacity: 1; }
+  100% { transform: translate(-70vw, 44vh) rotate(-32deg); opacity: 0; }
+}
+@keyframes th-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes th-drift-x {
+  from { transform: translateX(-30vw); }
+  to { transform: translateX(130vw); }
+}
+@keyframes th-bat {
+  0% { transform: translate(-10vw, 0) scale(var(--s, 1)); }
+  25% { transform: translate(25vw, -6vh) scale(var(--s, 1)); }
+  50% { transform: translate(55vw, 4vh) scale(var(--s, 1)); }
+  75% { transform: translate(85vw, -5vh) scale(var(--s, 1)); }
+  100% { transform: translate(115vw, 2vh) scale(var(--s, 1)); }
+}
+@keyframes th-flap {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.35); }
+}
+@keyframes th-glow {
+  0%, 100% { opacity: 0.65; }
+  50% { opacity: 1; }
+}
+@keyframes th-firefly {
+  0%, 100% { transform: translate(0, 0); opacity: 0.2; }
+  25% { transform: translate(18px, -24px); opacity: 1; }
+  50% { transform: translate(-10px, -40px); opacity: 0.4; }
+  75% { transform: translate(-22px, -12px); opacity: 1; }
+}
+@keyframes th-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-14px); }
+}
+@keyframes th-march {
+  0% { transform: translateX(0); }
+  50% { transform: translateX(8vw); }
+  100% { transform: translateX(0); }
+}
+@keyframes th-scan {
+  from { transform: translateY(-100%); }
+  to { transform: translateY(100vh); }
+}

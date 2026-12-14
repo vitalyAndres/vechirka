@@ -116,3 +116,24 @@ test("кімната не приймає більше 8 гравців", async (
   for (let i = 0; i < 8; i++) await sdk().joinById(code, { name: `Гравець ${i}`, playerId: `x${i}` });
   await assert.rejects(sdk().joinById(code, { name: "Зайвий", playerId: "x9" }), /ROOM_FULL/);
 });
+
+test("тема оформлення: ведучий і VIP змінюють, звичайний гравець — ні, невідома тема ігнорується", async () => {
+  const host = await sdk().create("party", { role: "host", hostKey: "theme-host-key-123456" });
+  await until(() => !!host.state?.code);
+  const code = host.state.code as string;
+  assert.equal(host.state.theme, "party");
+  const vip = await sdk().joinById(code, { name: "Оля", playerId: "t-a" });
+  const other = await sdk().joinById(code, { name: "Петро", playerId: "t-b" });
+  await until(() => host.state.players.size === 2);
+  host.send("setTheme", "neon");
+  await until(() => host.state.theme === "neon");
+  vip.send("setTheme", "winter");
+  await until(() => host.state.theme === "winter");
+  other.send("setTheme", "spooky");
+  host.send("setTheme", "no-such-theme");
+  await wait(200);
+  assert.equal(host.state.theme, "winter");
+  await other.leave();
+  await vip.leave();
+  await host.leave();
+});

@@ -27,6 +27,8 @@ export const PartyState = schema(
     adult: t.boolean(),
     /** Чи є взагалі увімкнені набори 18+ (інакше перемикач не показуємо) */
     adultAvailable: t.boolean(),
+    /** Тема оформлення (ThemeId) */
+    theme: t.string(),
     players: t.map(Player),
   },
   "PartyState",

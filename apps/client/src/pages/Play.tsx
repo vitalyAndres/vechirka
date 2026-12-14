@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Room } from "@colyseus/sdk";
 import { motion } from "framer-motion";
-import { AVATARS, GAMES, Msg, ServerMsg, getGame } from "@vechirka/shared";
+import { AVATARS, GAMES, Msg, ServerMsg, getGame, THEMES } from "@vechirka/shared";
 import { client, joinErrorText } from "../lib/colyseus";
 import { getPlayerId, playerSession } from "../lib/storage";
 import { takePendingRoom } from "../lib/session";
 import { useRoom, useWakeLock } from "../lib/useRoom";
+import { setRoomTheme, useRoomTheme } from "../lib/theme";
 import { sortedPlayers } from "../lib/types";
 import { Avatar } from "../components/Avatar";
 import { ConnectionBanner, Toast } from "../components/Banner";
@@ -31,6 +32,7 @@ export default function Play() {
   const { state, status } = useRoom(room);
   const priv = useGamePrivate<unknown>(room);
   useWakeLock(true);
+  useRoomTheme(state?.theme);
   const playerId = getPlayerId();
 
   // Підключення: або кімната з головної сторінки, або повернення за збереженою сесією.
@@ -223,6 +225,28 @@ export default function Play() {
                   🔞 Набори 18+: {state.adult ? "увімкнено" : "вимкнено"}
                 </button>
               )}
+              <div className="flex flex-col gap-1.5">
+                <span className="text-center text-xs font-black tracking-wider text-cream/60 uppercase">🎨 Тема оформлення</span>
+                <div className="grid grid-cols-8 gap-1" role="radiogroup">
+                  {THEMES.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={state.theme === t.id}
+                      title={t.title}
+                      data-testid={`theme-${t.id}`}
+                      onClick={() => {
+                        buzz(15);
+                        setRoomTheme(room!, t.id);
+                      }}
+                      className={`rounded-lg border-2 border-ink py-1 text-xl ${state.theme === t.id ? "bg-sun" : "bg-night-2"}`}
+                    >
+                      {t.emoji}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <button className="btn-primary font-display mt-2 w-full text-lg" disabled={!!blocker} onClick={() => room!.send(Msg.StartGame)}>
                 {blocker ?? "Всі в зборі — почати! ▶"}
               </button>

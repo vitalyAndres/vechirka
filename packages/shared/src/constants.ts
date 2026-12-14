@@ -32,6 +32,7 @@ export const Msg = {
   React: "react",
   /** Увімкнути/вимкнути контент 18+ (ведучий або VIP, у лобі) */
   SetAdult: "setAdult",
+  SetTheme: "setTheme",
 } as const;
 
 /** Реакції, які гравці можуть надсилати на великий екран */

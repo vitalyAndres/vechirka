@@ -13,10 +13,25 @@ importers:
       '@colyseus/sdk':
         specifier: 0.18.10
         version: 0.18.10(@colyseus/core@0.18.30)(typescript@5.9.3)(zod@4.6.7)
+      '@fontsource-variable/caveat':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource-variable/nunito':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource-variable/pixelify-sans':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource-variable/rubik':
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource-variable/unbounded':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/russo-one':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/yeseva-one':
         specifier: ^5.3.1
         version: 5.3.1
       '@vechirka/shared':
@@ -454,11 +469,26 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@fontsource-variable/caveat@5.3.1':
+    resolution: {integrity: sha512-8fgFbsdZ9haWtTiHyBpojgjfTp+fKiy6zJYS7dLCFS9eY5gm+qbmBk/+u4V0OhfXHR3mokwuyOq5NLqG88rVHA==}
+
+  '@fontsource-variable/nunito@5.3.1':
+    resolution: {integrity: sha512-u19JtI1Qw2Hn0875WF1a3ggiLj+hy5pgS+/JDuYOh/YpzK9cOa4M+DyIWXveA23BMaPKXzacelgz7RSswOXjPQ==}
+
+  '@fontsource-variable/pixelify-sans@5.3.1':
+    resolution: {integrity: sha512-sg5jnOgspD2IsMOf0U/NTCEcBPK9SYywJNqmiZj03mn1UNdsm5m4vZZ8Mhd4RbpQYXFIB4Z/ELSs4Rdk1aju6A==}
+
   '@fontsource-variable/rubik@5.3.1':
     resolution: {integrity: sha512-PfzyMlMNqx6JblIFiSv8p3YqDWubKu3HlriB5fy9R+GxsOJw7hUkxoDXxvewPhPmHW6DhIEVLvP+tJyk+cvCIA==}
 
   '@fontsource-variable/unbounded@5.3.1':
     resolution: {integrity: sha512-05+bMKGnxFdMNZwlXijz5sETGkd5/pWTGkNPS9FVLzzFmFA/88J8wMBt+vQTT7Ta6dcnXwm7m0h1cWeSVN0/Pw==}
+
+  '@fontsource/russo-one@5.3.1':
+    resolution: {integrity: sha512-+KMKhGlKfnsNmiFoF8gldTDI4PznXH96uWWFwBQ3NeCQNefTkGzKd9OB9Q+Cy23fNaTx5qCJh0UkVv1cV32BIw==}
+
+  '@fontsource/yeseva-one@5.3.1':
+    resolution: {integrity: sha512-5jJKI3DefoqN04lPa2GrsdmqORHp2Q/CGyBk06zdThdqOIURTzFvVNn311WJX9BFFrI0NVEvSyYYfxhG7y3EVQ==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -1706,9 +1736,19 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
+  '@fontsource-variable/caveat@5.3.1': {}
+
+  '@fontsource-variable/nunito@5.3.1': {}
+
+  '@fontsource-variable/pixelify-sans@5.3.1': {}
+
   '@fontsource-variable/rubik@5.3.1': {}
 
   '@fontsource-variable/unbounded@5.3.1': {}
+
+  '@fontsource/russo-one@5.3.1': {}
+
+  '@fontsource/yeseva-one@5.3.1': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:

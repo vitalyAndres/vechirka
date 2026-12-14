@@ -1,4 +1,16 @@
 import { useMemo } from "react";
+import { useTheme } from "../lib/theme";
+import { ArcadeOverlay, ArcadeScene, NeonScene, OceanScene, SpaceScene, SpookyScene, SunflowerScene, WinterScene } from "./themes/scenes";
+
+const SCENES = {
+  neon: NeonScene,
+  ocean: OceanScene,
+  space: SpaceScene,
+  winter: WinterScene,
+  sunflower: SunflowerScene,
+  spooky: SpookyScene,
+  arcade: ArcadeScene,
+} as const;
 
 const BITS = ["🎈", "🎉", "✨", "⭐", "🎵", "🍕", "🥳", "💫", "🪩", "🍿", "🎲", "🛟"];
 
@@ -7,6 +19,22 @@ const BITS = ["🎈", "🎉", "✨", "⭐", "🎵", "🍕", "🥳", "💫", "�
  * dense — більше деталей (для ТВ), на телефоні легше.
  */
 export function Backdrop({ dense = false }: { dense?: boolean }) {
+  const theme = useTheme();
+  if (theme !== "party") {
+    const Scene = SCENES[theme];
+    return (
+      <>
+        <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-night" data-scene={theme}>
+          <Scene dense={dense} />
+        </div>
+        {theme === "arcade" && <ArcadeOverlay />}
+      </>
+    );
+  }
+  return <PartyScene dense={dense} />;
+}
+
+function PartyScene({ dense }: { dense: boolean }) {
   const bits = useMemo(
     () =>
       Array.from({ length: dense ? 16 : 7 }, (_, i) => ({

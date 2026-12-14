@@ -23,3 +23,4 @@ export * from "./pinball";
 export * from "./albatross";
 export * from "./junk";
 export * from "./wheel";
+export * from "./themes";

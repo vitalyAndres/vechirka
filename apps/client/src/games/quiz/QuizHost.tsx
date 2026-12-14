@@ -244,7 +244,7 @@ function Question({ g, players, byId }: { g: QuizPublic; players: PlayerView[]; 
               style={{ background: st.color }}
             >
               <span className="font-display text-5xl font-black opacity-70">{st.shape}</span>
-              <span className="font-display text-3xl font-black">{memoryHidden ? "❓" : o}</span>
+              <span className="font-display min-w-0 text-3xl font-black [overflow-wrap:anywhere] hyphens-auto">{memoryHidden ? "❓" : o}</span>
               {correct && <span className="ml-auto text-5xl">✅</span>}
               {pickers.length > 0 && (
                 <div className="absolute -bottom-5 left-6 flex -space-x-2">

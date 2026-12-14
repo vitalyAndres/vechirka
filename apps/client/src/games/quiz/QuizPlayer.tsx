@@ -139,11 +139,11 @@ function Answer({ g, q, priv, send }: { g: QuizPublic; q: QuizQuestionView; priv
               initial={{ scale: 0.6, rotate: -8 }}
               animate={{ scale: 1, rotate: 0 }}
               onClick={() => pick(i)}
-              className="sticker flex min-h-32 flex-col items-center justify-center gap-1 p-3 text-center font-black text-ink transition active:scale-95"
+              className="sticker flex min-h-32 min-w-0 flex-col items-center justify-center gap-1 p-3 text-center font-black text-ink transition active:scale-95"
               style={{ background: shuffled ? "#e8e1f5" : st.color }}
             >
               {!shuffled && <span className="text-3xl opacity-70">{st.shape}</span>}
-              {!hidden && <span className="text-lg leading-tight">{q.options[i]}</span>}
+              {!hidden && <span className="max-w-full text-lg leading-tight [overflow-wrap:anywhere] hyphens-auto">{q.options[i]}</span>}
             </motion.button>
           );
         })}
@@ -211,7 +211,7 @@ function Runaway({ q, pick }: { q: QuizQuestionView; pick: (i: number) => void }
             style={{ background: QUIZ_OPTION_STYLES[i].color }}
           >
             <span className="text-xl opacity-70">{QUIZ_OPTION_STYLES[i].shape}</span>
-            <span className="text-sm leading-tight">{o}</span>
+            <span className="max-w-full text-sm leading-tight [overflow-wrap:anywhere] hyphens-auto">{o}</span>
           </button>
         ))}
       </div>

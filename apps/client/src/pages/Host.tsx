@@ -24,6 +24,8 @@ import { ReactionLayer } from "../components/Reactions";
 import { AlbatrossLayer } from "../components/Albatross";
 import { setRoster } from "../lib/roast";
 import { loadEngines } from "../lib/speech";
+import { useHostThemeSync, useRoomTheme } from "../lib/theme";
+import { ThemeButton } from "../components/ThemeButton";
 
 /** Одна спроба створення на вкладку (захист від подвійного запуску ефектів у StrictMode). */
 let hostRoomPromise: Promise<Room> | null = null;
@@ -54,6 +56,8 @@ export default function Host() {
   const { state, status } = useRoom(room);
   useWakeLock(true);
   useBackgroundMusic();
+  useRoomTheme(state?.theme);
+  useHostThemeSync(room, state?.theme);
 
   const showToast = (text: string, ms = 3000) => {
     setToast(text);
@@ -137,6 +141,7 @@ export default function Host() {
               ⏹ Зупинити
             </button>
             <SoundUnlockHint />
+            <ThemeButton room={room} compact />
             <MusicButton />
             <VoiceButton />
             <MuteButton />
@@ -160,8 +165,9 @@ export default function Host() {
         <Logo size="md" />
         <div className="flex items-center gap-3">
           <SoundUnlockHint />
+          <ThemeButton room={room} />
           <MusicButton />
-            <VoiceButton />
+          <VoiceButton />
           <MuteButton />
         </div>
       </header>

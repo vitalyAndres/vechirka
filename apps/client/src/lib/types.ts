@@ -20,6 +20,8 @@ export interface PartyView {
   adult: boolean;
   /** Чи є увімкнені набори 18+ */
   adultAvailable: boolean;
+  /** Тема оформлення */
+  theme: string;
   players: Record<string, PlayerView>;
 }
 
