@@ -22,6 +22,7 @@ import {
   NIGHT_TRIALS,
   NIGHT_TRACK,
   type ManualPublic,
+  type TalePublic,
   type PPPublic,
   type TelPublic,
   type TanksPublic,
@@ -506,6 +507,36 @@ export function manualLine(g: ManualPublic, byId: Names): Line | null {
     }
     case "final":
       return { key: "final", text: "Інструкції написано! Перевіряти їх на практиці не радимо." };
+    default:
+      return null;
+  }
+}
+
+// ---------- «Склади казку» ----------
+
+export function taleLine(g: TalePublic, byId: Names): Line | null {
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: "Склади казку! Кожен дописує по реченню, але бачить лише попереднє. Що вийшло — дізнаємося, коли я урочисто прочитаю казки вголос.",
+      };
+    case "roundIntro":
+      return { key: `round-${g.round}`, text: `Раунд ${g.round}. Казок: ${g.stories.length}.${g.multiplier > 1 ? " Очки подвоюються!" : ""} Беріть пера!` };
+    case "write":
+      if (g.turn === 0) return { key: `write-${g.round}`, text: pick(["Жили-були… а далі пишете ви!", "Пишіть перше речення. Сміливо!"]) };
+      if (g.turn === g.totalTurns - 1) return { key: `last-${g.round}`, text: pick(["Останнє речення! Час для фіналу й моралі.", "Фінал! Закінчуйте казки — і не забудьте мораль."]) };
+      return null;
+    case "read":
+      return null; // Казку читає сам екран — речення за реченням
+    case "vote":
+      return { key: `vote-${g.round}`, text: "Який рядок найкращий? Голосуйте!" };
+    case "result": {
+      const best = [...new Set(g.results.filter((r) => r.best && r.author).map((r) => name(byId, r.author)))];
+      return { key: `result-${g.round}`, text: best.length ? `Золотий рядок! Автор — ${best.join(" і ")}.` : "Голосів немає. Казки ідеальні!" };
+    }
+    case "final":
+      return { key: "final", text: "Казці кінець, а хто слухав — молодець! Видавати цю збірку не радимо." };
     default:
       return null;
   }
