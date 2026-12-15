@@ -11,7 +11,29 @@ export interface GameInfo {
   /** false — гра показується в каталозі з позначкою «Скоро» */
   available: boolean;
   emoji: string;
+  /** Розділ каталогу в лобі */
+  category: GameCategoryId;
+  /** Нова гра — у лобі позначка «НОВЕ» */
+  fresh?: boolean;
 }
+
+export type GameCategoryId = "laugh" | "quiz" | "words" | "joystick";
+
+export interface GameCategory {
+  id: GameCategoryId;
+  emoji: string;
+  title: string;
+  /** Коротко, чим ці ігри схожі */
+  blurb: string;
+}
+
+/** Розділи каталогу ігор — у порядку показу в лобі */
+export const GAME_CATEGORIES: GameCategory[] = [
+  { id: "laugh", emoji: "😂", title: "Сміх і дотепність", blurb: "Пишіть, брешіть, вигадуйте — зал голосує" },
+  { id: "quiz", emoji: "🧠", title: "Вікторини", blurb: "Хто знає більше — і хто швидше тисне" },
+  { id: "words", emoji: "🎨", title: "Слова й малюнки", blurb: "Поясни, намалюй, вгадай" },
+  { id: "joystick", emoji: "🕹️", title: "Телефон-джойстик", blurb: "Цільтеся, кермуйте, штовхайтеся на ТВ" },
+];
 
 export const GAMES: GameInfo[] = [
   {
@@ -25,6 +47,7 @@ export const GAMES: GameInfo[] = [
     minutes: 15,
     available: true,
     emoji: "🤥",
+    category: "laugh",
   },
   {
     id: "duel",
@@ -37,6 +60,7 @@ export const GAMES: GameInfo[] = [
     minutes: 15,
     available: true,
     emoji: "🎤",
+    category: "laugh",
   },
   {
     id: "hockey",
@@ -49,6 +73,7 @@ export const GAMES: GameInfo[] = [
     minutes: 15,
     available: true,
     emoji: "🏒",
+    category: "joystick",
   },
   {
     id: "quiz",
@@ -61,6 +86,7 @@ export const GAMES: GameInfo[] = [
     minutes: 10,
     available: true,
     emoji: "⚡",
+    category: "quiz",
   },
   {
     id: "chapaev",
@@ -73,6 +99,7 @@ export const GAMES: GameInfo[] = [
     minutes: 15,
     available: true,
     emoji: "⚫",
+    category: "joystick",
   },
   {
     id: "alias",
@@ -85,6 +112,7 @@ export const GAMES: GameInfo[] = [
     minutes: 6,
     available: true,
     emoji: "🦘",
+    category: "words",
   },
   {
     id: "closer",
@@ -97,6 +125,7 @@ export const GAMES: GameInfo[] = [
     minutes: 8,
     available: true,
     emoji: "🎯",
+    category: "quiz",
   },
   {
     id: "wisdom",
@@ -109,6 +138,7 @@ export const GAMES: GameInfo[] = [
     minutes: 10,
     available: true,
     emoji: "🦛",
+    category: "laugh",
   },
   {
     id: "golf",
@@ -121,6 +151,7 @@ export const GAMES: GameInfo[] = [
     minutes: 12,
     available: true,
     emoji: "⛳",
+    category: "joystick",
   },
   {
     id: "rap",
@@ -133,6 +164,7 @@ export const GAMES: GameInfo[] = [
     minutes: 15,
     available: true,
     emoji: "🎙️",
+    category: "laugh",
   },
   {
     id: "emoji",
@@ -145,6 +177,7 @@ export const GAMES: GameInfo[] = [
     minutes: 12,
     available: true,
     emoji: "🎬",
+    category: "words",
   },
   {
     id: "manual",
@@ -157,6 +190,7 @@ export const GAMES: GameInfo[] = [
     minutes: 12,
     available: true,
     emoji: "📜",
+    category: "laugh",
   },
   {
     id: "tale",
@@ -169,6 +203,8 @@ export const GAMES: GameInfo[] = [
     minutes: 12,
     available: true,
     emoji: "📖",
+    category: "laugh",
+    fresh: true,
   },
   {
     id: "ad",
@@ -181,6 +217,8 @@ export const GAMES: GameInfo[] = [
     minutes: 12,
     available: true,
     emoji: "📺",
+    category: "laugh",
+    fresh: true,
   },
   {
     id: "words",
@@ -193,6 +231,7 @@ export const GAMES: GameInfo[] = [
     minutes: 8,
     available: true,
     emoji: "🏁",
+    category: "words",
   },
   {
     id: "night",
@@ -205,6 +244,7 @@ export const GAMES: GameInfo[] = [
     minutes: 15,
     available: true,
     emoji: "🐓",
+    category: "quiz",
   },
   {
     id: "sea",
@@ -217,6 +257,7 @@ export const GAMES: GameInfo[] = [
     minutes: 12,
     available: true,
     emoji: "🚢",
+    category: "joystick",
   },
   {
     id: "powerpointer",
@@ -229,6 +270,7 @@ export const GAMES: GameInfo[] = [
     minutes: 20,
     available: true,
     emoji: "📊",
+    category: "laugh",
   },
   {
     id: "telephone",
@@ -241,6 +283,7 @@ export const GAMES: GameInfo[] = [
     minutes: 15,
     available: true,
     emoji: "📞",
+    category: "words",
   },
   {
     id: "tanks",
@@ -253,6 +296,7 @@ export const GAMES: GameInfo[] = [
     minutes: 6,
     available: true,
     emoji: "🪖",
+    category: "joystick",
   },
   {
     id: "pinball",
@@ -265,6 +309,7 @@ export const GAMES: GameInfo[] = [
     minutes: 5,
     available: true,
     emoji: "🕹️",
+    category: "joystick",
   },
   {
     id: "junk",
@@ -277,6 +322,7 @@ export const GAMES: GameInfo[] = [
     minutes: 20,
     available: true,
     emoji: "🏗️",
+    category: "joystick",
   },
   {
     id: "wheel",
@@ -289,6 +335,8 @@ export const GAMES: GameInfo[] = [
     minutes: 20,
     available: true,
     emoji: "🎡",
+    category: "quiz",
+    fresh: true,
   },
 ];
 
