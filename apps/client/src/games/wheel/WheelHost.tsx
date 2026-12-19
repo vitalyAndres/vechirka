@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import { WHEEL_ALPHABET, WHEEL_POINTS, WHEEL_SECTORS, type WheelPublic } from "@vechirka/shared";
+import { WHEEL_ALPHABET, WHEEL_POINTS, WHEEL_SECTORS, isWheelLetter, type WheelPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import type { PlayerView } from "../../lib/types";
@@ -117,10 +117,27 @@ function Play({ g, players, byId }: { g: WheelPublic; players: PlayerView[]; byI
         )}
         {r && (
           <motion.div key={r.number} initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="sticker bg-night-2 px-6 py-4">
-            <div className="text-sm font-black tracking-wider text-cream/50 uppercase">Загадка</div>
-            <div className="text-3xl font-bold" data-testid="clue">
-              {r.clue}
-            </div>
+            {r.clue !== null ? (
+              <>
+                <div className="text-sm font-black tracking-wider text-cream/50 uppercase">Загадка</div>
+                <div className="text-3xl font-bold" data-testid="clue">
+                  {r.clue}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="text-sm font-black tracking-wider text-cream/50 uppercase">🙈 Без загадки</div>
+                <div className="text-3xl font-bold" data-testid="no-clue">
+                  Лише тема «{r.category}» і клітинки.
+                  {r.gift && (
+                    <>
+                      {" "}
+                      Ведучий дарує літеру <span className="sticker-sm bg-sun px-2 text-ink">{r.gift}</span>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
           </motion.div>
         )}
         <div className="py-2">
@@ -207,7 +224,10 @@ function Status({ g, byId }: { g: WheelPublic; byId: Map<string, PlayerView> }) 
       return (
         <Card className="bg-sun text-ink">
           <div className="font-display text-6xl font-black">Раунд {g.round?.number}</div>
-          <div className="text-2xl font-bold">Букв у слові: {g.board.filter((c) => c === null).length}. Хто розгадає?</div>
+          <div className="text-2xl font-bold">
+            Букв у слові: {g.board.filter((c) => c === null || isWheelLetter(c)).length}
+            {g.round?.gift ? `, одну вже подаровано` : ""}. Хто розгадає?
+          </div>
         </Card>
       );
     case "spin":

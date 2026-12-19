@@ -7,6 +7,8 @@ export interface PlayerView {
   connected: boolean;
   score: number;
   joinedAt: number;
+  /** Бот з лобі */
+  bot?: boolean;
 }
 
 export interface PartyView {
@@ -22,6 +24,8 @@ export interface PartyView {
   adultAvailable: boolean;
   /** Тема оформлення */
   theme: string;
+  /** Режим обраної гри */
+  gameMode?: string;
   players: Record<string, PlayerView>;
 }
 

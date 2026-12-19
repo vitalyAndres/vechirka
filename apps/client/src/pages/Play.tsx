@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Room } from "@colyseus/sdk";
 import { motion } from "framer-motion";
-import { AVATARS, Msg, ServerMsg, getGame, THEMES } from "@vechirka/shared";
+import { AVATARS, MAX_PLAYERS, Msg, ServerMsg, getGame, THEMES } from "@vechirka/shared";
 import { client, joinErrorText } from "../lib/colyseus";
 import { getPlayerId, playerSession } from "../lib/storage";
 import { takePendingRoom } from "../lib/session";
@@ -12,7 +12,7 @@ import { sortedPlayers } from "../lib/types";
 import { Avatar } from "../components/Avatar";
 import { ConnectionBanner, Toast } from "../components/Banner";
 import { startBlocker } from "../components/GameCard";
-import { GameCatalog, GameTile } from "../components/GamePicker";
+import { GameCatalog, GameTile, ModePicker } from "../components/GamePicker";
 import { Buoy } from "../components/Logo";
 import { Backdrop } from "../components/Backdrop";
 import { ReactionBar } from "../components/Reactions";
@@ -211,8 +211,29 @@ export default function Play() {
                   room!.send(Msg.SelectGame, id);
                 }}
               />
+              {game?.modes && game.modes.length > 1 && (
+                <section className="card p-3">
+                  <ModePicker game={game} mode={state.gameMode} size="phone" onPick={(id) => {
+                buzz(15);
+                room!.send(Msg.SetMode, id);
+              }} />
+                </section>
+              )}
               <section className="card flex flex-col gap-3 p-3">
                 <span className="text-center text-xs font-black tracking-wider text-cream/60 uppercase">⚙️ Налаштування вечірки</span>
+                {players.length < MAX_PLAYERS && (
+                  <button
+                    type="button"
+                    data-testid="add-bot"
+                    onClick={() => {
+                      buzz(15);
+                      room!.send(Msg.AddBot);
+                    }}
+                    className="sticker-sm bg-night-2 py-2 text-sm font-black text-cream/80"
+                  >
+                    🤖 Додати бота{players.some((p) => p.bot) ? ` (уже ${players.filter((p) => p.bot).length})` : ""}
+                  </button>
+                )}
                 {state.adultAvailable && (
                   <button
                     type="button"
@@ -262,6 +283,7 @@ export default function Play() {
                   <span className="text-center text-xs font-black tracking-wider text-cream/60 uppercase">Зараз гратимемо</span>
                   <GameTile game={game} count={players.length} selected={false} size="phone" />
                   <p className="text-center text-sm leading-snug text-cream/70">{game.description}</p>
+                  <ModePicker game={game} mode={state.gameMode} size="phone" />
                 </>
               )}
               <p className="sticker-sm bg-night-2 px-4 py-3 text-center text-cream/70">

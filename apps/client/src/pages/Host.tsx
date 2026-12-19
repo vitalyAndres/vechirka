@@ -16,7 +16,7 @@ import { Avatar } from "../components/Avatar";
 import { Backdrop } from "../components/Backdrop";
 import { ConnectionBanner, Toast } from "../components/Banner";
 import { startBlocker } from "../components/GameCard";
-import { GameCatalog, gameColor } from "../components/GamePicker";
+import { GameCatalog, ModePicker, gameColor } from "../components/GamePicker";
 import { MuteButton } from "../components/MuteButton";
 import { MusicButton } from "../components/MusicButton";
 import { useBackgroundMusic } from "../lib/music";
@@ -177,7 +177,11 @@ export default function Host() {
         <JoinPanel code={state.code} />
 
         <div className="flex min-w-0 flex-col gap-6">
-          <PartyRow players={players} onKick={(p) => confirm(`Прибрати ${p.name} з кімнати?`) && room.send(Msg.Kick, p.id)} />
+          <PartyRow
+            players={players}
+            onKick={(p) => (p.bot || confirm(`Прибрати ${p.name} з кімнати?`)) && room.send(Msg.Kick, p.id)}
+            onAddBot={() => room.send(Msg.AddBot)}
+          />
 
           <section className="flex flex-col gap-4">
             <h2 className="font-display text-3xl font-black">
@@ -191,7 +195,15 @@ export default function Host() {
             />
           </section>
 
-          <SelectedBill game={game} count={players.length} adult={state.adult} blocker={startBlocker(game, players.length)} onStart={() => room.send(Msg.StartGame)} />
+          <SelectedBill
+            game={game}
+            count={players.length}
+            adult={state.adult}
+            mode={state.gameMode}
+            onMode={(id) => room.send(Msg.SetMode, id)}
+            blocker={startBlocker(game, players.length)}
+            onStart={() => room.send(Msg.StartGame)}
+          />
         </div>
       </div>
       <TipsTicker />
@@ -252,7 +264,7 @@ const MOODS = [
   { at: MAX_PLAYERS, text: "Повний угар 🚀" },
 ];
 
-function PartyRow({ players, onKick }: { players: PlayerView[]; onKick: (p: PlayerView) => void }) {
+function PartyRow({ players, onKick, onAddBot }: { players: PlayerView[]; onKick: (p: PlayerView) => void; onAddBot: () => void }) {
   const mood = [...MOODS].reverse().find((m) => players.length >= m.at)!;
   const fill = players.length / MAX_PLAYERS;
   return (
@@ -263,6 +275,11 @@ function PartyRow({ players, onKick }: { players: PlayerView[]; onKick: (p: Play
           <span className="text-cream/40">/{MAX_PLAYERS}</span>
         </h2>
         <WaitingLine count={players.length} />
+        {players.length < MAX_PLAYERS && (
+          <button type="button" className="sticker-sm bg-night-3 px-3 py-1 text-sm font-black hover:bg-mint hover:text-ink" onClick={onAddBot} data-testid="add-bot">
+            🤖 Додати бота
+          </button>
+        )}
         <div className="flex min-w-[240px] flex-1 items-center gap-3" title="Настрій вечірки">
           <div className="relative h-5 flex-1 overflow-hidden rounded-full border-[3px] border-ink bg-night-3">
             <motion.div
@@ -291,6 +308,11 @@ function PartyRow({ players, onKick }: { players: PlayerView[]; onKick: (p: Play
                     <span className="animate-bob text-3xl">❔</span>
                     <span className="text-xs font-bold">Чекаємо…</span>
                   </>
+                ) : i === players.length + 1 ? (
+                  <button type="button" className="flex flex-col items-center gap-1 text-cream/35 hover:text-mint" onClick={onAddBot} title="Додати бота">
+                    <span className="text-2xl">🤖</span>
+                    <span className="text-xs font-bold">+ бот</span>
+                  </button>
                 ) : (
                   <span className="text-2xl">·</span>
                 )}
@@ -315,6 +337,11 @@ function PlayerSticker({ p, tilt, onKick }: { p: PlayerView; tilt: number; onKic
     >
       <Avatar avatar={p.avatar} size={56} vip={p.isVip} offline={!p.connected} bob seed={p.joinedAt} />
       <div className="font-display w-full truncate text-center text-sm font-black">{p.name}</div>
+      {p.bot && (
+        <span className="absolute -top-2 -left-2 rounded-full border-2 border-ink bg-mint px-1.5 text-sm" title="Бот">
+          🤖
+        </span>
+      )}
       {p.isVip && <span className="absolute -bottom-3 rounded-full border-2 border-ink bg-sun px-2 text-xs font-black text-ink">VIP</span>}
       <button
         className="sticker-sm absolute -top-3 -right-3 hidden h-8 w-8 items-center justify-center bg-buoy font-black text-white group-hover:flex"
@@ -365,7 +392,23 @@ function AdultSwitch({ on, onChange }: { on: boolean; onChange: (v: boolean) => 
 }
 
 /** Афіша обраної гри: опис, склад і кнопка старту — завжди перед очима внизу */
-function SelectedBill({ game, count, adult, blocker, onStart }: { game: GameInfo | undefined; count: number; adult: boolean; blocker: string | null; onStart: () => void }) {
+function SelectedBill({
+  game,
+  count,
+  adult,
+  mode,
+  onMode,
+  blocker,
+  onStart,
+}: {
+  game: GameInfo | undefined;
+  count: number;
+  adult: boolean;
+  mode: string | undefined;
+  onMode: (id: string) => void;
+  blocker: string | null;
+  onStart: () => void;
+}) {
   if (!game) return null;
   const cat = GAME_CATEGORIES.find((c) => c.id === game.category);
   const color = gameColor(game);
@@ -405,6 +448,11 @@ function SelectedBill({ game, count, adult, blocker, onStart }: { game: GameInfo
             </div>
             <div className="font-display mt-1 text-3xl leading-tight font-black">{game.title}</div>
             <p className="line-clamp-2 text-base leading-snug text-cream/75">{game.description}</p>
+            {game.modes && game.modes.length > 1 && (
+              <div className="mt-2">
+                <ModePicker game={game} mode={mode} onPick={onMode} />
+              </div>
+            )}
           </div>
           <div className="relative flex shrink-0 flex-col items-end gap-2">
             {blocker ? (

@@ -322,3 +322,22 @@ test("фінальний раунд: ставки вдвічі", () => {
   assert.equal(f.pub.roundPts[a], 600 * n);
   game.dispose();
 });
+
+test("режим «Без загадки»: загадку не показуємо, зате ведучий дарує одну літеру", () => {
+  const f = fakeContext<WheelPublic, never>(["Оля", "Петро"]);
+  const game = new WheelGame({ ...f.ctx, mode: "blind" });
+  game.start();
+  f.until("roundIntro");
+  const r = f.pub.round!;
+  assert.equal(r.clue, null);
+  const word = (game as unknown as { word: string[] }).word;
+  assert.ok(r.gift && word.includes(r.gift), "подарована літера є в слові");
+  assert.ok(f.pub.used.includes(r.gift!));
+  word.forEach((ch, i) => assert.equal(f.pub.board[i] !== null, !isWheelLetter(ch) || ch === r.gift));
+  // Звичайний режим — загадка є, подарунка немає
+  const g = fakeContext<WheelPublic, never>(["Оля", "Петро"]);
+  new WheelGame(g.ctx).start();
+  g.until("roundIntro");
+  assert.ok(g.pub.round!.clue);
+  assert.equal(g.pub.round!.gift, null);
+});

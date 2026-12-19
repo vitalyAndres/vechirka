@@ -9,6 +9,8 @@ export const Player = schema(
     connected: t.boolean(),
     score: t.number(),
     joinedAt: t.number(),
+    /** Бот, доданий у лобі: грає сам, без телефона */
+    bot: t.boolean(),
   },
   "Player",
 );
@@ -29,6 +31,8 @@ export const PartyState = schema(
     adultAvailable: t.boolean(),
     /** Тема оформлення (ThemeId) */
     theme: t.string(),
+    /** Режим обраної гри (id з GameInfo.modes) */
+    gameMode: t.string(),
     players: t.map(Player),
   },
   "PartyState",

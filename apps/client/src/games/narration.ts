@@ -955,7 +955,7 @@ export function wheelLine(g: WheelPublic, byId: Names): Line | null {
       if (!r) return null;
       return {
         key: `round-${r.number}`,
-        text: `${r.mult > 1 ? "Фінальний раунд! Усі ставки вдвічі." : `Раунд ${r.number}.`} Тема — ${r.category.toLowerCase()}. ${r.clue}.`,
+        text: `${r.mult > 1 ? "Фінальний раунд! Усі ставки вдвічі." : `Раунд ${r.number}.`} Тема — ${r.category.toLowerCase()}. ${r.clue !== null ? `${r.clue}.` : `Загадки не буде, лише клітинки.${r.gift ? ` Дарую вам літеру ${r.gift}.` : ""}`}`,
       };
     case "spin":
       return { key: `spin-${k}-${g.turn}`, text: pick([`${who}, крути барабан!`, `Крутить ${who}.`, `${who}, твій хід.`]) };

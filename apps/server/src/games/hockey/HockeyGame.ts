@@ -15,7 +15,7 @@ import {
   type HockeyStats,
 } from "@vechirka/shared";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
-import { Rink } from "./physics.ts";
+import { HOME, Rink } from "./physics.ts";
 
 /** Тривалості, мс */
 export const HOCKEY_TIMING = {
@@ -189,6 +189,7 @@ export class HockeyGame implements GameInstance {
     if (!this.match) return;
     const active = this.phase === "play";
     const frozen = this.phase === "paused" || this.phase === "final";
+    if (!frozen) this.driveBots(now);
     const scored = frozen ? null : this.rink.step(dt, now, active);
 
     const { puck: b, paddles } = this.rink;
@@ -310,6 +311,59 @@ export class HockeyGame implements GameInstance {
   }
 
   // ---------- Службове ----------
+
+  /** Боти з лобі: б'ють шайбу в бік чужих воріт, коли вона на їхній половині, інакше стережуть свої */
+  private botAim: Record<HockeySide, { x: number; y: number; at: number } | null> = { left: null, right: null };
+  private botCharge: Record<HockeySide, boolean> = { left: false, right: false };
+  private driveBots(now: number) {
+    const m = this.match;
+    if (!m) return;
+    for (const side of ["left", "right"] as const) {
+      const id = side === "left" ? m.left : m.right;
+      if (!this.ctx.players().find((p) => p.id === id)?.bot) continue;
+      const prev = this.botAim[side];
+      // Реакція з затримкою: ціль оновлюється кожні ~0,15 с
+      if (!prev || now - prev.at > 130 + this.ctx.random() * 60) {
+        const { puck } = this.rink;
+        const sign = side === "left" ? 1 : -1;
+        const home = HOME[side];
+        const mine = side === "left" ? puck.x < RINK.w / 2 + 40 : puck.x > RINK.w / 2 - 40;
+        let x: number;
+        let y: number;
+        const p = this.rink.paddles[side];
+        const wall = RINK.paddleR + RINK.puckR + 30;
+        const atBoards = puck.x < wall || puck.x > RINK.w - wall || puck.y < wall || puck.y > RINK.h - wall;
+        if (mine && atBoards) {
+          // Шайба біля борту: відходимо до центру й б'ємо з розгону, щоб вона відскочила від борту
+          const cx = RINK.w / 2 - puck.x;
+          const cy = RINK.h / 2 - puck.y;
+          const cl = Math.hypot(cx, cy) || 1;
+          const dist = Math.hypot(p.x - puck.x, p.y - puck.y);
+          if (dist < 90) this.botCharge[side] = false;
+          else if (dist > 230) this.botCharge[side] = true;
+          x = this.botCharge[side] ? puck.x : puck.x + (cx / cl) * 260;
+          y = this.botCharge[side] ? puck.y : puck.y + (cy / cl) * 260;
+        } else if (mine) {
+          // Заходимо за шайбу з боку своїх воріт і штовхаємо її до чужих
+          const gx = side === "left" ? RINK.w : 0;
+          const gy = RINK.h / 2 + (this.ctx.random() - 0.5) * RINK.goal * 0.8;
+          const len = Math.hypot(gx - puck.x, gy - puck.y) || 1;
+          const dx = (gx - puck.x) / len;
+          const dy = (gy - puck.y) / len;
+          const behind = { x: puck.x - dx * (RINK.paddleR + RINK.puckR + 10), y: puck.y - dy * (RINK.paddleR + RINK.puckR + 10) };
+          const ready = Math.hypot(p.x - behind.x, p.y - behind.y) < 50 || (puck.x - p.x) * sign > 0;
+          x = ready ? puck.x + dx * 60 : behind.x;
+          y = ready ? puck.y + dy * 60 : behind.y;
+        } else {
+          x = home.x + sign * 70;
+          y = RINK.h / 2 + Math.max(-220, Math.min(220, puck.y - RINK.h / 2));
+        }
+        this.botAim[side] = { x: x + (this.ctx.random() - 0.5) * 30, y: y + (this.ctx.random() - 0.5) * 30, at: now };
+      }
+      const t = this.botAim[side]!;
+      this.rink.inputs[side] = { mode: "pos", x: Math.min(RINK.w, Math.max(0, t.x)), y: Math.min(RINK.h, Math.max(0, t.y)), at: now };
+    }
+  }
 
   private sideOf(playerId: string): HockeySide | null {
     if (!this.match) return null;

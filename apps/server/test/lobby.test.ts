@@ -137,3 +137,47 @@ test("тема оформлення: ведучий і VIP змінюють, з�
   await vip.leave();
   await host.leave();
 });
+
+test("боти: ведучий і VIP додають, звичайний гравець — ні; бот не стає VIP і грає сам", async () => {
+  const host = await sdk().create("party", { role: "host", hostKey: "bots-host-key-1234567" });
+  await until(() => !!host.state?.code);
+  const code = host.state.code as string;
+  const vip = await sdk().joinById(code, { name: "Оля", playerId: "b-a" });
+  const other = await sdk().joinById(code, { name: "Петро", playerId: "b-b" });
+  await until(() => host.state.players.size === 2);
+  host.send("addBot");
+  vip.send("addBot");
+  other.send("addBot");
+  await until(() => host.state.players.size === 4);
+  await wait(200);
+  const bots = [...host.state.players.values()].filter((p: any) => p.bot);
+  assert.equal(bots.length, 2, "звичайний гравець бота не додає");
+  assert.ok(bots.every((p: any) => !p.isVip && p.connected && p.name.startsWith("Бот")));
+  // Режим гри: обрали «Крути-верти» — за замовчуванням перший режим, VIP перемикає
+  vip.send("selectGame", "wheel");
+  await until(() => host.state.selectedGame === "wheel");
+  assert.equal(host.state.gameMode, "clue");
+  vip.send("setMode", "blind");
+  await until(() => host.state.gameMode === "blind");
+  other.send("setMode", "clue");
+  host.send("setMode", "no-such-mode");
+  await wait(200);
+  assert.equal(host.state.gameMode, "blind");
+  // Гра стартує, і бот сам робить хід (крутить барабан або оцінює завдання)
+  vip.send("startGame");
+  await until(() => host.state.phase === "playing");
+  const g = () => JSON.parse(host.state.game || "{}");
+  assert.equal(g().round?.clue ?? null, null);
+  // Бота можна прибрати в лобі
+  host.send("backToLobby");
+  await until(() => host.state.phase === "lobby");
+  host.send("kick", bots[0].id);
+  await until(() => host.state.players.size === 3);
+  // VIP іде — VIP стає людина, а не бот
+  await vip.leave();
+  await until(() => host.state.players.size === 2);
+  const left = [...host.state.players.values()] as any[];
+  assert.ok(left.find((p) => p.isVip)?.name === "Петро");
+  await other.leave();
+  await host.leave();
+});

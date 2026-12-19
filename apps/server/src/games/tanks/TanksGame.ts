@@ -94,6 +94,8 @@ export class TanksGame implements GameInstance {
       .map((b, i) => ({ id: `bot:${i}`, name: b.name, emoji: b.emoji }));
     // Різна вправність: хтось снайпер, хтось — ходяча катастрофа
     this.brains = this.bots.map((b, i) => new TankBot(b.id, () => this.ctx.random(), [0.75, 0.45, 0.9, 0.6][i % 4]));
+    // Боти з лобі — повноцінні гравці, але їздять тим самим ШІ, що й танки-статисти
+    for (const p of this.ctx.players()) if (p.bot) this.brains.push(new TankBot(p.id, () => this.ctx.random(), 0.55 + this.ctx.random() * 0.3));
     this.tankIds = [...this.ids, ...this.bots.map((b) => b.id)];
     for (const id of this.tankIds) this.wins.set(id, 0);
     ({ cols: this.cols, rows: this.rows } = mazeSize(this.tankIds.length));

@@ -5,6 +5,8 @@ export interface GamePlayer {
   name: string;
   avatar: number;
   connected: boolean;
+  /** Бот з лобі: ходить сам (через мізки в bots/ або вбудований ШІ гри) */
+  bot?: boolean;
 }
 
 /** Що платформа надає грі. Гра не знає про Colyseus — це спрощує тести. */
@@ -29,6 +31,8 @@ export interface GameContext<Pub, Priv> {
   content<T>(): { id: string; data: T }[];
   /** Чи ввімкнено режим 18+ (для вбудованого контенту ігор без бази) */
   adult?: boolean;
+  /** Режим гри, обраний у лобі (id з GameInfo.modes); "" — у гри немає режимів */
+  mode?: string;
 }
 
 export interface GameInstance {

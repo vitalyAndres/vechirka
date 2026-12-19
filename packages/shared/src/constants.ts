@@ -33,6 +33,10 @@ export const Msg = {
   /** Увімкнути/вимкнути контент 18+ (ведучий або VIP, у лобі) */
   SetAdult: "setAdult",
   SetTheme: "setTheme",
+  /** Режим обраної гри (id з GameInfo.modes; ведучий або VIP, у лобі) */
+  SetMode: "setMode",
+  /** Додати бота в лобі (ведучий або VIP) */
+  AddBot: "addBot",
 } as const;
 
 /** Реакції, які гравці можуть надсилати на великий екран */

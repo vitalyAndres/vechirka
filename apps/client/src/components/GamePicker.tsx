@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { GAMES, GAME_CATEGORIES, type GameCategoryId, type GameInfo } from "@vechirka/shared";
+import { GAMES, GAME_CATEGORIES, resolveMode, type GameCategoryId, type GameInfo } from "@vechirka/shared";
 import { sfx } from "../lib/sfx";
 import { plural } from "./GameCard";
 
@@ -237,6 +237,51 @@ export function GameCatalog({
         ))}
       </AnimatePresence>
       {!cats.length && <div className="py-8 text-center font-bold text-cream/50">Для такої компанії тут нічого немає — гляньте інші розділи 🙂</div>}
+    </div>
+  );
+}
+
+/** Вибір режиму гри (якщо в гри їх кілька): ведучий і VIP перемикають, решта бачить обраний */
+export function ModePicker({
+  game,
+  mode,
+  onPick,
+  size = "tv",
+}: {
+  game: GameInfo;
+  mode: string | undefined;
+  onPick?: (id: string) => void;
+  size?: "tv" | "phone";
+}) {
+  const modes = game.modes ?? [];
+  if (modes.length < 2) return null;
+  const current = resolveMode(game, mode);
+  const active = modes.find((m) => m.id === current)!;
+  const tv = size === "tv";
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="mode-picker">
+      <div className={`flex flex-wrap gap-2 ${tv ? "" : "justify-center"}`} role="radiogroup" aria-label="Режим гри">
+        {modes.map((m) => {
+          const on = m.id === current;
+          return (
+            <button
+              key={m.id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              disabled={!onPick}
+              data-testid={`mode-${m.id}`}
+              onClick={() => onPick?.(m.id)}
+              className={`rounded-full border-[3px] border-ink font-black transition-transform ${tv ? "px-3 py-1 text-sm" : "px-3 py-1.5 text-sm"} ${
+                on ? "scale-105 bg-sun text-ink" : "bg-night-3 text-cream/70"
+              } ${onPick ? "cursor-pointer active:scale-95" : "cursor-default"}`}
+            >
+              {m.emoji} {m.title}
+            </button>
+          );
+        })}
+      </div>
+      <span className={`text-sm leading-snug text-cream/70 ${tv ? "" : "text-center"}`}>{active.text}</span>
     </div>
   );
 }

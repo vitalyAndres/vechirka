@@ -506,8 +506,10 @@ export class PinballGame implements GameInstance {
   private driveGhosts(now: number) {
     const table = this.table!;
     const ai = PB_GHOST_AI;
+    // Боти з лобі тиснуть фліпери так само, як привиди вибулих гравців
+    const bots = new Set(this.ctx.players().filter((p) => p.bot).map((p) => this.ids.indexOf(p.id)));
     table.flippers.forEach((f, i) => {
-      if (!this.ghosts[f.sector]) return;
+      if (!this.ghosts[f.sector] && !bots.has(f.sector)) return;
       const side = f.dir === 1 ? "l" : "r";
       const hand = this.hands.get(i) ?? { decided: null, pressAt: 0, releaseAt: 0 };
       this.hands.set(i, hand);

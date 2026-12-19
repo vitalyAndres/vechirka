@@ -36,7 +36,7 @@ export function WheelPlayer({ room, state, players, me }: PlayerGameProps) {
             </span>
             <span className="sticker-sm bg-night-2 px-3 py-1 font-black text-sun">💰 {g.roundPts[me.id] ?? 0}</span>
           </div>
-          <div className="text-center text-sm font-bold text-cream/80">{g.round.clue}</div>
+          <div className="text-center text-sm font-bold text-cream/80">{g.round.clue ?? `🙈 Без загадки${g.round.gift ? ` · подарована літера ${g.round.gift}` : ""}`}</div>
           {g.phase !== "lantern" || !mine ? <Board board={g.board} max={350} /> : null}
         </div>
       )}

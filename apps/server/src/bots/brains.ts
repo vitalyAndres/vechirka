@@ -1,0 +1,705 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  AD_MASCOTS,
+  AD_MUSIC,
+  AD_VOICES,
+  ALIAS_MODE_ORDER,
+  EMOJI_PALETTE,
+  GOLF,
+  GOLF_COURSES,
+  NIGHT_CANDLE_TARGET,
+  NIGHT_KEYS,
+  NIGHT_MIRROR_SYMBOLS,
+  NIGHT_PATHS,
+  NIGHT_SPIDER_GRID,
+  TEL_H,
+  TEL_W,
+  WHEEL_ALPHABET,
+  jkPrepare,
+  wordsAdjacent,
+} from "@vechirka/shared";
+import { commonWords } from "../games/words/dictionary.ts";
+import { maskTitle } from "../games/emoji/EmojiGame.ts";
+import { EMOJI_TITLES, EMOJI_TITLES_ADULT } from "../games/emoji/content.ts";
+import {
+  BOT_AWARDS,
+  BOT_COMMENTS,
+  BOT_DESCRIBE,
+  BOT_FILLS,
+  BOT_FINE,
+  BOT_GUESSES,
+  BOT_LIES,
+  BOT_QUIPS,
+  BOT_RAP_WORDS,
+  BOT_SLOGANS,
+  BOT_STEPS,
+  BOT_TALE,
+  BOT_WISDOM,
+} from "./texts.ts";
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+/** Пам'ять бота в межах гри; wait — через скільки мс подивитися знову */
+export interface BotMem {
+  wait?: number;
+  [key: string]: any;
+}
+
+export interface BotView {
+  me: string;
+  /** Публічний стан гри — як на телефоні */
+  pub: any;
+  /** Приватний стан бота (або null, поки гра нічого не надіслала) */
+  priv: any;
+  players: { id: string; name: string; bot: boolean }[];
+  now: number;
+  rnd: () => number;
+  adult: boolean;
+  mem: BotMem;
+}
+
+/** Мізки бота для однієї гри: дивиться на стан і повертає дію (або null — нічого не робити) */
+export type Brain = (v: BotView) => unknown;
+
+const pick = <T>(v: BotView, arr: readonly T[]): T | undefined => (arr.length ? arr[Math.floor(v.rnd() * arr.length)] : undefined);
+const others = (v: BotView) => v.players.filter((p) => p.id !== v.me);
+const lowerFirst = (s: string) => s.charAt(0).toLocaleLowerCase("uk") + s.slice(1);
+const upperFirst = (s: string) => s.charAt(0).toLocaleUpperCase("uk") + s.slice(1);
+
+/**
+ * «Подумав» достатньо: бот відповідає не миттєво, а в якийсь момент між lo і hi частками таймера фази
+ * (свій момент для кожного бота й кожної фази). Без таймера — за секунду-дві.
+ */
+function ready(v: BotView, lo = 0.1, hi = 0.35): boolean {
+  const t = v.pub.timer as { endsAt: number; duration: number } | null;
+  const key = `${v.pub.phase}|${t?.endsAt ?? ""}`;
+  if (v.mem.readyKey !== key) {
+    v.mem.readyKey = key;
+    v.mem.readyAt = t ? t.endsAt - t.duration + t.duration * (lo + v.rnd() * (hi - lo)) : v.now + 800 + v.rnd() * 1500;
+  }
+  return v.now >= v.mem.readyAt;
+}
+
+/** Один раз на ключ (наприклад, лайк на кожен ланцюжок) */
+function once(v: BotView, key: string): boolean {
+  const seen: Set<string> = (v.mem.once ??= new Set<string>());
+  if (seen.has(key)) return false;
+  seen.add(key);
+  return true;
+}
+
+// ---------- Словник для «Слів» і «Еліаса» ----------
+
+let wordList: string[] | null = null;
+function allWords(): string[] {
+  if (wordList) return wordList;
+  const file = join(dirname(fileURLToPath(import.meta.url)), "../../assets/uk-common-words.txt");
+  wordList = readFileSync(file, "utf8")
+    .split("\n")
+    .map((l) => l.trim().toLocaleLowerCase("uk"))
+    .filter((l) => l && !l.startsWith("#"));
+  return wordList;
+}
+
+/** Усі слова в сітці «Слів» разом зі шляхами клітинок */
+function gridWords(grid: string[]): { word: string; cells: number[] }[] {
+  const size = Math.round(Math.sqrt(grid.length));
+  const dict = commonWords();
+  const out = new Map<string, number[]>();
+  const used = new Array(grid.length).fill(false);
+  const path: number[] = [];
+  const dfs = (i: number, prefix: string) => {
+    const s = prefix + grid[i].toLocaleLowerCase("uk");
+    if (!dict.hasPrefix(s)) return;
+    used[i] = true;
+    path.push(i);
+    if (s.length >= 3 && dict.has(s) && !out.has(s)) out.set(s, [...path]);
+    for (let j = 0; j < grid.length; j++) if (!used[j] && wordsAdjacent(i, j, size)) dfs(j, s);
+    path.pop();
+    used[i] = false;
+  };
+  for (let i = 0; i < grid.length; i++) dfs(i, "");
+  return [...out].map(([word, cells]) => ({ word, cells }));
+}
+
+// ---------- Малюнок для «Зіпсованого телефона» ----------
+
+/** Каракуля: коло-голова, очі, усмішка і пара рисок — «я художник, я так бачу» */
+function doodle(v: BotView) {
+  const cx = 300 + v.rnd() * 400;
+  const cy = 250 + v.rnd() * 250;
+  const r = 90 + v.rnd() * 80;
+  const ring = (rx: number, ry: number, x: number, y: number, from = 0, to = Math.PI * 2) => {
+    const p: number[] = [];
+    for (let k = 0; k <= 24; k++) {
+      const a = from + ((to - from) * k) / 24;
+      p.push(Math.round(x + Math.cos(a) * rx), Math.round(y + Math.sin(a) * ry));
+    }
+    return p;
+  };
+  const color = 1 + Math.floor(v.rnd() * 8);
+  const strokes = [
+    { c: color, w: 1, p: ring(r, r * (0.8 + v.rnd() * 0.4), cx, cy) },
+    { c: 0, w: 2, p: ring(8, 8, cx - r * 0.35, cy - r * 0.2) },
+    { c: 0, w: 2, p: ring(8, 8, cx + r * 0.35, cy - r * 0.2) },
+    { c: 0, w: 1, p: ring(r * 0.45, r * 0.3, cx, cy + r * 0.1, 0.2, Math.PI - 0.2) },
+  ];
+  for (let i = 0; i < 3; i++) {
+    const x = Math.round(v.rnd() * TEL_W);
+    const y = Math.round(v.rnd() * TEL_H);
+    strokes.push({ c: Math.floor(v.rnd() * 9), w: 1, p: [x, y, Math.round(x + (v.rnd() - 0.5) * 300), Math.round(y + (v.rnd() - 0.5) * 300)] });
+  }
+  return strokes;
+}
+
+// ---------- Мізки ----------
+
+export const BRAINS: Record<string, Brain> = {
+  bluff(v) {
+    const { pub, priv } = v;
+    if (!priv) return null;
+    if (pub.phase === "write" && !priv.myLie && ready(v)) return { type: "lie", text: pick(v, BOT_LIES) };
+    if (pub.phase === "choose" && !priv.myChoice && ready(v, 0.15, 0.45)) {
+      const o = pick(v, (pub.options as { id: string }[]).filter((o) => o.id !== priv.myOptionId));
+      return o && { type: "choose", optionId: o.id };
+    }
+    return null;
+  },
+
+  duel(v) {
+    const { pub, priv } = v;
+    if (!priv) return null;
+    if ((pub.phase === "write" || pub.phase === "showdownWrite") && ready(v)) {
+      const p = (priv.prompts as { id: string; answer: string | null }[]).find((p) => !p.answer);
+      if (p) return { type: "answer", promptId: p.id, text: pick(v, BOT_QUIPS) };
+    }
+    const m = pub.matchup;
+    if (pub.phase === "vote" && m && !m.result && m.voters.includes(v.me) && priv.myVote == null && ready(v, 0.15, 0.45)) {
+      const sides = [0, 1].filter((i) => m.answers[i] !== null);
+      return { type: "vote", choice: String(pick(v, sides.length ? sides : [0, 1])) };
+    }
+    if (pub.phase === "showdownVote" && pub.showdown && priv.myVote == null && ready(v, 0.15, 0.45)) {
+      const o = pick(v, (pub.showdown.options as { id: string }[]).filter((o) => o.id !== priv.myOptionId));
+      return o && { type: "vote", choice: o.id };
+    }
+    return null;
+  },
+
+  ad(v) {
+    const { pub, priv } = v;
+    if (!priv) return null;
+    if (pub.phase === "write" && priv.brief && !priv.draft && ready(v, 0.15, 0.4)) {
+      const product = String(priv.brief.product);
+      const slogan = pick(v, BOT_SLOGANS)!;
+      return {
+        type: "submit",
+        slogan: slogan.startsWith("{p}") ? slogan.replace("{p}", product) : slogan.replace("{p}", lowerFirst(product)),
+        fine: pick(v, BOT_FINE),
+        voice: pick(v, AD_VOICES)!.id,
+        music: pick(v, AD_MUSIC)!.id,
+        mascot: pick(v, AD_MASCOTS),
+      };
+    }
+    if (pub.phase === "vote" && !pub.done.includes(v.me) && priv.myVotes.length < pub.votesEach && ready(v, 0.1, 0.35)) {
+      const ad = pick(
+        v,
+        (pub.ads as { index: number; auto: boolean }[]).filter((a) => !a.auto && a.index !== priv.mine && !priv.myVotes.includes(a.index)),
+      );
+      return ad && { type: "vote", index: ad.index };
+    }
+    return null;
+  },
+
+  tale(v) {
+    const { pub, priv } = v;
+    if (!priv) return null;
+    if (pub.phase === "write" && priv.task && priv.task.text == null && ready(v, 0.15, 0.4)) {
+      const twist = String(priv.task.prompt ?? "").replace(/[….]+$/u, "").trim();
+      const end = pick(v, BOT_TALE)!;
+      return { type: "line", text: twist ? `${twist} ${end}` : upperFirst(end) };
+    }
+    if (pub.phase === "vote" && !pub.done.includes(v.me) && priv.myVotes.length < pub.votesEach && ready(v, 0.1, 0.35)) {
+      const lines = (pub.stories as { lines: { id: number; auto: boolean }[] }[]).flatMap((s) => s.lines);
+      const l = pick(
+        v,
+        lines.filter((l) => !l.auto && !priv.mine.includes(l.id) && !priv.myVotes.includes(l.id)),
+      );
+      return l && { type: "vote", id: l.id };
+    }
+    return null;
+  },
+
+  manual(v) {
+    const { pub, priv } = v;
+    if (!priv) return null;
+    if (pub.phase === "write" && ready(v, 0.1, 0.3)) {
+      const s = (priv.slots as { index: number; word: string; text: string | null }[]).find((s) => s.text == null);
+      if (s) return { type: "step", index: s.index, text: pick(v, BOT_STEPS)!.replace("{w}", s.word) };
+    }
+    if (pub.phase === "vote" && !pub.done.includes(v.me) && priv.myVotes.length < pub.votesEach && ready(v, 0.1, 0.35)) {
+      const s = pick(
+        v,
+        (pub.steps as { index: number; auto: boolean }[]).filter((s) => !s.auto && !priv.mine.includes(s.index) && !priv.myVotes.includes(s.index)),
+      );
+      return s && { type: "vote", index: s.index };
+    }
+    return null;
+  },
+
+  wisdom(v) {
+    const { pub, priv } = v;
+    if (!priv) return null;
+    if (pub.phase === "write" && !priv.myAnswer && ready(v)) return { t: "answer", text: pick(v, BOT_WISDOM) };
+    if (pub.phase === "vote" && pub.cards && !priv.myVote && ready(v, 0.15, 0.45)) {
+      const c = pick(
+        v,
+        (pub.cards as { key: string }[]).filter((c) => c.key !== priv.myKey),
+      );
+      return c && { t: "vote", key: c.key };
+    }
+    return null;
+  },
+
+  quiz(v) {
+    const { pub, priv } = v;
+    if (!priv) return null;
+    if (pub.phase === "bet" && priv.bet == null && ready(v, 0.1, 0.5)) return { t: "bet", level: 1 + Math.floor(v.rnd() * 3) };
+    if (pub.phase === "question" && pub.question && priv.pick == null && ready(v, 0.1, 0.6)) {
+      const opts = (pub.question.options as string[]).map((_, i) => i).filter((i) => i !== priv.stolen);
+      return { t: "answer", option: pick(v, opts) };
+    }
+    const t = pub.trap;
+    if (pub.phase === "trap" && t && priv.pressed === "none") {
+      v.mem.wait = 60;
+      if (v.mem.trapKey !== t.startAt) {
+        v.mem.trapKey = t.startAt;
+        if (t.kind === "flash") {
+          const target = (t.sequence as { at: number; item: string }[]).find((s) => s.item === t.target);
+          const base = target && v.rnd() < 0.7 ? target.at : (pick(v, t.sequence as { at: number }[])?.at ?? 0);
+          v.mem.pressAt = t.startAt + base + 250 + v.rnd() * 450;
+        } else {
+          v.mem.pressAt = t.startAt + 600 + v.rnd() * 1400;
+          v.mem.color = v.rnd() < 0.75 ? t.ink : pick(v, ["red", "blue", "green", "yellow"]);
+        }
+      }
+      if (v.now >= v.mem.pressAt) return t.kind === "flash" ? { t: "press" } : { t: "color", color: v.mem.color };
+    }
+    return null;
+  },
+
+  closer(v) {
+    const { pub, priv } = v;
+    if (!priv) return null;
+    if (pub.phase === "vote" && !priv.vote && ready(v, 0.1, 0.5)) return { t: "vote", mode: pick(v, ["stat", "wunder"]) };
+    if (pub.phase === "sabotage" && priv.saboteur && !pub.victim && ready(v, 0.2, 0.5)) {
+      const o = pick(v, others(v));
+      return o && { t: "sabotage", target: o.id };
+    }
+    if (pub.phase === "question" && pub.question && priv.myGuess == null && ready(v, 0.15, 0.6)) {
+      const unit = String(pub.question.unit ?? "");
+      if (pub.mode === "stat" || /%|відсот/u.test(unit)) return { t: "guess", value: Math.round(5 + v.rnd() * 90) };
+      const live = Object.values((pub.live ?? {}) as Record<string, number>)
+        .filter((n) => Number.isFinite(n))
+        .sort((a, b) => a - b);
+      if (live.length) return { t: "guess", value: Math.max(0, Math.round(live[Math.floor(live.length / 2)] * (0.6 + v.rnd() * 0.9))) };
+      return { t: "guess", value: Math.round(10 ** (1 + v.rnd() * 3)) };
+    }
+    return null;
+  },
+
+  alias(v) {
+    const { pub, priv } = v;
+    if (!priv) return null;
+    if (pub.phase === "intro" && !priv.myVote && ready(v, 0.2, 0.6)) return { t: "vote", mode: pick(v, ALIAS_MODE_ORDER) };
+    if (pub.phase !== "word" || !pub.word || priv.guessed) return null;
+    // Без шаблону вгадувати нема з чого — чекаємо, поки гра покаже довжину слова
+    const pattern = pub.word.pattern as string | null;
+    v.mem.wait = 3500 + v.rnd() * 4500;
+    if (!pattern) return null;
+    const tokens = pattern.split(" ").filter(Boolean);
+    if (tokens.some((t) => t.length !== 1)) return null;
+    const re = new RegExp(`^${tokens.map((t) => (t === "_" ? "." : t.toLocaleLowerCase("uk").replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))).join("")}$`, "u");
+    const tried = new Set((priv.attempts as { text: string }[]).map((a) => a.text.toLocaleLowerCase("uk")));
+    const w = pick(
+      v,
+      allWords().filter((w) => re.test(w) && !tried.has(w)),
+    );
+    return w && { t: "guess", text: w };
+  },
+
+  emoji(v) {
+    const { pub, priv } = v;
+    if (!priv) return null;
+    if (pub.phase === "compose" && pub.author === v.me && priv.title && ready(v, 0.15, 0.4)) {
+      const all = EMOJI_PALETTE.flatMap((g) => g.items);
+      const n = 3 + Math.floor(v.rnd() * 3);
+      return { type: "compose", emojis: Array.from({ length: n }, () => pick(v, all)), done: true };
+    }
+    if (pub.phase !== "guess" || pub.author === v.me || priv.solved || !ready(v, 0.15, 0.4)) return null;
+    v.mem.wait = 4000 + v.rnd() * 5000;
+    // Бот перебирає відомі назви, що збігаються з маскою (довжина, відкриті літери)
+    const mask = String(pub.mask ?? "");
+    const titles = [...EMOJI_TITLES, ...(v.adult ? EMOJI_TITLES_ADULT : [])].filter(
+      (t) => (!pub.kind || t.kind === pub.kind) && mask && maskTitle(t.title, 0).length === mask.length && [...mask].every((ch, i) => ch === "_" || ch.toLocaleLowerCase("uk") === [...t.title][i]?.toLocaleLowerCase("uk")),
+    );
+    const tried: Set<string> = (v.mem.emojiTried ??= new Set<string>());
+    if (v.mem.emojiTurn !== pub.turn) {
+      v.mem.emojiTurn = pub.turn;
+      tried.clear();
+    }
+    const fresh = titles.filter((t) => !tried.has(t.title));
+    const title = pick(v, fresh)?.title ?? pick(v, BOT_GUESSES)!;
+    tried.add(title);
+    return { type: "guess", text: title };
+  },
+
+  night(v) {
+    const { pub, priv } = v;
+    if (!priv) return null;
+    if (pub.phase === "question" && pub.question && priv.answer == null && ready(v, 0.15, 0.6)) {
+      return { type: "answer", index: Math.floor(v.rnd() * Math.min(4, pub.question.options.length)) };
+    }
+    if (pub.phase === "finalRound" && pub.final && ready(v, 0.2, 0.5) && once(v, `final-${pub.final.round}`)) {
+      const picks = (pub.final.words as string[]).map((_, i) => i).filter(() => v.rnd() < 0.45);
+      return { type: "final", picks, done: true };
+    }
+    const tr = priv.trial;
+    const tp = pub.trial;
+    if (pub.phase !== "trial" || !tr || !tp || tr.role === "watch" || tr.submitted || v.now < tp.inputAt) return null;
+    v.mem.wait = 80;
+    const key = `${tp.kind}-${tp.inputAt}`;
+    if (v.mem.trialKey !== key) {
+      v.mem.trialKey = key;
+      v.mem.trialAt = tp.inputAt + 800 + v.rnd() * 3500;
+      v.mem.keysDone = new Set<number>();
+    }
+    const value = nightTrial(v, tr, tp);
+    return value === undefined ? null : { type: "trial", value };
+  },
+
+  words(v) {
+    const { pub } = v;
+    if (pub.phase !== "play") return null;
+    const key = (pub.grid as string[]).join("");
+    if (v.mem.gridKey !== key) {
+      v.mem.gridKey = key;
+      v.mem.gridWords = gridWords(pub.grid);
+      v.mem.wait = 3000 + v.rnd() * 3000;
+      return null;
+    }
+    v.mem.wait = 2500 + v.rnd() * 4500;
+    const found = new Set((pub.found as { word: string }[]).map((f) => f.word.toLocaleLowerCase("uk")));
+    // Боти тяжіють до коротких слів, щоб не забирати в людей усю сітку
+    const cands = (v.mem.gridWords as { word: string; cells: number[] }[]).filter((w) => !found.has(w.word) && (w.word.length <= 5 || v.rnd() < 0.3));
+    const w = pick(v, cands);
+    return w && { type: "word", cells: w.cells };
+  },
+
+  telephone(v) {
+    const { pub, priv } = v;
+    if (!priv) return null;
+    if ((pub.phase === "write" || pub.phase === "draw" || pub.phase === "describe") && priv.task && !priv.submitted && ready(v, 0.15, 0.4)) {
+      if (priv.task.kind === "drawing") return { t: "submit", drawing: doodle(v) };
+      const sug = priv.task.suggestions as string[];
+      const text = priv.task.kind === "phrase" && sug?.length ? pick(v, sug) : pick(v, BOT_DESCRIBE);
+      return { t: "submit", text };
+    }
+    if (pub.phase === "reveal" && pub.reveal && !priv.liked && !priv.mine && once(v, `like-${pub.reveal.chain}`) && v.rnd() < 0.4) {
+      v.mem.wait = 1500;
+      return { t: "like" };
+    }
+    return null;
+  },
+
+  powerpointer(v) {
+    const { pub, priv } = v;
+    if (!priv) return null;
+    switch (pub.phase) {
+      case "titles": {
+        if (!ready(v, 0.05, 0.25)) return null;
+        const s = (priv.slots as { index: number; fill: string | null }[]).find((s) => !s.fill);
+        return s && { type: "fill", index: s.index, text: pick(v, BOT_FILLS) };
+      }
+      case "pick": {
+        if (pub.speaker !== v.me || !priv.titleOptions.length || !ready(v, 0.15, 0.4)) return null;
+        return { type: "pickTitle", id: pick(v, priv.titleOptions as { id: string }[])!.id };
+      }
+      case "present": {
+        if (pub.speaker === v.me) {
+          // Бот-доповідач мовчки гортає слайди, тримаючи паузу, як справжній оратор
+          if (v.mem.slideKey !== pub.slideIndex) {
+            v.mem.slideKey = pub.slideIndex;
+            v.mem.slideAt = v.now + 4000 + v.rnd() * 4000;
+          }
+          return pub.nextReady && v.now >= v.mem.slideAt ? { type: "next" } : null;
+        }
+        if (pub.assistant === v.me) {
+          if (priv.optionsFor == null || priv.chosen != null || !priv.options.length) return null;
+          if (v.mem.optKey !== priv.optionsFor) {
+            v.mem.optKey = priv.optionsFor;
+            v.mem.optAt = v.now + 1000 + v.rnd() * 2500;
+          }
+          return v.now >= v.mem.optAt ? { type: "choose", index: Math.floor(v.rnd() * priv.options.length) } : null;
+        }
+        v.mem.wait = 1500 + v.rnd() * 3000;
+        return { type: "react", up: v.rnd() < 0.8 };
+      }
+      case "comments":
+        return pub.actors.includes(v.me) && !priv.comment && ready(v, 0.15, 0.45) ? { type: "comment", text: pick(v, BOT_COMMENTS) } : null;
+      case "awardsWrite":
+        return !priv.award && priv.awardTargets.length && ready(v, 0.15, 0.45) ? { type: "award", name: pick(v, BOT_AWARDS), to: pick(v, priv.awardTargets) } : null;
+    }
+    return null;
+  },
+
+  rap(v) {
+    const { pub, priv } = v;
+    if (!priv) return null;
+    if (pub.phase === "nick" && priv.nickOptions && !pub.nicks[v.me] && ready(v, 0.1, 0.3)) {
+      const o = priv.nickOptions;
+      return { type: "nick", prefix: pick(v, o.prefixes as { id: string }[])!.id, suffix: pick(v, o.suffixes) };
+    }
+    if (pub.phase === "write" && priv.blanks.length) {
+      const filled = (priv.blanks as { value: string | null }[]).every((b) => b.value);
+      if (!filled && ready(v, 0.15, 0.4)) return { type: "words", words: priv.blanks.map(() => pick(v, BOT_RAP_WORDS)) };
+      if (filled && !priv.mode) return { type: "mode", mode: "tts" };
+      return null;
+    }
+    const perf = pub.performance;
+    if ((pub.phase === "stage" || pub.phase === "perform") && perf && perf.author !== v.me) {
+      const key = `hype-${pub.round}-${perf.author}`;
+      if (v.mem.hypeKey !== key) {
+        v.mem.hypeKey = key;
+        v.mem.hypeLeft = Math.floor(v.rnd() * 6);
+      }
+      if (v.mem.hypeLeft <= 0) return null;
+      v.mem.hypeLeft--;
+      v.mem.wait = 500 + v.rnd() * 1500;
+      return { type: "hype" };
+    }
+    if (pub.phase === "vote") {
+      const ballot = (pub.ballot as { author: string }[]).filter((b) => b.author !== v.me);
+      const limit = Math.min(pub.votesEach, ballot.length);
+      if (priv.myVotes.length >= limit || !ready(v, 0.1, 0.35)) return null;
+      const b = pick(
+        v,
+        ballot.filter((b) => !priv.myVotes.includes(b.author)),
+      );
+      return b && { type: "vote", author: b.author };
+    }
+    return null;
+  },
+
+  sea(v) {
+    const { pub, priv } = v;
+    if (!priv) return null;
+    if ((pub.phase === "intro" || pub.phase === "place") && !pub.votes[v.me] && ready(v, 0.2, 0.6)) return { type: "mode", mode: pick(v, ["rounds", "last"]) };
+    if (pub.phase === "place" && !priv.ready && ready(v, 0.1, 0.3)) return { type: "ready" };
+    if (pub.phase === "aim" && !priv.aim && !pub.done.includes(v.me) && ready(v, 0.1, 0.4)) {
+      const cells = pub.cells as string[];
+      const size = pub.size as number;
+      const own = new Set((priv.ships as { cells: number[] }[]).flatMap((s) => s.cells));
+      const free = (i: number) => i >= 0 && i < cells.length && cells[i] === "" && !own.has(i);
+      // Добиваємо підбиті кораблі: сусіди влучань — у пріоритеті
+      const near = cells
+        .map((c, i) => (c === "h" ? i : -1))
+        .filter((i) => i >= 0)
+        .flatMap((i) => [i % size ? i - 1 : -1, (i + 1) % size ? i + 1 : -1, i - size, i + size])
+        .filter(free);
+      const cell = pick(v, near.length && v.rnd() < 0.8 ? near : cells.map((_, i) => i).filter(free));
+      return cell === undefined ? null : { type: "aim", cell };
+    }
+    return null;
+  },
+
+  wheel(v) {
+    const { pub } = v;
+    const mine = pub.turn === v.me;
+    const board = pub.board as (string | null)[];
+    if (pub.phase === "task" && pub.task) {
+      const t = pub.task;
+      if (t.by === v.me) return !t.done && ready(v, 0.15, 0.35) ? { t: "done" } : null;
+      return !t.up.includes(v.me) && !t.down.includes(v.me) && ready(v, 0.2, 0.5) ? { t: "vote", ok: v.rnd() < 0.8 } : null;
+    }
+    if (!mine) return null;
+    if (pub.phase === "spin" && ready(v, 0.1, 0.3)) {
+      // Слово майже відкрите і словник знає лише один варіант — ризикуємо назвати
+      const closed = board.filter((c) => c === null).length;
+      const cands = wheelCandidates(board, pub.used);
+      if (cands.length === 1 && (closed <= 3 || v.rnd() < 0.5)) {
+        v.mem.wheelWord = cands[0];
+        return { t: "solve" };
+      }
+      return { t: "spin", power: 0.6 + v.rnd() * 0.4 };
+    }
+    if (pub.phase === "solve" && ready(v, 0.1, 0.3)) {
+      const word = v.mem.wheelWord ?? pick(v, wheelCandidates(board, pub.used)) ?? "БАРАБАН";
+      v.mem.wheelWord = undefined;
+      return { t: "word", text: word };
+    }
+    if (pub.phase === "letter" && ready(v, 0.1, 0.35)) {
+      const used = new Set(pub.used as string[]);
+      const counts = new Map<string, number>();
+      for (const w of wheelCandidates(board, pub.used).slice(0, 400))
+        for (const ch of new Set([...w].filter((ch, i) => board[i] === null))) counts.set(ch, (counts.get(ch) ?? 0) + 1);
+      const best = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+      // Іноді бот «гарячкує» й називає літеру навмання
+      const letter = best && v.rnd() < 0.8 ? best : UK_FREQ.find((l) => !used.has(l) && v.rnd() < 0.5) ?? UK_FREQ.find((l) => !used.has(l));
+      return letter && { t: "letter", letter };
+    }
+    if (pub.phase === "lantern" && ready(v, 0.1, 0.35)) {
+      const idx = pick(
+        v,
+        board.map((c, i) => (c === null ? i : -1)).filter((i) => i >= 0),
+      );
+      return idx === undefined ? null : { t: "lantern", index: idx };
+    }
+    return null;
+  },
+
+  pinball(v) {
+    const { pub, priv } = v;
+    if (!priv || (pub.phase !== "intro" && pub.phase !== "vote") || priv.vote || !ready(v, 0.1, 0.5)) return null;
+    return { t: "vote", mode: pick(v, ["coop", "versus"]) };
+  },
+
+  golf(v) {
+    const { pub } = v;
+    if (pub.phase !== "aim" || !pub.hole) return null;
+    const b = (pub.balls as { id: string; x: number; y: number; shot: boolean; done: boolean }[]).find((b) => b.id === v.me);
+    if (!b || b.shot || b.done || !ready(v, 0.1, 0.45)) return null;
+    const course = GOLF_COURSES.find((c) => c.id === pub.hole.course);
+    const [hx, hy] = course?.hole ?? [GOLF.width / 2, GOLF.height / 2];
+    const dist = Math.hypot(hx - b.x, hy - b.y);
+    const angle = Math.atan2(hy - b.y, hx - b.x) + (v.rnd() - 0.5) * 0.25;
+    // Швидкість, з якою м'яч докотиться до лунки на траві: v² = 2·тертя·відстань
+    const speed = Math.sqrt(2 * GOLF.friction * dist) * (0.95 + v.rnd() * 0.3);
+    return { t: "shoot", dx: Math.cos(angle), dy: Math.sin(angle), power: Math.min(1, Math.max(0.2, speed / GOLF.maxSpeed)) };
+  },
+
+  chapaev(v) {
+    const { pub } = v;
+    if (pub.phase !== "aim" || pub.turn !== v.me || !ready(v, 0.1, 0.35)) return null;
+    const discs = (pub.discs as { id: number; owner: string; x: number; y: number; alive: boolean }[]).filter((d) => d.alive);
+    let best: { d: (typeof discs)[0]; f: (typeof discs)[0]; dist: number } | null = null;
+    for (const d of discs.filter((d) => d.owner === v.me))
+      for (const f of discs.filter((d) => d.owner !== v.me)) {
+        const dist = Math.hypot(f.x - d.x, f.y - d.y);
+        if (!best || dist < best.dist) best = { d, f, dist };
+      }
+    if (!best) return null;
+    const angle = Math.atan2(best.f.y - best.d.y, best.f.x - best.d.x) + (v.rnd() - 0.5) * 0.12;
+    return { t: "shoot", disc: best.d.id, dx: Math.cos(angle), dy: Math.sin(angle), power: 0.55 + v.rnd() * 0.45 };
+  },
+
+  junk(v) {
+    const { pub, priv } = v;
+    if (pub.phase !== "build" || !priv || priv.ready || !ready(v, 0.15, 0.45)) return null;
+    const key = `${pub.round}-${pub.attempt}`;
+    if (v.mem.junkKey !== key) {
+      v.mem.junkKey = key;
+      v.mem.placed = 0;
+      v.mem.tries = 0;
+    }
+    // Ставимо одну-дві деталі туди, де гра їх прийме, і кажемо «Готово»
+    if (v.mem.placed < 2 && v.mem.tries < 3 && priv.hand.length) {
+      v.mem.tries++;
+      const action = junkPlacement(v);
+      if (action) {
+        v.mem.placed++;
+        return action;
+      }
+    }
+    return { t: "ready", on: true };
+  },
+};
+
+/** Частотність українських літер — запасний план, коли словник не допоміг */
+const UK_FREQ = [..."ОАНІИТЕРВСЛКУДМПЗЯЬГБЧХЙЖЦШЮЄФЩЇҐ"];
+
+/** Слова зі словника, що підходять під табло «Крути-верти» (закриті клітинки — не названі літери) */
+function wheelCandidates(board: (string | null)[], used: string[]): string[] {
+  if (board.some((c) => c !== null && !WHEEL_ALPHABET.includes(c))) return [];
+  const usedSet = new Set(used);
+  const len = board.length;
+  return allWords()
+    .filter((w) => w.length === len)
+    .map((w) => w.toLocaleUpperCase("uk"))
+    .filter((w) => [...w].every((ch, i) => (board[i] === null ? !usedSet.has(ch) && WHEEL_ALPHABET.includes(ch) : board[i] === ch)));
+}
+
+function junkPlacement(v: BotView) {
+  const level = v.pub.level;
+  const items = v.pub.items;
+  const [x0, y0, x1, y1] = level.view as [number, number, number, number];
+  const hand = v.priv.hand as string[];
+  const kind = hand.includes("beam") ? "beam" : hand[0];
+  const anchors: [number, number][] = [
+    ...(level.bolts as [number, number][]),
+    ...(items as { a: [number, number]; b?: [number, number] }[]).flatMap((it) => (it.b ? [it.a, it.b] : [it.a])),
+  ];
+  for (let i = 0; i < 40; i++) {
+    const a: [number, number] = anchors.length && v.rnd() < 0.8 ? pick(v, anchors)! : [x0 + v.rnd() * (x1 - x0), y0 + v.rnd() * (y1 - y0)];
+    const len = (x1 - x0) * (0.12 + v.rnd() * 0.2);
+    const ang = (v.rnd() - 0.5) * Math.PI;
+    const b: [number, number] = [a[0] + Math.cos(ang) * len * (v.rnd() < 0.5 ? -1 : 1), a[1] + Math.sin(ang) * len];
+    const two = kind === "beam" || kind === "spring";
+    const r = jkPrepare(level, items, { kind: kind as never, a, b: two ? b : undefined, angle: 0 });
+    if (!("error" in r)) return { t: "place", kind, a, b: two ? b : undefined, angle: 0 };
+  }
+  return null;
+}
+
+/** Випробування «Ночі»: значення для кожного виду (або undefined — ще рано) */
+function nightTrial(v: BotView, tr: any, tp: any): unknown {
+  const at = v.mem.trialAt as number;
+  switch (tp.kind as string) {
+    case "candle": {
+      // Задути свічку рівно на NIGHT_CANDLE_TARGET-й секунді — плюс-мінус людська похибка
+      const target = tp.inputAt + (NIGHT_CANDLE_TARGET + (v.rnd() - 0.5) * 1.6) * 1000;
+      v.mem.candleAt ??= target;
+      if (v.now < v.mem.candleAt) return undefined;
+      v.mem.candleAt = undefined;
+      return { t: v.now };
+    }
+    case "broom":
+      return v.now >= at ? { t: v.now } : undefined;
+    case "keys": {
+      const keys = tp.keys as { at: number[]; lit: number[]; window: number } | undefined;
+      if (!keys) return undefined;
+      const r = keys.at.findIndex((t, i) => v.now >= t && v.now < t + keys.window && !v.mem.keysDone.has(i));
+      if (r < 0 || v.now < keys.at[r] + 350 + v.rnd() * 500) return undefined;
+      v.mem.keysDone.add(r);
+      return { key: v.rnd() < 0.85 ? keys.lit[r] : Math.floor(v.rnd() * NIGHT_KEYS), t: v.now };
+    }
+  }
+  if (v.now < at) return undefined;
+  switch (tp.kind as string) {
+    case "chest":
+      return { n: 1 + Math.floor(v.rnd() * (tr.max ?? tp.max ?? 5)) };
+    case "mirror":
+      return { seq: Array.from({ length: 5 }, () => Math.floor(v.rnd() * NIGHT_MIRROR_SYMBOLS.length)) };
+    case "fortune":
+      return { n: Math.round(10 ** (1 + v.rnd() * 2.5)) };
+    case "court": {
+      const o = pick(v, (tr.options ?? []) as { id: string }[]);
+      return o ? { pick: o.id } : undefined;
+    }
+    case "cats":
+    case "spin":
+      return { n: 1 + Math.floor(v.rnd() * (tr.max ?? tp.max ?? 12)) };
+    case "backwards": {
+      const word = String(tp.word ?? "");
+      return { text: v.rnd() < 0.7 ? [...word].reverse().join("") : [...word].sort(() => v.rnd() - 0.5).join("") };
+    }
+    case "paths":
+      return { n: Math.floor(v.rnd() * NIGHT_PATHS.length) };
+    case "spiders": {
+      const cells = Array.from({ length: NIGHT_SPIDER_GRID * NIGHT_SPIDER_GRID }, (_, i) => i).sort(() => v.rnd() - 0.5);
+      return { cells: cells.slice(0, 4) };
+    }
+  }
+  return undefined;
+}

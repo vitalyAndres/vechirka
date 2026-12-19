@@ -118,12 +118,16 @@ export class WheelGame implements GameInstance {
   private stats = new Map<string, Stats>();
   private awards: WheelAward[] = [];
   private usedCards = new Set<string>();
+  /** Режим «Без загадки»: загадку не показуємо, зате на старті раунду відкриваємо одну літеру */
+  private blind = false;
+  private gift: string | null = null;
   /** Примусові сектори (для перевірок): WHEEL_SECTORS=bankrupt,sport,… — по черзі на кожне обертання */
   private forced = (process.env.WHEEL_SECTORS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 
   constructor(private ctx: GameContext<WheelPublic, Record<string, never>>) {}
 
   start() {
+    this.blind = this.ctx.mode === "blind";
     const players = this.ctx.players();
     this.order = players.map((p) => p.id);
     for (let i = this.order.length - 1; i > 0; i--) {
@@ -190,6 +194,8 @@ export class WheelGame implements GameInstance {
     this.word = [...this.card.data.word.toUpperCase()];
     this.open = this.word.map((ch) => !isWheelLetter(ch));
     this.used = [];
+    this.gift = null;
+    if (this.blind) this.giveLetter();
     this.task = null;
     this.last = null;
     this.winner = null;
@@ -203,6 +209,22 @@ export class WheelGame implements GameInstance {
       this.turn = [...this.order].sort((a, b) => score(a) - score(b))[0];
     }
     this.enter("roundIntro", WHEEL_TIMING.roundIntro, () => this.beginTurn(this.turn!));
+  }
+
+  /** Подарунок ведучого: відкриває всі входження однієї випадкової літери (не найчастішої, щоб не роздати пів слова) */
+  private giveLetter() {
+    const counts = new Map<string, number>();
+    for (const ch of this.word) if (isWheelLetter(ch)) counts.set(ch, (counts.get(ch) ?? 0) + 1);
+    const letters = [...counts.keys()];
+    if (letters.length < 4) return;
+    const min = Math.min(...counts.values());
+    const pool = letters.filter((l) => counts.get(l) === min);
+    const letter = pool[Math.floor(this.ctx.random() * pool.length)];
+    this.gift = letter;
+    this.used.push(letter);
+    this.word.forEach((ch, i) => {
+      if (ch === letter) this.open[i] = true;
+    });
   }
 
   private online(id: string) {
@@ -526,7 +548,7 @@ export class WheelGame implements GameInstance {
       phase: this.phase,
       serverNow: this.ctx.now(),
       timer: this.timer,
-      round: c ? { number: this.roundNo, total: WHEEL_ROUNDS, category: c.data.category, clue: c.data.clue, mult: this.mult() } : null,
+      round: c ? { number: this.roundNo, total: WHEEL_ROUNDS, category: c.data.category, clue: this.blind ? null : c.data.clue, gift: this.gift, mult: this.mult() } : null,
       board: this.word.map((ch, i) => (this.open[i] ? ch : null)),
       used: [...this.used],
       turn: this.turn,

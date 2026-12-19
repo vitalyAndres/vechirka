@@ -126,11 +126,16 @@ export const WHEEL_ALPHABET = [..."АБВГҐДЕЄЖЗИІЇЙКЛМНОПРС�
 
 export const WHEEL_SOLVE_MAX = 40;
 
+export type WheelMode = "clue" | "blind";
+
 export interface WheelRoundView {
   number: number;
   total: number;
   category: string;
-  clue: string;
+  /** Загадка; null — режим «Без загадки» */
+  clue: string | null;
+  /** Літера, яку ведучий подарував на старті раунду (режим «Без загадки») */
+  gift: string | null;
   /** Множник ставок (фінал — ×2) */
   mult: number;
 }

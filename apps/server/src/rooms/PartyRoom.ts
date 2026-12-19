@@ -13,6 +13,7 @@ import {
   getGame,
   DEFAULT_THEME,
   isThemeId,
+  resolveMode,
 } from "@vechirka/shared";
 import { PartyState, Player } from "./state.ts";
 import { allocateRoomCode, releaseRoomCode } from "./codes.ts";
@@ -20,6 +21,7 @@ import { GAME_DEFINITIONS } from "../games/registry.ts";
 import { contentStore } from "../content/store.ts";
 import type { GameContext, GameInstance } from "../games/types.ts";
 import { Albatross } from "./albatross.ts";
+import { BotDriver, botName } from "../bots/driver.ts";
 
 /** Скільки секунд чекаємо на повернення після обриву зв'язку (автоперепідключення SDK). */
 const RECONNECT_SECONDS = 45;
@@ -63,6 +65,8 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
   private lastReaction = new Map<string, number>();
   /** Інтервали поточної гри — гарантовано зупиняємо разом з нею */
   private gameIntervals = new Set<ReturnType<typeof setInterval>>();
+  /** Боти з лобі: читають свій стан і ходять самі */
+  private bots: BotDriver | null = null;
   /** Маскот-шкідник: зрідка прилітає під час гри */
   private albatross = new Albatross({
     game: () => this.game,
@@ -87,6 +91,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       adult: false,
       adultAvailable: false,
       theme: DEFAULT_THEME,
+      gameMode: "",
     });
     this.refreshAdultAvailable();
 
@@ -99,6 +104,12 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     this.onMessage(Msg.SetTheme, (client, id: unknown) => {
       if (this.canControl(client) && isThemeId(id)) this.state.theme = id;
     });
+    this.onMessage(Msg.SetMode, (client, id: unknown) => {
+      if (!this.canControl(client) || this.state.phase !== "lobby") return;
+      const game = getGame(this.state.selectedGame);
+      if (typeof id === "string" && game?.modes?.some((m) => m.id === id)) this.state.gameMode = id;
+    });
+    this.onMessage(Msg.AddBot, (client) => this.handleAddBot(client));
     this.onMessage(Msg.SelectGame, (client, gameId: string) => this.handleSelectGame(client, gameId));
     this.onMessage(Msg.StartGame, (client) => this.handleStartGame(client));
     this.onMessage(Msg.Kick, (client, playerId: string) => this.handleKick(client, playerId));
@@ -193,7 +204,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     const hasVip = [...this.state.players.values()].some((p) => p.isVip);
     this.state.players.set(
       playerId,
-      new Player({ id: playerId, name, avatar, isVip: !hasVip, connected: true, score: 0, joinedAt: Date.now() }),
+      new Player({ id: playerId, name, avatar, isVip: !hasVip, connected: true, score: 0, joinedAt: Date.now(), bot: false }),
     );
     this.sessions.set(playerId, client.sessionId);
     client.userData = { role: "player", playerId };
@@ -291,7 +302,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
 
   /** VIP переходить до гравця, який зайшов найраніше. */
   private assignVip() {
-    const next = [...this.state.players.values()].sort(
+    const next = [...this.state.players.values()].filter((p) => !p.bot).sort(
       (a, b) => Number(b.connected) - Number(a.connected) || a.joinedAt - b.joinedAt,
     )[0];
     if (next) next.isVip = true;
@@ -332,7 +343,31 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     if (!this.canControl(client) || this.state.phase !== "lobby") return;
     if (gameId !== "" && !getGame(gameId)) return;
     this.state.selectedGame = gameId;
+    this.state.gameMode = resolveMode(getGame(gameId), "");
     this.refreshAdultAvailable();
+  }
+
+  private handleAddBot(client: Client<{ userData: UserData }>) {
+    if (!this.canControl(client) || this.state.phase !== "lobby") return;
+    if (this.state.players.size >= MAX_PLAYERS) return client.send(ServerMsg.Notice, "Кімната вже повна");
+    const players = [...this.state.players.values()];
+    const name = botName(new Set(players.map((p) => p.name.toLocaleLowerCase("uk"))), Math.random);
+    const taken = new Set(players.map((p) => p.avatar));
+    const free = AVATARS.map((_, i) => i).filter((i) => !taken.has(i));
+    const id = `bot-${randomUUID()}`;
+    this.state.players.set(
+      id,
+      new Player({
+        id,
+        name,
+        avatar: free[Math.floor(Math.random() * free.length)] ?? 0,
+        isVip: false,
+        connected: true,
+        score: 0,
+        joinedAt: Date.now(),
+        bot: true,
+      }),
+    );
   }
 
   private handleStartGame(client: Client<{ userData: UserData }>) {
@@ -361,7 +396,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       players: () =>
         [...room.state.players.values()]
           .sort((a, b) => a.joinedAt - b.joinedAt)
-          .map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, connected: p.connected })),
+          .map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, connected: p.connected, bot: p.bot })),
       setPublic: (view) => {
         room.state.game = JSON.stringify(view);
       },
@@ -398,6 +433,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       get adult() {
         return room.state.adult;
       },
+      mode: resolveMode(getGame(gameId), this.state.gameMode),
     };
 
     this.state.selectedGame = gameId;
@@ -405,9 +441,23 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     this.game = def.create(ctx);
     this.game.start();
     this.albatross.onGameStart();
+    if ([...this.state.players.values()].some((p) => p.bot)) {
+      this.bots = new BotDriver(gameId, {
+        players: () => [...room.state.players.values()].map((p) => ({ id: p.id, name: p.name, bot: p.bot })),
+        pub: () => room.state.game,
+        priv: (id) => room.privateViews.get(id),
+        act: (id, action) => room.game?.onAction(id, action),
+        now: () => Date.now(),
+        random: Math.random,
+        adult: room.state.adult,
+      });
+      const stop = ctx.every(150, () => this.bots?.tick());
+      void stop;
+    }
   }
 
   private disposeGame() {
+    this.bots = null;
     this.albatross.stop();
     this.game?.dispose();
     this.game = null;

@@ -15,6 +15,22 @@ export interface GameInfo {
   category: GameCategoryId;
   /** Нова гра — у лобі позначка «НОВЕ» */
   fresh?: boolean;
+  /** Режими гри на вибір у лобі; перший — за замовчуванням */
+  modes?: GameMode[];
+}
+
+export interface GameMode {
+  id: string;
+  emoji: string;
+  title: string;
+  /** Одним реченням, чим відрізняється */
+  text: string;
+}
+
+/** Режим гри: обраний, якщо він є в грі, інакше перший (або "" для ігор без режимів) */
+export function resolveMode(game: GameInfo | undefined, mode: string | undefined): string {
+  const modes = game?.modes ?? [];
+  return modes.find((m) => m.id === mode)?.id ?? modes[0]?.id ?? "";
 }
 
 export type GameCategoryId = "laugh" | "quiz" | "words" | "joystick";
@@ -329,7 +345,7 @@ export const GAMES: GameInfo[] = [
     title: "Крути-верти",
     tagline: "Крути барабан, називай літери, розгадуй слово",
     description:
-      "На екрані — загадка й складне слово за закритими клітинками. Крути барабан з телефона: очки за літеру, ліхтарик, злодюжка й бомба, а ще банкрутство й покарання — присідання, планка, пісня. Хто відкриє слово — виграє раунд.",
+      "На екрані — складне слово за закритими клітинками (із загадкою або лише з темою). Крути барабан з телефона: очки за літеру, ліхтарик, злодюжка й бомба, а ще банкрутство й покарання — присідання, планка, пісня. Хто відкриє слово — виграє раунд.",
     minPlayers: 2,
     maxPlayers: 8,
     minutes: 20,
@@ -337,6 +353,10 @@ export const GAMES: GameInfo[] = [
     emoji: "🎡",
     category: "quiz",
     fresh: true,
+    modes: [
+      { id: "clue", emoji: "🧩", title: "Із загадкою", text: "Ведучий читає загадку до слова" },
+      { id: "blind", emoji: "🙈", title: "Без загадки", text: "Лише тема й клітинки — вгадуйте по літерах" },
+    ],
   },
 ];
 
