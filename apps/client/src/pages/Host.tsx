@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Room } from "@colyseus/sdk";
 import { QRCodeSVG } from "qrcode.react";
 import { AnimatePresence, motion } from "framer-motion";
-import { GAME_CATEGORIES, GameMsg, MAX_PLAYERS, Msg, ServerMsg, getGame, type GameInfo } from "@vechirka/shared";
+import { AVATARS, GAME_CATEGORIES, GameMsg, MAX_PLAYERS, Msg, ServerMsg, getGame, type GameInfo } from "@vechirka/shared";
 import { GAME_VIEWS } from "../games";
 import { client } from "../lib/colyseus";
 import { hostSession } from "../lib/storage";
@@ -259,8 +259,19 @@ const MOODS = [
   { at: MAX_PLAYERS, text: "Повний угар", emoji: "🚀" },
 ];
 
+/**
+ * Хто вже був у лобі на цьому екрані: новачків зустрічаємо ефектно (падіння й хвилі кольору),
+ * а тих, хто просто повернувся після гри чи перезавантаження сторінки, — звичайною появою.
+ */
+const seenPlayers = new Set<string>();
+let seenPrimed = false;
+
 function PartyRow({ players, onKick, onAddBot }: { players: PlayerView[]; onKick: (p: PlayerView) => void; onAddBot: () => void }) {
   const strict = useStrict();
+  if (!seenPrimed) {
+    for (const p of players) seenPlayers.add(p.id);
+    seenPrimed = true;
+  }
   const mood = [...MOODS].reverse().find((m) => players.length >= m.at)!;
   const fill = players.length / MAX_PLAYERS;
   return (
@@ -322,15 +333,34 @@ function PartyRow({ players, onKick, onAddBot }: { players: PlayerView[]; onKick
 }
 
 function PlayerSticker({ p, tilt, onKick }: { p: PlayerView; tilt: number; onKick: () => void }) {
+  const strict = useStrict();
+  const [fresh] = useState(() => {
+    const isNew = seenPrimed && !seenPlayers.has(p.id);
+    seenPlayers.add(p.id);
+    return isNew;
+  });
+  const color = AVATARS[p.avatar]?.color ?? "var(--color-sun)";
   return (
     <motion.div
       layout
-      initial={{ scale: 0, rotate: -30 }}
-      animate={{ scale: 1, rotate: tilt }}
+      initial={fresh ? (strict ? { y: -16, opacity: 0 } : { y: -150, scale: 0.75, rotate: -28, opacity: 0 }) : { scale: 0, rotate: -30 }}
+      animate={{ y: 0, scale: 1, rotate: tilt, opacity: 1 }}
       exit={{ scale: 0, rotate: 30, opacity: 0 }}
       transition={{ type: "spring", stiffness: 260, damping: 14 }}
       className="sticker group relative flex min-h-[112px] flex-col items-center justify-center gap-1 bg-night-3 p-2"
     >
+      {fresh &&
+        [0, 1].map((k) => (
+          <motion.span
+            key={k}
+            aria-hidden
+            className="pointer-events-none absolute -inset-[3px] rounded-[inherit] border-[3px]"
+            style={{ borderColor: color }}
+            initial={{ scale: 1, opacity: 0 }}
+            animate={{ scale: [1, 1.55], opacity: [0.95, 0] }}
+            transition={{ duration: 1.1, ease: "easeOut", delay: 0.32 + k * 0.28 }}
+          />
+        ))}
       <Avatar avatar={p.avatar} size={56} vip={p.isVip} offline={!p.connected} bob seed={p.joinedAt} />
       <div className="font-display w-full truncate text-center text-sm font-black">{p.name}</div>
       {p.bot && (

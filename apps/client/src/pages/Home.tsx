@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { NAME_MAX_LENGTH, ROOM_CODE_LENGTH } from "@vechirka/shared";
-import { motion } from "framer-motion";
+import { AVATARS, NAME_MAX_LENGTH, ROOM_CODE_LENGTH } from "@vechirka/shared";
+import { AnimatePresence, motion, useAnimationControls } from "framer-motion";
 import { Logo } from "../components/Logo";
 import { Avatar } from "../components/Avatar";
 import { Backdrop } from "../components/Backdrop";
@@ -9,6 +9,7 @@ import { client, joinErrorText } from "../lib/colyseus";
 import { getPlayerId, lastName, playerSession } from "../lib/storage";
 import { setPendingRoom } from "../lib/session";
 import { useStrict } from "../lib/theme";
+import { CodeInput } from "../components/CodeInput";
 
 export default function Home() {
   const strict = useStrict();
@@ -21,6 +22,10 @@ export default function Home() {
   const [name, setName] = useState(lastName.get());
   const [error, setError] = useState<string | null>((location.state as { error?: string } | null)?.error ?? null);
   const [busy, setBusy] = useState(false);
+  const [avatar, setAvatar] = useState(lastAvatar);
+  const codeRef = useRef<HTMLInputElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const hop = useAnimationControls();
 
   const canSubmit = code.length === ROOM_CODE_LENGTH && name.trim().length > 0 && !busy;
 
@@ -30,7 +35,8 @@ export default function Home() {
     setBusy(true);
     setError(null);
     try {
-      const room = await client.joinById(code, { role: "player", name: name.trim(), playerId: getPlayerId() });
+      const room = await client.joinById(code, { role: "player", name: name.trim(), playerId: getPlayerId(), avatar });
+      localStorage.setItem(AVATAR_KEY, String(avatar));
       lastName.set(name.trim());
       playerSession.set({ code, name: name.trim() });
       setPendingRoom(room);
@@ -41,6 +47,13 @@ export default function Home() {
       setBusy(false);
     }
   }
+
+  // Перше, що треба ввести: код (якщо його не було в посиланні з QR), потім ім'я
+  useEffect(() => {
+    if (code.length < ROOM_CODE_LENGTH) codeRef.current?.focus();
+    else if (!name.trim()) nameRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <main className="mx-auto flex min-h-full max-w-md flex-col gap-6 px-5 pt-[max(2rem,env(safe-area-inset-top))] pb-8">
@@ -69,29 +82,52 @@ export default function Home() {
       )}
 
       <form onSubmit={join} className="card tilt-sm flex flex-col gap-4">
-        <label className="flex flex-col gap-2">
-          <span className="font-display text-sm font-black tracking-wider text-sun uppercase">Код кімнати</span>
-          <input
-            className="input font-display text-center text-4xl tracking-[0.5em]"
-            inputMode="numeric"
-            autoComplete="off"
-            placeholder="····"
+        <div className="flex flex-col gap-2">
+          <div className="flex items-baseline justify-between">
+            <span className="font-display text-sm font-black tracking-wider text-sun uppercase">Код кімнати</span>
+            <span className="text-xs text-cream/50">з великого екрана</span>
+          </div>
+          <CodeInput
+            ref={codeRef}
             value={code}
-            maxLength={ROOM_CODE_LENGTH}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, ROOM_CODE_LENGTH))}
+            length={ROOM_CODE_LENGTH}
+            onChange={(v) => {
+              setCode(v);
+              setError(null);
+            }}
+            onComplete={() => {
+              // Код повний — одразу до імені; якщо ім'я вже є, ховаємо клавіатуру, щоб видно було кнопку
+              if (!name.trim()) nameRef.current?.focus();
+              else codeRef.current?.blur();
+            }}
           />
-        </label>
-        <label className="flex flex-col gap-2">
-          <span className="font-display text-sm font-black tracking-wider text-sun uppercase">Твоє ім'я</span>
-          <input
-            className="input"
-            autoComplete="nickname"
-            placeholder="Наприклад, Оля"
-            value={name}
-            maxLength={NAME_MAX_LENGTH}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
+        </div>
+        <div className="flex flex-col gap-2">
+          <label htmlFor="join-name" className="font-display text-sm font-black tracking-wider text-sun uppercase">
+            Хто ти сьогодні?
+          </label>
+          <div className="flex items-center gap-3">
+            <motion.div animate={hop}>
+              <AvatarPick value={avatar} onChange={setAvatar} />
+            </motion.div>
+            <input
+              id="join-name"
+              ref={nameRef}
+              className="input min-w-0 flex-1"
+              autoComplete="nickname"
+              enterKeyHint="go"
+              placeholder="Наприклад, Оля"
+              value={name}
+              maxLength={NAME_MAX_LENGTH}
+              onChange={(e) => {
+                setName(e.target.value);
+                // Аватарка «підстрибує» на кожну літеру — живе прев'ю гравця
+                void hop.start({ y: [0, -7, 0], transition: { duration: 0.28, ease: "easeOut" } });
+              }}
+            />
+          </div>
+          <span className="text-xs text-cream/50">Торкнись аватарки, щоб змінити. Так тебе побачать на екрані.</span>
+        </div>
         {error && (
           <motion.div
             key={error}
@@ -102,9 +138,14 @@ export default function Home() {
             😬 {error}
           </motion.div>
         )}
-        <button className="btn-primary font-display w-full text-xl" disabled={!canSubmit}>
+        <motion.button
+          className="btn-primary font-display w-full text-xl"
+          disabled={!canSubmit}
+          animate={canSubmit && !strict ? { scale: [1, 1.04, 1] } : { scale: 1 }}
+          transition={canSubmit && !strict ? { duration: 0.5, ease: "easeOut" } : undefined}
+        >
           {busy ? "Заходимо…" : <>Погнали! <span className="deco">🎉</span></>}
-        </button>
+        </motion.button>
       </form>
 
       <div className="mt-auto flex flex-col items-center gap-2 text-center">
@@ -117,5 +158,40 @@ export default function Home() {
         </Link>
       </div>
     </main>
+  );
+}
+
+const AVATAR_KEY = "vk.avatar";
+
+/** Аватарка з минулого разу або випадкова (сервер дасть іншу, якщо цю вже хтось узяв) */
+function lastAvatar() {
+  const v = Number(localStorage.getItem(AVATAR_KEY));
+  return Number.isInteger(v) && v >= 0 && v < AVATARS.length && localStorage.getItem(AVATAR_KEY) !== null ? v : Math.floor(Math.random() * AVATARS.length);
+}
+
+/** Аватарка-кнопка: дотик — наступна, з обертом */
+function AvatarPick({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  const strict = useStrict();
+  return (
+    <button
+      type="button"
+      className="relative grid h-[76px] w-[76px] shrink-0 place-items-center"
+      onClick={() => onChange((value + 1) % AVATARS.length)}
+      aria-label="Змінити аватарку"
+      data-testid="join-avatar"
+    >
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.div
+          key={value}
+          initial={{ scale: 0.3, rotate: strict ? 0 : -120, opacity: 0 }}
+          animate={{ scale: 1, rotate: 0, opacity: 1 }}
+          exit={{ scale: 0.3, rotate: strict ? 0 : 120, opacity: 0, transition: { duration: 0.15 } }}
+          transition={{ type: "spring", stiffness: 420, damping: 20 }}
+        >
+          <Avatar avatar={value} size={70} />
+        </motion.div>
+      </AnimatePresence>
+      <span className="sticker-sm absolute -right-1 -bottom-1 grid h-7 w-7 place-items-center bg-sun text-base leading-none font-black text-ink">↻</span>
+    </button>
   );
 }
