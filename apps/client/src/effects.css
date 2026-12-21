@@ -171,3 +171,46 @@
 :root[data-ui="strict"] .flap-top::after {
   background: linear-gradient(rgb(255 255 255 / 0.07), transparent 80%);
 }
+
+/* ---------- Лічильник-барабан (бали, кубки) ---------- */
+.odo {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.odo-wheels {
+  display: contents;
+}
+/* Вікно колеса — рівно один рядок тексту; overflow: clip не ламає базову лінію, на відміну від hidden */
+.odo-wheel {
+  display: block;
+  height: 1.2em;
+  line-height: 1.2em;
+  overflow: hidden;
+  overflow: clip;
+}
+@supports (height: 1lh) {
+  .odo-wheel {
+    height: 1lh;
+    line-height: inherit;
+  }
+}
+.odo-strip {
+  display: block;
+}
+/* Цифри барабана — згенерований вміст: у тексті сторінки лишається тільки саме число */
+.odo-strip::before {
+  content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 0";
+  display: block;
+  white-space: pre;
+  text-align: center;
+}
+.odo-gap {
+  width: 0.25em;
+}
+/* Поки крутиться — краї барабана тануть, як на справжньому колесі */
+.odo[data-rolling] .odo-wheel {
+  mask-image: linear-gradient(transparent, #000 16%, #000 84%, transparent);
+}

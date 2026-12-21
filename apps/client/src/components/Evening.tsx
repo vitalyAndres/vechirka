@@ -4,6 +4,7 @@ import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
 import { Msg, eveningSummary, type EveningGame, type EveningNomination, type EveningRow, type EveningSummary } from "@vechirka/shared";
 import type { PartyView, PlayerView } from "../lib/types";
 import { Avatar } from "./Avatar";
+import { Odometer } from "./Odometer";
 import { plural } from "./GameCard";
 import { speak, stopSpeech } from "../lib/speech";
 import { buzz, sfx } from "../lib/sfx";
@@ -250,19 +251,7 @@ function IntroRoll({ summary }: { summary: EveningSummary }) {
 
 /** Число, що «докручується» до значення */
 export function Counter({ to, delay = 0, duration = 0.9, className }: { to: number; delay?: number; duration?: number; className?: string }) {
-  const [v, setV] = useState(0);
-  useEffect(() => {
-    let raf = 0;
-    const start = performance.now() + delay * 1000;
-    const tick = (t: number) => {
-      const k = Math.min(1, Math.max(0, (t - start) / (duration * 1000)));
-      setV(Math.round(to * (1 - Math.pow(1 - k, 3))));
-      if (k < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [to, delay, duration]);
-  return <span className={className}>{v.toLocaleString("uk")}</span>;
+  return <Odometer from={0} value={to} delay={delay} duration={duration} className={className} />;
 }
 
 function NominationCard({ n, row, big = false }: { n: EveningNomination; row?: EveningRow; big?: boolean }) {
@@ -396,7 +385,7 @@ function Table({ summary }: { summary: EveningSummary }) {
                 />
               </div>
             </div>
-            <span className="font-display text-xl font-black tabular-nums">{r.cups}</span>
+            <Odometer from={0} value={r.cups} delay={0.4 + i * 0.08} className="font-display text-xl font-black" />
           </motion.div>
         ))}
       </div>

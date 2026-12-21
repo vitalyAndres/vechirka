@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import type { Room } from "@colyseus/sdk";
 import type { PlayerView } from "../lib/types";
 import { Avatar } from "../components/Avatar";
-import { CountUp } from "../components/CountUp";
+import { Odometer } from "../components/Odometer";
 import { ReactionBar } from "../components/Reactions";
 import { sfx } from "../lib/sfx";
 
@@ -121,7 +121,7 @@ export function Scores({ gained, players, title = "Рахунок 📊" }: { gai
                 </motion.span>
               )}
               <span className="font-display w-36 text-right text-3xl font-black">
-                <CountUp from={p.score - g} to={p.score} delay={500} />
+                <Odometer from={p.score - g} value={p.score} delay={0.5} />
               </span>
             </motion.div>
           );

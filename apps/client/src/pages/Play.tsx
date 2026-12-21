@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Room } from "@colyseus/sdk";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useAnimationControls } from "framer-motion";
 import { AVATARS, MAX_PLAYERS, Msg, ServerMsg, getGame, THEMES } from "@vechirka/shared";
 import { client, joinErrorText } from "../lib/colyseus";
 import { getPlayerId, playerSession } from "../lib/storage";
@@ -23,6 +23,7 @@ import { useGamePrivate } from "../lib/useGame";
 import { PauseOverlay, PhonePauseButton } from "../components/PauseLayer";
 import { EveningPlayer, EveningStrip, useEvening } from "../components/Evening";
 import { GameBumper, useBumper } from "../components/GameBumper";
+import { Odometer } from "../components/Odometer";
 
 /** Одна спроба перепідключення на завантаження сторінки (StrictMode викликає ефекти двічі). */
 let rejoinPromise: Promise<Room> | null = null;
@@ -136,9 +137,7 @@ export default function Play() {
             {state.phase === "playing" && (
               <>
                 {" · "}
-                <motion.b key={me.score} initial={{ scale: 1.6 }} animate={{ scale: 1 }} className="inline-block text-sun">
-                  {me.score.toLocaleString("uk")} балів
-                </motion.b>
+                <MyScore score={me.score} />
               </>
             )}
           </div>
@@ -318,4 +317,22 @@ export default function Play() {
 
 function Center({ children }: { children: React.ReactNode }) {
   return <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">{children}</div>;
+}
+
+/** Мій рахунок у шапці: цифри докручуються, а сам рахунок «підстрибує» на кожну зміну */
+function MyScore({ score }: { score: number }) {
+  const pop = useAnimationControls();
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    void pop.start({ scale: [1.5, 1], transition: { duration: 0.45, ease: "easeOut" } });
+  }, [score, pop]);
+  return (
+    <motion.b animate={pop} className="inline-block text-sun">
+      <Odometer value={score} /> балів
+    </motion.b>
+  );
 }

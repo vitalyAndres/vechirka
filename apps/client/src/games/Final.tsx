@@ -4,6 +4,7 @@ import { GameMsg, Msg } from "@vechirka/shared";
 import type { Room } from "@colyseus/sdk";
 import type { PlayerView } from "../lib/types";
 import { Avatar } from "../components/Avatar";
+import { Odometer } from "../components/Odometer";
 import { celebrate, burst } from "../lib/confetti";
 import { sfx, buzz } from "../lib/sfx";
 import { once } from "../lib/once";
@@ -78,7 +79,9 @@ export function FinalHost({ players, room, awards = [] }: { players: PlayerView[
               {i === 1 && <span className="animate-bob text-4xl">👑</span>}
               <Avatar avatar={p.avatar} size={i === 1 ? 100 : 76} bob seed={i} />
               <div className="font-display max-w-full truncate text-2xl font-black">{p.name}</div>
-              <div className="sticker-sm font-display bg-night-2 px-3 text-xl font-black text-sun">{p.score.toLocaleString("uk")}</div>
+              <div className="sticker-sm font-display bg-night-2 px-3 text-xl font-black text-sun">
+                <Odometer from={0} value={p.score} delay={[0.5, 1.1, 0.1][i] + 0.35} />
+              </div>
               <div
                 className={`${heights[i]} sticker font-display flex w-full items-start justify-center rounded-b-none pt-3 text-6xl font-black text-ink`}
                 style={{ background: colors[i] }}
@@ -172,7 +175,9 @@ export function FinalPlayer({ players, me, room, awards = [] }: { players: Playe
         {emoji}
       </motion.div>
       <div className="font-display text-outline text-4xl font-black">{place} місце</div>
-      <div className="sticker-sm font-display bg-sun px-4 py-1 text-xl font-black text-ink">{me.score.toLocaleString("uk")} балів</div>
+      <div className="sticker-sm font-display bg-sun px-4 py-1 text-xl font-black text-ink">
+        <Odometer from={0} value={me.score} delay={0.35} /> балів
+      </div>
       <p className="font-bold text-cream/70">{line}</p>
       {mine.map((a) => (
         <div key={a.id} className="sticker flex -rotate-1 items-center gap-3 bg-pink px-4 py-2 text-ink">
