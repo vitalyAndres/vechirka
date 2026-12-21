@@ -32,6 +32,8 @@ export interface PartyView {
   evening?: string;
   /** «Підсумки вечора» зараз на екранах */
   showEvening?: boolean;
+  /** Лічильник запусків ігор (для заставки гри) */
+  run?: number;
   players: Record<string, PlayerView>;
 }
 

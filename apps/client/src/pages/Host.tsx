@@ -29,6 +29,7 @@ import { useHostThemeSync, useRoomTheme, useStrict } from "../lib/theme";
 import { ThemeButton } from "../components/ThemeButton";
 import { HostGameControls, PauseOverlay } from "../components/PauseLayer";
 import { EveningHost, EveningStrip, useEvening } from "../components/Evening";
+import { GameBumper, useBumper } from "../components/GameBumper";
 
 /** Одна спроба створення на вкладку (захист від подвійного запуску ефектів у StrictMode). */
 let hostRoomPromise: Promise<Room> | null = null;
@@ -84,6 +85,7 @@ export default function Host() {
 
   const players = useMemo(() => (state ? sortedPlayers(state) : []), [state]);
   const evening = useEvening(state);
+  const bumperRun = useBumper(state, "tv");
   const displayHost = useJoinBase().replace(/^https?:\/\//, "");
 
   // Які голоси має сервер гри (Edge, Google, Piper)
@@ -157,6 +159,7 @@ export default function Host() {
         </header>
         {View ? <View room={room} state={state} players={players} /> : <Centered>Гру не знайдено</Centered>}
         <PauseOverlay room={room} paused={!!state.paused} mode="tv" canControl />
+        <GameBumper run={bumperRun} state={state} players={players} mode="tv" />
         <Toast text={toast} />
       </div>
     );

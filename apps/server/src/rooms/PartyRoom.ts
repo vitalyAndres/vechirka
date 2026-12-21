@@ -102,6 +102,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       paused: false,
       evening: "[]",
       showEvening: false,
+      run: 0,
     });
     this.refreshAdultAvailable();
 
@@ -460,6 +461,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     this.state.phase = "playing";
     this.state.paused = false;
     this.state.showEvening = false;
+    this.state.run++;
     this.recorded = false;
     this.game = def.create(ctx);
     this.game.start();

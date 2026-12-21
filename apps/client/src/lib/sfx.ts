@@ -118,6 +118,13 @@ export const sfx = {
     const times = [0, 0.15, 0.3, 0.45, 0.75, 1.0, 1.15];
     notes.forEach((f, i) => tone({ freq: f, dur: i === notes.length - 1 ? 0.8 : 0.18, type: "square", vol: 0.12, delay: times[i] }));
   },
+  /** Заставка гри: вжух і акорд-удар */
+  sting: () => {
+    noise(0.45, 0.2, 0, 1400);
+    tone({ freq: 180, to: 720, dur: 0.38, type: "sawtooth", vol: 0.04 });
+    [392, 523, 659, 784].forEach((f, i) => tone({ freq: f, dur: 0.6, type: "triangle", vol: 0.11, delay: 0.38 + i * 0.015 }));
+    tone({ freq: 98, dur: 0.7, type: "sine", vol: 0.3, delay: 0.38 });
+  },
   /** Новий раунд */
   gong: () => {
     tone({ freq: 110, dur: 1.4, type: "sine", vol: 0.35 });

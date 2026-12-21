@@ -39,6 +39,8 @@ export const PartyState = schema(
     evening: t.string(),
     /** Підсумки вечора зараз на екранах */
     showEvening: t.boolean(),
+    /** Лічильник запусків ігор: змінюється з кожним стартом (і «Ще раз!») — для заставки гри */
+    run: t.number(),
     players: t.map(Player),
   },
   "PartyState",

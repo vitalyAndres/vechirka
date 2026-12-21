@@ -22,6 +22,7 @@ import { GAME_VIEWS } from "../games";
 import { useGamePrivate } from "../lib/useGame";
 import { PauseOverlay, PhonePauseButton } from "../components/PauseLayer";
 import { EveningPlayer, EveningStrip, useEvening } from "../components/Evening";
+import { GameBumper, useBumper } from "../components/GameBumper";
 
 /** Одна спроба перепідключення на завантаження сторінки (StrictMode викликає ефекти двічі). */
 let rejoinPromise: Promise<Room> | null = null;
@@ -36,6 +37,7 @@ export default function Play() {
   const { state, status } = useRoom(room);
   const priv = useGamePrivate<unknown>(room);
   const evening = useEvening(state);
+  const bumperRun = useBumper(state, "phone");
   useWakeLock(true);
   useRoomTheme(state?.theme);
   const playerId = getPlayerId();
@@ -305,6 +307,7 @@ export default function Play() {
         </div>
       )}
       {room && state.phase === "playing" && <PauseOverlay room={room} paused={!!state.paused} mode="phone" canControl={me.isVip} />}
+      <GameBumper run={bumperRun} state={state} players={players} mode="phone" />
       <AnimatePresence>
         {room && state.showEvening && evening && <EveningPlayer key="evening" summary={evening} me={me} room={room} canClose={me.isVip} />}
       </AnimatePresence>
