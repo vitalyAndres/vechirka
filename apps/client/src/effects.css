@@ -214,3 +214,54 @@
 .odo[data-rolling] .odo-wheel {
   mask-image: linear-gradient(transparent, #000 16%, #000 84%, transparent);
 }
+
+/* ---------- Світло в такт музиці (ТВ, святкові теми) ---------- */
+[data-scene] {
+  --beat-color: var(--color-pink);
+}
+[data-scene="party"] {
+  --beat-color: var(--color-tangerine);
+}
+[data-scene="neon"] {
+  --beat-color: var(--color-pink);
+}
+[data-scene="ocean"] {
+  --beat-color: var(--color-mint);
+}
+[data-scene="space"] {
+  --beat-color: var(--color-grape);
+}
+[data-scene="winter"] {
+  --beat-color: var(--color-sky);
+}
+[data-scene="sunflower"] {
+  --beat-color: var(--color-sun);
+}
+[data-scene="spooky"] {
+  --beat-color: var(--color-tangerine);
+}
+[data-scene="arcade"] {
+  --beat-color: var(--color-mint);
+}
+/* Світло знизу (від сцени) і м'який відблиск згори — обидва спалахують на удар */
+.beat-glow {
+  background:
+    radial-gradient(80% 62% at 50% 100%, color-mix(in oklab, var(--beat-color) 58%, transparent), transparent 72%),
+    radial-gradient(70% 34% at 50% 0%, color-mix(in oklab, var(--beat-color) 30%, transparent), transparent 75%);
+  opacity: var(--beat, 0);
+  will-change: opacity;
+}
+.beat-flash {
+  opacity: calc(var(--beat, 0) * 0.9);
+  will-change: opacity;
+}
+.beat-bars {
+  opacity: 0.5;
+}
+.beat-bar {
+  transform: scaleY(0.03);
+  transform-origin: 50% 100%;
+  border-radius: 999px 999px 0 0;
+  background: linear-gradient(to top, color-mix(in oklab, var(--beat-color) 75%, transparent), transparent);
+  will-change: transform;
+}

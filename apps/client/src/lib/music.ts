@@ -93,6 +93,11 @@ export function setMusicSettings(patch: Partial<MusicSettings>) {
   sync();
 }
 
+/** Програвачі музики (для аналізатора світла в такт) */
+export function musicElements(): readonly HTMLAudioElement[] {
+  return players;
+}
+
 /** Ведучий почав/закінчив говорити */
 export function duckMusic(on: boolean) {
   ducked = on;

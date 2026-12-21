@@ -20,6 +20,11 @@ export function unlockAudio() {
   ac();
 }
 
+/** Спільний аудіоконтекст, якщо він уже працює (браузер дозволив звук). Нового не створює */
+export function runningAudio(): AudioContext | null {
+  return !muted && ctx?.state === "running" ? ctx : null;
+}
+
 export function isMuted() {
   return muted;
 }

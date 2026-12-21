@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useTheme } from "../lib/theme";
+import { BeatLayer } from "./BeatLayer";
 import { ArcadeOverlay, ArcadeScene, NeonScene, OceanScene, SpaceScene, SpookyScene, SunflowerScene, WinterScene } from "./themes/scenes";
 
 const SCENES = {
@@ -31,6 +32,7 @@ export function Backdrop({ dense = false }: { dense?: boolean }) {
       <>
         <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-night" data-scene={theme}>
           <Scene dense={dense} />
+          {dense && <BeatLayer />}
         </div>
         {theme === "arcade" && <ArcadeOverlay />}
       </>
@@ -111,11 +113,16 @@ function PartyScene({ dense }: { dense: boolean }) {
       <div
         className="absolute -top-[10vh] left-[12vw] h-[120vh] w-[36vw] origin-top"
         style={{ background: "linear-gradient(180deg, color-mix(in oklab, var(--color-sun) 16%, transparent), transparent 75%)", clipPath: "polygon(42% 0, 58% 0, 100% 100%, 0 100%)", animation: "th-sway 14s ease-in-out infinite" }}
-      />
+      >
+        {/* Спалах прожектора на удар баса (лише на ТВ, коли грає музика) */}
+        <div className="beat-flash absolute inset-0" style={{ background: "linear-gradient(180deg, color-mix(in oklab, var(--color-sun) 58%, transparent), transparent 78%)" }} />
+      </div>
       <div
         className="absolute -top-[10vh] right-[10vw] h-[120vh] w-[34vw] origin-top"
         style={{ background: "linear-gradient(180deg, color-mix(in oklab, var(--color-pink) 14%, transparent), transparent 75%)", clipPath: "polygon(42% 0, 58% 0, 100% 100%, 0 100%)", animation: "th-sway 17s ease-in-out infinite reverse" }}
-      />
+      >
+        <div className="beat-flash absolute inset-0" style={{ background: "linear-gradient(180deg, color-mix(in oklab, var(--color-pink) 52%, transparent), transparent 78%)" }} />
+      </div>
       {/* Тепле світло знизу, як від лампи */}
       <div className="absolute inset-x-0 bottom-0 h-[40vh]" style={{ background: "radial-gradient(60% 100% at 50% 100%, color-mix(in oklab, var(--color-tangerine) 12%, transparent), transparent)" }} />
       {bits.map((b, i) => (
@@ -127,6 +134,7 @@ function PartyScene({ dense }: { dense: boolean }) {
           <ConfettiPiece kind={b.kind} color={b.color} />
         </span>
       ))}
+      {dense && <BeatLayer />}
       <Grain opacity={0.07} blend="overlay" />
     </div>
   );
