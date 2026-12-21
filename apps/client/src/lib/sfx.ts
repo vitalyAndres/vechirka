@@ -182,6 +182,36 @@ export const sfx = {
     noise(0.05, 0.12, 0, 2600);
   },
   reaction: () => tone({ freq: 900 + Math.random() * 500, dur: 0.06, type: "sine", vol: 0.08 }),
+  /**
+   * Табло-перекидка: густе клацання пластинок, що рідшає під кінець.
+   * Лише коли звук уже розблоковано — інакше клацання накопичились би й вибухнули на перший дотик.
+   */
+  flaps: (dur = 1.2, vol = 0.1) => {
+    const a = ac();
+    if (!a || a.state !== "running") return;
+    const sr = a.sampleRate;
+    const len = Math.ceil(sr * dur);
+    const buf = a.createBuffer(1, len, sr);
+    const d = buf.getChannelData(0);
+    const click = Math.floor(sr * 0.007);
+    for (let at = 0; at < len; ) {
+      const fade = Math.min(1, (len - at) / (len * 0.45));
+      const amp = (0.45 + Math.random() * 0.55) * fade;
+      for (let i = 0; i < click && at + i < len; i++) d[at + i] += (Math.random() * 2 - 1) * amp * (1 - i / click) ** 3;
+      // ближче до кінця пластинки зупиняються — клацання рідшають
+      at += Math.floor(sr * (0.011 + Math.random() * 0.02 + (1 - fade) * 0.05));
+    }
+    const src = a.createBufferSource();
+    src.buffer = buf;
+    const band = a.createBiquadFilter();
+    band.type = "bandpass";
+    band.frequency.value = 2600;
+    band.Q.value = 0.8;
+    const gain = a.createGain();
+    gain.gain.value = vol;
+    src.connect(band).connect(gain).connect(a.destination);
+    src.start();
+  },
 };
 
 /** Коротка вібрація на телефоні (де підтримується) */

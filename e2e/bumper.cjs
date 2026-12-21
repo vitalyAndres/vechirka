@@ -20,7 +20,7 @@ const tag = process.env.THEME ?? 'party';
   await host.goto(`${BASE}/host`);
   await host.waitForSelector('text=Заходьте з телефонів');
   await host.waitForTimeout(1500);
-  const code = (await host.locator('[data-testid=room-code]').getAttribute('data-code').catch(() => null)) ?? (await host.locator('section .h-24').allInnerTexts()).join('').trim();
+  const code = await host.locator('[data-testid=room-code]').getAttribute('data-code');
   const phoneCtx = await browser.newContext({ ...devices['iPhone 13'] });
   await mockVoice(phoneCtx);
   const phone = await phoneCtx.newPage();

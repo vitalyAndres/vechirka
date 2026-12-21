@@ -11,6 +11,7 @@
 @import "@fontsource-variable/playfair-display";
 @import "./themes.css";
 @import "./ui.css";
+@import "./effects.css";
 
 @theme {
   --font-sans: "Rubik Variable", system-ui, sans-serif;

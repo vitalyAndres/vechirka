@@ -43,7 +43,7 @@ async function drive(p, seed) {
   host.on('pageerror', (e) => errors.push('host: ' + e.message));
   await host.goto(`${BASE}/host`);
   await host.waitForSelector('text=Заходьте з телефонів');
-  const code = (await host.locator('section .h-24').allInnerTexts()).join('').trim();
+  const code = await host.locator('[data-testid=room-code]').getAttribute('data-code');
 
   const names = ['Оля', 'Петро', 'Марта', 'Ярема'].slice(0, Number(process.env.PLAYERS) || 4);
   const phones = [];

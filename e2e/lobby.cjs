@@ -9,7 +9,7 @@ const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
   host.on('pageerror', e => errors.push('host: ' + e.message));
   await host.goto(`${BASE}/host`);
   await host.waitForSelector('text=Заходьте з телефонів');
-  const code = (await host.locator('section .h-24').allInnerTexts()).join('').trim();
+  const code = await host.locator('[data-testid=room-code]').getAttribute('data-code');
   console.log('code', code);
 
   const names = ['Оля', 'Петро', 'Іван'];
@@ -52,7 +52,7 @@ const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
   // host reload keeps same room
   await host.reload();
   await host.waitForSelector('text=Заходьте з телефонів');
-  const code2 = (await host.locator('section .h-24').allInnerTexts()).join('').trim();
+  const code2 = await host.locator('[data-testid=room-code]').getAttribute('data-code');
   console.log('code after reload', code2, 'players', await host.locator('section .group').count());
   const home = await (await browser.newContext({ ...devices['iPhone 13'] })).newPage();
   await home.goto(`${BASE}/`);

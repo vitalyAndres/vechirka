@@ -1,0 +1,173 @@
+/*
+ * «Вау»-ефекти платформи: табло-перекидка, лічильники-барабани, світло в такт музиці.
+ * Кольори беруться з токенів теми, тож ефекти самі підлаштовуються під кожну тему.
+ */
+
+/* ---------- Табло-перекидка (код кімнати) ---------- */
+.flap {
+  --flap-bg: var(--color-sun);
+  --flap-fg: var(--color-ink);
+  --flap-r: max(0px, calc(var(--ui-r) - var(--ui-bw)));
+  position: relative;
+  display: inline-block;
+  flex: none;
+  perspective: 22rem;
+  background: var(--flap-bg);
+  line-height: 1;
+  user-select: none;
+}
+.flap-half {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 50%;
+  overflow: hidden;
+  background: var(--flap-bg);
+  color: var(--flap-fg);
+}
+.flap-top {
+  top: 0;
+  border-radius: var(--flap-r) var(--flap-r) 0 0;
+  transform-origin: 50% 100%;
+}
+.flap-bottom {
+  bottom: 0;
+  border-radius: 0 0 var(--flap-r) var(--flap-r);
+  transform-origin: 50% 0;
+}
+.flap-glyph {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 200%;
+  display: grid;
+  place-items: center;
+}
+.flap-top .flap-glyph {
+  top: 0;
+}
+.flap-bottom .flap-glyph {
+  bottom: 0;
+}
+/* Світло падає згори: верхня пластинка ледь світліша, під шарніром — тінь */
+.flap-top::after,
+.flap-bottom::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.flap-top::after {
+  background: linear-gradient(rgb(255 255 255 / 0.16), transparent 80%);
+}
+.flap-bottom::after {
+  background: linear-gradient(rgb(0 0 0 / 0.18), transparent 38%);
+}
+.flap-fall,
+.flap-land {
+  z-index: 1;
+  will-change: transform;
+}
+/* Пластинка падає під власною вагою — з прискоренням */
+.flap-fall {
+  animation: flap-fall calc(var(--flip-ms) * 0.5) cubic-bezier(0.55, 0, 1, 0.45) both;
+}
+.flap-land {
+  animation: flap-land calc(var(--flip-ms) * 0.5) cubic-bezier(0.4, 0, 1, 0.7) calc(var(--flip-ms) * 0.5) both;
+}
+.flap-final.flap-land {
+  animation-name: flap-land-final;
+  animation-duration: calc(var(--flip-ms) * 0.75);
+}
+@keyframes flap-fall {
+  from {
+    transform: rotateX(0deg);
+    filter: brightness(1);
+  }
+  to {
+    transform: rotateX(-90deg);
+    filter: brightness(0.55);
+  }
+}
+@keyframes flap-land {
+  from {
+    transform: rotateX(90deg);
+    filter: brightness(0.6);
+  }
+  to {
+    transform: rotateX(0deg);
+    filter: brightness(1);
+  }
+}
+/* Остання пластинка б'ється об упор і ледь відскакує */
+@keyframes flap-land-final {
+  0% {
+    transform: rotateX(90deg);
+    filter: brightness(0.6);
+    animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+  }
+  60% {
+    transform: rotateX(0deg);
+    filter: brightness(1);
+    animation-timing-function: ease-out;
+  }
+  80% {
+    transform: rotateX(14deg);
+    filter: brightness(0.92);
+    animation-timing-function: ease-in;
+  }
+  100% {
+    transform: rotateX(0deg);
+    filter: brightness(1);
+  }
+}
+/* Шарнір посередині й осі, що виступають з боків */
+.flap-hinge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  translate: 0 -50%;
+  z-index: 2;
+  background: color-mix(in srgb, var(--color-ink) 72%, transparent);
+  pointer-events: none;
+}
+.flap-hinge::before,
+.flap-hinge::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 6px;
+  height: 14px;
+  translate: 0 -50%;
+  border-radius: 2px;
+  background: var(--color-ink);
+}
+.flap-hinge::before {
+  left: calc(-1 * var(--ui-bw) - 4px);
+}
+.flap-hinge::after {
+  right: calc(-1 * var(--ui-bw) - 4px);
+}
+
+/* Строгі теми: темна табличка зі світлою цифрою, тонка щілина замість осей */
+:root[data-ui="strict"] .flap {
+  --flap-bg: var(--color-night-3);
+  --flap-fg: var(--color-cream);
+}
+:root[data-ui="strict"][data-tone="light"] .flap {
+  --flap-bg: var(--color-ink);
+  --flap-fg: var(--color-night-2);
+}
+:root[data-ui="strict"] .flap-hinge {
+  height: 2px;
+  background: var(--color-night);
+}
+:root[data-ui="strict"] .flap-hinge::before,
+:root[data-ui="strict"] .flap-hinge::after {
+  display: none;
+}
+:root[data-ui="strict"] .flap-top::after {
+  background: linear-gradient(rgb(255 255 255 / 0.07), transparent 80%);
+}

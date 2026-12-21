@@ -28,7 +28,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   host.on('pageerror', (e) => errors.push('host: ' + e.message));
   await host.goto(`${BASE}/host`);
   await host.waitForSelector('text=Заходьте з телефонів');
-  const code = (await host.locator('section .h-24').allInnerTexts()).join('').trim();
+  const code = await host.locator('[data-testid=room-code]').getAttribute('data-code');
   const phones = [];
   for (const n of ['Оля', 'Петро', 'Марта']) {
     const p = await (await browser.newContext({ ...devices['Pixel 7'] })).newPage();

@@ -30,6 +30,7 @@ import { ThemeButton } from "../components/ThemeButton";
 import { HostGameControls, PauseOverlay } from "../components/PauseLayer";
 import { EveningHost, EveningStrip, useEvening } from "../components/Evening";
 import { GameBumper, useBumper } from "../components/GameBumper";
+import { SplitFlapCode } from "../components/SplitFlap";
 
 /** Одна спроба створення на вкладку (захист від подвійного запуску ефектів у StrictMode). */
 let hostRoomPromise: Promise<Room> | null = null;
@@ -226,7 +227,6 @@ function JoinPanel({ code }: { code: string }) {
   const base = useJoinBase();
   const host = base.replace(/^https?:\/\//, "");
   const joinUrl = `${base}/?code=${code}`;
-  const strict = useStrict();
   // На великому екрані панель «приклеєна»: QR і код видно, навіть коли список ігор прокручено
   return (
     <section className="card relative flex flex-col items-center justify-center gap-6 bg-night-2/90 text-center lg:sticky lg:top-6 lg:h-[calc(100dvh-8rem)] lg:self-start lg:overflow-y-auto">
@@ -245,23 +245,7 @@ function JoinPanel({ code }: { code: string }) {
         або відкрийте <span className="font-bold text-cream underline decoration-sun decoration-wavy underline-offset-4">{host}</span>
         <br />і введіть код:
       </div>
-      <div className="flex gap-3">
-        {code.split("").map((d, i) => (
-          <motion.span
-            key={i}
-            initial={{ y: strict ? 0 : -30, opacity: 0, rotate: strict ? 0 : -20 }}
-            animate={strict ? { y: 0, opacity: 1, rotate: 0 } : { y: [0, -10, 0], opacity: 1, rotate: [-4, 4, -4][i % 3] }}
-            transition={{
-              y: { repeat: Infinity, duration: 2.2, delay: i * 0.18, ease: "easeInOut" },
-              opacity: { delay: i * 0.1 },
-              rotate: { delay: i * 0.1 },
-            }}
-            className="sticker font-display flex h-24 w-20 items-center justify-center bg-sun text-6xl font-black text-ink"
-          >
-            {d}
-          </motion.span>
-        ))}
-      </div>
+      <SplitFlapCode code={code} />
     </section>
   );
 }

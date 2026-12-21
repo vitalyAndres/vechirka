@@ -10,7 +10,7 @@ const FREQ = [..."ОАНІИЕТРВСКЛДМПУЯЗЬГБЧЙХЖШЮЦЩЄФ
   host.on('pageerror', (e) => errors.push('host: ' + e.message));
   await host.goto(`${BASE}/host`);
   await host.waitForSelector('text=Заходьте з телефонів');
-  const code = (await host.locator('section .h-24').allInnerTexts()).join('').trim();
+  const code = await host.locator('[data-testid=room-code]').getAttribute('data-code');
   const p = await (await browser.newContext({ ...devices['Pixel 7'] })).newPage();
   p.on('pageerror', (e) => errors.push('phone: ' + e.message));
   await p.goto(`${BASE}/?code=${code}`);
