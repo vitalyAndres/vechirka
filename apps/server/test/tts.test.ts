@@ -7,12 +7,15 @@ import { audioFromFrame, longVoiceName, secMsGec, ssmlMessage } from "../src/tts
 import { googleChunks } from "../src/tts/google.ts";
 import { piperSpeak, piperVoices, wav } from "../src/tts/piper.ts";
 
-test("edge: токен Sec-MS-GEC — 64 hex, однаковий у межах 5 хвилин", () => {
+test("edge: токен Sec-MS-GEC v2 — CS64 і SHA-256, однаковий у межах 5 хвилин", () => {
   const t = 1_765_000_000 - (1_765_000_000 % 300);
   const a = secMsGec(t + 1);
-  assert.match(a, /^[0-9A-F]{64}$/);
+  assert.match(a, /^[0-9A-F]{16}-[0-9A-F]{64}$/);
   assert.equal(secMsGec(t + 299), a);
   assert.notEqual(secMsGec(t + 301), a);
+  // Еталони з edge-tts 7.4.2 (generate_sec_ms_gec_v2)
+  assert.equal(secMsGec(1700000000), "2CD23A2CA0B2595A-F3C846C370E05F9CC83ACC5F995C5F5D87A4D0F14CE8936A0F902E64099E38A2");
+  assert.equal(secMsGec(1798000123), "E34A083DE9C21528-206EE26E9122C0E7BCAC71A0308AF76C228639BE8FC3CF947FB2F5A7D6D73292");
 });
 
 test("edge: SSML екранує текст і задає швидкість і висоту", () => {

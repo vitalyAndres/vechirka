@@ -1,5 +1,6 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import WebSocket from "ws";
+import { edgeTokenV2 } from "./edgeToken.ts";
 
 /**
  * Нейронні голоси Microsoft Edge («Читати вголос»): безкоштовно, без ключа, потрібен інтернет.
@@ -9,7 +10,7 @@ import WebSocket from "ws";
  */
 
 const TRUSTED_CLIENT_TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
-const CHROMIUM_FULL_VERSION = "140.0.3485.14";
+const CHROMIUM_FULL_VERSION = "143.0.3650.75";
 const CHROMIUM_MAJOR = CHROMIUM_FULL_VERSION.split(".")[0];
 const WSS_URL = "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1";
 /** Різниця між нашим годинником і годинником Microsoft (токен прив'язано до часу) */
@@ -20,12 +21,16 @@ export const EDGE_VOICES = [
   { id: "uk-UA-PolinaNeural", name: "Поліна" },
 ];
 
-/** Токен Sec-MS-GEC: SHA-256 від часу (з кроком 5 хв, у тіках Windows) і клієнтського токена */
-export function secMsGec(nowSec = Date.now() / 1000 + clockSkewSec) {
+/** Рядок для токена: час у тіках Windows (з кроком 5 хв) і клієнтський токен */
+export function secMsGecInput(nowSec = Date.now() / 1000 + clockSkewSec) {
   let ticks = Math.floor(nowSec) + 11644473600;
   ticks -= ticks % 300;
-  const hundredNs = BigInt(ticks) * 10_000_000n;
-  return createHash("sha256").update(`${hundredNs}${TRUSTED_CLIENT_TOKEN}`, "ascii").digest("hex").toUpperCase();
+  return `${BigInt(ticks) * 10_000_000n}${TRUSTED_CLIENT_TOKEN}`;
+}
+
+/** Токен Sec-MS-GEC (друга версія, як у edge-tts 7.4; перша з кінця 2026 дає 403) */
+export function secMsGec(nowSec?: number) {
+  return edgeTokenV2(secMsGecInput(nowSec));
 }
 
 function stamp() {
@@ -63,7 +68,7 @@ export function audioFromFrame(frame: Buffer): Buffer | null {
 }
 
 function once(text: string, voice: string, rate: number, pitch: number, timeoutMs: number): Promise<Buffer> {
-  const url = `${WSS_URL}?TrustedClientToken=${TRUSTED_CLIENT_TOKEN}&Sec-MS-GEC=${secMsGec()}&Sec-MS-GEC-Version=1-${CHROMIUM_FULL_VERSION}&ConnectionId=${randomUUID().replace(/-/g, "")}`;
+  const url = `${WSS_URL}?TrustedClientToken=${TRUSTED_CLIENT_TOKEN}&Sec-MS-GEC=${secMsGec()}&Sec-MS-GEC-Version=2-${CHROMIUM_FULL_VERSION}&ConnectionId=${randomUUID().replace(/-/g, "")}`;
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(url, {
       headers: {

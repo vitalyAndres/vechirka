@@ -32,7 +32,7 @@ export function transitionKind(prev: string, next: string, s: PartyView, phone: 
   return "step";
 }
 
-type StartVT = (cb: () => void) => { finished: Promise<void>; updateCallbackDone: Promise<void> };
+type StartVT = (cb: () => void) => { finished: Promise<void>; ready: Promise<void>; updateCallbackDone: Promise<void> };
 
 export function canAnimateScreens() {
   const start = (document as unknown as { startViewTransition?: StartVT }).startViewTransition;
@@ -65,6 +65,8 @@ export function runScreenTransition(kind: TransitionKind, apply: () => void, app
   try {
     const t = (document as unknown as { startViewTransition: StartVT }).startViewTransition.call(document, once);
     t.updateCallbackDone.catch(once);
+    // Новий перехід скасовує попередній: ready відхиляється («Transition was skipped») — це нормально
+    t.ready.catch(() => {});
     t.finished.then(finish, finish);
   } catch {
     once();

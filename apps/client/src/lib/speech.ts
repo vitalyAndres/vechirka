@@ -41,8 +41,27 @@ const synth: SpeechSynthesis | null = typeof window !== "undefined" && "speechSy
 let settings: VoiceSettings = load();
 let voices: SpeechSynthesisVoice[] = [];
 let engines: ServerEngineInfo[] = [];
-/** Серверні рушії, що цього вечора не відповіли (немає інтернету тощо) */
-const failed = new Set<ServerEngine>();
+/**
+ * Серверні рушії, що не відповіли (немає інтернету, сервіс обмежив запити тощо): до якого моменту
+ * їх обминаємо і скільки разів поспіль вони вже падали. Раніше такий рушій вимикався до кінця вечора,
+ * і щойно падали всі — ведучий замовкав назавжди. Тепер рушій «відпочиває» від 30 с до 3 хв і повертається.
+ */
+const cooldown = new Map<ServerEngine, { until: number; times: number }>();
+const SERVER_ORDER = ["edge", "piper", "google"] as const;
+
+function cooling(id: ServerEngine) {
+  return (cooldown.get(id)?.until ?? 0) > Date.now();
+}
+
+/** Рушій двічі поспіль не відповів — відпочиває, і що довше падає, то довше */
+function rest(id: ServerEngine) {
+  const times = (cooldown.get(id)?.times ?? 0) + 1;
+  const ms = Math.min(180_000, 30_000 * 2 ** (times - 1));
+  cooldown.set(id, { until: Date.now() + ms, times });
+  emit();
+  // Коли відпочинок мине, перемикач у налаштуваннях знову покаже цей рушій
+  setTimeout(emit, ms + 50);
+}
 const listeners = new Set<() => void>();
 let snapshot = { settings, voices, engines, active: "browser" as Exclude<EngineId, "auto"> | null, supported: !!synth };
 
@@ -85,7 +104,7 @@ export async function loadEngines() {
 }
 
 function serverEngine(id: ServerEngine) {
-  return engines.find((e) => e.id === id && !failed.has(id)) ?? null;
+  return engines.find((e) => e.id === id && !cooling(id)) ?? null;
 }
 
 /** Рушій, яким говоримо зараз; null — нема чим */
@@ -98,8 +117,13 @@ export function activeEngine(): Exclude<EngineId, "auto"> | null {
   if (browserOk && quality(voices[0]) >= 4) return "browser";
   return fallback();
   function fallback() {
-    for (const id of ["edge", "piper", "google"] as const) if (serverEngine(id)) return id;
-    return browserOk ? "browser" : null;
+    for (const id of SERVER_ORDER) if (serverEngine(id)) return id;
+    if (browserOk) return "browser";
+    // Усі серверні рушії відпочивають, а голосу в браузері нема: краще спробувати ще раз, ніж мовчати
+    const soonest = SERVER_ORDER.filter((id) => engines.some((e) => e.id === id)).sort(
+      (a, b) => (cooldown.get(a)?.until ?? 0) - (cooldown.get(b)?.until ?? 0),
+    )[0];
+    return soonest ?? null;
   }
 }
 
@@ -133,7 +157,7 @@ if (synth) {
 export function setVoiceSettings(patch: Partial<VoiceSettings>) {
   settings = { ...settings, ...patch, rate: clampRate(patch.rate ?? settings.rate) };
   // Ручний вибір рушія — даємо йому ще один шанс
-  if (patch.engine && patch.engine !== "auto" && patch.engine !== "browser") failed.delete(patch.engine);
+  if (patch.engine && patch.engine !== "auto" && patch.engine !== "browser") cooldown.delete(patch.engine);
   localStorage.setItem(KEY, JSON.stringify(settings));
   if (!settings.on) stopSpeech();
   emit();
@@ -237,6 +261,8 @@ interface Pending {
   comment?: boolean;
   /** Після цього моменту репліка вже неактуальна */
   expires: number;
+  /** Скільки разів репліка вже не прозвучала через збій рушія */
+  tries?: number;
 }
 
 /** Скільки репліка може чекати своєї черги, мс */
@@ -368,18 +394,20 @@ function speakServer(engine: ServerEngine, next: Pending) {
   if (engine === "google") a.playbackRate = styledRate(next.style);
   a.onended = () => {
     strikes.delete(engine);
+    cooldown.delete(engine);
     finish(a);
   };
   a.onerror = () => {
     if (current !== a) return;
-    // Двічі поспіль не відповів — на цей вечір переходимо на інший рушій, а репліку повторюємо ним
+    // Двічі поспіль не відповів — рушій відпочиває, говоримо іншим. Репліку повторюємо лише раз,
+    // щоб рушій, який не відповідає, не засипав сервер повторами
     const n = (strikes.get(engine) ?? 0) + 1;
     strikes.set(engine, n);
     if (n >= 2) {
-      failed.add(engine);
-      emit();
+      strikes.delete(engine);
+      rest(engine);
     }
-    queue.unshift(next);
+    if ((next.tries ?? 0) < 1) queue.unshift({ ...next, tries: (next.tries ?? 0) + 1 });
     finish(a);
   };
   current = a;
@@ -390,6 +418,15 @@ function speakServer(engine: ServerEngine, next: Pending) {
   watchdog = setTimeout(() => {
     if (current !== a) return;
     a.pause();
+    // Звук так і не почався — рушій завис; це такий самий збій, як помилка
+    if (a.currentTime === 0) {
+      const n = (strikes.get(engine) ?? 0) + 1;
+      strikes.set(engine, n);
+      if (n >= 2) {
+        strikes.delete(engine);
+        rest(engine);
+      }
+    }
     finish(a);
   }, estimate * 1.6);
   preloadNext(engine);
