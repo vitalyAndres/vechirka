@@ -23,6 +23,8 @@ import {
   NIGHT_TRACK,
   type ManualPublic,
   type TalePublic,
+  type WhoamiPublic,
+  WHO_VERDICT_TEXT,
   type AdPublic,
   type PPPublic,
   type TelPublic,
@@ -995,6 +997,101 @@ export function wheelLine(g: WheelPublic, byId: Names): Line | null {
       return g.answer ? { key: `rend-${r?.number}`, text: `Слово — ${g.answer.toLowerCase()}! Раунд виграє ${name(byId, g.winner)}.` } : null;
     case "scores":
       return { key: `scores-${r?.number}`, text: "Рахунок після раунду." };
+    default:
+      return null;
+  }
+}
+
+// ---------- «Хто я?» ----------
+
+/** Скільки питань: «1 питання», «3 питання», «7 питань» */
+export function questionsWord(n: number) {
+  return `${n} ${agree(n, "питання", "питання", "питань", "питання")}`;
+}
+
+const WHO_REPEAT = [
+  "Це питання вже було. Пам'ять як у золотої рибки.",
+  "Повтор! Відповідь від цього не зміниться, обіцяю.",
+  "Те саме питання вдруге. Сподіваєшся, зал передумає?",
+];
+const WHO_NO_STREAK = [
+  "Третє «ні» поспіль. Впевнено рухаємося в нікуди.",
+  "Знову «ні». Ти питаєш, як сапер без карти.",
+  "Ще одне «ні». Колекція росте.",
+];
+const WHO_SPLIT = [
+  "Зал не може домовитись. Тепер ніхто нічого не знає.",
+  "Половина каже так, половина — ні. Демократія в дії.",
+];
+const WHO_UNKNOWN = ["Зал знизує плечима. Питання з підступом.", "Ніхто не знає. Навіть персонаж не знає."];
+const WHO_WRONG = [
+  "Ні! Тепла думка, холодна відповідь.",
+  "Мимо! Але сміливо.",
+  "Ні. Зал ледь стримує сміх.",
+  "Не вгадано. Мінус питання, плюс сором.",
+];
+const WHO_TIMEOUT = ["Мовчання — теж відповідь. Але не та. Питання згоріло.", "Час іде, а питання нема. Мінус одне."];
+const WHO_LAST = ["Лишилося два питання. Час думати, а не питати.", "Два питання до кінця. Без паніки. Ну, трохи паніки можна."];
+
+export function whoamiLine(g: WhoamiPublic, byId: Names): Line | null {
+  const who = name(byId, g.guesser);
+  const last = g.log[g.log.length - 1];
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text:
+          g.mode === "friends"
+            ? "Хто я! Спершу кожен загадає персонажа для сусіда. Потім по черзі сідаємо в крісло: усі знають, хто ти, крім тебе. Питання — лише такі, де відповідь «так» або «ні»."
+            : `Хто я! По черзі сідаємо в крісло: усі бачать на телефонах, хто ти, а ти — ні. Питай так, щоб відповідь була «так» або «ні». ${g.mode === "things" ? "Сьогодні ви — звірі й речі." : "Сьогодні ви — знаменитості й герої."}`,
+      };
+    case "write":
+      return { key: "write", text: "Загадуйте персонажа для сусіда. Хоч Шевченка, хоч сусідку з п'ятого поверху. Головне — щоб можна було вгадати." };
+    case "turnIntro": {
+      const twist = g.twist ? ` Фішечка: ${g.twist.title}. ${g.twist.text}.` : "";
+      return { key: `turn-${g.turn}`, text: `${who} у кріслі! Решта — дивіться на телефони, хто це. Тсс.${twist}` };
+    }
+    case "answer":
+      return g.current ? { key: `q-${g.turn}-${g.log.length}`, text: `${who} питає: ${g.current.text}` } : null;
+    case "answered": {
+      if (!last || last.type !== "q") return null;
+      const key = `a-${g.turn}-${g.log.length}`;
+      if (last.repeat) return { key, text: `${WHO_VERDICT_TEXT[last.verdict]}. ${pick(WHO_REPEAT)}` };
+      if (last.verdict === "split") return { key, text: pick(WHO_SPLIT) };
+      if (last.verdict === "unknown") return { key, text: pick(WHO_UNKNOWN) };
+      const qs = g.log.filter((l) => l.type === "q");
+      const streak = qs.slice(-3);
+      if (last.verdict === "no" && streak.length === 3 && streak.every((l) => l.type === "q" && l.verdict === "no")) return { key, text: `Ні. ${pick(WHO_NO_STREAK)}` };
+      if (g.questionsLeft === 2) return { key, text: `${WHO_VERDICT_TEXT[last.verdict]}. ${pick(WHO_LAST)}` };
+      return { key, text: `${WHO_VERDICT_TEXT[last.verdict]}!` };
+    }
+    case "ask": {
+      if (!last) return null;
+      const key = `e-${g.turn}-${g.log.length}`;
+      if (last.type === "guess" && !last.ok) return { key, text: `${last.text}? ${pick(WHO_WRONG)}` };
+      if (last.type === "hint") return { key, text: `Підказка: ${last.text}. Мінус сто п'ятдесят балів, плюс трохи надії.` };
+      if (last.type === "timeout") return { key, text: pick(WHO_TIMEOUT) };
+      if (last.type === "accuse")
+        return { key, text: last.ok ? `Брехуна викрито! ${name(byId, last.target)}, тепер тобі ніхто не повірить.` : `Мимо! ${name(byId, last.target)} — чесна душа. Брехун ховається далі.` };
+      return null;
+    }
+    case "judge":
+      return g.judge ? { key: `j-${g.turn}`, text: `${who} каже: ${g.judge.guess}. Зал, зараховуємо?` } : null;
+    case "reveal": {
+      const r = g.reveal;
+      if (!r) return null;
+      const key = `r-${g.turn}`;
+      const liar = r.liar ? ` Брехун цього ходу — ${name(byId, r.liar)}${r.liarCaught ? ". Брехуна викрили" : ". Брехуна ніхто не помітив"}.` : "";
+      if (r.skipped) return { key, text: `${who} не на зв'язку. Пропускаємо хід.` };
+      if (r.ok && r.questions <= 3) return { key, text: `Телепатія! ${who} — це ${r.name}. Вгадано за ${questionsWord(r.questions)}!${liar}` };
+      if (r.ok) return { key, text: `Так! ${who} — це ${r.name}. Знадобилося ${questionsWord(r.questions)}.${liar}` };
+      if (r.gaveUp) return { key, text: `Здача! Біла прапорка над кріслом. Відповідь — ${r.name}.${liar}` };
+      return { key, text: `Не вгадано! Відповідь — ${r.name}. Зал у шоці, крісло в сльозах.${liar}` };
+    }
+    case "scores":
+      return { key: "scores", text: "Усі побували в кріслі. Рахунок!" };
+    case "final":
+      return { key: "final", text: "Тепер ви знаєте, хто ви. Хоча б на цей вечір." };
     default:
       return null;
   }

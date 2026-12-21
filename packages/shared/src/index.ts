@@ -27,3 +27,4 @@ export * from "./junk";
 export * from "./wheel";
 export * from "./themes";
 export * from "./evening";
+export * from "./whoami";

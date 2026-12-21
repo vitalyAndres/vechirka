@@ -22,6 +22,7 @@ import { junkGame } from "./junk/JunkGame.ts";
 import { wheelGame } from "./wheel/WheelGame.ts";
 import { taleGame } from "./tale/TaleGame.ts";
 import { adGame } from "./ad/AdGame.ts";
+import { whoamiGame } from "./whoami/WhoamiGame.ts";
 
 export const GAME_DEFINITIONS: Record<string, GameDefinition> = {
   [bluffGame.info.id]: bluffGame,
@@ -47,4 +48,5 @@ export const GAME_DEFINITIONS: Record<string, GameDefinition> = {
   [wheelGame.info.id]: wheelGame,
   [taleGame.info.id]: taleGame,
   [adGame.info.id]: adGame,
+  [whoamiGame.info.id]: whoamiGame,
 };

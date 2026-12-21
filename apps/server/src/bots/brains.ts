@@ -18,11 +18,15 @@ import {
   TEL_W,
   WHEEL_ALPHABET,
   jkPrepare,
+  whoDeck,
   wordsAdjacent,
 } from "@vechirka/shared";
 import { commonWords } from "../games/words/dictionary.ts";
 import { maskTitle } from "../games/emoji/EmojiGame.ts";
 import { EMOJI_TITLES, EMOJI_TITLES_ADULT } from "../games/emoji/content.ts";
+import { WHO_PEOPLE, WHO_THINGS, deckAnswer, type WhoCard } from "../games/whoami/content.ts";
+import { whoMatches } from "../games/whoami/WhoamiGame.ts";
+import { normalizeAnswer } from "../games/util.ts";
 import {
   BOT_AWARDS,
   BOT_COMMENTS,
@@ -209,6 +213,26 @@ export const BRAINS: Record<string, Brain> = {
       );
       return ad && { type: "vote", index: ad.index };
     }
+    return null;
+  },
+
+  whoami(v) {
+    const { pub, priv } = v;
+    if (!priv) return null;
+    if (pub.phase === "write" && priv.write && !priv.write.text && ready(v, 0.1, 0.35)) return { type: "write", text: pick(v, WHO_PEOPLE)!.name };
+    if (pub.phase === "answer" && priv.role === "answerer" && !priv.myVote && pub.current && ready(v, 0.1, 0.45)) {
+      const card = priv.secret?.id ? whoCard(priv.secret.id) : null;
+      let vote = card && pub.current.deck ? deckAnswer(card, pub.current.deck) : "unknown";
+      if (priv.liar && (vote === "yes" || vote === "no")) vote = vote === "yes" ? "no" : "yes";
+      return { type: "answer", vote };
+    }
+    if (pub.phase === "judge" && priv.role === "answerer" && priv.myJudge == null && pub.judge && priv.secret && ready(v, 0.1, 0.4)) {
+      const words = (s: string) => normalizeAnswer(s).split(" ").filter((w) => w.length >= 4);
+      const target = words(priv.secret.name);
+      const ok = whoMatches([priv.secret.name], pub.judge.guess) || words(pub.judge.guess).some((w) => target.includes(w));
+      return { type: "judge", ok };
+    }
+    if (pub.phase === "ask" && priv.role === "guesser" && ready(v, 0.06, 0.22)) return whoGuesser(v);
     return null;
   },
 
@@ -620,6 +644,62 @@ export const BRAINS: Record<string, Brain> = {
 const UK_FREQ = [..."ОАНІИТЕРВСЛКУДМПЗЯЬГБЧХЙЖЦШЮЄФЩЇҐ"];
 
 /** Слова зі словника, що підходять під табло «Крути-верти» (закриті клітинки — не названі літери) */
+// ---------- «Хто я?» ----------
+
+function whoCard(id: string): WhoCard | undefined {
+  return WHO_PEOPLE.find((c) => c.id === id) ?? WHO_THINGS.find((c) => c.id === id);
+}
+
+/** Бот у кріслі: відкидає персонажів, що не сходяться з відповідями залу, і питає те, що ділить решту навпіл */
+function whoGuesser(v: BotView): unknown {
+  const { pub } = v;
+  const library = pub.mode === "things" ? WHO_THINGS : WHO_PEOPLE;
+  const log = pub.log as any[];
+  const wrong = log.filter((l) => l.type === "guess").map((l) => l.text as string);
+  const before = new Set((pub.history as { name: string }[]).map((h) => h.name));
+  let cands = library.filter((c) => !before.has(c.name) && !wrong.some((w) => whoMatches([c.name], w)));
+  for (const l of log) {
+    if (l.type !== "q" || !l.deck || (l.verdict !== "yes" && l.verdict !== "no")) continue;
+    cands = cands.filter((c) => {
+      const a = deckAnswer(c, l.deck);
+      return l.verdict === "yes" ? a !== "no" : a !== "yes";
+    });
+  }
+  if (pub.hints[0]) {
+    const byArea = cands.filter((c) => c.area === pub.hints[0]);
+    if (byArea.length) cands = byArea;
+  }
+  // Брехун у залі: викликаємо того, хто найчастіше йде проти залу
+  if (pub.twist?.id === "liar" && !pub.accused && log.filter((l) => l.type === "q").length >= 2 && once(v, `who-acc-${pub.turn}`)) {
+    const odd = new Map<string, number>();
+    for (const l of log) if (l.type === "q") for (const [id, vote] of Object.entries(l.votes as Record<string, string>)) if (vote !== l.verdict) odd.set(id, (odd.get(id) ?? 0) + 1);
+    const target = [...odd].sort((a, b) => b[1] - a[1])[0]?.[0] ?? pick(v, pub.answerers as string[]);
+    if (target) return { type: "accuse", target };
+  }
+  const left = pub.questionsLeft as number;
+  if (cands.length > 8 && pub.hintsLeft > 1 && left <= 6 && once(v, `who-hint-${pub.turn}`)) return { type: "hint" };
+  if (!cands.length) return { type: "guess", text: pick(v, library)!.name };
+  // Як і люди, бот інколи ризикує й стріляє навмання, коли лишилося кілька варіантів
+  const risky = cands.length <= 4 && once(v, `who-risk-${pub.turn}-${log.length}`) && v.rnd() < 0.3;
+  if (cands.length === 1 || left <= 1 || cands.length === 2 || risky) return { type: "guess", text: pick(v, cands)!.name };
+  const asked = new Set(log.filter((l) => l.type === "q" && l.deck).map((l) => l.deck as string));
+  let best: { id: string; score: number } | null = null;
+  for (const q of whoDeck(pub.mode)) {
+    if (asked.has(q.id)) continue;
+    let yes = 0;
+    let no = 0;
+    for (const c of cands) {
+      const a = deckAnswer(c, q.id);
+      if (a === "yes") yes++;
+      else if (a === "no") no++;
+    }
+    const score = Math.min(yes, no) + v.rnd() * 0.5;
+    if (!best || score > best.score) best = { id: q.id, score };
+  }
+  if (!best || best.score < 1) return { type: "guess", text: pick(v, cands)!.name };
+  return { type: "ask", deck: best.id };
+}
+
 function wheelCandidates(board: (string | null)[], used: string[]): string[] {
   if (board.some((c) => c !== null && !WHEEL_ALPHABET.includes(c))) return [];
   const usedSet = new Set(used);
