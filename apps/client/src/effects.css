@@ -318,3 +318,85 @@
   box-shadow: 0 0 0 2px var(--color-sun);
   transform: none;
 }
+
+/* ---------- Плавні переходи між екранами (View Transitions, lib/screenTransition.ts) ---------- */
+/*
+ * Ім'я отримує лише область вмісту і лише на час переходу (data-vt на <html>), тож у звичайному
+ * житті вона не стає окремим шаром. Решта сторінки (шапка, фон) змінюється миттєво й лишається живою.
+ */
+:root[data-vt] .vt-screen {
+  view-transition-name: screen;
+}
+/* Під час переходу сторінка лишається клікабельною — анімація не з'їдає дотики */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(root) {
+  display: none;
+}
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-group(screen) {
+  animation: none;
+}
+/* Крок гри: старий екран ледь піднімається й тане, новий випливає знизу з легкого розфокусу */
+::view-transition-old(screen) {
+  animation: vt-step-out 200ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+::view-transition-new(screen) {
+  animation: vt-step-in 420ms cubic-bezier(0.16, 1, 0.3, 1) 60ms both;
+}
+/* Нова сцена (лобі ↔ гра, фінал): старе відʼїжджає вглиб, нове насувається на глядача */
+:root[data-vt="scene"]::view-transition-old(screen) {
+  animation: vt-scene-out 340ms cubic-bezier(0.5, 0, 0.75, 0) both;
+}
+:root[data-vt="scene"]::view-transition-new(screen) {
+  animation: vt-scene-in 620ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
+}
+@keyframes vt-step-out {
+  to {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.985);
+    filter: blur(4px);
+  }
+}
+@keyframes vt-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(1.01);
+    filter: blur(6px);
+  }
+}
+@keyframes vt-scene-out {
+  to {
+    opacity: 0;
+    transform: scale(0.9);
+    filter: blur(12px);
+  }
+}
+@keyframes vt-scene-in {
+  from {
+    opacity: 0;
+    transform: scale(1.07);
+    filter: blur(12px);
+  }
+}
+/* Строгі теми: коротко й рівно — без розфокусу й масштабу */
+:root[data-ui="strict"]::view-transition-old(screen) {
+  animation: vt-fade-out 160ms ease-in both;
+}
+:root[data-ui="strict"]::view-transition-new(screen) {
+  animation: vt-strict-in 300ms cubic-bezier(0.2, 0.7, 0.2, 1) 40ms both;
+}
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes vt-strict-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}

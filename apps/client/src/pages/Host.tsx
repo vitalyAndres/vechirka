@@ -158,7 +158,9 @@ export default function Host() {
             </div>
           </div>
         </header>
-        {View ? <View room={room} state={state} players={players} /> : <Centered>Гру не знайдено</Centered>}
+        <div className="vt-screen flex min-h-0 flex-1 flex-col">
+          {View ? <View room={room} state={state} players={players} /> : <Centered>Гру не знайдено</Centered>}
+        </div>
         <PauseOverlay room={room} paused={!!state.paused} mode="tv" canControl />
         <GameBumper run={bumperRun} state={state} players={players} mode="tv" />
         <Toast text={toast} />
@@ -182,7 +184,7 @@ export default function Host() {
         </div>
       </header>
 
-      <div className="grid flex-1 gap-8 lg:grid-cols-[minmax(320px,380px)_1fr]">
+      <div className="vt-screen grid flex-1 gap-8 lg:grid-cols-[minmax(320px,380px)_1fr]">
         <JoinPanel code={state.code} />
 
         <div className="flex min-w-0 flex-col gap-6">

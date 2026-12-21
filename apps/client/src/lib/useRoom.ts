@@ -1,15 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import type { Room } from "@colyseus/sdk";
 import type { PartyView } from "./types";
+import { canAnimateScreens, runScreenTransition, screenKey, transitionKind } from "./screenTransition";
 
 export type ConnStatus = "connected" | "reconnecting" | "closed";
 
-/** Підписка на стан кімнати і статус з'єднання. */
-export function useRoom(room: Room | null) {
+/**
+ * Підписка на стан кімнати і статус з'єднання.
+ * Коли змінюється екран (лобі ↔ гра, фаза гри), оновлення йде через плавний перехід (screenTransition.ts).
+ */
+export function useRoom(room: Room | null, { phone = false }: { phone?: boolean } = {}) {
   const [state, setState] = useState<PartyView | null>(null);
   const [status, setStatus] = useState<ConnStatus>("connected");
   const roomRef = useRef(room);
   roomRef.current = room;
+  const screen = useRef("");
+  const pending = useRef(false);
+  const latest = useRef<PartyView | null>(null);
 
   useEffect(() => {
     if (!room) return;
@@ -18,7 +25,26 @@ export function useRoom(room: Room | null) {
       const json = s?.toJSON?.() as Partial<PartyView> | undefined;
       // Перший знімок стану може прийти ще не декодованим повністю — чекаємо на повний.
       if (!json?.code || !json.players) return;
-      setState(json as PartyView);
+      const next = json as PartyView;
+      latest.current = next;
+      // Перехід уже чекає на кадр — він сам візьме найсвіжіший стан
+      if (pending.current) return;
+      const key = screenKey(next);
+      const kind = transitionKind(screen.current, key, next, phone);
+      screen.current = key;
+      if (!kind || !canAnimateScreens()) {
+        setState(next);
+        return;
+      }
+      pending.current = true;
+      runScreenTransition(
+        kind,
+        () => setState(latest.current),
+        () => {
+          pending.current = false;
+          if (latest.current) screen.current = screenKey(latest.current);
+        },
+      );
     };
     const onDrop = () => setStatus("reconnecting");
     const onReconnect = () => setStatus("connected");
@@ -34,7 +60,7 @@ export function useRoom(room: Room | null) {
       room.onReconnect.remove(onReconnect);
       room.onLeave.remove(onLeave);
     };
-  }, [room]);
+  }, [room, phone]);
 
   return { state, status };
 }

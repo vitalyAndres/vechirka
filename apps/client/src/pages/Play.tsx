@@ -35,7 +35,7 @@ export default function Play() {
   const [toast, setToast] = useState<string | null>(null);
   const [showAvatars, setShowAvatars] = useState(false);
   const leavingRef = useRef(false);
-  const { state, status } = useRoom(room);
+  const { state, status } = useRoom(room, { phone: true });
   const priv = useGamePrivate<unknown>(room);
   const evening = useEvening(state);
   const bumperRun = useBumper(state, "phone");
@@ -152,7 +152,9 @@ export default function Play() {
         (() => {
           const View = GAME_VIEWS[state.selectedGame]?.Player;
           return View ? (
-            <View room={room!} state={state} players={players} me={me} priv={priv} />
+            <div className="vt-screen flex min-h-0 flex-1 flex-col">
+              <View room={room!} state={state} players={players} me={me} priv={priv} />
+            </div>
           ) : (
             <Center>
               <div className="text-5xl">{game?.emoji}</div>
@@ -161,7 +163,7 @@ export default function Play() {
           );
         })()
       ) : (
-        <div className="flex flex-1 flex-col gap-4">
+        <div className="vt-screen flex flex-1 flex-col gap-4">
           {showAvatars ? (
             <section className="card">
               <h2 className="font-display mb-4 text-lg font-black">Обери свого персонажа</h2>
