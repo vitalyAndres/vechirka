@@ -30,10 +30,11 @@ export const QUIZ_TWISTS: Record<QuizTwist, { emoji: string; title: string; text
 
 /** Кольори й форми варіантів (форми — для тих, хто погано розрізняє кольори) */
 export const QUIZ_OPTION_STYLES = [
-  { color: "#ff4d4f", shape: "▲" },
-  { color: "#40a9ff", shape: "◆" },
-  { color: "#ffc53d", shape: "●" },
-  { color: "#5cdbd3", shape: "■" },
+  // Кольори задає тема (CSS-змінні --ans-*), у дужках — запасні
+  { color: "var(--ans-1, #ff4d4f)", shape: "▲" },
+  { color: "var(--ans-2, #40a9ff)", shape: "◆" },
+  { color: "var(--ans-3, #ffc53d)", shape: "●" },
+  { color: "var(--ans-4, #5cdbd3)", shape: "■" },
 ] as const;
 
 export type StroopColor = "red" | "blue" | "green" | "yellow";

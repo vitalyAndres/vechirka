@@ -7,7 +7,7 @@ import { client, joinErrorText } from "../lib/colyseus";
 import { getPlayerId, playerSession } from "../lib/storage";
 import { takePendingRoom } from "../lib/session";
 import { useRoom, useWakeLock } from "../lib/useRoom";
-import { setRoomTheme, useRoomTheme } from "../lib/theme";
+import { setRoomTheme, useRoomTheme, useStrict } from "../lib/theme";
 import { sortedPlayers } from "../lib/types";
 import { Avatar } from "../components/Avatar";
 import { ConnectionBanner, Toast } from "../components/Banner";
@@ -26,6 +26,7 @@ let rejoinPromise: Promise<Room> | null = null;
 
 export default function Play() {
   const navigate = useNavigate();
+  const strict = useStrict();
   const [room, setRoom] = useState<Room | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [showAvatars, setShowAvatars] = useState(false);
@@ -179,7 +180,7 @@ export default function Play() {
           ) : (
             <motion.section
               initial={{ scale: 0.6, rotate: -8, opacity: 0 }}
-              animate={{ scale: 1, rotate: -1, opacity: 1 }}
+              animate={{ scale: 1, rotate: strict ? 0 : -1, opacity: 1 }}
               transition={{ type: "spring", stiffness: 200, damping: 12 }}
               className="card flex flex-col items-center gap-2 text-center"
             >
@@ -187,7 +188,7 @@ export default function Play() {
                 <Avatar avatar={me.avatar} size={110} vip={me.isVip} bob />
               </button>
               <div className="font-display mt-2 text-3xl font-black">
-                Ти в грі! <span className="inline-block animate-wiggle">🎉</span>
+                Ти в грі! <span className="deco inline-block animate-wiggle">🎉</span>
               </div>
               <p className="text-cream/60">Тицьни на аватарку, щоб змінити персонажа</p>
             </motion.section>

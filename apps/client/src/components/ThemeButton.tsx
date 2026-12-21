@@ -48,30 +48,38 @@ export function ThemeButton({ room, compact = false }: { room: Room; compact?: b
             exit={{ opacity: 0, y: -6 }}
             className={`card absolute top-14 z-50 flex w-[min(560px,92vw)] flex-col gap-3 p-4 text-left right-0`}
           >
-            <div className="font-display text-xl font-black">🎨 Тема оформлення</div>
+            <div className="font-display text-xl font-black"><span className="deco">🎨 </span>Тема оформлення</div>
             <p className="text-sm text-cream/60">Змінюється одразу на екрані й на всіх телефонах.</p>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup">
-              {THEMES.map((t) => {
-                const on = t.id === theme;
-                return (
-                  <button
-                    key={t.id}
-                    role="radio"
-                    aria-checked={on}
-                    title={t.blurb}
-                    data-testid={`theme-${t.id}`}
-                    onClick={() => {
-                      sfx.pop();
-                      setRoomTheme(room, t.id);
-                    }}
-                    className={`flex flex-col gap-1.5 rounded-xl border-2 border-ink p-1.5 text-left transition ${on ? "bg-sun text-ink" : "bg-night-3 hover:-translate-y-0.5"}`}
-                  >
-                    <Swatch t={t} />
-                    <span className="px-0.5 text-sm leading-tight font-black">{t.title}</span>
-                  </button>
-                );
-              })}
-            </div>
+            {[
+              { label: "Строгі", list: THEMES.filter((t) => t.strict) },
+              { label: "Святкові", list: THEMES.filter((t) => !t.strict) },
+            ].map((g) => (
+              <div key={g.label} className="flex flex-col gap-1.5" role="radiogroup" aria-label={g.label}>
+                <div className="text-xs font-black tracking-widest text-cream/50 uppercase">{g.label}</div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {g.list.map((t) => {
+                    const on = t.id === theme;
+                    return (
+                      <button
+                        key={t.id}
+                        role="radio"
+                        aria-checked={on}
+                        title={t.blurb}
+                        data-testid={`theme-${t.id}`}
+                        onClick={() => {
+                          sfx.pop();
+                          setRoomTheme(room, t.id);
+                        }}
+                        className={`flex flex-col gap-1.5 rounded-xl border-2 border-ink p-1.5 text-left transition ${on ? "bg-sun text-ink" : "bg-night-3 hover:-translate-y-0.5"}`}
+                      >
+                        <Swatch t={t} />
+                        <span className="px-0.5 text-sm leading-tight font-black">{t.title}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
             <p className="text-xs text-cream/50">{cur.emoji} {cur.blurb}</p>
           </motion.div>
         )}

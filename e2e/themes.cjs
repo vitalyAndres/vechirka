@@ -4,7 +4,7 @@ const { chromium, devices } = require('playwright');
 const { mockVoice } = require('./voiceMock.cjs');
 const S = process.argv[2] ?? require('os').tmpdir();
 const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
-const THEMES = ['party', 'neon', 'ocean', 'space', 'winter', 'sunflower', 'spooky', 'arcade'];
+const THEMES = ['graphite', 'paper', 'swiss', 'party', 'neon', 'ocean', 'space', 'winter', 'sunflower', 'spooky', 'arcade'];
 
 (async () => {
   const browser = await chromium.launch();

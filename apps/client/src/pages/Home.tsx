@@ -8,8 +8,10 @@ import { Backdrop } from "../components/Backdrop";
 import { client, joinErrorText } from "../lib/colyseus";
 import { getPlayerId, lastName, playerSession } from "../lib/storage";
 import { setPendingRoom } from "../lib/session";
+import { useStrict } from "../lib/theme";
 
 export default function Home() {
+  const strict = useStrict();
   const [params] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -45,19 +47,19 @@ export default function Home() {
       <Backdrop />
       <div className="relative flex justify-center pt-2">
         <Logo size="md" />
-        <div className="absolute -top-1 -left-1 -rotate-12">
+        <div className="deco absolute -top-1 -left-1 -rotate-12">
           <Avatar avatar={0} size={34} bob />
         </div>
-        <div className="absolute top-10 -right-1 rotate-12">
+        <div className="deco absolute top-10 -right-1 rotate-12">
           <Avatar avatar={3} size={30} bob seed={5} />
         </div>
       </div>
       <motion.p
         initial={{ rotate: -6, scale: 0.8, opacity: 0 }}
-        animate={{ rotate: -2, scale: 1, opacity: 1 }}
+        animate={{ rotate: strict ? 0 : -2, scale: 1, opacity: 1 }}
         className="sticker-sm mx-auto bg-mint px-4 py-1.5 text-center font-black text-ink"
       >
-        Ігри для компанії 🎮
+        Ігри для компанії <span className="deco">🎮</span>
       </motion.p>
 
       {saved && saved.code !== code && (
@@ -66,7 +68,7 @@ export default function Home() {
         </button>
       )}
 
-      <form onSubmit={join} className="card flex rotate-[0.6deg] flex-col gap-4">
+      <form onSubmit={join} className="card tilt-sm flex flex-col gap-4">
         <label className="flex flex-col gap-2">
           <span className="font-display text-sm font-black tracking-wider text-sun uppercase">Код кімнати</span>
           <input
@@ -101,7 +103,7 @@ export default function Home() {
           </motion.div>
         )}
         <button className="btn-primary font-display w-full text-xl" disabled={!canSubmit}>
-          {busy ? "Заходимо…" : "Погнали! 🎉"}
+          {busy ? "Заходимо…" : <>Погнали! <span className="deco">🎉</span></>}
         </button>
       </form>
 

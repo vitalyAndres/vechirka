@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { GAMES, GAME_CATEGORIES, resolveMode, type GameCategoryId, type GameInfo } from "@vechirka/shared";
 import { sfx } from "../lib/sfx";
 import { plural } from "./GameCard";
+import { useStrict } from "../lib/theme";
 
 /** Колір розділу каталогу */
 export const CATEGORY_COLORS: Record<GameCategoryId, string> = {
@@ -47,10 +48,10 @@ export function CategoryTabs({ value, onChange, count, fitOnly, size = "tv" }: {
             }}
             style={on ? { background: color } : undefined}
             className={`sticker-sm flex shrink-0 items-center gap-1.5 font-black whitespace-nowrap transition ${size === "phone" ? "px-3 py-1.5 text-sm" : "px-4 py-2 text-base"} ${
-              on ? "text-ink" : "bg-night-2 text-cream/80 hover:bg-night-3"
+              on ? `text-ink ${t.id === "all" ? "tab-all-on" : ""}` : "bg-night-2 text-cream/80 hover:bg-night-3"
             }`}
           >
-            <span className={size === "phone" ? "text-base" : "text-xl"}>{t.emoji}</span>
+            <span className={`deco ${size === "phone" ? "text-base" : "text-xl"}`}>{t.emoji}</span>
             {size === "phone" && t.id !== "all" ? t.title.split(" ")[0] : t.title}
             <span className={`rounded-full px-1.5 text-xs ${on ? "bg-ink/15" : "bg-black/25"}`}>{n(t.id)}</span>
           </button>
@@ -79,6 +80,7 @@ export function GameTile({
   const color = gameColor(game);
   const ok = fits(game, count);
   const lit = selected || flash;
+  const strict = useStrict();
   return (
     <motion.button
       layout="position"
@@ -96,7 +98,7 @@ export function GameTile({
       {selected && <span className="sticker-sm absolute -top-3 -left-2 -rotate-6 bg-cream px-2 py-0.5 text-xs font-black text-ink">✔ ОБРАНО</span>}
       {game.fresh && !selected && (
         <motion.span
-          animate={{ rotate: [6, -4, 6] }}
+          animate={strict ? undefined : { rotate: [6, -4, 6] }}
           transition={{ repeat: Infinity, duration: 2.4 }}
           className="sticker-sm absolute -top-3 -right-2 bg-buoy px-2 py-0.5 text-xs font-black text-white"
         >
@@ -207,7 +209,7 @@ export function GameCatalog({
               whileTap={{ scale: 0.9 }}
               className="sticker-sm bg-grape px-3 py-1.5 text-sm font-black text-cream disabled:opacity-60"
             >
-              <motion.span className="inline-block" animate={spinning ? { rotate: 360 } : { rotate: 0 }} transition={spinning ? { repeat: Infinity, duration: 0.5, ease: "linear" } : {}}>
+              <motion.span className="deco inline-block" animate={spinning ? { rotate: 360 } : { rotate: 0 }} transition={spinning ? { repeat: Infinity, duration: 0.5, ease: "linear" } : {}}>
                 🎲
               </motion.span>{" "}
               Навмання

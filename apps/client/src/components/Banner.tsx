@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import type { ConnStatus } from "../lib/useRoom";
+import { useStrict } from "../lib/theme";
 
 export function ConnectionBanner({ status }: { status: ConnStatus }) {
   if (status !== "reconnecting") return null;
@@ -11,6 +12,7 @@ export function ConnectionBanner({ status }: { status: ConnStatus }) {
 }
 
 export function Toast({ text }: { text: string | null }) {
+  const strict = useStrict();
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
       <AnimatePresence>
@@ -18,7 +20,7 @@ export function Toast({ text }: { text: string | null }) {
           <motion.div
             key={text}
             initial={{ y: 60, opacity: 0, rotate: -4 }}
-            animate={{ y: 0, opacity: 1, rotate: -1 }}
+            animate={{ y: 0, opacity: 1, rotate: strict ? 0 : -1 }}
             exit={{ y: 60, opacity: 0 }}
             className="sticker bg-cream px-6 py-3 text-lg font-black text-ink"
           >

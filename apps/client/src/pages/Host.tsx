@@ -25,7 +25,7 @@ import { ReactionLayer } from "../components/Reactions";
 import { AlbatrossLayer } from "../components/Albatross";
 import { setRoster } from "../lib/roast";
 import { loadEngines } from "../lib/speech";
-import { useHostThemeSync, useRoomTheme } from "../lib/theme";
+import { useHostThemeSync, useRoomTheme, useStrict } from "../lib/theme";
 import { ThemeButton } from "../components/ThemeButton";
 
 /** Одна спроба створення на вкладку (захист від подвійного запуску ефектів у StrictMode). */
@@ -185,7 +185,7 @@ export default function Host() {
 
           <section className="flex flex-col gap-4">
             <h2 className="font-display text-3xl font-black">
-              Що граємо? <span className="inline-block animate-wiggle">🎲</span>
+              Що граємо? <span className="deco inline-block animate-wiggle">🎲</span>
             </h2>
             <GameCatalog
               selected={state.selectedGame}
@@ -216,17 +216,18 @@ function JoinPanel({ code }: { code: string }) {
   const base = useJoinBase();
   const host = base.replace(/^https?:\/\//, "");
   const joinUrl = `${base}/?code=${code}`;
+  const strict = useStrict();
   // На великому екрані панель «приклеєна»: QR і код видно, навіть коли список ігор прокручено
   return (
     <section className="card relative flex flex-col items-center justify-center gap-6 bg-night-2/90 text-center lg:sticky lg:top-6 lg:h-[calc(100dvh-8rem)] lg:self-start lg:overflow-y-auto">
       <div className="font-display text-3xl font-black">
-        Заходьте <span className="text-sun">з телефонів</span> 📱
+        Заходьте <span className="text-sun">з телефонів</span> <span className="deco">📱</span>
       </div>
       <div className="relative -rotate-2">
         <div className="sticker bg-cream p-4">
           <QRCodeSVG value={joinUrl} size={210} bgColor="#FFF8EC" fgColor="#0D0720" level="M" />
         </div>
-        <span className="sticker-sm absolute -top-4 -right-6 rotate-12 bg-buoy px-3 py-1 font-display text-sm font-black text-white">
+        <span className="deco sticker-sm absolute -top-4 -right-6 rotate-12 bg-buoy px-3 py-1 font-display text-sm font-black text-white">
           Скануй!
         </span>
       </div>
@@ -238,8 +239,8 @@ function JoinPanel({ code }: { code: string }) {
         {code.split("").map((d, i) => (
           <motion.span
             key={i}
-            initial={{ y: -30, opacity: 0, rotate: -20 }}
-            animate={{ y: [0, -10, 0], opacity: 1, rotate: [-4, 4, -4][i % 3] }}
+            initial={{ y: strict ? 0 : -30, opacity: 0, rotate: strict ? 0 : -20 }}
+            animate={strict ? { y: 0, opacity: 1, rotate: 0 } : { y: [0, -10, 0], opacity: 1, rotate: [-4, 4, -4][i % 3] }}
             transition={{
               y: { repeat: Infinity, duration: 2.2, delay: i * 0.18, ease: "easeInOut" },
               opacity: { delay: i * 0.1 },
@@ -257,14 +258,15 @@ function JoinPanel({ code }: { code: string }) {
 
 /** Настрій вечірки — росте з кожним гравцем */
 const MOODS = [
-  { at: 0, text: "Тиша… 🦗" },
-  { at: 2, text: "Розігріваємось 🔥" },
-  { at: 4, text: "Вже весело 🎉" },
-  { at: 6, text: "Гуляємо! 🪩" },
-  { at: MAX_PLAYERS, text: "Повний угар 🚀" },
+  { at: 0, text: "Тиша…", emoji: "🦗" },
+  { at: 2, text: "Розігріваємось", emoji: "🔥" },
+  { at: 4, text: "Вже весело", emoji: "🎉" },
+  { at: 6, text: "Гуляємо!", emoji: "🪩" },
+  { at: MAX_PLAYERS, text: "Повний угар", emoji: "🚀" },
 ];
 
 function PartyRow({ players, onKick, onAddBot }: { players: PlayerView[]; onKick: (p: PlayerView) => void; onAddBot: () => void }) {
+  const strict = useStrict();
   const mood = [...MOODS].reverse().find((m) => players.length >= m.at)!;
   const fill = players.length / MAX_PLAYERS;
   return (
@@ -283,7 +285,7 @@ function PartyRow({ players, onKick, onAddBot }: { players: PlayerView[]; onKick
         <div className="flex min-w-[240px] flex-1 items-center gap-3" title="Настрій вечірки">
           <div className="relative h-5 flex-1 overflow-hidden rounded-full border-[3px] border-ink bg-night-3">
             <motion.div
-              className="absolute inset-y-0 left-0 rounded-full"
+              className="mood-fill absolute inset-y-0 left-0 rounded-full"
               style={{ background: "linear-gradient(90deg, var(--color-mint), var(--color-sun), var(--color-pink))" }}
               animate={{ width: `${Math.max(6, fill * 100)}%` }}
               transition={{ type: "spring", stiffness: 120, damping: 16 }}
@@ -291,7 +293,7 @@ function PartyRow({ players, onKick, onAddBot }: { players: PlayerView[]; onKick
           </div>
           <AnimatePresence mode="wait">
             <motion.span key={mood.text} initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ opacity: 0 }} className="font-black whitespace-nowrap">
-              {mood.text}
+              {mood.text} <span className="deco">{mood.emoji}</span>
             </motion.span>
           </AnimatePresence>
         </div>
@@ -300,7 +302,7 @@ function PartyRow({ players, onKick, onAddBot }: { players: PlayerView[]; onKick
         <AnimatePresence>
           {Array.from({ length: MAX_PLAYERS }, (_, i) => players[i]).map((p, i) =>
             p ? (
-              <PlayerSticker key={p.id} p={p} tilt={TILTS[i]} onKick={() => onKick(p)} />
+              <PlayerSticker key={p.id} p={p} tilt={strict ? 0 : TILTS[i]} onKick={() => onKick(p)} />
             ) : (
               <div key={`empty-${i}`} className="flex min-h-[112px] flex-col items-center justify-center gap-1 rounded-3xl border-[3px] border-dashed border-cream/15 text-cream/25">
                 {i === players.length ? (
@@ -409,6 +411,7 @@ function SelectedBill({
   blocker: string | null;
   onStart: () => void;
 }) {
+  const strict = useStrict();
   if (!game) return null;
   const cat = GAME_CATEGORIES.find((c) => c.id === game.category);
   const color = gameColor(game);
@@ -426,7 +429,7 @@ function SelectedBill({
         >
           <div className="pointer-events-none absolute inset-0 opacity-25" style={{ background: `radial-gradient(circle at 8% 50%, ${color}, transparent 55%)` }} />
           <motion.span
-            animate={{ rotate: [-6, 6, -6], y: [0, -4, 0] }}
+            animate={strict ? {} : { rotate: [-6, 6, -6], y: [0, -4, 0] }}
             transition={{ repeat: Infinity, duration: 2.4 }}
             className="relative grid h-24 w-24 shrink-0 place-items-center rounded-3xl border-[3px] border-ink text-6xl"
             style={{ background: color }}

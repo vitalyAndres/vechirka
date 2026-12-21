@@ -1,0 +1,121 @@
+/*
+ * Форма інтерфейсу залежно від теми.
+ *
+ * data-ui="strict" (Графіт, Папір, Швейцарський стиль): тонкі лінії замість товстих контурів,
+ * без твердих тіней-наліпок, без нахилів і підстрибувань, без декоративних емодзі (.deco).
+ * Компоненти написані в «ігровій» мові (border-[3px] border-ink, shadow-[…], -rotate-2),
+ * тож тут ми глобально пом'якшуємо саме ці класи — без правок у кожній грі.
+ *
+ * data-tone="light" (Папір, Швейцарський стиль): світле тло. Змінна cream там — темний текст,
+ * тож суцільні «кремові» плашки отримують світлу поверхню, а темні (bg-ink) — світлий текст.
+ */
+
+/* ---------- Строгі теми ---------- */
+:root[data-ui="strict"] .border-ink {
+  border-color: var(--ui-line);
+}
+:root[data-ui="strict"] :is([class*="border-[3px]"], [class*="border-[2.5px]"], [class*="border-[4px]"], .border-4) {
+  border-width: var(--ui-bw);
+}
+:root[data-ui="strict"] [class*="shadow-["] {
+  box-shadow: none !important;
+}
+:root[data-ui="strict"] :is(.rounded-3xl, .rounded-2xl) {
+  border-radius: var(--ui-r);
+}
+:root[data-ui="strict"] :is(.rounded-xl, .rounded-lg) {
+  border-radius: var(--ui-r-sm);
+}
+:root[data-ui="strict"] :is(.rotate-1, .rotate-2, .rotate-6, .-rotate-1, .-rotate-2, .-rotate-3, .-rotate-6, .rotate-12, .-rotate-12) {
+  rotate: none;
+}
+:root[data-ui="strict"] :is(.animate-bob, .animate-wiggle) {
+  animation: none;
+}
+:root[data-ui="strict"] .text-outline {
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+}
+:root[data-ui="strict"] .deco {
+  display: none !important;
+}
+/* Кнопки: без «стрибка» вгору й удавлювання — лише легке натискання */
+:root[data-ui="strict"] :is(.btn, .btn-primary, .btn-secondary, .btn-sm) {
+  translate: none !important;
+  font-weight: 650;
+}
+:root[data-ui="strict"] :is(.btn-primary, .btn-secondary, .btn-sm):active:not(:disabled) {
+  scale: 0.98;
+}
+:root[data-ui="strict"] .font-display {
+  font-weight: 750;
+}
+/* Мітки-«капсули» з товстим контуром стають акуратними тегами */
+:root[data-ui="strict"] .rounded-full.border-2 {
+  border-width: 1px;
+}
+:root[data-ui="strict"] .input {
+  border-width: var(--ui-bw);
+  border-radius: var(--ui-r-sm);
+  box-shadow: none;
+}
+
+/* Графіт: поверхні ледь світліші за тло, тонкий внутрішній відблиск зверху */
+:root[data-theme="graphite"] :is(.card, .sticker) {
+  background-image: linear-gradient(rgb(255 255 255 / 0.025), transparent 40%);
+}
+:root[data-theme="graphite"] .btn-primary {
+  background: var(--color-cream);
+  color: var(--color-night);
+}
+:root[data-theme="graphite"] .btn-primary:hover:not(:disabled) {
+  filter: none;
+  background: #fff;
+}
+
+/* Швейцарський: заголовки щільні, мітки — великими літерами з розрядкою */
+:root[data-theme="swiss"] .btn-primary {
+  text-transform: none;
+}
+:root[data-theme="swiss"] .card {
+  border-top-width: 6px;
+}
+
+/* ---------- Світлі теми ---------- */
+:root[data-tone="light"] .bg-cream {
+  background-color: var(--surface-chip, #fff);
+}
+:root[data-tone="light"] .bg-ink {
+  color: #f7f4ee;
+}
+:root[data-tone="light"] .bg-ink :is(.text-cream, [class*="text-cream/"]) {
+  color: #f7f4ee;
+}
+/* Темні напівпрозорі підкладки, розраховані на темне тло, на світлому — легкі тіні */
+:root[data-tone="light"] :is(.bg-black\/20, .bg-black\/25, .bg-black\/30) {
+  background-color: rgb(0 0 0 / 0.07);
+}
+:root[data-tone="light"] .input {
+  background-color: #fff;
+  color: var(--color-ink);
+}
+
+[data-ui="strict"] .decoration-wavy {
+  text-decoration-style: solid;
+}
+[data-ui="strict"] .mood-fill {
+  background: var(--color-buoy) !important;
+}
+.tilt-sm {
+  rotate: 0.6deg;
+}
+[data-ui="strict"] .tilt-sm {
+  rotate: none;
+}
+/* Активна вкладка «Усі» у світлих темах: темна плашка зі світлим текстом */
+[data-tone="light"] .tab-all-on {
+  color: var(--color-night);
+}
+[data-ui="strict"] .bg-night-2\/90 {
+  background-color: var(--color-night-2);
+}

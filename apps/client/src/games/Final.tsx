@@ -8,6 +8,7 @@ import { celebrate, burst } from "../lib/confetti";
 import { sfx, buzz } from "../lib/sfx";
 import { once } from "../lib/once";
 import { speak } from "../lib/speech";
+import { useStrict } from "../lib/theme";
 
 export interface Award {
   id: string;
@@ -32,6 +33,7 @@ const AWARD_COLORS = ["var(--color-pink)", "var(--color-mint)", "var(--color-sky
 
 /** Фінальний екран на ТВ: подіум, нагороди і салют */
 export function FinalHost({ players, room, awards = [] }: { players: PlayerView[]; room: Room; awards?: Award[] }) {
+  const strict = useStrict();
   const list = ranked(players);
   const podium = [list[1], list[0], list[2]];
   const heights = ["h-28", "h-40", "h-20"];
@@ -56,7 +58,7 @@ export function FinalHost({ players, room, awards = [] }: { players: PlayerView[
     <div className="flex flex-1 flex-col items-center gap-4">
       <motion.h1
         initial={{ scale: 0, rotate: -15 }}
-        animate={{ scale: 1, rotate: -2 }}
+        animate={{ scale: 1, rotate: strict ? 0 : -2 }}
         transition={{ delay: 1.3, type: "spring", damping: 9 }}
         className="font-display text-outline text-center text-5xl font-black"
       >
@@ -99,7 +101,7 @@ export function FinalHost({ players, room, awards = [] }: { players: PlayerView[
               <motion.div
                 key={a.id}
                 initial={{ scale: 0, rotate: 20 }}
-                animate={{ scale: 1, rotate: i % 2 ? 2 : -2 }}
+                animate={{ scale: 1, rotate: strict ? 0 : i % 2 ? 2 : -2 }}
                 transition={{ delay: 2 + i * 0.4, type: "spring", damping: 10 }}
                 className="sticker flex items-center gap-3 px-4 py-3 text-ink"
                 style={{ background: AWARD_COLORS[i % AWARD_COLORS.length] }}

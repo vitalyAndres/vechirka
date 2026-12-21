@@ -1,6 +1,8 @@
 // Підміна speechSynthesis для перевірок: «український голос», який записує сказане у window.__spoken.
 // Фраза «звучить» реальний час (~60 мс на символ); обірвані cancel() фрази рахуються у window.__cut.
 module.exports.mockVoice = async (context) => {
+  // THEME=paper node e2e/<гра>.cjs — прогнати будь-яку перевірку в обраній темі
+  if (process.env.THEME) await context.addInitScript((t) => localStorage.setItem('vk.theme', t), process.env.THEME);
   await context.addInitScript(() => {
     const voice = { name: 'Microsoft Ostap Online (Natural) - Ukrainian (Ukraine)', lang: 'uk-UA', voiceURI: 'ostap', localService: false, default: false };
     window.__spoken = [];

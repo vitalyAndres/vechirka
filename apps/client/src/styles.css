@@ -6,7 +6,11 @@
 @import "@fontsource/yeseva-one";
 @import "@fontsource-variable/caveat";
 @import "@fontsource-variable/pixelify-sans";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/golos-text";
+@import "@fontsource-variable/playfair-display";
 @import "./themes.css";
+@import "./ui.css";
 
 @theme {
   --font-sans: "Rubik Variable", system-ui, sans-serif;
@@ -67,6 +71,27 @@
   --color-cream: #fff8ec;
 }
 
+/*
+ * Дизайн-токени форми. Ігрова мова за замовчуванням — «наліпки»: товстий контур і тверда тінь.
+ * Теми можуть перевизначити не лише кольори, а й форму: строгі теми (ui.css) роблять тонкі лінії без тіней.
+ */
+:root {
+  --ui-bw: 3px;
+  --ui-bw-sm: 2.5px;
+  --ui-line: var(--color-ink);
+  --ui-shadow: 5px 6px 0 var(--color-ink);
+  --ui-shadow-sm: 3px 4px 0 var(--color-ink);
+  --ui-r: 1.5rem;
+  --ui-r-sm: 1rem;
+  --ui-r-btn: 1rem;
+  /* Кольори варіантів відповіді (вікторини): у кожної теми — свої */
+  --ans-1: #ff4d4f;
+  --ans-2: #40a9ff;
+  --ans-3: #ffc53d;
+  --ans-4: #5cdbd3;
+  --ans-ink: var(--color-ink);
+}
+
 html,
 body,
 #root {
@@ -94,12 +119,18 @@ body {
     disabled:opacity-40 disabled:hover:translate-y-0;
 }
 @utility btn-primary {
-  @apply btn border-[3px] border-ink bg-buoy text-white shadow-[4px_5px_0_var(--color-ink)] hover:brightness-110
-    active:shadow-[1px_1px_0_var(--color-ink)];
+  @apply btn bg-buoy text-white hover:brightness-110;
+  border: var(--ui-bw) solid var(--ui-line);
+  border-radius: var(--ui-r-btn);
+  box-shadow: var(--ui-shadow-sm);
+  &:active { box-shadow: none; }
 }
 @utility btn-secondary {
-  @apply btn border-[3px] border-ink bg-night-3 text-cream shadow-[4px_5px_0_var(--color-ink)] hover:brightness-125
-    active:shadow-[1px_1px_0_var(--color-ink)];
+  @apply btn bg-night-3 text-cream hover:brightness-125;
+  border: var(--ui-bw) solid var(--ui-line);
+  border-radius: var(--ui-r-btn);
+  box-shadow: var(--ui-shadow-sm);
+  &:active { box-shadow: none; }
 }
 @utility btn-ghost {
   @apply btn bg-transparent py-2 text-base font-medium text-cream/70 hover:text-cream;
@@ -119,19 +150,22 @@ body {
     active:shadow-[0_1px_0_var(--color-ink)] disabled:cursor-not-allowed disabled:opacity-40;
 }
 @utility card {
-  @apply rounded-3xl border-[3px] border-ink bg-night-2 p-6 shadow-[5px_6px_0_var(--color-ink)];
+  @apply bg-night-2 p-6;
+  border: var(--ui-bw) solid var(--ui-line);
+  border-radius: var(--ui-r);
+  box-shadow: var(--ui-shadow);
 }
 
-/* «Наліпка»: товстий контур і тверда тінь — основна мова інтерфейсу */
+/* «Наліпка»: контур і тінь — основна мова інтерфейсу (товщину й тінь задає тема) */
 @utility sticker {
-  border: 3px solid var(--color-ink);
-  box-shadow: 5px 6px 0 var(--color-ink);
-  border-radius: 1.5rem;
+  border: var(--ui-bw) solid var(--ui-line);
+  box-shadow: var(--ui-shadow);
+  border-radius: var(--ui-r);
 }
 @utility sticker-sm {
-  border: 2.5px solid var(--color-ink);
-  box-shadow: 3px 4px 0 var(--color-ink);
-  border-radius: 1rem;
+  border: var(--ui-bw-sm) solid var(--ui-line);
+  box-shadow: var(--ui-shadow-sm);
+  border-radius: var(--ui-r-sm);
 }
 @utility font-display {
   font-family: var(--font-display);
