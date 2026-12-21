@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Room } from "@colyseus/sdk";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { AVATARS, MAX_PLAYERS, Msg, ServerMsg, getGame, THEMES } from "@vechirka/shared";
 import { client, joinErrorText } from "../lib/colyseus";
 import { getPlayerId, playerSession } from "../lib/storage";
@@ -20,6 +20,8 @@ import { AlbatrossLayer } from "../components/Albatross";
 import { buzz } from "../lib/sfx";
 import { GAME_VIEWS } from "../games";
 import { useGamePrivate } from "../lib/useGame";
+import { PauseOverlay, PhonePauseButton } from "../components/PauseLayer";
+import { EveningPlayer, EveningStrip, useEvening } from "../components/Evening";
 
 /** Одна спроба перепідключення на завантаження сторінки (StrictMode викликає ефекти двічі). */
 let rejoinPromise: Promise<Room> | null = null;
@@ -33,6 +35,7 @@ export default function Play() {
   const leavingRef = useRef(false);
   const { state, status } = useRoom(room);
   const priv = useGamePrivate<unknown>(room);
+  const evening = useEvening(state);
   useWakeLock(true);
   useRoomTheme(state?.theme);
   const playerId = getPlayerId();
@@ -138,6 +141,7 @@ export default function Play() {
             )}
           </div>
         </div>
+        {state.phase === "playing" && me.isVip && room && <PhonePauseButton room={room} paused={!!state.paused} />}
         <button className="btn-ghost px-2 text-sm" onClick={leave}>
           Вийти
         </button>
@@ -200,6 +204,7 @@ export default function Play() {
             ))}
           </div>
 
+          {me.isVip && evening && <EveningStrip summary={evening} room={room!} compact />}
           {me.isVip ? (
             <section className="flex flex-col gap-4">
               <h2 className="font-display text-center text-sm font-black tracking-wider text-sun uppercase">👑 Ти VIP — обирай гру</h2>
@@ -299,6 +304,10 @@ export default function Play() {
           </div>
         </div>
       )}
+      {room && state.phase === "playing" && <PauseOverlay room={room} paused={!!state.paused} mode="phone" canControl={me.isVip} />}
+      <AnimatePresence>
+        {room && state.showEvening && evening && <EveningPlayer key="evening" summary={evening} me={me} room={room} canClose={me.isVip} />}
+      </AnimatePresence>
       <Toast text={toast} />
     </div>
   );

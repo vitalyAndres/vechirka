@@ -181,3 +181,64 @@ test("боти: ведучий і VIP додають, звичайний гра�
   await other.leave();
   await host.leave();
 });
+
+test("пауза, «пропустити» й підсумки вечора", async () => {
+  const host = await sdk().create("party", { role: "host", hostKey: "pause-host-key-1234567" });
+  await until(() => !!host.state?.code);
+  const code = host.state.code as string;
+  const vip = await sdk().joinById(code, { name: "Оля", playerId: "p-vip" });
+  const other = await sdk().joinById(code, { name: "Петро", playerId: "p-other" });
+  await until(() => host.state.players.size === 2);
+  host.send("addBot");
+  await until(() => host.state.players.size === 3);
+  // Підсумки до першої гри не відкриваються
+  host.send("showEvening", true);
+  await wait(150);
+  assert.equal(host.state.showEvening, false);
+
+  vip.send("selectGame", "quiz");
+  await until(() => host.state.selectedGame === "quiz");
+  vip.send("startGame");
+  await until(() => host.state.phase === "playing" && !!host.state.game);
+
+  // Звичайний гравець паузу не ставить, VIP — ставить
+  other.send("pause", true);
+  await wait(150);
+  assert.equal(host.state.paused, false);
+  vip.send("pause", true);
+  await until(() => host.state.paused === true);
+  const frozen = host.state.game;
+  await wait(600);
+  assert.equal(host.state.game, frozen, "на паузі гра стоїть");
+  host.send("pause", false);
+  await until(() => host.state.paused === false);
+
+  // «Пропустити» доводить гру до фіналу
+  const phase = () => JSON.parse(host.state.game || "{}").phase;
+  const seen = new Set<string>();
+  const start = Date.now();
+  while (phase() !== "final") {
+    seen.add(phase());
+    assert.ok(Date.now() - start < 30_000, `гра не дійшла до фіналу: ${[...seen].join(",")}`);
+    host.send("skip");
+    await wait(60);
+  }
+  assert.ok(seen.size >= 3, "пропуск проходить кілька фаз");
+  await until(() => JSON.parse(host.state.evening).length === 1);
+  const evening = JSON.parse(host.state.evening);
+  assert.equal(evening[0].gameId, "quiz");
+  assert.equal(evening[0].ranking.length, 3);
+
+  host.send("backToLobby");
+  await until(() => host.state.phase === "lobby");
+  other.send("showEvening", true);
+  await wait(150);
+  assert.equal(host.state.showEvening, false, "звичайний гравець підсумки не відкриває");
+  vip.send("showEvening", true);
+  await until(() => host.state.showEvening === true);
+  host.send("showEvening", false);
+  await until(() => host.state.showEvening === false);
+  await vip.leave();
+  await other.leave();
+  await host.leave();
+});

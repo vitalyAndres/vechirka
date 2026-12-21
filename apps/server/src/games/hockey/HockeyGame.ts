@@ -224,6 +224,20 @@ export class HockeyGame implements GameInstance {
     };
   }
 
+  /** «Пропустити»: матч закінчується зараз (нічия в золотому голі — жереб) */
+  hostSkip(): boolean {
+    const m = this.match;
+    if (this.phase !== "play" || !m) return false;
+    if (m.goldenGoal) {
+      this.endMatch(this.ctx.random() < 0.5 ? "left" : "right", false);
+      return true;
+    }
+    this.clockLeft = 0;
+    this.clockStartedAt = null;
+    this.timeUp();
+    return true;
+  }
+
   private timeLeft() {
     return this.clockStartedAt === null ? this.clockLeft : this.clockLeft - (this.ctx.now() - this.clockStartedAt);
   }

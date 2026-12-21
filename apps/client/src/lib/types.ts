@@ -26,6 +26,12 @@ export interface PartyView {
   theme: string;
   /** Режим обраної гри */
   gameMode?: string;
+  /** Гра на паузі */
+  paused?: boolean;
+  /** Результати зіграних ігор (JSON EveningGame[]) */
+  evening?: string;
+  /** «Підсумки вечора» зараз на екранах */
+  showEvening?: boolean;
   players: Record<string, PlayerView>;
 }
 

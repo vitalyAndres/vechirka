@@ -14,6 +14,9 @@ import {
   DEFAULT_THEME,
   isThemeId,
   resolveMode,
+  EVENING_MAX_GAMES,
+  placesOf,
+  type EveningGame,
 } from "@vechirka/shared";
 import { PartyState, Player } from "./state.ts";
 import { allocateRoomCode, releaseRoomCode } from "./codes.ts";
@@ -22,6 +25,7 @@ import { contentStore } from "../content/store.ts";
 import type { GameContext, GameInstance } from "../games/types.ts";
 import { Albatross } from "./albatross.ts";
 import { BotDriver, botName } from "../bots/driver.ts";
+import { GameClock } from "./clock.ts";
 
 /** Скільки секунд чекаємо на повернення після обриву зв'язку (автоперепідключення SDK). */
 const RECONNECT_SECONDS = 45;
@@ -67,13 +71,16 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
   private gameIntervals = new Set<ReturnType<typeof setInterval>>();
   /** Боти з лобі: читають свій стан і ходять самі */
   private bots: BotDriver | null = null;
+  /** Годинник ігор: пауза й «пропустити» */
+  private gameClock = new GameClock();
+  /** Результати вечора */
+  private eveningGames: EveningGame[] = [];
+  /** Результат поточного запуску гри вже записано */
+  private recorded = false;
   /** Маскот-шкідник: зрідка прилітає під час гри */
   private albatross = new Albatross({
     game: () => this.game,
-    schedule: (ms, fn) => {
-      const t = this.clock.setTimeout(fn, ms);
-      return () => t.clear();
-    },
+    schedule: (ms, fn) => this.gameClock.schedule(ms, fn),
     now: () => Date.now(),
     random: Math.random,
     send: (act) => this.broadcast(ServerMsg.Albatross, act),
@@ -92,6 +99,9 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       adultAvailable: false,
       theme: DEFAULT_THEME,
       gameMode: "",
+      paused: false,
+      evening: "[]",
+      showEvening: false,
     });
     this.refreshAdultAvailable();
 
@@ -110,12 +120,23 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       if (typeof id === "string" && game?.modes?.some((m) => m.id === id)) this.state.gameMode = id;
     });
     this.onMessage(Msg.AddBot, (client) => this.handleAddBot(client));
+    this.onMessage(Msg.Pause, (client, on: unknown) => {
+      if (!this.canControl(client) || this.state.phase !== "playing") return;
+      this.setPaused(on === true);
+    });
+    this.onMessage(Msg.Skip, (client) => {
+      if (this.canControl(client) && this.state.phase === "playing") this.skip(client);
+    });
+    this.onMessage(Msg.ShowEvening, (client, on: unknown) => {
+      if (!this.canControl(client) || this.state.phase !== "lobby") return;
+      this.state.showEvening = on === true && this.eveningGames.length > 0;
+    });
     this.onMessage(Msg.SelectGame, (client, gameId: string) => this.handleSelectGame(client, gameId));
     this.onMessage(Msg.StartGame, (client) => this.handleStartGame(client));
     this.onMessage(Msg.Kick, (client, playerId: string) => this.handleKick(client, playerId));
     this.onMessage(GameMsg.Action, (client, action: unknown) => {
       const player = this.playerOf(client);
-      if (player && this.game) this.game.onAction(player.id, action);
+      if (player && this.game && !this.state.paused) this.game.onAction(player.id, action);
     });
     this.onMessage(Msg.React, (client, emoji: string) => {
       const player = this.playerOf(client);
@@ -399,6 +420,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
           .map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, connected: p.connected, bot: p.bot })),
       setPublic: (view) => {
         room.state.game = JSON.stringify(view);
+        if ((view as { phase?: string } | null)?.phase === "final") room.recordResult(gameId, view as { awards?: unknown });
       },
       setPrivate: (playerId, view) => {
         const json = JSON.stringify(view);
@@ -410,15 +432,13 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
         const p = room.state.players.get(playerId);
         if (p) p.score += points;
       },
-      schedule: (ms, fn) => {
-        const t = room.clock.setTimeout(fn, ms);
-        return () => t.clear();
-      },
-      now: () => Date.now(),
+      // Таймери й час — через годинник з паузою (ctx.now — віртуальний час гри)
+      schedule: (ms, fn) => room.gameClock.schedule(ms, fn),
+      now: () => room.gameClock.now(),
       random: Math.random,
       // Звичайний setInterval: годинник кімнати тікає з частотою патчів (50 мс) — для 60 кадрів/с замало.
       every: (ms, fn) => {
-        const id = setInterval(fn, ms);
+        const id = setInterval(room.gameClock.wrapTick(fn), ms);
         room.gameIntervals.add(id);
         return () => {
           clearInterval(id);
@@ -438,6 +458,9 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
 
     this.state.selectedGame = gameId;
     this.state.phase = "playing";
+    this.state.paused = false;
+    this.state.showEvening = false;
+    this.recorded = false;
     this.game = def.create(ctx);
     this.game.start();
     this.albatross.onGameStart();
@@ -447,7 +470,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
         pub: () => room.state.game,
         priv: (id) => room.privateViews.get(id),
         act: (id, action) => room.game?.onAction(id, action),
-        now: () => Date.now(),
+        now: () => room.gameClock.now(),
         random: Math.random,
         adult: room.state.adult,
       });
@@ -463,6 +486,70 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     this.game = null;
     for (const id of this.gameIntervals) clearInterval(id);
     this.gameIntervals.clear();
+    this.gameClock.reset();
+    this.state.paused = false;
+  }
+
+  // ---------- Пауза й пропуск ----------
+
+  private setPaused(on: boolean) {
+    if (on === this.state.paused) return;
+    if (on) this.gameClock.pause();
+    else this.gameClock.resume();
+    this.state.paused = on;
+    if (!on) this.refreshServerNow();
+  }
+
+  /** «Пропустити»: перемотати до кінця поточного таймера гри (або до найближчої події) */
+  private skip(client: Client) {
+    const now = this.gameClock.now();
+    let target: number | null = null;
+    try {
+      const pub = JSON.parse(this.state.game || "null") as { phase?: string; timer?: { endsAt?: number } | null } | null;
+      if (pub?.phase === "final") return client.send(ServerMsg.Notice, "Це вже фінал");
+      if (this.game?.hostSkip?.()) return this.refreshServerNow();
+      const endsAt = pub?.timer?.endsAt;
+      if (typeof endsAt === "number" && endsAt > now) target = endsAt;
+    } catch {
+      /* стан гри не JSON — просто шукаємо найближчий таймер */
+    }
+    target ??= this.gameClock.nextDue();
+    if (target === null) return client.send(ServerMsg.Notice, "Тут нема чого пропускати — гра чекає на гравців");
+    const wasPaused = this.state.paused;
+    if (wasPaused) this.gameClock.resume();
+    this.gameClock.skipTo(target + 1);
+    if (wasPaused) this.gameClock.pause();
+    this.refreshServerNow();
+  }
+
+  /** Після паузи чи перемотування клієнти мають переоцінити різницю годинників */
+  private refreshServerNow() {
+    try {
+      const pub = JSON.parse(this.state.game || "null");
+      if (pub && typeof pub === "object" && "serverNow" in pub) {
+        pub.serverNow = this.gameClock.now();
+        this.state.game = JSON.stringify(pub);
+      }
+    } catch {
+      /* не JSON — нічого оновлювати */
+    }
+  }
+
+  // ---------- Підсумки вечора ----------
+
+  private recordResult(gameId: string, view: { awards?: unknown }) {
+    if (this.recorded) return;
+    this.recorded = true;
+    const players = [...this.state.players.values()];
+    const ranking = placesOf(players.map((p) => ({ playerId: p.id, name: p.name, avatar: p.avatar, bot: p.bot || undefined, score: p.score })));
+    const awards = Array.isArray(view.awards)
+      ? (view.awards as { playerId?: unknown; emoji?: unknown; title?: unknown }[])
+          .filter((a) => typeof a?.playerId === "string" && typeof a.title === "string")
+          .map((a) => ({ playerId: a.playerId as string, emoji: String(a.emoji ?? "🏅"), title: a.title as string }))
+      : [];
+    this.eveningGames.push({ gameId, count: players.length, ranking, awards });
+    if (this.eveningGames.length > EVENING_MAX_GAMES) this.eveningGames.shift();
+    this.state.evening = JSON.stringify(this.eveningGames);
   }
 
   private refreshAdultAvailable() {

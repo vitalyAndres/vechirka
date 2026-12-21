@@ -27,6 +27,8 @@ import { setRoster } from "../lib/roast";
 import { loadEngines } from "../lib/speech";
 import { useHostThemeSync, useRoomTheme, useStrict } from "../lib/theme";
 import { ThemeButton } from "../components/ThemeButton";
+import { HostGameControls, PauseOverlay } from "../components/PauseLayer";
+import { EveningHost, EveningStrip, useEvening } from "../components/Evening";
 
 /** Одна спроба створення на вкладку (захист від подвійного запуску ефектів у StrictMode). */
 let hostRoomPromise: Promise<Room> | null = null;
@@ -81,6 +83,7 @@ export default function Host() {
   }, [room]);
 
   const players = useMemo(() => (state ? sortedPlayers(state) : []), [state]);
+  const evening = useEvening(state);
   const displayHost = useJoinBase().replace(/^https?:\/\//, "");
 
   // Які голоси має сервер гри (Edge, Google, Piper)
@@ -135,6 +138,7 @@ export default function Host() {
         <header className="flex items-center justify-between">
           <Logo size="sm" />
           <div className="flex items-center gap-3">
+            <HostGameControls room={room} paused={!!state.paused} />
             <button
               className="btn-ghost text-sm"
               onClick={() => confirm("Зупинити гру і повернутися в лобі?") && room.send(GameMsg.BackToLobby)}
@@ -152,6 +156,7 @@ export default function Host() {
           </div>
         </header>
         {View ? <View room={room} state={state} players={players} /> : <Centered>Гру не знайдено</Centered>}
+        <PauseOverlay room={room} paused={!!state.paused} mode="tv" canControl />
         <Toast text={toast} />
       </div>
     );
@@ -182,6 +187,7 @@ export default function Host() {
             onKick={(p) => (p.bot || confirm(`Прибрати ${p.name} з кімнати?`)) && room.send(Msg.Kick, p.id)}
             onAddBot={() => room.send(Msg.AddBot)}
           />
+          {evening && <EveningStrip summary={evening} room={room} />}
 
           <section className="flex flex-col gap-4">
             <h2 className="font-display text-3xl font-black">
@@ -207,6 +213,7 @@ export default function Host() {
         </div>
       </div>
       <TipsTicker />
+      <AnimatePresence>{state.showEvening && evening && <EveningHost key="evening" summary={evening} room={room} />}</AnimatePresence>
       <Toast text={toast} />
     </div>
   );
@@ -417,12 +424,13 @@ function SelectedBill({
   const color = gameColor(game);
   return (
     <div className="sticky bottom-4 z-20 mt-auto">
-      <AnimatePresence mode="wait">
+      {/* popLayout: нова гра з'являється одразу, стара відлітає паралельно — кнопка «Почати» не зникає */}
+      <AnimatePresence mode="popLayout" initial={false}>
         <motion.div
           key={game.id}
           initial={{ y: 40, opacity: 0, rotate: -1 }}
           animate={{ y: 0, opacity: 1, rotate: 0 }}
-          exit={{ y: -20, opacity: 0 }}
+          exit={{ y: -20, opacity: 0, transition: { duration: 0.18 } }}
           transition={{ type: "spring", stiffness: 260, damping: 20 }}
           className="sticker relative flex items-center gap-5 overflow-hidden bg-night-2 p-4 pr-5"
           data-testid="selected-bill"

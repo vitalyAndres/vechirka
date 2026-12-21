@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { motion } from "framer-motion";
-import { GameMsg } from "@vechirka/shared";
+import { GameMsg, Msg } from "@vechirka/shared";
 import type { Room } from "@colyseus/sdk";
 import type { PlayerView } from "../lib/types";
 import { Avatar } from "../components/Avatar";
@@ -135,6 +135,16 @@ export function FinalHost({ players, room, awards = [] }: { players: PlayerView[
         </button>
         <button className="btn-secondary font-display px-10 text-2xl" onClick={() => room.send(GameMsg.BackToLobby)}>
           🎲 Інша гра
+        </button>
+        <button
+          className="btn-secondary font-display px-8 text-2xl"
+          data-testid="final-evening"
+          onClick={() => {
+            room.send(GameMsg.BackToLobby);
+            room.send(Msg.ShowEvening, true);
+          }}
+        >
+          🏆 Підсумки вечора
         </button>
       </div>
     </div>

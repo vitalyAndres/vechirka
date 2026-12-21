@@ -33,6 +33,12 @@ export const PartyState = schema(
     theme: t.string(),
     /** Режим обраної гри (id з GameInfo.modes) */
     gameMode: t.string(),
+    /** Гру поставлено на паузу */
+    paused: t.boolean(),
+    /** Результати зіграних ігор (JSON EveningGame[]) — для «Підсумків вечора» */
+    evening: t.string(),
+    /** Підсумки вечора зараз на екранах */
+    showEvening: t.boolean(),
     players: t.map(Player),
   },
   "PartyState",
