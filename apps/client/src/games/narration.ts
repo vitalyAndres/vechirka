@@ -5,7 +5,9 @@
  */
 import {
   WHERE_TWISTS,
+  EYE_TWISTS,
   type WherePublic,
+  type EyePublic,
   WHEEL_SECTORS,
   type WheelPublic,
   ALIAS_LEVELS,
@@ -1514,3 +1516,54 @@ export function whereLine(g: WherePublic, byId: Names, truth: boolean): Line | n
       return null;
   }
 }
+
+// ---------- На око ----------
+
+const EYE_ASK: Record<string, string[]> = {
+  cut: ["Ножі до бою.", "Ріжемо. Дихати рівно, пальці берегти.", "Один розріз. Перездачі немає.", "Хто міряє нігтем, той теж міряє."],
+  pour: ["Наливаємо. Головне — вчасно спинитися, але кому я це кажу.", "Тримай кнопку. Відпусти, поки не пізно.", "Рахуємо об'єм, а не висоту. Так, це підступно."],
+  split: ["Ділимо по-братськи. Тобто з бійкою.", "Рівні частини. Рахую найгіршу, бо саме вона дістанеться мені."],
+  rope: ["Скільки це від довжини? Криве — не означає коротке.", "Відрізаємо шматок. Розпрямляти подумки."],
+  guess: ["Просто подивіться й скажіть число. Бажано не останні цифри картки.", "Нічого не ріжемо. Скільки тут, на око?"],
+};
+const EYE_EXACT = ["{n}: похибка {e}. Або талант, або лінійка під столом.", "{n} — похибка {e}. Відійдіть від ножа, це вже лякає.", "{e} похибки! {n}, аптека вже телефонує."];
+const EYE_GOOD = ["Найточніше око — {n}. Похибка {e}.", "{n} сьогодні на роздачі. Похибка лише {e}.", "Ваги схвально кивають: {n}, похибка {e}."];
+const EYE_MEH = ["Найкраще, що маємо, — {n}, і це похибка {e}. Тримайтеся.", "{n} перемагає, похибка {e}. Конкуренти просто старалися менше.", "Перше місце, {n}. Похибка {e}. Пишатися нічим, але бали дам."];
+const EYE_BAD = ["{n} промахується на {e}. Такою порцією тільки кривдити гостей.", "А це {n}, мимо на {e}. Ніж забираємо.", "{n}: похибка {e}. Очі, мабуть, теж для краси.", "{n} ріже, як паркується. Мимо на {e}.", "{n}, похибка {e}. Не ведіть бухгалтерію."];
+const EYE_SPILL = ["{n} ллє через край. Ганчірка в кутку.", "{n} не знає слова «досить». Стіл мокрий, балів нуль.", "{n} топить стіл. Рятуйте скатертину."];
+const EYE_BET = ["{n} ще й програє парі. Самовпевненість — теж калорії.", "Парі горить: {n}. Гонору на сто відсотків, точності менше."];
+
+export function eyeLine(g: EyePublic, byId: Names, verdict: boolean): Line | null {
+  const pct = (x: number) => `${String(x).replace(".", ",")} ${Number.isInteger(x) ? plural(x) : "відсотка"}`;
+  switch (g.phase) {
+    case "intro":
+      return { key: "intro", text: pick(["На око! Гра для тих, хто завжди ріже собі більший шматок. Сьогодні все зважу.", "На око. Лінійки не буде, калькулятора теж. Лише ви, ніж і хибна впевненість."]) };
+    case "twist": {
+      const t = g.twist && EYE_TWISTS[g.twist];
+      return t && { key: `twist-${g.round}`, text: `${t.title}! ${t.text}.` };
+    }
+    case "work":
+      return g.task && { key: `eye-${g.round}`, text: `${g.task.title.replace(/(\d+)%/, (_, n) => pct(Number(n)))}${/[?!]$/.test(g.task.title) ? "" : "."} ${fresh(EYE_ASK[g.task.kind])}` };
+    case "reveal": {
+      const rows = g.reveal?.results.filter((r) => r.v);
+      if (!rows || !verdict) return null;
+      const key = `eye-end-${g.round}`;
+      if (!rows.length) return { key, text: "Жодної порції. Стіл цілий, гості голодні." };
+      const say = (l: string[], r: { id: string; err: number }) => fresh(l).replaceAll("{n}", name(byId, r.id)).replaceAll("{e}", pct(r.err));
+      const top = rows[0];
+      const last = rows[rows.length - 1];
+      const spill = g.task?.kind === "pour" ? rows.find((r) => r.got[0] > 100) : undefined;
+      const lost = rows.find((r) => r.betWon === false && r !== last);
+      const first = spill === top ? "" : say(top.err <= 1 ? EYE_EXACT : top.err <= 6 ? EYE_GOOD : EYE_MEH, top);
+      const tail = spill ? say(EYE_SPILL, spill) : rows.length > 1 && last.err > 9 ? say(EYE_BAD, last) : lost ? say(EYE_BET, lost) : "";
+      return { key, text: `${first} ${tail}`.trim() };
+    }
+    case "scores":
+      return { key: `eye-scores-${g.round}`, text: pick(["Рахунок. Його, на щастя, рахую я, а не ви.", "Проміжні підсумки. Дехто вже точить ніж на лідера."]) };
+    case "final":
+      return { key: "final", text: "Стіл прибрано. Далі всі порції наливає тільки переможець." };
+    default:
+      return null;
+  }
+}
+const plural = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? "відсоток" : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? "відсотки" : "відсотків");

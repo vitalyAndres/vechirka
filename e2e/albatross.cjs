@@ -10,7 +10,7 @@ const TITLES = {
   sea: 'Морський бій', quiz: 'Бліц-квіз', words: 'Перегони слів', pinball: 'Пінбол', hooks: 'Руки-гаки',
   bluff: 'Вигадай!', duel: 'Хто смішніше?', hockey: 'Аерохокей', chapaev: 'Чапаєв', alias: 'Австралійський еліас',
   closer: 'Ближче до правди', wisdom: 'Цитати мудрєців', golf: 'Міні-гольф', rap: 'Енімем', emoji: 'Емодзі-кіно',
-  manual: 'Абсурдна інструкція', claw: 'Кран-машина', night: 'До перших півнів', powerpointer: 'Паверпоінтер', telephone: 'Зіпсований телефон', tanks: 'Танчики', ice: 'Останній на льодині', where: 'Де це?',
+  manual: 'Абсурдна інструкція', claw: 'Кран-машина', night: 'До перших півнів', powerpointer: 'Паверпоінтер', telephone: 'Зіпсований телефон', tanks: 'Танчики', ice: 'Останній на льодині', where: 'Де це?', eye: 'На око',
 };
 const COUNT = Number(process.env.COUNT ?? 2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -92,6 +92,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         await p.mouse.down();
         await p.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.4, { steps: 5 });
         await p.mouse.up();
+      }
+      // «На око»: провести лінію, але не фіксувати
+      if (GAME === 'eye') {
+        const b = await p.locator('[data-testid=eye-board]').boundingBox({ timeout: 200 }).catch(() => null);
+        if (b && !(await p.locator('[data-testid=eye-board] g > circle[r="27"]').count())) {
+          await p.mouse.move(b.x + b.width * 0.15, b.y + b.height * 0.4);
+          await p.mouse.down();
+          await p.mouse.move(b.x + b.width * 0.85, b.y + b.height * 0.55, { steps: 5 });
+          await p.mouse.up();
+        }
       }
       // «Де це?»: поставити мітку, але не фіксувати
       if (GAME === 'where') {

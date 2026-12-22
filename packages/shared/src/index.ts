@@ -32,4 +32,5 @@ export * from "./evening";
 export * from "./whoami";
 export * from "./pie";
 export * from "./where";
+export * from "./eye";
 export * from "./hall.ts";

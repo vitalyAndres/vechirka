@@ -26,6 +26,7 @@ import { taleGame } from "./tale/TaleGame.ts";
 import { adGame } from "./ad/AdGame.ts";
 import { whoamiGame } from "./whoami/WhoamiGame.ts";
 import { pieGame } from "./pie/PieGame.ts";
+import { eyeGame } from "./eye/EyeGame.ts";
 import { whereGame } from "./where/WhereGame.ts";
 
 export const GAME_DEFINITIONS: Record<string, GameDefinition> = {
@@ -57,4 +58,5 @@ export const GAME_DEFINITIONS: Record<string, GameDefinition> = {
   [whoamiGame.info.id]: whoamiGame,
   [pieGame.info.id]: pieGame,
   [whereGame.info.id]: whereGame,
+  [eyeGame.info.id]: eyeGame,
 };

@@ -702,6 +702,39 @@ export const COVERS: Record<string, CoverArt> = {
       </O>
     ),
   },
+  // На око — піца, розрізана геть не навпіл, і ніж
+  eye: {
+    bg: "#2f7d6a",
+    bg2: "#3a8d79",
+    deep: "#0f2f28",
+    pattern: "plain",
+    art: (
+      <O>
+        <circle cx="196" cy="216" r="146" fill="#f4efe2" />
+        <g transform="translate(-10 8)">
+          <path d="M252 116A116 116 0 1 0 186 330Z" fill="#d98a3d" />
+          <path d="M238 128A98 98 0 1 0 180 312Z" fill="#f6c544" strokeWidth={6} />
+          <circle cx="146" cy="176" r="19" fill="#d4452f" />
+          <circle cx="122" cy="238" r="19" fill="#d4452f" />
+          <circle cx="192" cy="218" r="19" fill="#d4452f" />
+          <circle cx="206" cy="156" r="15" fill="#d4452f" />
+        </g>
+        <g transform="translate(24 -4)">
+          <path d="M252 116A116 116 0 0 1 186 330Z" fill="#d98a3d" />
+          <path d="M250 138A98 98 0 0 1 198 312Z" fill="#f6c544" strokeWidth={6} />
+          <circle cx="256" cy="200" r="17" fill="#d4452f" />
+          <circle cx="236" cy="258" r="17" fill="#d4452f" />
+        </g>
+        <g className="cv-float">
+          <path d="M214 214C206 150 226 88 262 44L292 54C284 110 256 168 214 214Z" fill="#e8eef0" />
+          <path d="M262 44L282-14L318-2L292 54Z" fill="#b8452f" />
+        </g>
+        <path d="M44 74q36-34 72 0q-36 34-72 0z" fill="#fff" />
+        <circle cx="82" cy="74" r="13" fill="#14222b" strokeWidth={0} />
+        <path d="M44 74q36-34 72 0" fill="none" strokeWidth={9} />
+      </O>
+    ),
+  },
   ice: {
     bg: "#1f6f86",
     bg2: "#2b8199",
