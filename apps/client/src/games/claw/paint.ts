@@ -348,8 +348,10 @@ export function paintCabinet(g: G, x0: number, x1: number, y0: number, y1: numbe
     }
   if (foam)
     for (let i = 0; i < 70; i++) {
-      const r = 7 + ((i * 37) % 17);
-      el(g, ((i * 263) % (W + 40)) - 10, 40 + ((i * 149) % 590), r, r * 0.8, "#f4fcfd", 2.5);
+      // Стале «випадкове» число: бульбашки не шикуються рядами
+      const rnd = (k: number) => Math.abs(Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1;
+      const r = 6 + rnd(1) * 17;
+      el(g, rnd(2) * (W + 40) - 20, 40 + rnd(3) * 590, r, r * 0.8, "#f4fcfd", 2.5);
     }
   g.restore();
   path(g, `M-40 16H${W + 40}`, null, 6);

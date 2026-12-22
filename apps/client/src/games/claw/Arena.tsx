@@ -528,7 +528,7 @@ export function ClawArena({ room, ...rest }: Props) {
       const hit = (now - fistAt) / 420;
       if (F.q || hit < 1) {
         const q = F.q / 100;
-        const x = hit < 1 ? x0 + 150 - hit * 420 : x0 + 40 - Math.sin(Math.min(1, q * 1.2) * Math.PI * 0.5) * 60 + (calm ? 0 : Math.sin(now / 24) * 4 * q);
+        const x = hit < 1 ? x0 + 210 - hit * 480 : x0 + 125 - Math.sin(Math.min(1, q * 1.2) * Math.PI * 0.5) * 60 + (calm ? 0 : Math.sin(now / 24) * 4 * q);
         g.save();
         g.translate(x, 250);
         g.scale(1.5, 1.5);
