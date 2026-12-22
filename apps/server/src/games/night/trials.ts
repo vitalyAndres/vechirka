@@ -1,27 +1,35 @@
 import {
   NIGHT_CANDLE_TARGET,
+  NIGHT_HIDEOUTS,
   NIGHT_KEYS,
   NIGHT_MIRROR_SYMBOLS,
   NIGHT_PATHS,
   NIGHT_SPIDER_GRID,
   nightBroomX,
+  type NightEyes,
   type NightTrialKind,
   type NightTrialPrivate,
   type NightTrialPublic,
 } from "@vechirka/shared";
 import { NIGHT_BACKWARD_WORDS, NIGHT_DARK_THINGS } from "./content.ts";
+import { NIGHT_DOUBLE_WORDS } from "./scenes.ts";
 
 export interface TrialEnv {
   now(): number;
   random(): number;
-  /** Усі гравці (для «Котячого суду» — хто голосує) */
-  everyone: string[];
+  /** Чи дух цей гравець */
+  ghost(id: string): boolean;
   /** Числове питання для «Ворожіння» */
   fortune(): { text: string; unit: string; answer: number };
 }
 
 export interface TrialOutcome {
+  /** Хто схибив (духам це нічого не коштує) */
   losers: string[];
+  /** Хто впорався; без поля — усі, хто не схибив */
+  passed?: string[];
+  /** Найкращий результат (якщо він один) — дістає часник */
+  best?: string | null;
   /** Що показав кожен учасник */
   results: Record<string, string>;
   note?: string;
@@ -36,8 +44,8 @@ export function pressTime(value: unknown, now: number): number {
 }
 
 /**
- * Хто програв: хто не зіграв — програє (і тоді лише він); «ідеальні» — у безпеці;
- * з решти — ті, в кого найгірший результат. Один учасник — програє, якщо не дотягнув до solo.
+ * Хто схибив: хто не зіграв; «ідеальні» — у безпеці; з решти — найгірший результат (у великій
+ * компанії — два найгірші). Якщо грає один, він має дотягнути до solo.
  */
 export function judge(
   players: string[],
@@ -45,16 +53,21 @@ export function judge(
   opts: { lowerBetter: boolean; perfect: (v: number) => boolean; solo: (v: number) => boolean },
 ): string[] {
   const missing = players.filter((p) => !scores.has(p));
-  if (players.length === 1) {
-    const v = scores.get(players[0]);
-    return v === undefined || !opts.solo(v) ? [players[0]] : [];
-  }
-  if (missing.length) return missing;
-  const rest = players.filter((p) => !opts.perfect(scores.get(p)!));
-  if (!rest.length) return [];
-  const vals = rest.map((p) => scores.get(p)!);
-  const worst = opts.lowerBetter ? Math.max(...vals) : Math.min(...vals);
-  return rest.filter((p) => scores.get(p) === worst);
+  const played = players.filter((p) => scores.has(p));
+  if (played.length === 1) return opts.solo(scores.get(played[0])!) ? missing : [...missing, played[0]];
+  const rest = played.filter((p) => !opts.perfect(scores.get(p)!));
+  if (!rest.length) return missing;
+  const sign = opts.lowerBetter ? 1 : -1;
+  const vals = rest.map((p) => scores.get(p)! * sign).sort((a, b) => b - a);
+  // Двох найгірших карають, лише якщо гравців багато й хтось таки вцілів
+  const cut = played.length >= 6 && rest.length > 2 ? vals[1] : vals[0];
+  return [...missing, ...rest.filter((p) => scores.get(p)! * sign >= cut)];
+}
+
+/** Єдиний найкращий результат */
+export function bestOf(scores: Map<string, number>, lowerBetter: boolean): string | null {
+  const list = [...scores].sort((a, b) => (lowerBetter ? a[1] - b[1] : b[1] - a[1]));
+  return list.length > 1 && list[0][1] !== list[1][1] ? list[0][0] : null;
 }
 
 export abstract class Trial {
@@ -77,7 +90,16 @@ export abstract class Trial {
     this.endsAt = this.inputAt + this.inputMs;
   }
 
-  /** Хто діє (у «Котячому суді» — інші) */
+  /** Наступний етап сцени («Двійник»: голосування; «Сховайся»: пошук). false — час підсумку */
+  next(): boolean {
+    return false;
+  }
+
+  /** Сцени в реальному часі: як часто перераховувати, мс (0 — не треба) */
+  tickMs = 0;
+  tick() {}
+
+  /** Хто діє на цьому етапі */
   actors(): string[] {
     return this.players;
   }
@@ -123,7 +145,7 @@ class CandleTrial extends Trial {
     const losers = judge(this.players, scores, { lowerBetter: true, perfect: (v) => v <= 0.1, solo: (v) => v <= 0.7 });
     const results: Record<string, string> = {};
     for (const id of this.players) results[id] = this.times.has(id) ? `${this.times.get(id)!.toFixed(2)} с` : "не задули";
-    return { losers, results, note: `Ціль — ${NIGHT_CANDLE_TARGET} секунд` };
+    return { losers, results, note: `Ціль — ${NIGHT_CANDLE_TARGET} секунд`, best: bestOf(scores, true) };
   }
 }
 
@@ -132,7 +154,7 @@ class CandleTrial extends Trial {
 class ChestTrial extends Trial {
   readonly kind = "chest";
   inputMs = 12_000;
-  max = Math.min(9, Math.max(5, this.players.length + 2));
+  max = Math.min(12, Math.max(6, this.players.length * 2));
   picks = new Map<string, number>();
   gapka = 1 + rnd(this.env, this.max);
   act(id: string, value: unknown) {
@@ -152,7 +174,7 @@ class ChestTrial extends Trial {
     for (const n of this.picks.values()) count.set(n, (count.get(n) ?? 0) + 1);
     const losers = this.players.filter((id) => !this.picks.has(id) || count.get(this.picks.get(id)!)! > 1);
     const results: Record<string, string> = {};
-    for (const id of this.players) results[id] = this.picks.has(id) ? `🔢 ${this.picks.get(id)}` : "не обрали";
+    for (const id of this.players) results[id] = this.picks.has(id) ? `скриня ${this.picks.get(id)}` : "не обрали";
     return { losers, results, note: `Гапка обрала ${this.gapka}` };
   }
 }
@@ -216,63 +238,49 @@ class FortuneTrial extends Trial {
     const losers = judge(this.players, scores, { lowerBetter: true, perfect: (v) => v <= 0.01, solo: (v) => v <= 0.25 });
     const results: Record<string, string> = {};
     for (const id of this.players) results[id] = this.guesses.has(id) ? `${this.guesses.get(id)!.toLocaleString("uk")} ${this.q.unit}`.trim() : "мовчали";
-    return { losers, results, note: `Правильно: ${a.toLocaleString("uk")} ${this.q.unit}`.trim() };
+    return { losers, results, note: `Правильно: ${a.toLocaleString("uk")} ${this.q.unit}`.trim(), best: bestOf(scores, true) };
   }
 }
 
-// ---------- Котячий суд: решта вирішує ----------
+// ---------- Котячий суд: компанія вирішує ----------
 
 class CourtTrial extends Trial {
   readonly kind = "court";
-  inputMs = 15_000;
+  inputMs = 18_000;
   votes = new Map<string, string>();
-  voters = (() => {
-    const others = this.env.everyone.filter((id) => !this.players.includes(id));
-    return others.length ? others : this.players;
-  })();
-  get solo() {
-    return this.players.length === 1;
+  living = this.players.filter((id) => !this.env.ghost(id));
+  options(voter: string) {
+    return this.living.filter((id) => id !== voter);
   }
   actors() {
-    return this.voters;
-  }
-  options(voter?: string) {
-    if (this.solo)
-      return [
-        { id: "spare", label: "😇 Помилувати" },
-        { id: "feed", label: "🐈‍⬛ Віддати коту" },
-      ];
-    return this.players.filter((id) => id !== voter).map((id) => ({ id, label: id }));
+    return this.players.filter((id) => this.options(id).length > 0);
   }
   act(id: string, value: unknown) {
     const pick = String((value as { pick?: unknown })?.pick ?? "");
-    if (!this.options(id).some((o) => o.id === pick)) return;
+    if (!this.options(id).includes(pick)) return;
     this.votes.set(id, pick);
     this.submitted.add(id);
   }
-  tv(): Partial<NightTrialPublic> {
-    return { options: this.options(), voters: this.voters };
-  }
   phone(id: string): Partial<NightTrialPrivate> {
-    return this.voters.includes(id) ? { role: "voter", options: this.options(id) } : { role: "watch" };
+    const options = this.options(id);
+    return options.length ? { options } : { role: "watch" };
   }
   resolve(): TrialOutcome {
     const tally = new Map<string, number>();
     for (const v of this.votes.values()) tally.set(v, (tally.get(v) ?? 0) + 1);
     const results: Record<string, string> = {};
-    if (this.solo) {
-      const id = this.players[0];
-      const feed = tally.get("feed") ?? 0;
-      const spare = tally.get("spare") ?? 0;
-      results[id] = `🐈‍⬛ ${feed} · 😇 ${spare}`;
-      return { losers: feed > spare ? [id] : [], results, note: feed > spare ? "Кіт отримав вечерю" : "Компанія помилувала" };
-    }
-    for (const id of this.players) results[id] = `🐾 ${tally.get(id) ?? 0}`;
-    const max = Math.max(0, ...this.players.map((id) => tally.get(id) ?? 0));
-    const top = this.players.filter((id) => (tally.get(id) ?? 0) === max);
-    // Нічия чи ніхто не голосував — кіт обирає сам серед лідерів
+    for (const id of this.living) results[id] = `голосів: ${tally.get(id) ?? 0}`;
+    const max = Math.max(0, ...tally.values());
+    if (!max) return { losers: [], passed: [], results, note: "Ніхто не наважився. Кіт пішов голодний і все запам'ятав" };
+    const top = this.living.filter((id) => tally.get(id) === max);
+    // Нічия — кіт обирає сам серед лідерів
     const victim = top[rnd(this.env, top.length)];
-    return { losers: [victim], results, note: top.length > 1 ? "Голоси розділились — кіт обрав сам" : undefined };
+    return {
+      losers: [victim],
+      passed: this.players.filter((id) => id !== victim && this.votes.get(id) === victim),
+      results,
+      note: top.length > 1 ? "Голоси розділились, тож кіт обрав сам" : "Кіт погодився з більшістю",
+    };
   }
 }
 
@@ -308,8 +316,8 @@ class CatsTrial extends Trial {
     const scores = new Map([...this.guesses].map(([id, n]) => [id, Math.abs(n - this.cats)]));
     const losers = judge(this.players, scores, { lowerBetter: true, perfect: (v) => v === 0, solo: (v) => v <= 1 });
     const results: Record<string, string> = {};
-    for (const id of this.players) results[id] = this.guesses.has(id) ? `🐈‍⬛ ${this.guesses.get(id)}` : "мовчали";
-    return { losers, results, note: `Котів було ${this.cats}` };
+    for (const id of this.players) results[id] = this.guesses.has(id) ? `нараховано ${this.guesses.get(id)}` : "мовчали";
+    return { losers, results, note: `Котів було ${this.cats}`, best: bestOf(scores, true) };
   }
 }
 
@@ -339,8 +347,8 @@ class SpinTrial extends Trial {
   resolve(): TrialOutcome {
     const losers = judge(this.players, this.counts, { lowerBetter: false, perfect: () => false, solo: (v) => v >= 35 });
     const results: Record<string, string> = {};
-    for (const id of this.players) results[id] = `🧶 ${this.counts.get(id) ?? 0}`;
-    return { losers, results };
+    for (const id of this.players) results[id] = `обертів: ${this.counts.get(id) ?? 0}`;
+    return { losers, results, best: bestOf(this.counts, false) };
   }
 }
 
@@ -370,7 +378,7 @@ class BroomTrial extends Trial {
     const losers = judge(this.players, this.drops, { lowerBetter: true, perfect: (v) => v <= 0.03, solo: (v) => v <= 0.08 });
     const results: Record<string, string> = {};
     for (const id of this.players) results[id] = this.drops.has(id) ? `промах ${Math.round(this.drops.get(id)! * 100)}%` : "не скинули";
-    return { losers, results };
+    return { losers, results, best: bestOf(this.drops, true) };
   }
 }
 
@@ -423,7 +431,7 @@ class PathsTrial extends Trial {
     const losers = this.players.filter((id) => !this.picks.has(id) || this.picks.get(id) === cat);
     const results: Record<string, string> = {};
     for (const id of this.players) results[id] = this.picks.has(id) ? NIGHT_PATHS[this.picks.get(id)!] : "стояли на місці";
-    const note = `Гапка пішла: ${NIGHT_PATHS[this.gapka]}. ${cat >= 0 ? `Кіт перебіг стежку: ${NIGHT_PATHS[cat]}` : "Кіт розгубився й нікого не зачепив"}`;
+    const note = `Гапка пішла: ${NIGHT_PATHS[this.gapka]}. ${cat >= 0 ? `Кіт перебіг: ${NIGHT_PATHS[cat]}` : "Кіт розгубився й нікого не зачепив"}`;
     return { losers, results, note };
   }
 }
@@ -455,7 +463,7 @@ class SpidersTrial extends Trial {
     const losers = judge(this.players, this.hits, { lowerBetter: false, perfect: (v) => v === this.spiders.length, solo: (v) => v >= 3 });
     const results: Record<string, string> = {};
     for (const id of this.players) results[id] = this.hits.has(id) ? `🕷️ ${this.hits.get(id)}/${this.spiders.length}` : "не встигли";
-    return { losers, results };
+    return { losers, results, best: bestOf(this.hits, false) };
   }
 }
 
@@ -509,26 +517,306 @@ class KeysTrial extends Trial {
       const row = this.times.get(id);
       results[id] = row ? `⏱️ ${(total.get(id)! / this.rounds / 1000).toFixed(2)} с · ✓${row.filter((v) => v !== null && v < this.window).length}/${this.rounds}` : "не натискали";
     }
-    return { losers, results };
+    return { losers, results, best: bestOf(total, true) };
   }
 }
 
-export const TRIAL_KINDS: NightTrialKind[] = ["candle", "chest", "mirror", "fortune", "court", "cats", "spin", "broom", "backwards", "paths", "spiders", "keys"];
+// ---------- Завмри: йти, поки очі заплющені ----------
 
-export function makeTrial(kind: NightTrialKind, players: string[], env: TrialEnv): Trial {
-  const map: Record<NightTrialKind, new (p: string[], e: TrialEnv) => Trial> = {
-    candle: CandleTrial,
-    chest: ChestTrial,
-    mirror: MirrorTrial,
-    fortune: FortuneTrial,
-    court: CourtTrial,
-    cats: CatsTrial,
-    spin: SpinTrial,
-    broom: BroomTrial,
-    backwards: BackwardsTrial,
-    paths: PathsTrial,
-    spiders: SpidersTrial,
-    keys: KeysTrial,
-  };
-  return new map[kind](players, env);
+const HUSH = { run: 26_000, need: 8500, grace: 500, creak: 750, back: 0.5, stun: 1400 };
+
+class HushTrial extends Trial {
+  readonly kind = "hush";
+  showMs = 3000;
+  inputMs = HUSH.run;
+  earlyEnd = true;
+  tickMs = 200;
+  private at = new Map<string, number>();
+  private holding = new Set<string>();
+  private stunned = new Map<string, number>();
+  private arrivedAt = new Map<string, number>();
+  private last = 0;
+  /** Коли скрипне й чи справді розплющить очі */
+  private plan: { creak: number; open: number; shut: number; fake: boolean }[] = [];
+
+  begin() {
+    super.begin();
+    this.last = this.inputAt;
+    let t = this.inputAt;
+    while (t < this.endsAt) {
+      const creak = t + 1700 + this.env.random() * 2300;
+      const open = creak + HUSH.creak;
+      // Інколи лише скрипить: хто злякався, той втратив час
+      const fake = this.plan.length > 0 && this.env.random() < 0.25;
+      const shut = open + (fake ? 0 : 1300 + this.env.random() * 1200);
+      this.plan.push({ creak, open, shut, fake });
+      t = shut;
+    }
+  }
+
+  eyes(now: number): NightEyes {
+    const p = this.plan.find((x) => now >= x.creak && now < x.shut);
+    return !p ? "shut" : now < p.open ? "creak" : "open";
+  }
+
+  canAct(id: string) {
+    const now = this.env.now();
+    return this.players.includes(id) && !this.arrivedAt.has(id) && now >= this.inputAt - 200 && now <= this.endsAt;
+  }
+
+  act(id: string, value: unknown) {
+    this.tick();
+    if ((value as { hold?: unknown })?.hold) this.holding.add(id);
+    else this.holding.delete(id);
+  }
+
+  tick() {
+    const now = Math.min(this.env.now(), this.endsAt);
+    const dt = now - this.last;
+    if (dt <= 0) return;
+    this.last = now;
+    const open = this.plan.find((x) => !x.fake && now >= x.open + HUSH.grace && now < x.shut);
+    for (const id of this.holding) {
+      if (this.arrivedAt.has(id) || now < (this.stunned.get(id) ?? 0)) continue;
+      const at = this.at.get(id) ?? 0;
+      if (open) {
+        this.at.set(id, Math.max(0, at - HUSH.back));
+        this.stunned.set(id, open.shut + HUSH.stun / 2);
+        continue;
+      }
+      const to = Math.min(1, at + dt / HUSH.need);
+      this.at.set(id, to);
+      if (to >= 1) {
+        this.arrivedAt.set(id, now);
+        this.submitted.add(id);
+      }
+    }
+  }
+
+  tv(): Partial<NightTrialPublic> {
+    const now = this.env.now();
+    return {
+      hush: {
+        eyes: now < this.inputAt ? "shut" : this.eyes(now),
+        at: Object.fromEntries(this.players.map((id) => [id, Math.round((this.at.get(id) ?? 0) * 1000) / 1000])),
+        caught: this.players.filter((id) => now < (this.stunned.get(id) ?? 0)),
+        walking: [...this.holding].filter((id) => !this.arrivedAt.has(id)),
+      },
+    };
+  }
+
+  phone(id: string): Partial<NightTrialPrivate> {
+    return { arrived: this.arrivedAt.has(id) };
+  }
+
+  resolve(): TrialOutcome {
+    this.tick();
+    const results: Record<string, string> = {};
+    for (const id of this.players) {
+      const t = this.arrivedAt.get(id);
+      results[id] = t !== undefined ? `за ${((t - this.inputAt) / 1000).toFixed(1)} с` : `${Math.round((this.at.get(id) ?? 0) * 100)}% шляху`;
+    }
+    return { losers: this.players.filter((id) => !this.arrivedAt.has(id)), results, best: bestOf(this.arrivedAt, true) };
+  }
 }
+
+// ---------- Сховайся: воно шукає ----------
+
+const SEARCH_MS = 2600;
+
+class HideTrial extends Trial {
+  readonly kind = "hide";
+  inputMs = 24_000;
+  stage: "hide" | "search" = "hide";
+  living = this.players.filter((id) => !this.env.ghost(id));
+  places = this.players.length > 5 ? NIGHT_HIDEOUTS.length : NIGHT_HIDEOUTS.length - 1;
+  /** Скільки людей може сидіти тихо */
+  quiet = this.living.length <= 5 ? 2 : 3;
+  private order = shuffled(
+    this.env,
+    Array.from({ length: this.places }, (_, i) => i),
+  );
+  /** Куди воно піде в будь-якому разі */
+  private danger = this.order.slice(0, 2);
+  /** Кожному живому — одна правдива підказка: небезпечне чи безпечне місце */
+  private hints = new Map(
+    this.living.map((id, i) => {
+      const safe = i % 2 === 1;
+      const pool = safe ? this.order.slice(2) : this.danger;
+      return [id, { place: pool[rnd(this.env, pool.length)], safe }] as const;
+    }),
+  );
+  picks = new Map<string, number>();
+  private checks: { place: number; at: number; found: string[] }[] = [];
+
+  act(id: string, value: unknown) {
+    const n = Math.round(Number((value as { n?: unknown })?.n));
+    if (this.stage !== "hide" || !(n >= 0 && n < this.places)) return;
+    this.picks.set(id, n);
+    this.submitted.add(id);
+  }
+
+  private at(place: number) {
+    return this.living.filter((id) => this.picks.get(id) === place);
+  }
+
+  next() {
+    if (this.stage === "search") return false;
+    // Хто не сховався — стоїть посеред хати, і його видно; духи ведуть воно туди, куди вкаже більшість
+    const ghostVotes = Array.from({ length: this.places }, (_, i) => this.players.filter((id) => this.env.ghost(id) && this.picks.get(id) === i).length);
+    const max = Math.max(...ghostVotes);
+    const led = max > 0 ? [ghostVotes.indexOf(max)] : [];
+    const loud = this.order.filter((p) => this.at(p).length > this.quiet);
+    const places = [...new Set([...this.danger, ...led, ...loud])];
+    this.stage = "search";
+    this.submitted = new Set();
+    this.showMs = 0;
+    this.inputMs = places.length * SEARCH_MS + 1200;
+    super.begin();
+    this.checks = places.map((place, i) => ({ place, at: this.inputAt + 900 + i * SEARCH_MS, found: this.at(place) }));
+    return true;
+  }
+
+  canAct(id: string) {
+    return this.stage === "hide" && super.canAct(id);
+  }
+
+  tv(stage: TrialStage): Partial<NightTrialPublic> {
+    const now = this.env.now();
+    // Кого знайшли, видно лише коли дверцята вже відчинились
+    const checks = this.checks.filter((c, i) => stage === "result" || i === 0 || now >= this.checks[i - 1].at).map((c) => (stage === "result" || now >= c.at ? c : { ...c, found: [] }));
+    return { stage: this.stage, hide: { places: this.places, checks } };
+  }
+
+  tickMs = 300;
+
+  phone(id: string): Partial<NightTrialPrivate> {
+    if (this.stage === "search") return { role: "watch" };
+    return this.env.ghost(id) ? { role: "ghost", max: this.places } : { max: this.places, hint: this.hints.get(id) };
+  }
+
+  resolve(): TrialOutcome {
+    const seen = new Set(this.checks.map((c) => c.place));
+    const losers = this.living.filter((id) => !this.picks.has(id) || seen.has(this.picks.get(id)!));
+    const results: Record<string, string> = {};
+    for (const id of this.players) results[id] = this.picks.has(id) ? NIGHT_HIDEOUTS[this.picks.get(id)!] : this.env.ghost(id) ? "" : "посеред хати";
+    const ghosts = this.players.filter((id) => this.env.ghost(id) && this.checks.some((c) => c.place === this.picks.get(id) && c.found.length));
+    const loud = this.checks.filter((c) => c.found.length > this.quiet).map((c) => NIGHT_HIDEOUTS[c.place]);
+    return {
+      losers,
+      passed: [...this.living.filter((id) => !losers.includes(id)), ...ghosts],
+      results,
+      note: loud.length ? `Забагато шепоту: ${loud.join(", ")}` : undefined,
+    };
+  }
+}
+
+// ---------- Двійник: у кого інше слово ----------
+
+const word = (s: string) => s.toLocaleLowerCase("uk").replace(/[^а-щьюяєіїґ]/g, "");
+
+/** Чи видає асоціація саме слово (спільний корінь) */
+export function givesAway(text: string, secret: string): boolean {
+  const root = word(secret).slice(0, Math.max(3, Math.min(5, word(secret).length - 1)));
+  return word(text).includes(root);
+}
+
+class DoubleTrial extends Trial {
+  readonly kind = "double";
+  inputMs = 28_000;
+  stage: "write" | "vote" = "write";
+  private pair = NIGHT_DOUBLE_WORDS[rnd(this.env, NIGHT_DOUBLE_WORDS.length)];
+  private flip = this.env.random() < 0.5;
+  private who = this.players[rnd(this.env, this.players.length)];
+  private texts = new Map<string, string>();
+  private votes = new Map<string, string>();
+  private common = this.flip ? this.pair.b : this.pair.a;
+  private odd = this.flip ? this.pair.a : this.pair.b;
+
+  private wordOf(id: string) {
+    return id === this.who ? this.odd : this.common;
+  }
+
+  act(id: string, value: unknown) {
+    if (this.stage === "write") {
+      const text = String((value as { text?: unknown })?.text ?? "")
+        .trim()
+        .replace(/\s+/g, " ")
+        .slice(0, 28);
+      if (!text || givesAway(text, this.wordOf(id))) return;
+      this.texts.set(id, text);
+    } else {
+      const pick = String((value as { pick?: unknown })?.pick ?? "");
+      if (pick === id || !this.players.includes(pick)) return;
+      this.votes.set(id, pick);
+    }
+    this.submitted.add(id);
+  }
+
+  next() {
+    if (this.stage === "vote") return false;
+    this.stage = "vote";
+    this.submitted = new Set();
+    this.inputMs = 24_000;
+    super.begin();
+    return true;
+  }
+
+  tv(stage: TrialStage): Partial<NightTrialPublic> {
+    if (this.stage === "write") return { stage: "write" };
+    return {
+      stage: "vote",
+      double: {
+        entries: this.players.map((id) => ({ id, text: this.texts.get(id) ?? "…" })),
+        ...(stage === "result" ? { who: this.who, words: [this.common, this.odd] as [string, string] } : {}),
+      },
+    };
+  }
+
+  phone(id: string): Partial<NightTrialPrivate> {
+    return this.stage === "write" ? { word: this.wordOf(id) } : { word: this.wordOf(id), options: this.players.filter((p) => p !== id) };
+  }
+
+  resolve(): TrialOutcome {
+    const tally = new Map<string, number>();
+    for (const v of this.votes.values()) tally.set(v, (tally.get(v) ?? 0) + 1);
+    const max = Math.max(0, ...tally.values());
+    const top = this.players.filter((id) => max > 0 && tally.get(id) === max);
+    const caught = top.length === 1 && top[0] === this.who;
+    // Двійника не викрили — вогник гасне в того, кого звинуватили даремно
+    const blamed = top.filter((id) => id !== this.who);
+    const losers = caught ? [this.who] : blamed.length ? [blamed[rnd(this.env, blamed.length)]] : [];
+    const right = this.players.filter((id) => id !== this.who && this.votes.get(id) === this.who);
+    const results: Record<string, string> = {};
+    for (const id of this.players) results[id] = `голосів: ${tally.get(id) ?? 0}`;
+    return {
+      losers,
+      passed: (caught ? right : [...right, this.who]).filter((id) => !losers.includes(id)),
+      results,
+      best: caught ? null : this.who,
+      note: `Слово двійника: ${this.odd}. В усіх інших: ${this.common}`,
+    };
+  }
+}
+
+const TRIALS: Record<NightTrialKind, new (p: string[], e: TrialEnv) => Trial> = {
+  candle: CandleTrial,
+  chest: ChestTrial,
+  mirror: MirrorTrial,
+  fortune: FortuneTrial,
+  court: CourtTrial,
+  cats: CatsTrial,
+  spin: SpinTrial,
+  broom: BroomTrial,
+  backwards: BackwardsTrial,
+  paths: PathsTrial,
+  spiders: SpidersTrial,
+  keys: KeysTrial,
+  hush: HushTrial,
+  hide: HideTrial,
+  double: DoubleTrial,
+};
+
+export const TRIAL_KINDS = Object.keys(TRIALS) as NightTrialKind[];
+
+export const makeTrial = (kind: NightTrialKind, players: string[], env: TrialEnv): Trial => new TRIALS[kind](players, env);

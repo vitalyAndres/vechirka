@@ -10,6 +10,7 @@ import {
   GOLF,
   GOLF_COURSES,
   NIGHT_CANDLE_TARGET,
+  NIGHT_DIRS,
   NIGHT_KEYS,
   NIGHT_MIRROR_SYMBOLS,
   NIGHT_PATHS,
@@ -18,10 +19,16 @@ import {
   TEL_W,
   WHEEL_ALPHABET,
   duelRule,
+  nightDistances,
+  nightFree,
   whoDeck,
   wordsAdjacent,
+  type NightDir,
+  type NightPos,
 } from "@vechirka/shared";
 import { commonWords } from "../games/words/dictionary.ts";
+import { NIGHT_FINAL_CATEGORIES } from "../games/night/content.ts";
+import { NIGHT_DOUBLE_WORDS } from "../games/night/scenes.ts";
 import { maskTitle } from "../games/emoji/EmojiGame.ts";
 import { PP_QUESTIONS } from "../games/powerpointer/content.ts";
 import { EMOJI_TITLES, EMOJI_TITLES_ADULT } from "../games/emoji/content.ts";
@@ -493,15 +500,16 @@ export const BRAINS: Record<string, Brain> = {
   night(v) {
     const { pub, priv } = v;
     if (!priv) return null;
-    if (pub.phase === "question" && priv.canHaunt?.length && once(v, `haunt-${pub.question?.number}`) && v.rnd() < 0.5) return { type: "haunt", target: pick(v, priv.canHaunt) };
+    if (pub.phase === "doors" && priv.vote == null && ready(v, 0.15, 0.5)) return { type: "door", index: Math.floor(v.rnd() * pub.doors.length) };
+    if (pub.phase === "question" && priv.canHaunt?.length && once(v, `haunt-${pub.hour}-${pub.question?.number}`) && v.rnd() < 0.5) return { type: "haunt", target: pick(v, priv.canHaunt) };
     if (priv.haunted && v.now < priv.haunted.until) return null;
     if (pub.phase === "question" && pub.question && priv.answer == null && ready(v, 0.15, 0.6)) {
-      return { type: "answer", index: Math.floor(v.rnd() * Math.min(4, pub.question.options.length)) };
+      // Чуже слово серед своїх бот знає — але не завжди
+      const known = pub.room === "stranger" ? NIGHT_FINAL_CATEGORIES.find((c) => c.category === pub.question.text) : undefined;
+      const odd = known ? (pub.question.options as string[]).findIndex((o) => known.no.includes(o)) : -1;
+      return { type: "answer", index: odd >= 0 && v.rnd() < 0.6 ? odd : Math.floor(v.rnd() * Math.min(4, pub.question.options.length)) };
     }
-    if (pub.phase === "finalRound" && pub.final && ready(v, 0.2, 0.5) && once(v, `final-${pub.final.round}`)) {
-      const picks = (pub.final.words as string[]).map((_, i) => i).filter(() => v.rnd() < 0.45);
-      return { type: "final", picks, done: true };
-    }
+    if (pub.phase === "plan" && pub.yard?.pos[v.me] && !pub.done.includes(v.me) && ready(v, 0.1, 0.35)) return { type: "plan", steps: nightRoute(v), done: true };
     const tr = priv.trial;
     const tp = pub.trial;
     if (pub.phase !== "trial" || !tr || !tp || tr.role === "watch" || tr.submitted || v.now < tp.inputAt) return null;
@@ -511,6 +519,7 @@ export const BRAINS: Record<string, Brain> = {
       v.mem.trialKey = key;
       v.mem.trialAt = tp.inputAt + 800 + v.rnd() * 3500;
       v.mem.keysDone = new Set<number>();
+      v.mem.hushHold = false;
     }
     const value = nightTrial(v, tr, tp);
     return value === undefined ? null : { type: "trial", value };
@@ -830,6 +839,35 @@ function wheelCandidates(board: (string | null)[], used: string[]): string[] {
     .filter((w) => [...w].every((ch, i) => (board[i] === null ? !usedSet.has(ch) && WHEEL_ALPHABET.includes(ch) : board[i] === ch)));
 }
 
+/** Подвір'я: живий іде до воріт, дух — до найближчого живого. Іноді бот помиляється стежкою */
+function nightRoute(v: BotView): NightDir[] {
+  const y = v.pub.yard;
+  const ghost = v.pub.flames[v.me] <= 0;
+  const me = y.pos[v.me] as NightPos;
+  if (ghost) {
+    const prey = (Object.entries(y.pos) as [string, NightPos][]).filter(([id]) => v.pub.flames[id] > 0).map(([, p]) => p);
+    const near = prey.sort((a, b) => Math.abs(a[0] - me[0]) + Math.abs(a[1] - me[1]) - Math.abs(b[0] - me[0]) - Math.abs(b[1] - me[1]))[0];
+    if (!near) return [];
+    // Живі йдуть праворуч, тож дух цілить на крок уперед
+    const dx = near[0] + 1 - me[0];
+    const dy = near[1] - me[1];
+    const steps = [...Array(Math.abs(dx)).fill(dx > 0 ? "r" : "l"), ...Array(Math.abs(dy)).fill(dy > 0 ? "d" : "u")] as NightDir[];
+    return steps.sort(() => v.rnd() - 0.5).slice(0, 2);
+  }
+  const d = nightDistances(y.cells, y.gate);
+  const steps: NightDir[] = [];
+  let [x, yy] = me;
+  while (steps.length < 3) {
+    const next = (Object.entries(NIGHT_DIRS) as [NightDir, NightPos][]).filter(([, [dx, dy]]) => nightFree(y.cells, x + dx, yy + dy) && d[yy + dy][x + dx] < d[yy][x]);
+    const go = pick(v, next);
+    if (!go || v.rnd() < 0.08) break;
+    steps.push(go[0]);
+    x += go[1][0];
+    yy += go[1][1];
+  }
+  return steps;
+}
+
 /** Випробування «Ночі»: значення для кожного виду (або undefined — ще рано) */
 function nightTrial(v: BotView, tr: any, tp: any): unknown {
   const at = v.mem.trialAt as number;
@@ -853,8 +891,26 @@ function nightTrial(v: BotView, tr: any, tp: any): unknown {
       return { key: v.rnd() < 0.85 ? keys.lit[r] : Math.floor(v.rnd() * NIGHT_KEYS), t: v.now };
     }
   }
+  if (tp.kind === "hush") {
+    // Відпускає, щойно скрипне, але зрідка ловить ґав
+    const eyes = tp.hush?.eyes;
+    if (eyes === "creak") v.mem.hushSlow ??= v.rnd() < 0.3;
+    if (eyes === "shut") v.mem.hushSlow = undefined;
+    const hold = eyes === "shut" || (!!v.mem.hushSlow && !tp.hush?.caught.includes(v.me));
+    if (hold === v.mem.hushHold) return undefined;
+    v.mem.hushHold = hold;
+    return { hold };
+  }
   if (v.now < at) return undefined;
   switch (tp.kind as string) {
+    case "hide":
+      return { n: tr.hint?.safe && v.rnd() < 0.7 ? tr.hint.place : Math.floor(v.rnd() * (tr.max ?? 5)) };
+    case "double": {
+      if (tr.options) return { pick: pick(v, tr.options as string[]) };
+      const pair = NIGHT_DOUBLE_WORDS.find((x) => x.a === tr.word || x.b === tr.word);
+      const hints = pair ? (pair.a === tr.word ? pair.hintsA : pair.hintsB) : ["темрява"];
+      return { text: pick(v, hints) };
+    }
     case "chest":
       return { n: 1 + Math.floor(v.rnd() * (tr.max ?? tp.max ?? 5)) };
     case "mirror":
@@ -862,8 +918,8 @@ function nightTrial(v: BotView, tr: any, tp: any): unknown {
     case "fortune":
       return { n: Math.round(10 ** (1 + v.rnd() * 2.5)) };
     case "court": {
-      const o = pick(v, (tr.options ?? []) as { id: string }[]);
-      return o ? { pick: o.id } : undefined;
+      const o = pick(v, (tr.options ?? []) as string[]);
+      return o ? { pick: o } : undefined;
     }
     case "cats":
     case "spin":

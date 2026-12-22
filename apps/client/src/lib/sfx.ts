@@ -191,6 +191,47 @@ export const sfx = {
     tone({ freq: 1800, to: 900, dur: 0.03, type: "square", vol: 0.08 });
     noise(0.05, 0.12, 0, 2600);
   },
+  /** Удар серця: тук-тук */
+  heartbeat: (vol = 0.3) => {
+    tone({ freq: 62, to: 40, dur: 0.16, type: "sine", vol });
+    tone({ freq: 54, to: 36, dur: 0.2, type: "sine", vol: vol * 0.75, delay: 0.22 });
+  },
+  /** Скрип дверей чи мостини */
+  creak: () => {
+    const f = 190 + Math.random() * 120;
+    for (let i = 0; i < 7; i++) tone({ freq: f + i * 14 + Math.random() * 18, to: f + i * 22, dur: 0.09, type: "sawtooth", vol: 0.025, delay: i * 0.075 });
+  },
+  /** Три глухі удари в двері */
+  knock: () => {
+    [0, 0.34, 0.68].forEach((d) => {
+      tone({ freq: 118, to: 62, dur: 0.12, type: "sine", vol: 0.4, delay: d });
+      noise(0.05, 0.12, d, 380);
+    });
+  },
+  /** Свічку задуто: подих і дим */
+  snuff: () => {
+    noise(0.45, 0.22, 0, 700);
+    noise(0.7, 0.06, 0.15, 3200);
+  },
+  /** Воно знайшло: низьке гарчання з ударом */
+  growl: () => {
+    tone({ freq: 74, to: 38, dur: 0.9, type: "sawtooth", vol: 0.16 });
+    tone({ freq: 79, to: 41, dur: 0.9, type: "sawtooth", vol: 0.14 });
+    tone({ freq: 1180, to: 1750, dur: 0.5, type: "sawtooth", vol: 0.025 });
+    noise(0.7, 0.22, 0, 240);
+  },
+  /** Далекий півень */
+  rooster: () => {
+    [
+      [520, 640, 0.16, 0],
+      [660, 700, 0.14, 0.2],
+      [700, 980, 0.2, 0.38],
+      [980, 610, 0.75, 0.58],
+    ].forEach(([freq, to, dur, delay]) => {
+      tone({ freq, to, dur, type: "sawtooth", vol: 0.06, delay });
+      tone({ freq: freq * 2, to: to * 2, dur, type: "sine", vol: 0.03, delay });
+    });
+  },
   reaction: () => tone({ freq: 900 + Math.random() * 500, dur: 0.06, type: "sine", vol: 0.08 }),
   /**
    * Табло-перекидка: густе клацання пластинок, що рідшає під кінець.

@@ -401,8 +401,9 @@ test("Крути-верти: відгадка в кишені — таємна, 
 
 test("До перших півнів: дух лякає живого — варіанти зникають, помилка жертви дає духу бали", () => {
   const { f, game } = make<NightPublic, NightPrivate>(NightGame, ["Оля", "Петро", "Марта"]);
+  (game as unknown as { forced: string[] }).forced = ["riddle"];
   f.until("question");
-  (game as unknown as { ghosts: Set<string> }).ghosts.add("p0");
+  (game as unknown as { flames: Record<string, number> }).flames.p0 = 0;
   game.onAction("p1", { type: "haunt", target: "p2" });
   assert.deepEqual(f.pub.haunts, [], "живі не лякають");
   game.onAction("p0", { type: "haunt", target: "p1" });
@@ -415,9 +416,6 @@ test("До перших півнів: дух лякає живого — вар�
   game.onAction("p2", { type: "answer", index: q.correct });
   f.until("reveal");
   assert.equal(f.scores.p0, NIGHT_POINTS.haunt);
-  f.until("trialIntro");
-  const w = game.wager!();
-  if (w) assert.ok(!w.bettors.includes("p1") && w.open);
   game.dispose();
 });
 

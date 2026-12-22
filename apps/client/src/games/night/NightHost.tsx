@@ -1,364 +1,470 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
+import {
+  NIGHT_OMENS,
+  NIGHT_POINTS,
+  NIGHT_ROOMS,
+  NIGHT_SPARKS,
+  nightClock,
+  type NightPublic,
+} from "@vechirka/shared";
+import { useCountdown, useGamePublic } from "../../lib/useGame";
 import { phaseIn } from "../../lib/phase";
-import { NIGHT_ALIVE_START, NIGHT_TRACK, NIGHT_POINTS, NIGHT_TRIALS, QUIZ_OPTION_STYLES, type NightPublic } from "@vechirka/shared";
-import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import { nightLine } from "../narration";
 import type { PlayerView } from "../../lib/types";
-import { Avatar } from "../../components/Avatar";
-import { Timer } from "../../components/Timer";
 import { sfx } from "../../lib/sfx";
-import { burst } from "../../lib/confetti";
 import { once } from "../../lib/once";
 import { FinalHost } from "../Final";
-import { Chip } from "../common";
 import type { HostGameProps } from "../types";
-import { Candle, TrialStage, Web } from "./TrialTv";
-
-type ById = Map<string, PlayerView>;
+import { Candle, Defs, Door, Face, Gapka, Hut, MaraShape, Rune, u } from "./art";
+import { Papers, TrialStage, type ById } from "./TrialTv";
+import { YardTv } from "./Yard";
+import { useNightAmbience } from "./ambience";
+import "./night.css";
 
 export function NightHost({ room, state, players }: HostGameProps) {
   const g = useGamePublic<NightPublic>(state);
-  const byId = new Map(players.map((p) => [p.id, p]));
+  const byId: ById = new Map(players.map((p) => [p.id, p]));
   useNarration(g ? nightLine(g, byId) : null);
   useHostSounds(g);
+  useNightAmbience(!!g && g.phase !== "final");
   if (!g) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
-
+  const yard = g.phase === "plan" || g.phase === "move";
   return (
-    <div className="relative -m-2 flex flex-1 flex-col gap-4 overflow-hidden rounded-3xl bg-[radial-gradient(ellipse_at_top,#3a2160_0%,#1a0f2e_55%,#0e0818_100%)] p-6">
-      <div className="hutsul-band absolute inset-x-0 top-0" />
-      <div className="flex items-center gap-3 pt-3">
-        <Chip className="bg-[#3d2a1a] text-sun">🐓 До перших півнів</Chip>
-        {g.question && (g.phase === "question" || g.phase === "reveal") && (
-          <Chip>
-            Питання {g.question.number}/{g.question.total}
-          </Chip>
-        )}
-        {g.trial && <Chip className="bg-buoy text-white">{NIGHT_TRIALS[g.trial.kind].emoji} {NIGHT_TRIALS[g.trial.kind].title}</Chip>}
-        {g.final && g.phase !== "finalIntro" && <Chip className="bg-sun text-ink">🌅 Утеча · раунд {g.final.round}</Chip>}
-        {g.ghosts.length > 0 && <Chip className="bg-cream/20 text-cream">👻 Духів: {g.ghosts.length}</Chip>}
-        <div className="ml-auto">
-          {(g.phase === "question" || g.phase === "finalRound" || (g.phase === "trial" && g.trial?.kind !== "candle")) && (
-            <Timer timer={g.timer} serverNow={g.serverNow} size={84} sound={g.phase !== "trial"} />
-          )}
-        </div>
+    <>
+    <div className="nt-night" aria-hidden />
+    <div className="nt nt-tv -mx-6 -mb-6 lg:-mx-12 lg:-mb-8" data-testid="night">
+      <Defs />
+      {!yard && <Hut watcher={g.hour % 2 === 0} bare={g.phase === "trial" || g.phase === "question" || g.phase === "reveal" || !!g.verdict} />}
+      <div className="nt-in">
+        <Top g={g} byId={byId} />
+        <motion.div key={stageKey(g)} {...phaseIn} className="nt-stage">
+          {g.phase === "intro" && <Intro />}
+          {(g.phase === "doors" || g.phase === "enter") && <Doors g={g} byId={byId} />}
+          {(g.phase === "question" || g.phase === "reveal") && <Question g={g} byId={byId} />}
+          {g.phase === "trial" && <TrialStage g={g} byId={byId} players={players} />}
+          {g.phase === "verdict" && <Verdict g={g} byId={byId} players={players} />}
+          {g.phase === "yardIntro" && <YardIntro />}
+          {yard && <YardTv g={g} players={players} />}
+        </motion.div>
+        {!yard && g.phase !== "verdict" && <Table g={g} players={players} />}
       </div>
-      <motion.div key={stageKey(g)} {...phaseIn} className="flex flex-1 flex-col">
-        {g.phase === "intro" && <Intro />}
-        {(g.phase === "question" || g.phase === "reveal") && <Question g={g} byId={byId} />}
-        {g.phase === "trialIntro" && <TrialIntro g={g} byId={byId} />}
-        {g.phase === "trial" && <TrialStage g={g} byId={byId} />}
-        {g.phase === "trialResult" && <TrialResult g={g} byId={byId} />}
-        {g.phase === "calm" && <Calm />}
-        {g.phase === "finalIntro" && <FinalIntro g={g} players={players} />}
-        {(g.phase === "finalRound" || g.phase === "finalReveal") && <Escape g={g} players={players} byId={byId} />}
-      </motion.div>
-      {g.phase !== "finalRound" && g.phase !== "finalReveal" && g.phase !== "finalIntro" && <Company g={g} players={players} />}
     </div>
+    </>
   );
 }
 
 function stageKey(g: NightPublic) {
-  if (g.phase === "question" || g.phase === "reveal") return `q-${g.question?.number}`;
-  if (g.phase === "finalRound" || g.phase === "finalReveal") return "escape";
-  return `${g.phase}-${g.question?.number ?? ""}-${g.trial?.kind ?? ""}`;
+  if (g.phase === "question" || g.phase === "reveal") return `q-${g.hour}-${g.question?.number}`;
+  if (g.phase === "plan" || g.phase === "move") return "yard";
+  if (g.phase === "enter") return `enter-${g.hour}`;
+  return `${g.phase}-${g.hour}-${g.trial?.stage ?? ""}`;
 }
 
 function useHostSounds(g: NightPublic | null) {
-  const key = g ? `${g.phase}-${g.question?.number}-${g.trial?.kind}-${g.final?.round}` : "";
+  const key = g ? `${g.phase}-${g.hour}-${g.question?.number}-${g.trial?.stage}-${g.yard?.turn}` : "";
   useEffect(() => {
     if (!g) return;
     once(`night-snd-${key}`, () => {
-      if (g.phase === "question") sfx.whoosh();
-      if (g.phase === "reveal" || g.phase === "finalReveal") sfx.ding();
-      if (g.phase === "trialIntro") sfx.gong();
-      if (g.phase === "trialResult") (g.losers.length ? sfx.boing() : sfx.fanfare());
-      if (g.phase === "finalIntro") sfx.drumroll();
-      if (g.phase === "finalReveal" && g.final?.winner) {
-        sfx.fanfare();
-        burst({ power: 1.4 });
-      }
+      if (g.phase === "intro") sfx.knock();
+      if (g.phase === "doors") sfx.gong();
+      if (g.phase === "enter") sfx.creak();
+      if (g.phase === "reveal") sfx.ding();
+      if (g.phase === "verdict") (Object.keys(g.verdict?.burned ?? {}).length ? sfx.snuff() : sfx.pickup());
+      if (g.phase === "yardIntro") sfx.rooster();
+      if (g.phase === "move") sfx.creak();
     });
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-function Big({ children }: { children: ReactNode }) {
-  return <div className="flex flex-1 flex-col items-center justify-center gap-6 text-center">{children}</div>;
+/** Верхній рядок: котра година, де ми, скільки лишилось часу — ґнотом, що догорає */
+function Top({ g, byId }: { g: NightPublic; byId: ById }) {
+  const yard = g.yard;
+  const info = g.room && !yard && g.phase !== "doors" && g.phase !== "enter" ? NIGHT_ROOMS[g.room] : null;
+  const timed = ["doors", "question", "plan"].includes(g.phase) || (g.phase === "trial" && g.trial!.kind !== "candle" && g.trial!.stage !== "search");
+  return (
+    <div className="flex shrink-0 items-center" style={{ gap: u(3), height: u(7.5) }}>
+      {g.phase !== "intro" && (
+        <span className="nt-h2 tabular-nums" style={{ fontSize: u(6.6), color: "var(--wax)" }}>
+          {yard ? "Світає" : nightClock(g.hour)}
+        </span>
+      )}
+      {info && (
+        <span className="nt-cap truncate">
+          {info.title}
+          {g.question && `, ${g.question.number} з ${g.question.total}`}
+        </span>
+      )}
+      {yard && g.phase !== "yardIntro" && (
+        <span className="nt-cap">{yard.turns - yard.turn > 0 ? `До перших півнів ходів: ${yard.turns - yard.turn + (g.phase === "plan" ? 1 : 0)}` : "Останній хід"}</span>
+      )}
+      {g.omen && info && (
+        <span className="nt-s nt-red font-bold whitespace-nowrap">
+          {NIGHT_OMENS[g.omen].title}
+          {g.marked && `: ${byId.get(g.marked)?.name}`}
+        </span>
+      )}
+      {timed && <Wick g={g} />}
+    </div>
+  );
+}
+
+function Wick({ g }: { g: NightPublic }) {
+  const { seconds, fraction } = useCountdown(g.timer, g.serverNow);
+  const last = useRef(0);
+  useEffect(() => {
+    if (seconds !== last.current && seconds > 0 && seconds <= 5) sfx.heartbeat(0.22);
+    last.current = seconds;
+  }, [seconds]);
+  const hot = seconds <= 5;
+  return (
+    <span className="ml-auto flex items-center" style={{ gap: u(1.6), flex: `0 1 ${u(58)}` }} data-testid="wick">
+      <span className="relative flex-1" style={{ height: u(0.7), background: "#ffffff14" }}>
+        <span className="absolute inset-y-0 left-0" style={{ width: `${fraction * 100}%`, background: "#a98a57", transition: "width .22s linear" }}>
+          <span className="absolute rounded-full" style={{ right: u(-0.9), top: u(-0.7), width: u(2), height: u(2), background: "#fff4cf", boxShadow: `0 0 ${u(2)} ${u(1)} ${hot ? "#e0563a" : "#f2a93b"}` }} />
+        </span>
+      </span>
+      <span className={`nt-h3 text-right tabular-nums ${hot ? "nt-red" : ""}`} style={{ width: u(6.5) }}>
+        {seconds}
+      </span>
+    </span>
+  );
+}
+
+/** Стіл унизу: свічка кожного. Зрідка свічок на одну більше, ніж гостей */
+function Table({ g, players }: { g: NightPublic; players: PlayerView[] }) {
+  const done = new Set(g.done);
+  const waits = g.phase === "doors" || g.phase === "question" || (g.phase === "trial" && !["hush", "spin", "keys"].includes(g.trial!.kind) && g.trial!.stage !== "search");
+  const extra = useExtraGuest(g);
+  const small = g.phase === "trial" || g.phase === "question" || g.phase === "reveal";
+  return (
+    <div className="flex shrink-0 items-end justify-center" style={{ gap: u(players.length > 6 ? 3.4 : 5), height: u(small ? 15 : 18) }}>
+      {players.map((p, i) => {
+        const flames = g.flames[p.id] ?? 0;
+        return (
+          <div key={p.id} className="flex items-end" style={{ gap: u(0.6) }} data-flames={flames}>
+            <Candle flames={flames} size={small ? 14 : 17} seed={i} />
+            <div className="flex flex-col items-center" style={{ gap: u(0.4) }}>
+              <span className={`relative ${flames ? "" : "nt-float"}`}>
+                <Face p={p} size={small ? 7 : 8} ghost={!flames} style={{ outline: waits && done.has(p.id) ? `${u(0.45)} solid var(--flame)` : undefined }} />
+                {g.garlic.includes(p.id) && <Garlic />}
+              </span>
+              <span className="nt-s truncate text-center font-bold" style={{ maxWidth: u(17), fontSize: u(2.4), color: flames ? "var(--bone)" : "var(--mist)" }}>
+                {p.name}
+              </span>
+            </div>
+          </div>
+        );
+      })}
+      {extra && (
+        <div className="flex items-end" style={{ gap: u(0.6), opacity: 0.8 }} aria-hidden>
+          <Candle flames={1} size={small ? 14 : 17} seed={9} />
+          <svg viewBox="0 0 60 70" style={{ width: u(9), height: u(10.5) }}>
+            <path d="M4 70Q8 44 22 40Q12 30 14 18Q20 2 32 2Q46 4 46 20Q46 32 38 40Q54 44 56 70z" fill="#020303" />
+            <circle cx="25" cy="20" r="1.800" fill="#fff" />
+            <circle cx="35" cy="20" r="1.800" fill="#fff" />
+          </svg>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Зайвий гість: кілька секунд сидить за столом і зникає. Ніхто його не запрошував */
+function useExtraGuest(g: NightPublic) {
+  const [here, setHere] = useState(false);
+  const key = `${g.phase}-${g.hour}`;
+  useEffect(() => {
+    setHere(false);
+    if (!(g.phase === "doors" || g.phase === "enter") || g.hour < 3 || (g.hour * 7 + g.doors.length) % 2) return;
+    const a = setTimeout(() => setHere(true), 3200);
+    const b = setTimeout(() => setHere(false), 6400);
+    return () => {
+      clearTimeout(a);
+      clearTimeout(b);
+    };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return here;
+}
+
+export function Garlic() {
+  return (
+    <svg viewBox="0 0 40 44" className="absolute" style={{ right: u(-2), bottom: u(-0.6), width: u(4.2) }} aria-label="часник">
+      <path d="M20 4q-2 8 -8 13Q2 24 6 34q5 8 14 6q9 2 14 -6q4 -10 -6 -17Q22 12 20 4z" fill="#f3ead4" stroke="#5b4a34" strokeWidth="2.500" />
+      <path d="M20 14V39M13 20q-4 9 0 18M27 20q4 9 0 18" stroke="#a98a57" strokeWidth="1.800" fill="none" />
+    </svg>
+  );
 }
 
 function Intro() {
   return (
-    <Big>
-      <div className="flex items-end gap-10">
-        <Candle lit size={150} />
-        <motion.div animate={{ y: [0, -12, 0], rotate: [0, -4, 4, 0] }} transition={{ repeat: Infinity, duration: 3 }} className="text-[9rem]">
-          🧙‍♀️
-        </motion.div>
-        <Candle lit size={150} />
+    <div className="flex flex-1 items-center justify-center" style={{ minHeight: 0, gap: u(6) }}>
+      <Gapka size={50} />
+      <div style={{ maxWidth: u(96) }}>
+        <h1 className="nt-h1" style={{ fontSize: u(12) }}>
+          До перших півнів
+        </h1>
+        <div className="nt-p" style={{ display: "grid", gap: u(1.7), marginTop: u(3.4) }}>
+          <p>Гапка впустила вас переночувати. У кожного свічка на три вогники.</p>
+          <p>Щогодини ви обираєте двері. Схибили за ними — вогник гасне.</p>
+          <p>Згасли всі три — ви дух. Духи грають далі: двічі впораються й повернуться.</p>
+          <p className="nt-flame">Під ранок треба перейти подвір'я. Там хтось ходить.</p>
+        </div>
       </div>
-      <h1 className="font-display text-outline text-7xl font-black text-sun">До перших півнів</h1>
-      <div className="card flex max-w-4xl flex-col gap-3 bg-[#2b1638] p-8 text-left text-2xl font-bold">
-        <p>🏚️ Ви ночуєте в хаті відьми Гапки. Вона гостинна… майже.</p>
-        <p>❓ Відповідайте на питання. Хто помилився — йде на випробування.</p>
-        <p>👻 Провалили випробування — станете духом. Духи грають далі, але за пів ціни.</p>
-        <p>🌅 На світанку — утеча до млина. Живі стартують попереду, духи наздоганяють.</p>
-      </div>
-    </Big>
+    </div>
   );
+}
+
+const ROMAN = ["I", "II", "III"];
+
+function Doors({ g, byId }: { g: NightPublic; byId: ById }) {
+  const opened = g.phase === "enter" ? g.opened : null;
+  if (opened !== null && g.room) {
+    const info = NIGHT_ROOMS[g.room];
+    const omen = g.omen ? NIGHT_OMENS[g.omen] : null;
+    return (
+      <div className="flex flex-1 items-center justify-center" style={{ minHeight: 0, gap: u(7) }}>
+        <OpenDoor n={opened} />
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.9, duration: 0.5 }} style={{ maxWidth: u(98) }}>
+          <p className="nt-cap">{info.place}</p>
+          <h2 className="nt-h1" style={{ fontSize: u(info.title.length > 14 ? 9 : 11.5) }} data-testid="night-room">
+            {info.title}
+          </h2>
+          <p className="nt-p" style={{ marginTop: u(2.2), fontSize: u(3.9) }}>
+            {info.rule}
+          </p>
+          {omen && (
+            <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 2.4, duration: 0.4 }} className="nt-p" style={{ marginTop: u(2.6), paddingTop: u(2), borderTop: "1px solid #a3271f" }}>
+              <b className="nt-red">
+                {omen.title}
+                {g.marked && `: ${byId.get(g.marked)?.name}`}.
+              </b>{" "}
+              {g.marked ? "Встоїть — потрійні бали, схибить — мінус два вогники." : omen.text}
+            </motion.p>
+          )}
+        </motion.div>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-1 flex-col items-center justify-between" style={{ minHeight: 0 }}>
+      <h2 className="nt-h2" style={{ fontSize: u(6) }}>
+        {g.hour === 1 ? "Троє дверей. Послухайте й оберіть" : "Котрі двері цього разу?"}
+      </h2>
+      <div className="flex items-end justify-center" style={{ gap: u(9) }}>
+        {g.doors.map((d, i) => {
+          const who = Object.entries(g.votes).filter(([, v]) => v === i);
+          return (
+            <div key={i} className="flex flex-col items-center" style={{ width: u(43), gap: u(1.4) }}>
+              <Door number={ROMAN[i]} width={21.5} />
+              <p className="nt-p text-center" style={{ fontSize: u(3), minHeight: u(8), fontStyle: "italic" }}>
+                {d.sound}
+              </p>
+              <div className="flex justify-center" style={{ height: u(5), gap: u(0.4) }}>
+                {who.map(([id]) => (
+                  <motion.span key={id} initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
+                    <Face p={byId.get(id)} size={4.8} ghost={!g.flames[id]} />
+                  </motion.span>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Спершу двері зачинені, а тоді відчиняються — щоб рух було видно */
+function OpenDoor({ n }: { n: number }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setOpen(true), 60);
+    return () => clearTimeout(id);
+  }, []);
+  return <Door open={open} eyes number={ROMAN[n]} width={35} />;
 }
 
 function Question({ g, byId }: { g: NightPublic; byId: ById }) {
   const q = g.question!;
   const reveal = g.phase === "reveal";
+  const dark = g.room === "dark" && !reveal;
   return (
-    <div className="flex flex-1 flex-col gap-6">
-      <div className="card bg-[#2b1638] text-center">
-        <Chip className="bg-grape text-cream">{q.category}</Chip>
-        <p className="font-display mt-4 text-5xl leading-tight font-black">{q.text}</p>
+    <div className="flex flex-1 flex-col" style={{ minHeight: 0, gap: u(2.2) }}>
+      <div className="nt-paper flex flex-col justify-center text-center" style={{ padding: `${u(2.4)} ${u(6)} ${u(3)}`, flex: "1 1 0", minHeight: 0, opacity: dark ? 0.8 : 1 }}>
+        <p className="nt-p nt-dim font-bold" style={{ marginBottom: u(1) }}>{q.category}</p>
+        <p className="nt-h2" style={{ fontSize: u(q.text.length > 90 ? 5.4 : q.text.length > 50 ? 6.6 : 8.4) }}>
+          {q.text}
+        </p>
       </div>
-      <div className="grid flex-1 grid-cols-2 gap-5">
-        {q.options.map((o, i) => {
-          const st = QUIZ_OPTION_STYLES[i];
-          const right = reveal && q.correct === i;
-          const who = Object.entries(g.picks).filter(([, p]) => p === i).map(([id]) => id);
-          return (
-            <motion.div
-              key={i}
-              animate={{ scale: right ? 1.04 : 1, opacity: reveal && !right ? 0.45 : 1 }}
-              className="sticker flex items-center gap-5 px-6 py-4"
-              style={{ background: st.color }}
-            >
-              <span className="text-4xl text-ink/70">{st.shape}</span>
-              <span className="font-display flex-1 text-4xl font-black text-ink">{o}</span>
-              {right && <span className="text-5xl">✅</span>}
-              <div className="flex -space-x-3">
-                {who.map((id) => (
-                  <div key={id} className={g.ghosts.includes(id) ? "opacity-60 grayscale" : ""}>
-                    <Avatar avatar={byId.get(id)?.avatar ?? 0} size={48} />
-                  </div>
-                ))}
+      <Torch on={dark}>
+        <div className="grid grid-cols-2" style={{ gap: u(1.8) }}>
+          {q.options.map((o, i) => {
+            const right = reveal && q.correct === i;
+            const who = Object.entries(g.picks).filter(([, p]) => p === i);
+            return (
+              <div
+                key={i}
+                className="nt-plank flex items-center"
+                style={{ padding: `${u(1.6)} ${u(2.6)}`, gap: u(2.2), minHeight: u(12.5), opacity: reveal && !right ? 0.38 : 1, transition: "opacity .3s", ...(right ? { background: "linear-gradient(180deg,#f7c66e,#d98a24)", color: "#1d1206", borderColor: "#ffe7b5" } : {}) }}
+              >
+                <Rune i={i} size={5} dark={right} />
+                <span className="flex-1 font-bold" style={{ fontSize: u(o.length > 26 ? 3.5 : 4.4), lineHeight: 1.12 }}>
+                  {o}
+                </span>
+                <span className="flex" style={{ gap: u(0.3) }}>
+                  {who.map(([id]) => (
+                    <Face key={id} p={byId.get(id)} size={5} ghost={!g.flames[id]} />
+                  ))}
+                </span>
               </div>
-            </motion.div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      </Torch>
       {g.haunts.length > 0 && (
-        <div className="flex flex-wrap justify-center gap-3" data-testid="haunts">
+        <div className="nt-s flex justify-center" style={{ gap: u(4), color: "#b9d2c8" }} data-testid="haunts">
           {g.haunts.map(([ghost, prey]) => (
-            <motion.span key={ghost} initial={{ scale: 0, rotate: -12 }} animate={{ scale: 1, rotate: -1 }} className="sticker-sm bg-grape px-4 py-1 text-2xl font-black text-white">
-              👻 {byId.get(ghost)?.name} → Бу! → {byId.get(prey)?.name}
-              {reveal && g.victims.includes(prey) && ` · +${NIGHT_POINTS.haunt}`}
-            </motion.span>
+            <span key={ghost}>
+              {byId.get(ghost)?.name} лякає: {byId.get(prey)?.name}
+              {reveal && g.picks[prey] !== q.correct && ` (+${NIGHT_POINTS.haunt})`}
+            </span>
           ))}
         </div>
       )}
-      {reveal && g.victims.length > 0 && (
-        <motion.p initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.8 }} className="font-display text-outline text-center text-4xl font-black text-buoy">
-          🕯️ На випробування: {g.victims.map((id) => byId.get(id)?.name).join(", ")}
-        </motion.p>
-      )}
     </div>
   );
 }
 
-function TrialIntro({ g, byId }: { g: NightPublic; byId: ById }) {
-  const info = NIGHT_TRIALS[g.trial!.kind];
+/** Ліхтар у темряві: промінь блукає варіантами, інколи блимає */
+function Torch({ on, children }: { on: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !on) return;
+    let raf = 0;
+    const t0 = performance.now();
+    const loop = (now: number) => {
+      const t = (now - t0) / 1000;
+      const x = 50 + 46 * Math.sin(t * 0.83);
+      const y = 50 + 44 * Math.sin(t * 1.31 + 0.8);
+      const lit = Math.sin(t * 2.3) * Math.sin(t * 7.1) > 0.82 ? 0.15 : 1;
+      const mask = `radial-gradient(ellipse 34% 74% at ${x}% ${y}%, rgb(0 0 0 / ${lit}) 45%, transparent 100%)`;
+      el.style.maskImage = mask;
+      el.style.webkitMaskImage = mask;
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => {
+      cancelAnimationFrame(raf);
+      el.style.maskImage = "";
+      el.style.webkitMaskImage = "";
+    };
+  }, [on]);
   return (
-    <Big>
-      <motion.div initial={{ scale: 0.2, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 180, damping: 11 }} className="text-[7rem] leading-none">
-        {info.emoji}
-      </motion.div>
-      {/* Довга назва («Коти в темряві») переноситься — тримаємо заголовок компактним, щоб аватарки внизу не обрізались */}
-      <h2 className="font-display text-outline text-6xl leading-tight font-black text-sun">Випробування: {info.title}</h2>
-      <p className="card max-w-4xl bg-[#2b1638] text-3xl leading-snug font-bold">{info.rule}</p>
-      <div className="flex flex-wrap justify-center gap-6">
-        {g.victims.map((id) => (
-          <motion.div key={id} animate={{ x: [0, -3, 3, 0] }} transition={{ repeat: Infinity, duration: 0.5 }} className="flex flex-col items-center gap-1">
-            <Avatar avatar={byId.get(id)?.avatar ?? 0} size={80} />
-            <span className="font-display text-2xl font-black">{byId.get(id)?.name}</span>
-          </motion.div>
-        ))}
-      </div>
-    </Big>
+    <div style={{ background: on ? "#030404" : undefined }}>
+      <div ref={ref}>{children}</div>
+    </div>
   );
 }
 
-function TrialResult({ g, byId }: { g: NightPublic; byId: ById }) {
-  const t = g.trial!;
-  const results = t.results ?? {};
+function Verdict({ g, byId, players }: { g: NightPublic; byId: ById; players: PlayerView[] }) {
+  const v = g.verdict!;
+  const [after, setAfter] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setAfter(true), 1100);
+    return () => clearTimeout(id);
+  }, []);
+  const burned = Object.keys(v.burned);
+  const title = v.died.length
+    ? `${v.died.length > 1 ? "Згасли" : "Згасла свічка"}: ${v.died.map((id) => byId.get(id)?.name).join(", ")}`
+    : v.revived.length
+      ? `З того світу: ${v.revived.map((id) => byId.get(id)?.name).join(", ")}`
+      : burned.length
+        ? "Комусь стало темніше"
+        : "Усі свічки горять";
+  const d = g.trial?.double;
+  const wide = players.length <= 5;
   return (
-    <Big>
-      <h2 className="font-display text-outline text-6xl font-black text-sun">
-        {g.losers.length === 0 ? "Усі вціліли! 🎉" : g.losers.length === g.victims.length ? "Ніхто не вцілів… 👻" : "Хтось уже не повернеться…"}
-      </h2>
-      {t.kind === "spiders" && t.spiders && <div className="scale-75"><Web cells={t.spiders} /></div>}
-      {t.kind === "mirror" && t.seq && <div className="sticker bg-cream px-6 py-2 text-6xl">{t.seq.join(" ")}</div>}
-      {t.kind === "backwards" && t.word && <div className="font-display text-5xl font-black">{t.word} →</div>}
-      {t.note && <p className="sticker bg-cream px-6 py-3 text-3xl font-black text-ink">{t.note}</p>}
-      <div className="flex flex-wrap justify-center gap-5">
-        {g.victims.map((id, i) => {
-          const dead = g.losers.includes(id);
+    <div className="flex flex-1 flex-col items-center justify-evenly text-center" style={{ minHeight: 0 }}>
+      <div>
+        <h2 className="nt-h2">{title}</h2>
+        {v.note && <p className="nt-p nt-dim" style={{ marginTop: u(1) }}>{v.note}.</p>}
+      </div>
+      {d && <Papers entries={d.entries.filter((e) => e.id === d.who || players.length <= 4)} byId={byId} g={g} who={d.who} />}
+      <div className="flex w-full items-stretch justify-center" style={{ gap: u(1.6) }}>
+        {players.map((p, i) => {
+          const lost = v.burned[p.id] ?? 0;
+          const back = v.revived.includes(p.id);
+          const flames = g.flames[p.id] ?? 0;
+          const before = back ? 0 : flames + lost;
+          const passed = v.passed.includes(p.id);
+          const state = v.died.includes(p.id)
+            ? "тепер дух"
+            : back
+              ? "знову серед живих"
+              : v.saved.includes(p.id)
+                ? "часник уберіг"
+                : v.pardoned === p.id
+                  ? "Гапка змилувалась"
+                  : lost
+                    ? `мінус ${lost === 1 ? "вогник" : "два вогники"}`
+                    : !flames
+                      ? `іскор: ${g.sparks[p.id] ?? 0} з ${NIGHT_SPARKS}`
+                      : passed
+                        ? "горить рівно"
+                        : "обійшлося";
           return (
-            <motion.div
-              key={id}
-              initial={{ y: 40, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              transition={{ delay: 0.3 + i * 0.25 }}
-              className={`sticker flex min-w-52 flex-col items-center gap-2 px-5 py-4 ${dead ? "bg-[#3a3a4a]" : "bg-mint text-ink"}`}
-            >
-              <div className="relative">
-                <motion.div animate={dead ? { opacity: [1, 0.45], y: [0, -8] } : {}} transition={{ delay: 1 + i * 0.25, duration: 1 }} className={dead ? "grayscale" : ""}>
-                  <Avatar avatar={byId.get(id)?.avatar ?? 0} size={80} />
-                </motion.div>
-                <span className="absolute -right-4 -bottom-2 text-5xl">{dead ? "👻" : "💪"}</span>
+            <div key={p.id} className="flex min-w-0 flex-1 flex-col items-center" style={{ maxWidth: u(wide ? 32 : 24), padding: `${u(1.6)} ${u(1)}`, gap: u(0.9), background: lost ? "linear-gradient(180deg, transparent, #5d151099)" : back ? "linear-gradient(180deg, transparent, #8a5a1a80)" : undefined }}>
+              <div className="flex items-end" style={{ gap: u(0.6) }}>
+                <Candle flames={after ? flames : before} size={d ? 15 : 21} seed={i} />
+                <span className="relative">
+                  <Face p={p} size={d ? 7 : 9.5} ghost={after ? !flames : !before} />
+                  {g.garlic.includes(p.id) && <Garlic />}
+                </span>
               </div>
-              <span className="font-display text-3xl font-black">{byId.get(id)?.name}</span>
-              <span className="text-xl font-bold">{results[id]}</span>
-              <span className="font-display text-2xl font-black">{dead ? "тепер дух" : g.pardoned === id ? "🙏 помилувано" : `+${g.gained[id] ?? 0}`}</span>
-            </motion.div>
-          );
-        })}
-      </div>
-    </Big>
-  );
-}
-
-function Calm() {
-  return (
-    <Big>
-      <motion.div animate={{ rotate: [0, -8, 8, 0] }} transition={{ repeat: Infinity, duration: 2.5 }} className="text-[9rem]">
-        😴
-      </motion.div>
-      <h2 className="font-display text-outline text-6xl font-black text-sun">Гапка позіхає…</h2>
-      <p className="text-3xl font-bold text-cream/80">Живі не помилились — випробування цього разу не буде.</p>
-    </Big>
-  );
-}
-
-function FinalIntro({ g, players }: { g: NightPublic; players: PlayerView[] }) {
-  const alive = players.filter((p) => !g.ghosts.includes(p.id)).length;
-  return (
-    <Big>
-      <motion.div animate={{ scale: [1, 1.1, 1] }} transition={{ repeat: Infinity, duration: 1.6 }} className="text-[8rem]">
-        🐓
-      </motion.div>
-      <h2 className="font-display text-outline text-7xl font-black text-sun">Світає! Тікаймо до млина!</h2>
-      <div className="card flex max-w-4xl flex-col gap-3 bg-[#2b1638] p-8 text-left text-2xl font-bold">
-        <p>📜 Буде тема й шість слів. Позначте на телефоні ті, що підходять.</p>
-        <p>✅ Кожне влучне слово — крок уперед, ❌ кожне хибне — крок назад.</p>
-        <p>🏃 Живі ({alive}) стартують на {NIGHT_ALIVE_START} кроки попереду. 👻 Духи — з початку.</p>
-        <p>🫳 Дух, що наздогнав живого, краде в нього крок. Хто перший дійде до млина ({NIGHT_TRACK} кроків) — переможець!</p>
-      </div>
-    </Big>
-  );
-}
-
-function Escape({ g, players, byId }: { g: NightPublic; players: PlayerView[]; byId: ById }) {
-  const f = g.final!;
-  const reveal = g.phase === "finalReveal";
-  return (
-    <div className="flex flex-1 flex-col gap-5">
-      <div className="text-center">
-        <p className="font-display text-outline text-5xl font-black text-sun">{f.category}</p>
-      </div>
-      <div className="grid grid-cols-3 gap-4">
-        {f.words.map((w, i) => {
-          const ok = f.correct?.includes(i);
-          const who = Object.entries(f.picks).filter(([, p]) => p.includes(i)).map(([id]) => id);
-          return (
-            <motion.div
-              key={`${f.round}-${i}`}
-              initial={{ rotateX: 90 }}
-              animate={{ rotateX: 0 }}
-              transition={{ delay: i * 0.08 }}
-              className={`sticker flex items-center gap-3 px-5 py-3 ${!reveal ? "bg-cream text-ink" : ok ? "bg-mint text-ink" : "bg-buoy/80 text-white"}`}
-            >
-              <span className="font-display flex-1 text-3xl font-black">{w}</span>
-              {reveal && <span className="text-3xl">{ok ? "✅" : "❌"}</span>}
-              {reveal && (
-                <div className="flex -space-x-3">
-                  {who.map((id) => (
-                    <Avatar key={id} avatar={byId.get(id)?.avatar ?? 0} size={36} />
-                  ))}
-                </div>
-              )}
-            </motion.div>
-          );
-        })}
-      </div>
-      <Track g={g} players={players} />
-      {reveal && f.grabs.length > 0 && (
-        <p className="font-display text-center text-3xl font-black text-buoy">
-          {f.grabs.map(([gh, v]) => `👻 ${byId.get(gh)?.name} хапає ${byId.get(v)?.name}!`).join(" ")}
-        </p>
-      )}
-      {reveal && f.winner && (
-        <motion.p initial={{ scale: 0.3 }} animate={{ scale: 1 }} className="font-display text-outline text-center text-6xl font-black text-sun">
-          🏆 {(f.pos[f.winner] ?? 0) >= NIGHT_TRACK ? "Млин!" : "Світанок! Найдалі —"} {(f.pos[f.winner] ?? 0) >= NIGHT_TRACK ? `Перемога — ${byId.get(f.winner)?.name}` : byId.get(f.winner)?.name}!
-        </motion.p>
-      )}
-    </div>
-  );
-}
-
-function Track({ g, players }: { g: NightPublic; players: PlayerView[] }) {
-  const f = g.final!;
-  const reveal = g.phase === "finalReveal";
-  return (
-    <div className="card mt-auto flex flex-col gap-2 bg-[#1f2b1a] p-4">
-      {players.map((p) => {
-        const pos = f.pos[p.id] ?? 0;
-        const ghost = g.ghosts.includes(p.id);
-        const done = g.done.includes(p.id);
-        const move = f.moves[p.id] ?? 0;
-        return (
-          <div key={p.id} className="flex items-center gap-3">
-            <span className="font-display w-32 truncate text-xl font-black">
-              {ghost ? "👻 " : ""}
-              {p.name}
-            </span>
-            <div className="relative h-12 flex-1 rounded-full border-[3px] border-ink bg-[repeating-linear-gradient(90deg,#3d5a2a_0_calc(100%/12),#344d24_calc(100%/12)_calc(200%/12))]">
-              <span className="absolute top-1/2 -right-2 -translate-y-1/2 text-4xl">🏚️</span>
-              <motion.div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2" animate={{ left: `${(pos / NIGHT_TRACK) * 96 + 2}%` }} transition={{ type: "spring", stiffness: 80, damping: 14 }}>
-                <div className={ghost ? "opacity-60 grayscale" : ""}>
-                  <Avatar avatar={p.avatar} size={44} />
-                </div>
-              </motion.div>
+              <span className="nt-p w-full truncate font-bold">{p.name}</span>
+              <span className="nt-s nt-dim w-full" style={{ minHeight: u(3.4), overflowWrap: "anywhere" }}>
+                {g.room === "hide" && !v.results[p.id] ? "вело його коридором" : v.results[p.id]}
+              </span>
+              <span className={`nt-s font-bold ${lost || v.died.includes(p.id) ? "nt-red" : back || v.saved.includes(p.id) ? "nt-flame" : ""}`}>{state}</span>
+              <span className="nt-h3 nt-flame" style={{ minHeight: u(5) }}>
+                {g.gained[p.id] ? `+${g.gained[p.id].toLocaleString("uk")}` : ""}
+              </span>
             </div>
-            <span className="font-display w-20 text-right text-xl font-black">
-              {reveal ? (move > 0 ? <span className="text-mint">+{move}</span> : move < 0 ? <span className="text-buoy">{move}</span> : "0") : done ? "✔" : "…"}
-            </span>
-          </div>
-        );
-      })}
-      <p className="text-right text-sm font-bold text-cream/60">🏚️ — млин, {NIGHT_TRACK} кроків</p>
+          );
+        })}
+      </div>
+      <p className="nt-s nt-dim" style={{ minHeight: u(3.6) }}>
+        {v.garlic ? `Найкращий результат: ${byId.get(v.garlic)?.name}. Нагорода — часник, він урятує вогник один раз.` : ""}
+      </p>
     </div>
   );
 }
 
-/** Компанія внизу: живі й духи, хто вже відповів */
-function Company({ g, players }: { g: NightPublic; players: PlayerView[] }) {
-  const done = new Set(g.done);
+function YardIntro() {
   return (
-    <div className="mt-auto flex items-end justify-center gap-5">
-      {players.map((p) => {
-        const ghost = g.ghosts.includes(p.id);
-        const ok = done.has(p.id);
-        return (
-          <div key={p.id} className="relative flex flex-col items-center">
-            {(g.phase === "question" || (g.phase === "trial" && (g.trial?.voters ?? g.victims).includes(p.id))) && (
-              <span className={`sticker-sm mb-1 px-2 text-base ${ok ? "bg-mint" : "bg-cream"}`}>{ok ? "✔" : p.connected ? "…" : "💤"}</span>
-            )}
-            <motion.div animate={ghost ? { y: [0, -6, 0] } : {}} transition={{ repeat: Infinity, duration: 2.4 }} className={ghost ? "opacity-55 grayscale" : ""}>
-              <Avatar avatar={p.avatar} size={54} offline={!p.connected} />
-            </motion.div>
-            {ghost && <span className="absolute top-6 -right-3 text-3xl">👻</span>}
-            <span className="mt-1 max-w-20 truncate text-sm font-bold">{p.name}</span>
-          </div>
-        );
-      })}
+    <div className="flex flex-1 items-center justify-center" style={{ minHeight: 0, gap: u(8) }}>
+      <svg viewBox="-34 -46 68 100" style={{ height: u(58) }} aria-hidden>
+        <MaraShape />
+      </svg>
+      <div style={{ maxWidth: u(100) }}>
+        <h2 className="nt-h1" style={{ fontSize: u(10.5) }}>
+          Дійдіть до воріт
+        </h2>
+        <div className="nt-p" style={{ display: "grid", gap: u(1.6), marginTop: u(3) }}>
+          <p>На подвір'ї темно: видно лише те, що освітлює ваша свічка. Кожен потай планує три кроки, а тоді всі йдуть разом.</p>
+          <p>
+            <b className="nt-red">Мара</b> йде до найближчого живого й гасить вогник. Коли вона близько, телефон б'ється, мов серце.
+          </p>
+          <p>
+            <b style={{ color: "#cfe0d8" }}>Духи</b> ходять крізь стіни. Торкнувся живого — забрав його свічку, і ви помінялися місцями.
+          </p>
+          <p className="nt-flame">Хто раніше за ворота, тому більше балів. Заспівають півні — час вийшов.</p>
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,195 +1,294 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { motion } from "framer-motion";
 import {
   GameMsg,
-  NIGHT_ALIVE_START,
+  NIGHT_FLAMES,
+  NIGHT_GHOST_STEPS,
+  NIGHT_HIDEOUTS,
   NIGHT_KEY_EMOJI,
   NIGHT_MIRROR_SYMBOLS,
+  NIGHT_OMENS,
   NIGHT_PATHS,
   NIGHT_POINTS,
+  NIGHT_ROOMS,
+  NIGHT_SPARKS,
   NIGHT_SPIDER_GRID,
-  NIGHT_TRIALS,
-  QUIZ_OPTION_STYLES,
+  NIGHT_STEPS,
   type NightAction,
+  type NightDir,
   type NightPrivate,
   type NightPublic,
   type NightTrialPrivate,
 } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { buzz } from "../../lib/sfx";
+import { ReactionBar } from "../../components/Reactions";
 import { FinalPlayer } from "../Final";
-import { MiniScores, Watch } from "../common";
 import type { PlayerGameProps } from "../types";
 import type { PlayerView } from "../../lib/types";
 import { useServerClock } from "../quiz/clock";
+import { Candle, Defs, Door, Eyes, Face, Hideout, Rune } from "./art";
+import { YardMap } from "./Yard";
+import "./night.css";
 
 type Send = (a: NightAction) => void;
+type ById = Map<string, PlayerView>;
 
 export function NightPlayer({ room, state, players, me, priv }: PlayerGameProps<NightPrivate>) {
   const g = useGamePublic<NightPublic>(state);
   if (!g) return null;
+  if (g.phase === "final") return <FinalPlayer players={players} me={me} room={room} awards={g.awards} />;
+  // Поки на ТВ триває хода, телефон не виказує, чим вона скінчиться
+  const before = g.phase === "move" ? g.yard?.frames[0]?.flames : undefined;
+  const flames = before ?? g.flames;
   const send: Send = (a) => room.send(GameMsg.Action, a);
-  const ghost = g.ghosts.includes(me.id);
-  const byId = new Map(players.map((p) => [p.id, p]));
-
-  switch (g.phase) {
-    case "final":
-      return <FinalPlayer players={players} me={me} room={room} awards={g.awards} />;
-    case "intro":
-      return <Watch room={room} emoji="🏚️" title="Хата Гапки" text="Дивіться на екран: Гапка пояснює правила ночі" />;
-    case "question":
-      return (
-        <div className="flex flex-1 flex-col gap-3">
-          {priv?.answer != null ? (
-            <Watch room={room} emoji={ghost ? "👻" : "🕯️"} title="Відповідь прийнято" text="Чекаємо на решту…" />
-          ) : priv?.haunted ? (
-            <Haunted g={g} until={priv.haunted.until} by={byId.get(priv.haunted.by)?.name ?? "Дух"} fallback={<Answer g={g} ghost={ghost} send={send} />} />
-          ) : (
-            <Answer g={g} ghost={ghost} send={send} />
-          )}
-          {!!priv?.canHaunt?.length && (
-            <div className="sticker flex shrink-0 flex-col gap-2 bg-night-2 p-3" data-testid="haunt">
-              <span className="text-sm font-black">👻 Налякай живого: на 4 секунди варіанти зникнуть. Помилиться — тобі +{NIGHT_POINTS.haunt}</span>
-              <div className="flex flex-wrap gap-2">
-                {priv.canHaunt.map((id) => (
-                  <button
-                    key={id}
-                    className="sticker-sm min-h-11 bg-grape px-3 py-1 font-black text-white active:scale-95"
-                    onClick={() => {
-                      buzz([30, 40, 80]);
-                      send({ type: "haunt", target: id });
-                    }}
-                  >
-                    Бу! {byId.get(id)?.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      );
-    case "reveal": {
-      const ok = priv?.answer === g.question?.correct;
-      if (g.victims.includes(me.id)) return <Watch room={room} emoji="😱" title="Помилка!" text="Вас чекає випробування. Тримайтеся!" />;
-      return <Watch room={room} emoji={ok ? "✅" : ghost ? "👻" : "❌"} title={ok ? `Правильно! +${g.gained[me.id] ?? 0}` : "Не вгадано"} text={ghost && !ok ? "Духам випробування не страшні" : undefined} />;
-    }
-    case "trialIntro": {
-      const info = NIGHT_TRIALS[g.trial!.kind];
-      if (priv?.trial?.role === "player")
-        return <Watch room={room} emoji={info.emoji} title={`Випробування: ${info.title}`} text={info.rule} />;
-      return <Watch room={room} emoji={info.emoji} title={info.title} text={priv?.trial?.kind === "court" ? "Скоро вирішуватимете, кого віддати коту…" : "Дивіться, як інші випробовують долю"} />;
-    }
-    case "trial": {
-      const t = priv?.trial;
-      if (!t || t.role === "watch") return <Watch room={room} emoji={NIGHT_TRIALS[g.trial!.kind].emoji} title="Дивіться на екран" text="Цього разу випробування — не для вас" />;
-      if (t.submitted && g.trial!.kind !== "spin" && g.trial!.kind !== "keys") return <Watch room={room} emoji="🤞" title="Готово!" text="Чекаємо, що скаже Гапка…" />;
-      return (
-        <div data-night-input={t.kind} className="flex flex-1 flex-col">
-          <TrialInput key={g.trial!.kind} g={g} t={t} send={send} byId={byId} />
-        </div>
-      );
-    }
-    case "trialResult": {
-      if (!g.victims.includes(me.id)) return <Watch room={room} emoji="🕯️" title="Підсумки випробування" />;
-      const dead = g.losers.includes(me.id);
-      return (
-        <Watch
-          room={room}
-          emoji={dead ? "👻" : "💪"}
-          title={dead ? "Тепер ви — дух" : g.pardoned === me.id ? "Гапка вас помилувала!" : `Вціліли! +${g.gained[me.id] ?? 0}`}
-          text={dead ? "Не біда: духи відповідають далі й можуть виграти втечу" : g.trial?.results?.[me.id]}
-        />
-      );
-    }
-    case "calm":
-      return (
-        <Watch room={room} emoji="😴" title="Тиха хвилинка" text="Ніхто з живих не помилився">
-          <MiniScores players={players} />
-        </Watch>
-      );
-    case "finalIntro":
-      return <Watch room={room} emoji="🐓" title="Світає!" text={ghost ? "Ти — дух: старт із самого початку, зате можна хапати живих!" : `Ти серед живих: старт на ${NIGHT_ALIVE_START} кроки попереду`} />;
-    case "finalRound":
-      return <FinalPicks key={g.final!.round} g={g} priv={priv} send={send} meId={me.id} />;
-    case "finalReveal": {
-      const move = g.final!.moves[me.id] ?? 0;
-      const grabbed = g.final!.grabs.find(([, v]) => v === me.id);
-      return (
-        <Watch
-          room={room}
-          emoji={g.final!.winner === me.id ? "🏆" : grabbed ? "🫳" : move > 0 ? "🏃" : "🐌"}
-          title={g.final!.winner === me.id ? "Перемога!" : `${move > 0 ? "+" : ""}${move} ${Math.abs(move) === 1 ? "крок" : "кроки"}`}
-          text={grabbed ? `Вас схопив дух ${byId.get(grabbed[0])?.name}!` : `Позиція: ${g.final!.pos[me.id]}`}
-        />
-      );
-    }
-  }
+  const ghost = !flames[me.id];
+  const byId: ById = new Map(players.map((p) => [p.id, p]));
+  const busy = g.phase === "question" || g.phase === "plan" || g.phase === "trial" || g.phase === "doors";
+  return (
+    <>
+    <div className="nt-night" aria-hidden />
+    <div className="nt nt-ph" data-ghost={ghost}>
+      <Defs />
+      <Status g={g} me={me} ghost={ghost} flames={flames[me.id] ?? 0} />
+      <Screen g={g} me={me} ghost={ghost} byId={byId} players={players} priv={priv} send={send} />
+      {!busy && <ReactionBar room={room} />}
+    </div>
+    </>
+  );
 }
 
-/** Дух закрив собою варіанти: минуть секунди — і вони повернуться */
-function Haunted({ g, until, by, fallback }: { g: NightPublic; until: number; by: string; fallback: ReactNode }) {
-  const now = useServerClock(g.serverNow);
-  const [over, setOver] = useState(false);
-  useEffect(() => {
-    buzz([80, 40, 120]);
-    const id = setTimeout(() => setOver(true), Math.max(0, until - now()));
-    return () => clearTimeout(id);
-  }, [until]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (over) return <>{fallback}</>;
+interface ScreenProps {
+  g: NightPublic;
+  me: PlayerView;
+  ghost: boolean;
+  byId: ById;
+  players: PlayerView[];
+  priv: NightPrivate | null;
+  send: Send;
+}
+
+function Status({ g, me, ghost, flames }: { g: NightPublic; me: PlayerView; ghost: boolean; flames: number }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center" data-testid="haunted">
-      <motion.span initial={{ scale: 0.2 }} animate={{ scale: [0.2, 1.5, 1.2], rotate: [0, -8, 8, 0] }} transition={{ duration: 0.6 }} className="text-[9rem] leading-none">
-        👻
-      </motion.span>
-      <span className="font-display text-outline text-5xl font-black text-sun">Бу-у-у!</span>
-      <span className="font-bold text-cream/70">{by} лякає. Зараз минеться…</span>
+    <div className="nt-s flex shrink-0 items-center justify-between" data-testid="night-status">
+      <span className="flex items-center gap-1.5 font-bold">
+        {ghost ? (
+          <span style={{ color: "#b9d2c8" }}>
+            {g.yard ? "Ти дух" : `Ти дух. Іскор: ${g.sparks[me.id] ?? 0} з ${NIGHT_SPARKS}`}
+          </span>
+        ) : (
+          Array.from({ length: Math.max(NIGHT_FLAMES, flames) }, (_, i) => (
+            <svg key={i} viewBox="0 0 20 30" className="h-6 w-4" aria-hidden>
+              <path d="M10 1C19 13 18 22 10 28C2 22 1 13 10 1z" fill={i < flames ? "#f2a93b" : "none"} stroke={i < flames ? "#ffdf9c" : "#4b5a55"} strokeWidth="1.500" />
+            </svg>
+          ))
+        )}
+      </span>
+      <span className="nt-dim">{g.garlic.includes(me.id) ? "Є часник" : g.marked === me.id && g.phase !== "doors" ? "На тебе хтось дивиться" : ""}</span>
     </div>
   );
 }
 
-function Answer({ g, ghost, send }: { g: NightPublic; ghost: boolean; send: Send }) {
+/** Спокійний екран: малюнок, думка, пояснення */
+function Note({ art, title, text, children }: { art?: ReactNode; title: string; text?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
+      {art}
+      <p className="nt-h2">{title}</p>
+      {text && <p className="nt-p nt-dim max-w-xs">{text}</p>}
+      {children}
+    </div>
+  );
+}
+
+const Watching = ({ red }: { red?: boolean }) => (
+  <svg viewBox="0 0 80 40" className="w-44" aria-hidden>
+    <Eyes x={40} y={20} s={1.7} red={red} />
+  </svg>
+);
+
+function Screen(props: ScreenProps) {
+  const { g, me, ghost, byId, priv, send } = props;
+  switch (g.phase) {
+    case "intro":
+      return <Note art={<Candle flames={3} size={34} />} title="Це твоя свічка" text="Три помилки — і вона згасне. Дивись на великий екран, Гапка все пояснить." />;
+
+    case "doors":
+      return (
+        <div className="flex flex-1 flex-col gap-3">
+          {priv?.whisper && (
+            <p className="nt-paper nt-p px-5 py-4 text-center font-bold italic" data-testid="whisper">
+              {priv.whisper}
+            </p>
+          )}
+          <p className="nt-s nt-dim text-center">{priv?.whisper ? "Це шепнули тільки тобі. Куди йдемо?" : "Куди йдемо?"}</p>
+          <div className="grid flex-1 grid-cols-3 items-center gap-2">
+            {g.doors.map((d, i) => (
+              <button
+                key={i}
+                data-door={i}
+                onClick={() => {
+                  buzz(20);
+                  send({ type: "door", index: i });
+                }}
+                className="flex flex-col items-center gap-2 rounded-lg px-1 py-3 transition active:scale-95"
+                style={{ background: priv?.vote === i ? "#f2a93b38" : undefined, outline: priv?.vote === i ? "2px solid #f2a93b" : undefined }}
+              >
+                <Door number={["I", "II", "III"][i]} width={17} />
+                <span className="nt-s leading-snug italic" style={{ fontSize: "0.78rem", minHeight: "4.2em" }}>
+                  {d.sound}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      );
+
+    case "enter": {
+      const info = NIGHT_ROOMS[g.room!];
+      const mine = g.omen === "eye" && g.marked === me.id;
+      return (
+        <Note art={mine ? <Watching red /> : <Door open eyes width={24} />} title={info.title} text={info.rule}>
+          {g.omen && (
+            <p className="nt-s nt-red max-w-xs font-bold">
+              {mine ? "Дивляться на тебе. Встоїш — потрійні бали, схибиш — мінус два вогники." : `${NIGHT_OMENS[g.omen].title}. ${g.omen === "eye" ? `Цього разу — ${byId.get(g.marked!)?.name}.` : NIGHT_OMENS[g.omen].text}`}
+            </p>
+          )}
+        </Note>
+      );
+    }
+
+    case "question":
+      return <Asking {...props} />;
+
+    case "reveal": {
+      const ok = priv?.answer === g.question?.correct;
+      return <Note art={<Candle flames={ok ? 3 : 0} size={26} />} title={ok ? `Правильно. +${g.gained[me.id] ?? 0}` : priv?.answer == null ? "Мовчання теж відповідь" : "Не те"} text={ok ? undefined : `Правильно: ${g.question?.options[g.question.correct ?? 0]}`} />;
+    }
+
+    case "trial":
+      return <TrialScreen {...props} />;
+
+    case "verdict": {
+      const v = g.verdict!;
+      const lost = v.burned[me.id] ?? 0;
+      const [title, text] = v.died.includes(me.id)
+        ? ["Свічка згасла", "Тепер ти дух. Грай далі: дві вдалі кімнати, і ти знову серед живих."]
+        : v.revived.includes(me.id)
+          ? ["Ти знову серед живих", "Вогник один. Бережи його."]
+          : v.saved.includes(me.id)
+            ? ["Часник уберіг", "Більше його немає."]
+            : v.pardoned === me.id
+              ? ["Гапка змилувалась", "Хтось же мусить лишитися живим."]
+              : lost
+                ? [lost > 1 ? "Мінус два вогники" : "Мінус вогник", v.results[me.id]]
+                : v.passed.includes(me.id)
+                  ? [`+${g.gained[me.id] ?? 0}`, v.garlic === me.id ? "Найкращий результат. Тобі дістався часник: він урятує вогник один раз." : v.results[me.id]]
+                  : [ghost ? "Не вийшло" : "Обійшлося", v.results[me.id]];
+      return <Note art={<Candle flames={g.flames[me.id] ?? 0} size={34} />} title={title} text={text} />;
+    }
+
+    case "yardIntro":
+      return (
+        <Note
+          art={ghost ? <Face p={me} size={22} ghost /> : <Candle flames={g.flames[me.id]} size={34} />}
+          title={ghost ? "Полюй на живих" : "До воріт і не озирайся"}
+          text={ghost ? "Ти ходиш крізь стіни по два кроки. Наздожени живого — і забереш його свічку." : "Три кроки за хід. Телефон б'ється, мов серце, коли Мара поруч."}
+        />
+      );
+
+    case "plan":
+      return g.yard!.pos[me.id] ? <Planner key={g.yard!.turn} {...props} /> : <Outside g={g} me={me} />;
+
+    case "move":
+      return g.yard!.frames[0]?.pos[me.id] ? <Moved g={g} me={me} /> : <Outside g={g} me={me} />;
+  }
+  return null;
+}
+
+// ---------- Питання ----------
+
+function Asking({ g, me, ghost, byId, priv, send }: ScreenProps) {
   const q = g.question!;
+  const now = useServerClock(g.serverNow);
+  const until = priv?.haunted?.until ?? 0;
+  const [, wake] = useState(0);
+  useEffect(() => {
+    if (!until) return;
+    buzz([80, 40, 120]);
+    const id = setTimeout(() => wake((n) => n + 1), Math.max(0, until - now()) + 30);
+    return () => clearTimeout(id);
+  }, [until]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const haunt = !!priv?.canHaunt?.length && (
+    <div className="flex shrink-0 flex-col gap-2" data-testid="haunt">
+      <span className="nt-s nt-dim">Налякай живого: варіанти зникнуть на мить. Схибить — тобі +{NIGHT_POINTS.haunt}</span>
+      <div className="flex flex-wrap gap-2">
+        {priv.canHaunt.map((id) => (
+          <button
+            key={id}
+            className="nt-plank nt-btn min-h-11 py-1 text-base"
+            onClick={() => {
+              buzz([30, 40, 80]);
+              send({ type: "haunt", target: id });
+            }}
+          >
+            {byId.get(id)?.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  if (priv?.answer != null)
+    return (
+      <div className="flex flex-1 flex-col gap-3">
+        <Note art={<Watching />} title="Почули" text={`Твоя відповідь — ${g.room === "dark" ? "той знак" : `«${q.options[priv.answer]}»`}. Чекаємо решту.`} />
+        {haunt}
+      </div>
+    );
+  if (until && now() < until)
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center" data-testid="haunted">
+        <div className="nt-shake">
+          <Watching red />
+        </div>
+        <p className="nt-h2">Бу</p>
+        <p className="nt-p nt-dim">{byId.get(priv!.haunted!.by)?.name} дихає тобі в потилицю. Зараз минеться.</p>
+      </div>
+    );
+  const dark = g.room === "dark";
   return (
     <div className="flex flex-1 flex-col gap-3">
-      <p className="text-center text-sm font-bold text-cream/60">{ghost ? "👻 Ти дух — правильна відповідь дає пів ціни" : "Помилка — і на тебе чекає випробування!"}</p>
-      <div className="grid flex-1 grid-cols-1 gap-3">
-        {q.options.map((o, i) => {
-          const st = QUIZ_OPTION_STYLES[i];
-          return (
-            <button
-              key={i}
-              data-answer={i}
-              data-alb={`opt-${i}`}
-              onClick={() => {
-                buzz(25);
-                send({ type: "answer", index: i });
-              }}
-              className="sticker flex items-center gap-3 px-4 py-3 text-left transition active:scale-95"
-              style={{ background: st.color }}
-            >
-              <span className="text-2xl text-ink/70">{st.shape}</span>
-              <span className={`font-display min-w-0 font-black text-ink ${o.length > 11 ? "text-lg leading-tight" : "text-2xl"}`}>{o}</span>
-            </button>
-          );
-        })}
+      <p className="nt-p text-center font-bold">{dark ? "Прочитай варіанти на ТВ, поки світить ліхтар" : q.text}</p>
+      <div className={`grid flex-1 gap-2.5 ${dark ? "grid-cols-2" : "grid-cols-1"}`}>
+        {q.options.map((o, i) => (
+          <button
+            key={i}
+            data-answer={i}
+            data-alb={dark ? undefined : `opt-${i}`}
+            onClick={() => {
+              buzz(25);
+              send({ type: "answer", index: i });
+            }}
+            className={`nt-plank nt-btn ${dark ? "justify-center" : ""}`}
+            aria-label={dark ? `Знак ${i + 1}` : undefined}
+          >
+            <Rune i={i} size={dark ? 13 : 5} />
+            {!dark && <span className="min-w-0">{o}</span>}
+          </button>
+        ))}
       </div>
+      {!ghost && g.hits[me.id] ? <p className="nt-s nt-dim text-center">Уже вгадано: {g.hits[me.id]}</p> : null}
+      {haunt}
     </div>
   );
 }
 
 // ---------- Випробування на телефоні ----------
 
-function Title({ emoji, text }: { emoji: string; text: string }) {
-  return (
-    <div className="flex flex-col items-center gap-1 text-center">
-      <span className="text-5xl">{emoji}</span>
-      <span className="font-display text-outline text-2xl font-black text-sun">{text}</span>
-    </div>
-  );
-}
-
-function TrialInput({ g, t, send, byId }: { g: NightPublic; t: NightTrialPrivate; send: Send; byId: Map<string, PlayerView> }) {
-  const trial = (value: unknown) => send({ type: "trial", value });
+function TrialScreen(props: ScreenProps) {
+  const { g, priv, send, byId, me } = props;
+  const t = priv?.trial;
   const now = useServerClock(g.serverNow);
   const [, tick] = useState(0);
   const inputAt = g.trial!.inputAt;
@@ -201,90 +300,162 @@ function TrialInput({ g, t, send, byId }: { g: NightPublic; t: NightTrialPrivate
     return () => clearTimeout(id);
   }, [waiting, inputAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (waiting && t.kind !== "spin" && t.kind !== "keys" && t.kind !== "broom")
-    return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
-        <motion.span animate={{ scale: [1, 1.2, 1] }} transition={{ repeat: Infinity, duration: 1 }} className="text-8xl">
-          👀
-        </motion.span>
-        <p className="font-display text-outline text-3xl font-black text-sun">Дивіться на екран!</p>
-        <p className="font-bold text-cream/70">Запам'ятовуйте — скоро треба буде відповісти</p>
-      </div>
-    );
+  if (!t || t.role === "watch") return <Note art={<Watching red={g.trial!.stage === "search"} />} title={g.trial!.stage === "search" ? "Не дихай" : "Дивись на екран"} text={g.trial!.stage === "search" ? "Воно ходить хатою." : undefined} />;
+  const live = ["spin", "keys", "hush"].includes(t.kind);
+  if (t.arrived) return <Note art={<Door open width={24} />} title="Ти за дверима" text="Не грюкай ними. Інші ще йдуть." />;
+  if (t.submitted && !live) return <Note art={<Watching />} title="Готово" text="Чекаємо решту." />;
+  if (waiting && !live && t.kind !== "broom") return <Note art={<Watching />} title="Дивись на екран" text="Запам'ятовуй: зараз спитають." />;
+  return (
+    <div data-night-input={t.kind} data-stage={g.trial!.stage} className={`flex flex-1 flex-col justify-center ${(t.options?.length ?? 0) > 5 ? "gap-2" : "gap-4"}`}>
+      <TrialInput key={`${t.kind}-${g.trial!.stage ?? ""}`} g={g} t={t} me={me} waiting={waiting} now={now} send={(value) => send({ type: "trial", value })} byId={byId} />
+    </div>
+  );
+}
 
+const Ask = ({ children }: { children: ReactNode }) => <p className="nt-h2 text-center">{children}</p>;
+
+function TrialInput({ g, t, waiting, now, send, byId }: { g: NightPublic; t: NightTrialPrivate; me: PlayerView; waiting: boolean; now: () => number; send: (v: unknown) => void; byId: ById }) {
   switch (t.kind) {
     case "candle":
       return (
-        <div className="flex flex-1 flex-col justify-center gap-6">
-          <Title emoji="🕯️" text="Рахуйте подумки до 7" />
-          <BigButton onClick={() => trial({ t: now() })} className="bg-sun text-ink">
-            💨 Задути!
-          </BigButton>
-        </div>
+        <>
+          <Ask>Рівно сім секунд</Ask>
+          <BigButton onPress={() => send({ t: now() })}>Зараз</BigButton>
+        </>
       );
     case "broom":
       return (
-        <div className="flex flex-1 flex-col justify-center gap-6">
-          <Title emoji="🧹" text="Дивіться на мітлу на екрані" />
-          <BigButton disabled={waiting} onClick={() => trial({ t: now() })} className="bg-buoy text-white">
-            ⬇️ Скинути!
+        <>
+          <Ask>Дивись на мітлу на екрані</Ask>
+          <BigButton disabled={waiting} onPress={() => send({ t: now() })}>
+            Скинути
           </BigButton>
-        </div>
+        </>
       );
     case "chest":
-    case "paths": {
-      const labels = t.kind === "chest" ? Array.from({ length: t.max ?? 5 }, (_, i) => `🧰 ${i + 1}`) : [...NIGHT_PATHS];
       return (
-        <div className="flex flex-1 flex-col justify-center gap-4">
-          <Title emoji={NIGHT_TRIALS[t.kind].emoji} text={t.kind === "chest" ? "Оберіть скриню" : "Оберіть стежку"} />
-          <div className={`grid gap-3 ${t.kind === "chest" ? "grid-cols-3" : "grid-cols-1"}`}>
-            {labels.map((l, i) => (
-              <button key={i} data-opt={i} onClick={() => trial({ n: t.kind === "chest" ? i + 1 : i })} className="sticker bg-night-3 py-5 font-display text-2xl font-black active:scale-95">
-                {l}
-              </button>
+        <>
+          <Ask>Котра скриня?</Ask>
+          <div className="grid grid-cols-3 gap-2.5">
+            {Array.from({ length: t.max ?? 6 }, (_, i) => (
+              <Pick key={i} onPick={() => send({ n: i + 1 })} center>
+                <span className="nt-h2">{i + 1}</span>
+              </Pick>
             ))}
           </div>
-        </div>
+        </>
       );
-    }
-    case "mirror":
-      return <MirrorInput onDone={(seq) => trial({ seq })} />;
-    case "spiders":
-      return <SpiderInput onDone={(cells) => trial({ cells })} />;
-    case "fortune":
-      return <NumberInput title={t.question?.text ?? "Твоє число"} unit={t.question?.unit ?? ""} decimal onDone={(n) => trial({ n })} />;
-    case "cats":
-      return <NumberInput title="Скільки було чорних котів?" unit="🐈‍⬛" onDone={(n) => trial({ n })} />;
-    case "backwards":
-      return <TextInput onDone={(text) => trial({ text })} />;
+    case "paths":
+      return (
+        <>
+          <Ask>Якою стежкою?</Ask>
+          {NIGHT_PATHS.map((p, i) => (
+            <Pick key={p} onPick={() => send({ n: i })} center>
+              <span className="nt-h3">{p}</span>
+            </Pick>
+          ))}
+        </>
+      );
+    case "hide":
+      return (
+        <>
+          {t.role === "ghost" ? (
+            <p className="nt-p text-center">Живі ховаються. Ти чуєш їхній подих. Куди його повести?</p>
+          ) : (
+            t.hint && (
+              <p className="nt-paper nt-p px-5 py-3.5 text-center font-bold italic" data-testid="hint">
+                {t.hint.safe ? `Сюди воно не загляне само: ${NIGHT_HIDEOUTS[t.hint.place].toLowerCase()}.` : `Туди воно піде напевно: ${NIGHT_HIDEOUTS[t.hint.place].toLowerCase()}.`}
+              </p>
+            )
+          )}
+          <div className="grid grid-cols-2 gap-2.5">
+            {NIGHT_HIDEOUTS.slice(0, t.max).map((name, i) => (
+              <Pick key={name} onPick={() => send({ n: i })}>
+                <Hideout i={i} size={8} />
+                <span className="text-base">{name}</span>
+              </Pick>
+            ))}
+          </div>
+          {t.role !== "ghost" && <p className="nt-s nt-dim text-center">Де тісно, там шепочуть, і воно це почує.</p>}
+        </>
+      );
     case "court":
       return (
-        <div className="flex flex-1 flex-col justify-center gap-4">
-          <Title emoji="🐈‍⬛" text={t.options?.[0]?.id === "spare" ? `Що робимо з ${g.victims.map((id) => byId.get(id)?.name).join("")}?` : "Кого віддати коту?"} />
-          {(t.options ?? []).map((o) => (
-            <button key={o.id} data-opt={o.id} onClick={() => trial({ pick: o.id })} className="sticker bg-night-3 py-5 font-display text-2xl font-black active:scale-95">
-              {byId.get(o.id)?.name ?? o.label}
-            </button>
-          ))}
-        </div>
+        <>
+          <Ask>Кого віддати коту?</Ask>
+          <People ids={t.options ?? []} byId={byId} onPick={(pick) => send({ pick })} />
+        </>
       );
+    case "double":
+      return g.trial!.stage === "write" ? (
+        <WordInput word={t.word ?? ""} onDone={(text) => send({ text })} />
+      ) : (
+        <>
+          <p className="nt-s nt-dim text-center">
+            Твоє слово: <b style={{ color: "var(--wax)" }}>{t.word}</b>
+          </p>
+          {(t.options?.length ?? 0) > 5 ? <p className="nt-h3 text-center">Хто двійник?</p> : <Ask>Хто двійник?</Ask>}
+          <People ids={t.options ?? []} byId={byId} onPick={(pick) => send({ pick })} notes={new Map(g.trial!.double?.entries.map((e) => [e.id, e.text]))} />
+        </>
+      );
+    case "mirror":
+      return <MirrorInput onDone={(seq) => send({ seq })} />;
+    case "spiders":
+      return <SpiderInput onDone={(cells) => send({ cells })} />;
+    case "fortune":
+      return <FieldInput title={t.question?.text ?? "Твоє число"} unit={t.question?.unit} mode="decimal" onDone={(n) => send({ n })} />;
+    case "cats":
+      return <FieldInput title="Скільки було чорних котів?" mode="numeric" onDone={(n) => send({ n })} />;
+    case "backwards":
+      return <FieldInput title="Слово з екрана задом наперед" mode="text" onDone={(text) => send({ text })} />;
     case "spin":
-      return <SpinInput waiting={waiting} onCount={(n) => trial({ n })} />;
+      return <SpinInput waiting={waiting} onCount={(n) => send({ n })} />;
     case "keys":
-      return <KeysInput waiting={waiting} onPress={(key) => trial({ key, t: now() })} />;
+      return <KeysInput waiting={waiting} onPress={(key) => send({ key, t: now() })} />;
+    case "hush":
+      return <HushInput waiting={waiting} g={g} onHold={(hold) => send({ hold })} />;
   }
 }
 
-function BigButton({ children, onClick, className, disabled }: { children: React.ReactNode; onClick: () => void; className: string; disabled?: boolean }) {
+function Pick({ children, onPick, center, small }: { children: ReactNode; onPick: () => void; center?: boolean; small?: boolean }) {
+  return (
+    <button
+      data-opt
+      className={`nt-plank nt-btn ${center ? "justify-center" : ""} ${small ? "min-h-11 py-1 text-base" : ""}`}
+      onClick={() => {
+        buzz(25);
+        onPick();
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function People({ ids, byId, onPick, notes }: { ids: string[]; byId: ById; onPick: (id: string) => void; notes?: Map<string, string> }) {
+  return (
+    <div className={`flex flex-col ${ids.length > 5 ? "gap-1.5" : "gap-2"}`}>
+      {ids.map((id) => (
+        <Pick key={id} onPick={() => onPick(id)} small={ids.length > 5}>
+          <Face p={byId.get(id)} size={ids.length > 5 ? 6.4 : 8} />
+          <span className="min-w-0 flex-1 truncate">{byId.get(id)?.name}</span>
+          {notes && <span className="nt-s nt-flame max-w-[48%] truncate italic">{notes.get(id)}</span>}
+        </Pick>
+      ))}
+    </div>
+  );
+}
+
+function BigButton({ children, onPress, disabled }: { children: ReactNode; onPress: () => void; disabled?: boolean }) {
   return (
     <button
       data-big
       disabled={disabled}
       onPointerDown={() => {
         buzz(30);
-        onClick();
+        onPress();
       }}
-      className={`sticker font-display h-56 w-full text-5xl font-black transition active:scale-95 disabled:opacity-40 ${className}`}
+      className="nt-btn nt-go nt-h2 h-56 w-full"
     >
       {children}
     </button>
@@ -300,24 +471,24 @@ function MirrorInput({ onDone }: { onDone: (seq: number[]) => void }) {
     if (next.length === 5) onDone(next);
   };
   return (
-    <div className="flex flex-1 flex-col justify-center gap-4">
-      <Title emoji="🪞" text="Повторіть послідовність" />
-      <div className="sticker flex h-16 items-center justify-center gap-2 bg-cream text-4xl">
+    <>
+      <Ask>Що показало дзеркало?</Ask>
+      <div className="flex h-14 items-center justify-center gap-3 rounded-full text-3xl" style={{ background: "#ffffff10" }}>
         {Array.from({ length: 5 }, (_, i) => (
           <span key={i}>{seq[i] !== undefined ? NIGHT_MIRROR_SYMBOLS[seq[i]] : "·"}</span>
         ))}
       </div>
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-3 gap-2.5">
         {NIGHT_MIRROR_SYMBOLS.map((s, i) => (
-          <button key={i} data-mirror={i} onClick={() => add(i)} className="sticker bg-night-3 py-5 text-5xl active:scale-95">
+          <button key={i} data-mirror={i} onClick={() => seq.length < 5 && add(i)} className="nt-plank nt-btn justify-center py-4 text-5xl">
             {s}
           </button>
         ))}
       </div>
-      <button disabled={!seq.length} onClick={() => setSeq(seq.slice(0, -1))} className="btn-secondary">
-        ⌫ Стерти
+      <button disabled={!seq.length} onClick={() => setSeq(seq.slice(0, -1))} className="nt-p nt-dim min-h-11 self-center px-6 underline disabled:opacity-30">
+        Стерти останній
       </button>
-    </div>
+    </>
   );
 }
 
@@ -325,76 +496,80 @@ function SpiderInput({ onDone }: { onDone: (cells: number[]) => void }) {
   const [cells, setCells] = useState<number[]>([]);
   const n = NIGHT_SPIDER_GRID;
   return (
-    <div className="flex flex-1 flex-col justify-center gap-4">
-      <Title emoji="🕷️" text="Де сиділи 4 павуки?" />
-      <div className="grid aspect-square gap-2" style={{ gridTemplateColumns: `repeat(${n}, 1fr)` }}>
+    <>
+      <Ask>Де сиділи павуки?</Ask>
+      <div className="grid aspect-square w-full max-w-sm gap-1.5 self-center" style={{ gridTemplateColumns: `repeat(${n}, 1fr)` }}>
         {Array.from({ length: n * n }, (_, i) => {
           const on = cells.includes(i);
           return (
             <button
               key={i}
               data-spider={i}
+              aria-label={`Клітинка ${i + 1}`}
               onClick={() => {
                 buzz(12);
                 setCells(on ? cells.filter((c) => c !== i) : cells.length < 4 ? [...cells, i] : cells);
               }}
-              className={`sticker-sm text-3xl ${on ? "bg-sun" : "bg-night-3"}`}
+              className="nt-plank flex items-center justify-center rounded-sm text-3xl"
+              style={on ? { background: "#f2a93b" } : undefined}
             >
-              {on ? "🕷️" : "🕸️"}
+              {on && "🕷️"}
             </button>
           );
         })}
       </div>
-      <button disabled={cells.length !== 4} onClick={() => onDone(cells)} className="btn-primary">
-        Готово ({cells.length}/4)
+      <button data-ready disabled={cells.length !== 4} onClick={() => onDone(cells)} className="nt-btn nt-go">
+        Готово, {cells.length} з 4
       </button>
-    </div>
+    </>
   );
 }
 
-function NumberInput({ title, unit, decimal, onDone }: { title: string; unit: string; decimal?: boolean; onDone: (n: string) => void }) {
+function FieldInput({ title, unit, mode, onDone }: { title: string; unit?: string; mode: "decimal" | "numeric" | "text"; onDone: (v: string) => void }) {
   const [v, setV] = useState("");
+  const clean = (s: string) => (mode === "text" ? s.slice(0, 20) : s.replace(mode === "decimal" ? /[^\d.,\-\s]/g : /\D/g, "").slice(0, 14));
   return (
     <form
-      className="flex flex-1 flex-col justify-center gap-4"
+      className="flex flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault();
         if (v.trim()) onDone(v);
       }}
     >
-      <p className="font-display text-center text-2xl font-black">{title}</p>
+      <Ask>{title}</Ask>
       <div className="flex items-center gap-3">
-        <input
-          autoFocus
-          inputMode={decimal ? "decimal" : "numeric"}
-          value={v}
-          onChange={(e) => setV(e.target.value.replace(decimal ? /[^\d.,\-\s]/g : /\D/g, "").slice(0, 14))}
-          className="input text-center text-3xl"
-          placeholder="?"
-        />
-        {unit && <span className="font-display text-2xl font-black">{unit}</span>}
+        <input autoFocus inputMode={mode} autoComplete="off" autoCorrect="off" spellCheck={false} value={v} onChange={(e) => setV(clean(e.target.value))} className={`nt-field ${mode === "text" ? "uppercase" : ""}`} aria-label={title} />
+        {unit && <span className="nt-p shrink-0 font-bold">{unit}</span>}
       </div>
-      <button disabled={!v.trim()} className="btn-primary">
-        Відповісти
+      <button data-ready disabled={!v.trim()} className="nt-btn nt-go">
+        Готово
       </button>
     </form>
   );
 }
 
-function TextInput({ onDone }: { onDone: (s: string) => void }) {
+function WordInput({ word, onDone }: { word: string; onDone: (s: string) => void }) {
   const [v, setV] = useState("");
+  const low = (s: string) => s.toLocaleLowerCase("uk").replace(/[^а-щьюяєіїґ]/g, "");
+  const w = low(word);
+  const same = low(v).includes(w.slice(0, Math.max(3, Math.min(5, w.length - 1))));
   return (
     <form
-      className="flex flex-1 flex-col justify-center gap-4"
+      className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        if (v.trim()) onDone(v);
+        if (v.trim() && !same) onDone(v);
       }}
     >
-      <Title emoji="🔁" text="Слово з екрана — навпаки" />
-      <input autoFocus autoComplete="off" autoCorrect="off" spellCheck={false} value={v} onChange={(e) => setV(e.target.value.slice(0, 20))} className="input text-center text-3xl uppercase" placeholder="…" />
-      <button disabled={!v.trim()} className="btn-primary">
-        Готово
+      <div className="nt-paper px-5 py-4 text-center">
+        <p className="nt-s nt-dim font-bold">Твоє слово. Нікому не показуй</p>
+        <p className="nt-h2" data-testid="double-word">{word}</p>
+      </div>
+      <p className="nt-p text-center">Напиши асоціацію. Може, в усіх інших слово не таке.</p>
+      <input autoFocus autoComplete="off" value={v} maxLength={28} onChange={(e) => setV(e.target.value)} className="nt-field" aria-label="Асоціація" />
+      <p className="nt-s nt-red min-h-5 text-center font-bold">{same ? "Саме слово писати не можна" : ""}</p>
+      <button data-ready disabled={!v.trim() || same} className="nt-btn nt-go">
+        Покласти на стіл
       </button>
     </form>
   );
@@ -414,9 +589,9 @@ function SpinInput({ waiting, onCount }: { waiting: boolean; onCount: (n: number
     return () => clearInterval(id);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="flex flex-1 flex-col justify-center gap-6">
-      <Title emoji="🧶" text={waiting ? "Приготуйтеся…" : "Крутіть! Тисніть часто!"} />
-      <motion.button
+    <>
+      <Ask>{waiting ? "Приготуйся" : "Крути!"}</Ask>
+      <button
         data-spin
         disabled={waiting}
         onPointerDown={() => {
@@ -424,22 +599,28 @@ function SpinInput({ waiting, onCount }: { waiting: boolean; onCount: (n: number
           setShown(count.current);
           buzz(8);
         }}
-        animate={{ rotate: shown * 25 }}
-        className="sticker font-display mx-auto flex h-64 w-64 items-center justify-center rounded-full bg-sun text-8xl disabled:opacity-40"
+        className="mx-auto touch-manipulation disabled:opacity-40"
+        aria-label="Крутити прядку"
       >
-        🧶
-      </motion.button>
-      <p className="font-display text-center text-5xl font-black">{shown}</p>
-    </div>
+        <svg viewBox="-60 -60 120 120" className="h-64 w-64" style={{ transform: `rotate(${shown * 25}deg)`, transition: "transform .12s" }}>
+          <circle r="52" fill="#38281c" stroke="#a5834f" strokeWidth="8" />
+          <circle r="13" fill="#f2a93b" />
+          {Array.from({ length: 8 }, (_, i) => (
+            <path key={i} d="M0 13V48" stroke="#a5834f" strokeWidth="4" transform={`rotate(${i * 45})`} />
+          ))}
+        </svg>
+      </button>
+      <p className="nt-h2 text-center tabular-nums">{shown}</p>
+    </>
   );
 }
 
 function KeysInput({ waiting, onPress }: { waiting: boolean; onPress: (k: number) => void }) {
   const [last, setLast] = useState<number | null>(null);
   return (
-    <div className="flex flex-1 flex-col justify-center gap-4">
-      <Title emoji="🗝️" text={waiting ? "Дивіться на ключі на екрані" : "Тисніть той, що світиться!"} />
-      <div className="grid grid-cols-3 gap-3">
+    <>
+      <Ask>{waiting ? "Дивись на екран" : "Тисни той, що спалахнув"}</Ask>
+      <div className="grid grid-cols-3 gap-2.5">
         {NIGHT_KEY_EMOJI.map((e, i) => (
           <button
             key={i}
@@ -451,49 +632,141 @@ function KeysInput({ waiting, onPress }: { waiting: boolean; onPress: (k: number
               setTimeout(() => setLast((x) => (x === i ? null : x)), 250);
               onPress(i);
             }}
-            className={`sticker flex aspect-square items-center justify-center text-6xl transition active:scale-90 disabled:opacity-40 ${last === i ? "bg-sun" : "bg-night-3"}`}
+            className="nt-plank nt-btn aspect-square justify-center text-5xl"
+            style={last === i ? { background: "#f2a93b" } : undefined}
           >
             {e}
           </button>
         ))}
       </div>
+    </>
+  );
+}
+
+function HushInput({ waiting, g, onHold }: { waiting: boolean; g: NightPublic; onHold: (hold: boolean) => void }) {
+  const [hold, setHold] = useState(false);
+  const holding = useRef(false);
+  const set = (v: boolean) => {
+    if (holding.current === v) return;
+    holding.current = v;
+    setHold(v);
+    if (v) buzz(12);
+    onHold(v);
+  };
+  useEffect(() => {
+    const off = () => set(false);
+    window.addEventListener("blur", off);
+    document.addEventListener("visibilitychange", off);
+    return () => {
+      window.removeEventListener("blur", off);
+      document.removeEventListener("visibilitychange", off);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
+      <p className="nt-p text-center">Тримай, щоб іти. Скрипнуло — відпускай. Очі на великому екрані.</p>
+      <button
+        data-hush
+        disabled={waiting}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          set(true);
+        }}
+        onPointerUp={() => set(false)}
+        onPointerCancel={() => set(false)}
+        onContextMenu={(e) => e.preventDefault()}
+        className="nt-plank nt-btn min-h-0 w-full flex-1 touch-none justify-center select-none"
+        style={hold ? { background: "linear-gradient(180deg,#f4bd62,#b86c17)", color: "#1d1206" } : undefined}
+      >
+        <span className="nt-h2">{waiting ? "Зачекай" : hold ? "Ідеш" : "Стоїш"}</span>
+      </button>
+      <p className="nt-s nt-dim text-center">Дійшли: {g.done.length}</p>
+    </>
+  );
+}
+
+// ---------- Подвір'я ----------
+
+const ARROWS: { d: NightDir; label: string; area: string; turn: number }[] = [
+  { d: "u", label: "Вгору", area: "1 / 2", turn: 0 },
+  { d: "l", label: "Ліворуч", area: "2 / 1", turn: -90 },
+  { d: "r", label: "Праворуч", area: "2 / 3", turn: 90 },
+  { d: "d", label: "Вниз", area: "2 / 2", turn: 180 },
+];
+
+function Planner({ g, me, ghost, players, priv, send }: ScreenProps) {
+  const [plan, setPlan] = useState<NightDir[]>(priv?.plan ?? []);
+  const max = ghost ? NIGHT_GHOST_STEPS : NIGHT_STEPS;
+  const done = g.done.includes(me.id);
+  const near = priv?.near ?? null;
+  // Серце: що ближче Мара, то частіше
+  useEffect(() => {
+    if (near === null) return;
+    const beat = () => buzz([45, 90, 45]);
+    beat();
+    const id = setInterval(beat, 420 + near * 260);
+    return () => clearInterval(id);
+  }, [near]);
+  const change = (next: NightDir[]) => {
+    buzz(12);
+    setPlan(next);
+    send({ type: "plan", steps: next });
+  };
+  return (
+    <div className="flex flex-1 flex-col gap-3" data-testid="planner">
+      <YardMap yard={g.yard!} me={me} plan={plan} ghost={ghost} players={players} flames={g.flames} />
+      <p className={`nt-p text-center font-bold ${near !== null && near <= 3 ? "nt-red" : "nt-dim"}`} data-testid="near">
+        {done ? "Чекаємо решту" : near !== null ? (near <= 3 ? "Мара зовсім поруч" : "Мара десь близько") : ghost ? "Перехопи живого: він піде до воріт" : "Мари не чути"}
+      </p>
+      <div className="mt-auto grid grid-cols-3 gap-2">
+        {ARROWS.map((a) => (
+          <button key={a.d} data-dir={a.d} disabled={done || plan.length >= max} aria-label={a.label} onClick={() => change([...plan, a.d])} className="nt-plank nt-btn min-h-12 justify-center py-1" style={{ gridArea: a.area }}>
+            <svg viewBox="0 0 24 24" className="h-8 w-8" style={{ transform: `rotate(${a.turn}deg)` }} aria-hidden>
+              <path d="M12 3l9 11h-6v7H9v-7H3z" fill="currentColor" />
+            </svg>
+          </button>
+        ))}
+        <button disabled={done || !plan.length} onClick={() => change(plan.slice(0, -1))} className="nt-s nt-dim font-bold disabled:opacity-30" style={{ gridArea: "1 / 3" }}>
+          Стерти крок
+        </button>
+        <span className="nt-h3 flex items-center justify-center tabular-nums" style={{ gridArea: "1 / 1" }}>
+          {plan.length} з {max}
+        </span>
+      </div>
+      <button data-go disabled={done} onClick={() => send({ type: "plan", steps: plan, done: true })} className="nt-btn nt-go">
+        {done ? "Чекаємо" : plan.length ? "Іти" : "Стояти тихо"}
+      </button>
     </div>
   );
 }
 
-// ---------- Фінал ----------
+function Outside({ g, me }: { g: NightPublic; me: PlayerView }) {
+  const n = g.yard!.out.indexOf(me.id);
+  return <Note art={<Candle flames={g.flames[me.id]} size={34} />} title="За ворітьми" text={`Місце на виході: ${n + 1}. +${NIGHT_POINTS.gate[n]}. Можна видихнути й дивитись, як ідуть інші.`} />;
+}
 
-function FinalPicks({ g, priv, send, meId }: { g: NightPublic; priv: NightPrivate | null; send: Send; meId: string }) {
-  const f = g.final!;
-  const [picks, setPicks] = useState<number[]>(priv?.finalPicks ?? []);
-  const done = g.done.includes(meId);
-  const toggle = (i: number) => {
-    if (done) return;
-    buzz(12);
-    const next = picks.includes(i) ? picks.filter((x) => x !== i) : [...picks, i];
-    setPicks(next);
-    send({ type: "final", picks: next });
-  };
-  return (
-    <div className="flex flex-1 flex-col gap-3">
-      <p className="font-display text-outline text-center text-2xl font-black text-sun">{f.category}</p>
-      <p className="text-center text-sm font-bold text-cream/60">✅ влучне — крок уперед, ❌ хибне — крок назад</p>
-      <div className="grid flex-1 grid-cols-2 gap-3">
-        {f.words.map((w, i) => (
-          <button
-            key={i}
-            data-word={i}
-            onClick={() => toggle(i)}
-            className={`sticker font-display px-2 py-4 text-xl font-black transition active:scale-95 ${picks.includes(i) ? "bg-mint text-ink" : "bg-night-3"} ${done ? "opacity-70" : ""}`}
-          >
-            {picks.includes(i) ? "✓ " : ""}
-            {w}
-          </button>
-        ))}
-      </div>
-      <button data-run disabled={done} onClick={() => send({ type: "final", picks, done: true })} className="btn-primary">
-        {done ? "Чекаємо на інших…" : `Біжимо! (${picks.length})`}
-      </button>
-    </div>
-  );
+function Moved({ g, me }: { g: NightPublic; me: PlayerView }) {
+  const events = g.yard!.frames.flatMap((f) => f.events);
+  // Новини — лише коли хода на ТВ добігла кінця
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setReady(true), g.yard!.stepMs * NIGHT_STEPS);
+    return () => clearTimeout(id);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const hit = events.find((e) => e.t === "hit" && e.id === me.id);
+  const lost = events.find((e) => e.t === "swap" && e.id === me.id);
+  const got = events.find((e) => e.t === "swap" && e.ghost === me.id);
+  const light = events.some((e) => e.t === "lantern" && e.id === me.id);
+  const saved = events.some((e) => e.t === "garlic" && e.id === me.id);
+  useEffect(() => {
+    if (ready && (hit || lost)) buzz([200, 80, 300]);
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!ready) return <Note art={<Watching />} title="Крок… крок…" text="Дивись на екран." />;
+  if (g.yard!.out.includes(me.id)) return <Outside g={g} me={me} />;
+  if (got) return <Note art={<Candle flames={g.flames[me.id]} size={34} />} title="Ти знову серед живих" text="Чужа свічка тепер твоя. Біжи до воріт!" />;
+  if (lost) return <Note art={<Watching />} title="Твою свічку забрали" text="Тепер ти дух. Забери чиюсь і повернися." />;
+  if (hit) return <Note art={<Candle flames={g.flames[me.id]} size={34} />} title={g.flames[me.id] ? "Мара торкнулась тебе" : "Свічка згасла"} text={g.flames[me.id] ? "Мінус вогник." : "Тепер ти дух. Полюй на живих."} />;
+  if (saved) return <Note art={<Candle flames={g.flames[me.id]} size={34} />} title="Часник допоміг" text="Більше його немає." />;
+  if (light) return <Note art={<Candle flames={3} size={34} />} title={`+${NIGHT_POINTS.lantern}`} text="Знайдено забуту свічку." />;
+  return <Note art={<Watching />} title="Тихо" text="Поки що." />;
 }

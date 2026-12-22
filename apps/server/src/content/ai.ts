@@ -153,7 +153,7 @@ ${audience(input.pack)}`;
 function nightPrompt(input: GenerateInput) {
   const system = `${COMMON}
 
-Game "До перших півнів" (spooky-cozy party trivia). Friends spend a night in the hut of a kind-but-mischievous witch Гапка. The TV shows a question with four answer options and 20 seconds to answer; whoever answers wrong must pass a mini-trial or turn into a ghost (ghosts keep playing).
+Game "До перших півнів" (spooky-cozy party trivia). Friends spend a night in the hut of a kind-but-mischievous witch Гапка. In some rooms of the hut the TV shows a question with four answer options and about 17 seconds to answer; wrong answers put out a flame on the player's candle, and a player with no flames left becomes a ghost (ghosts keep playing).
 
 What makes a great item:
 - The correct answer is TRUE and unambiguous: exactly one option is right, the three wrong options are definitely wrong. Include only facts you are confident about; skip disputed, outdated or changing facts.

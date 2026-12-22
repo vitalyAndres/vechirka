@@ -1,226 +1,291 @@
-// «До перших півнів»: ТВ + телефони (PLAYERS, типово 4). Боти відповідають навмання (тож часто
-// потрапляють на випробування), а у випробуваннях грають «по-людськи»: запам'ятовують те, що
-// показує ТВ, іноді помиляються. Сервер краще запускати з GAME_SPEED=2 і NIGHT_QUESTIONS=6;
-// NIGHT_TRIALS=mirror,keys,… задає порядок випробувань.
-const { chromium, devices } = require('playwright');
+// «До перших півнів»: ТВ + телефони (PLAYERS, типово 4). Гравці відповідають навмання, а у випробуваннях
+// грають «по-людськи»: запам'ятовують те, що показує ТВ, іноді помиляються.
+// Заодно міряє, чи все влазить: ТВ 1280×720 і телефон 360×640, без прокрутки й обрізаного тексту.
+// Сервер краще запускати з GAME_SPEED=2; NIGHT_ROOMS=hide,hush,… задає кімнати, NIGHT_HOURS=4 — скільки годин.
+const { chromium } = require('playwright');
 const { mockVoice } = require('./voiceMock.cjs');
 const S = process.argv[2] ?? require('os').tmpdir();
 const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
 const N = Number(process.env.PLAYERS ?? 4);
+const LIMIT = Number(process.env.LIMIT ?? 480_000);
 const MIRROR = ['🐈‍⬛', '🕯️', '🌙', '🦉', '🍄', '🔮'];
 const rnd = (n) => Math.floor(Math.random() * n);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = (at) => sleep(Math.max(0, at - Date.now())); // сервер на тій самій машині — годинник спільний
+
+/** Що не влізло: прокрутка сторінки, текст за межами екрана гри, сцена поверх столу */
+const misfits = () => {
+  const out = [];
+  const d = document.documentElement;
+  if (d.scrollHeight > innerHeight + 1) out.push(`прокрутка ${d.scrollHeight - innerHeight}px`);
+  if (d.scrollWidth > innerWidth + 1) out.push(`вбік ${d.scrollWidth - innerWidth}px`);
+  const nt = document.querySelector('.nt');
+  if (!nt) return out;
+  const box = nt.getBoundingClientRect();
+  const stage = nt.querySelector('.nt-stage');
+  const floor = stage ? stage.getBoundingClientRect().bottom : box.bottom;
+  for (const el of nt.querySelectorAll('h1,h2,p,span,button,input')) {
+    if (!el.textContent.trim() || !el.getClientRects().length) continue;
+    const r = el.getBoundingClientRect();
+    const low = stage?.contains(el) ? floor : box.bottom;
+    if (r.bottom > low + 3 || r.top < box.top - 3 || r.right > box.right + 3 || r.left < box.left - 3) out.push(`«${el.textContent.trim().slice(0, 30)}» ${Math.round(Math.max(r.bottom - low, box.top - r.top, r.right - box.right, box.left - r.left))}px`);
+  }
+  return out;
+};
 
 (async () => {
   const browser = await chromium.launch();
   const errors = [];
-  const hostCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const hostCtx = await browser.newContext({ viewport: { width: 1280, height: 720 }, ...(process.env.CALM ? { reducedMotion: 'reduce' } : {}) });
   await mockVoice(hostCtx);
   const host = await hostCtx.newPage();
   host.on('pageerror', (e) => errors.push('host: ' + e.message));
   await host.goto(`${BASE}/host`);
   await host.waitForSelector('text=Заходьте з телефонів');
   const code = await host.locator('[data-testid=room-code]').getAttribute('data-code');
-  const names = ['Оля', 'Петро', 'Марта', 'Тарас', 'Іра', 'Богдан'].slice(0, N);
-  const phones = [];
-  for (const n of names) {
-    const p = await (await browser.newContext({ ...devices['iPhone 13'] })).newPage();
+  const names = ['Оля', 'Петро', 'Марта', 'Тарас', 'Іра', 'Богдан', 'Валентина-Марія', 'Лев'].slice(0, N);
+  // Перший заходить сам — йому дістається пульт; решта — разом
+  const join = async (n) => {
+    const ctx = await browser.newContext({ viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
+    if (process.env.THEME) await ctx.addInitScript((t) => localStorage.setItem('vk.theme', t), process.env.THEME);
+    const p = await ctx.newPage();
     p.on('pageerror', (e) => errors.push(n + ': ' + e.message));
     p.setDefaultTimeout(2500);
     await p.goto(`${BASE}/?code=${code}`);
     await p.fill('input[autocomplete=nickname]', n);
     await p.click('text=Погнали!');
-    await p.waitForSelector('text=Ти в грі!');
-    phones.push(p);
-  }
-  await phones[0].click('text=До перших півнів');
-  await phones[0].click('text=Всі в зборі');
-  await host.waitForSelector('text=Ви ночуєте в хаті', { timeout: 10000 });
-  await host.waitForTimeout(1500);
-  await host.screenshot({ path: `${S}/night-01-intro.png` });
+    await p.waitForSelector('text=Ти в грі!', { timeout: 15000 });
+    return p;
+  };
+  const phones = [await join(names[0])];
+  phones.push(...(await Promise.all(names.slice(1).map(join))));
+  const vip = phones[0];
+  await vip.click('text=До перших півнів', { timeout: 8000 });
+  await vip.click('text=Всі в зборі', { timeout: 8000 });
 
-  // Стан гри з ТВ + те, що ТВ показувало (боти «запам'ятовують»)
   let G = null;
   const seen = {};
   let stop = false;
+  const roomKey = () => `${G?.hour}-${G?.trial?.kind}`;
   (async () => {
     while (!stop) {
       G = await host.evaluate(() => window.__gamePublic).catch(() => G);
       const t = G?.trial;
       if (t) {
-        const k = `${G.question?.number}-${t.kind}`;
-        seen[k] ??= {};
-        if (t.seq) seen[k].seq = t.seq;
-        if (t.spiders) seen[k].spiders = t.spiders;
-        if (t.scene) seen[k].cats = t.scene.filter((c) => c === '🐈‍⬛').length;
-        if (t.word) seen[k].word = t.word;
-        if (t.broom) seen[k].broom = t.broom;
-        if (t.keys) seen[k].keys = t.keys;
+        const m = (seen[roomKey()] ??= {});
+        if (t.seq) m.seq = t.seq;
+        if (t.spiders) m.spiders = t.spiders;
+        if (t.scene) m.cats = t.scene.filter((c) => c === '🐈‍⬛').length;
+        if (t.word) m.word = t.word;
+        if (t.keys) m.keys = t.keys;
       }
       await sleep(80);
     }
   })();
 
-  const stats = { answers: 0, trials: {}, ghosts: 0, finalRounds: 0 };
+  const stats = { answers: 0, votes: 0, haunts: 0, trials: {}, turns: 0, died: 0, revived: 0, events: {} };
+  const fit = new Set();
   const shots = new Set();
   async function shot(name, page = host, delay = 0) {
     if (shots.has(name)) return;
     shots.add(name);
+    const phase = G?.phase;
     if (delay) await page.waitForTimeout(delay);
-    await page.screenshot({ path: `${S}/night-${name}.png` });
+    if (G?.phase !== phase) return void shots.delete(name);
+    for (const m of await page.evaluate(misfits).catch(() => [])) fit.add(`${name}: ${m}`);
+    await page.screenshot({ path: `${S}/night-${name}.png` }).catch(() => {});
   }
 
-  /** Один хід бота на телефоні */
+  /** Один хід гравця на телефоні */
   async function play(p, i) {
     const g = G;
     if (!g) return;
+    const tap = (sel) => p.locator(sel).first().dispatchEvent('pointerdown').catch(() => {});
+    if (g.phase === 'doors') {
+      if (i === 1) await shot('phone-doors', p, 300);
+      await sleep(400 + rnd(1500));
+      await p.locator(`[data-door="${rnd(3)}"]`).click().catch(() => {});
+      stats.votes++;
+      return sleep(1500);
+    }
     if (g.phase === 'question') {
-      const b = p.locator('[data-answer]');
-      if (await b.count()) {
-        await sleep(400 + rnd(2500));
-        await p.locator(`[data-answer="${Math.random() < 0.45 ? 0 : rnd(4)}"]`).click().catch(() => {});
-        stats.answers++;
+      const haunt = p.locator('[data-testid=haunt] button');
+      if (await haunt.count()) {
+        await shot('phone-haunt', p);
+        await haunt.first().click().then(() => stats.haunts++).catch(() => {});
       }
+      if (await p.locator('[data-testid=haunted]').count()) return shot('phone-haunted', p);
+      if (!(await p.locator('[data-answer]').count())) return;
+      await shot(`phone-q-${g.room}`, p);
+      await sleep(300 + rnd(1800));
+      await p.locator(`[data-answer="${rnd(4)}"]`).click({ timeout: 1000 }).then(() => stats.answers++).catch(() => {});
       return;
     }
-    if (g.phase === 'finalRound') {
-      if (!(await p.locator('[data-run]:not([disabled])').count())) return;
-      await sleep(500 + rnd(2500));
-      for (let w = 0; w < 6; w++) if (Math.random() < 0.5) await p.locator(`[data-word="${w}"]`).click().catch(() => {});
-      await p.locator('[data-run]').click().catch(() => {});
+    if (g.phase === 'plan') {
+      if (!(await p.locator('[data-go]:not([disabled])').count())) return;
+      await shot(`phone-plan-${(await p.locator('.nt-ph').getAttribute('data-ghost')) === 'true' ? 'ghost' : 'alive'}`, p, 200);
+      const dirs = ['r', 'r', 'r', 'u', 'd'];
+      for (let k = 0; k < 3; k++) await p.locator(`[data-dir="${dirs[rnd(5)]}"]:not([disabled])`).click({ timeout: 400 }).catch(() => {});
+      await p.locator('[data-go]').click().catch(() => {});
       return;
     }
     if (g.phase !== 'trial') return;
     const box = p.locator('[data-night-input]');
     if (!(await box.count())) return;
     const kind = await box.getAttribute('data-night-input').catch(() => null);
-    // Поки ТВ показує — дивимося (ключі, прядка й мітла чекають усередині)
-    if (!['keys', 'spin', 'broom', 'candle'].includes(kind) && Date.now() < g.trial.inputAt + 300) return;
-    const mem = seen[`${g.question?.number}-${kind}`] ?? {};
+    const stage = await box.getAttribute('data-stage').catch(() => null);
+    if (!kind) return;
+    const mem = seen[roomKey()] ?? {};
     const sloppy = Math.random() < 0.3;
-    // Сервер на тій самій машині — годинник спільний
-    const serverNow = () => Date.now();
+    await shot(`phone-${kind}${stage && stage !== kind ? '-' + stage : ''}`, p, 150);
     switch (kind) {
-      case 'candle': {
-        const target = g.trial.inputAt + (sloppy ? 4500 + rnd(5000) : 6600 + rnd(800));
-        await sleep(Math.max(0, target - serverNow()));
-        await p.locator('[data-big]').dispatchEvent('pointerdown').catch(() => {});
+      case 'candle':
+        await until(g.trial.inputAt + (sloppy ? 4500 + rnd(5000) : 6600 + rnd(800)));
+        await tap('[data-big]');
         break;
-      }
       case 'broom':
-        await sleep(400 + rnd(6000));
-        await p.locator('[data-big]:not([disabled])').dispatchEvent('pointerdown').catch(() => {});
+        await until(g.trial.inputAt + 400 + rnd(6000));
+        await tap('[data-big]:not([disabled])');
         break;
       case 'chest':
       case 'paths':
+      case 'hide':
       case 'court': {
+        await sleep(300 + rnd(1500));
         const opts = p.locator('[data-opt]');
         const n = await opts.count();
         if (n) await opts.nth(rnd(n)).click().catch(() => {});
         break;
       }
-      case 'mirror': {
-        const seq = mem.seq ?? [];
-        for (let k = 0; k < 5; k++) {
-          const idx = sloppy && k === 2 ? rnd(6) : Math.max(0, MIRROR.indexOf(seq[k]));
-          await p.locator(`[data-mirror="${idx}"]`).click().catch(() => {});
+      case 'double':
+        if (stage === 'write') {
+          await sleep(500 + rnd(1500));
+          await p.fill('input', ['темно', 'холодно', 'щось знайоме', 'у бабусі таке', 'ніч'][rnd(5)]).catch(() => {});
+          await p.locator('[data-ready]').click().catch(() => {});
+        } else {
+          await sleep(800 + rnd(2500));
+          const opts = p.locator('[data-opt]');
+          const n = await opts.count();
+          if (n) await opts.nth(rnd(n)).click().catch(() => {});
         }
         break;
-      }
+      case 'mirror':
+        for (let k = 0; k < 5; k++) await p.locator(`[data-mirror="${sloppy && k === 2 ? rnd(6) : Math.max(0, MIRROR.indexOf(mem.seq?.[k]))}"]`).click().catch(() => {});
+        break;
       case 'spiders': {
-        const cells = [...(mem.spiders ?? [])];
-        if (sloppy) cells[0] = (cells[0] + 1) % 16;
-        for (const c of new Set(cells)) await p.locator(`[data-spider="${c}"]`).click().catch(() => {});
-        await p.locator('text=Готово').click({ timeout: 2000 }).catch(() => {});
+        const cells = [...(mem.spiders ?? [0, 1, 2, 3])];
+        if (sloppy) cells[0] = [...Array(16).keys()].find((c) => !cells.includes(c));
+        for (const c of cells) await p.locator(`[data-spider="${c}"]`).click().catch(() => {});
+        await p.locator('[data-ready]').click().catch(() => {});
         break;
       }
       case 'cats':
-      case 'fortune': {
-        const n = kind === 'cats' ? (mem.cats ?? 9) + (sloppy ? rnd(3) - 1 : 0) : 10 + rnd(200);
-        await p.fill('input', String(n)).catch(() => {});
-        await p.locator('text=Відповісти').click().catch(() => {});
-        break;
-      }
+      case 'fortune':
       case 'backwards': {
-        const w = [...(mem.word ?? 'КІТ')].reverse().join('');
-        await p.fill('input', sloppy ? w.slice(1) : w.toLowerCase()).catch(() => {});
-        await p.locator('text=Готово').click().catch(() => {});
+        const w = [...(mem.word ?? 'КІТ')].reverse().join('').toLowerCase();
+        await p.fill('input', kind === 'cats' ? String((mem.cats ?? 9) + (sloppy ? 2 : 0)) : kind === 'fortune' ? String(10 + rnd(200)) : sloppy ? w.slice(1) : w).catch(() => {});
+        await p.locator('[data-ready]').click().catch(() => {});
         break;
       }
-      case 'spin': {
-        const end = g.trial.endsAt;
-        while (serverNow() < end - 200 && G?.phase === 'trial') {
-          await p.locator('[data-spin]:not([disabled])').dispatchEvent('pointerdown').catch(() => {});
+      case 'spin':
+        await until(g.trial.inputAt);
+        while (Date.now() < g.trial.endsAt - 200 && G?.phase === 'trial') {
+          await tap('[data-spin]:not([disabled])');
           await sleep(60 + rnd(90));
         }
         break;
-      }
-      case 'keys': {
-        const k = mem.keys;
-        if (!k) return;
-        for (let r = 0; r < k.lit.length; r++) {
-          const at = k.at[r] + 300 + rnd(700);
-          await sleep(Math.max(0, at - serverNow()));
-          await p.locator(`[data-key="${sloppy && r === 1 ? (k.lit[r] + 1) % 6 : k.lit[r]}"]`).dispatchEvent('pointerdown').catch(() => {});
+      case 'keys':
+        for (let r = 0; r < (mem.keys?.lit.length ?? 0); r++) {
+          await until(mem.keys.at[r] + 300 + rnd(500));
+          await tap(`[data-key="${sloppy && r === 1 ? (mem.keys.lit[r] + 1) % 6 : mem.keys.lit[r]}"]`);
+        }
+        break;
+      case 'hush': {
+        // Перший іде напролом, решта стежать за очима
+        await until(g.trial.inputAt + 100);
+        const b = p.locator('[data-hush]');
+        const send = (type) => b.dispatchEvent(type, { pointerId: 1 }, { timeout: 500 }).catch(() => {});
+        let on = false;
+        while (G?.phase === 'trial' && Date.now() < g.trial.endsAt && (await b.count())) {
+          const want = i === 0 || G.trial?.hush?.eyes === 'shut';
+          if (want !== on) await send((on = want) ? 'pointerdown' : 'pointerup');
+          await sleep(60);
         }
         break;
       }
     }
     stats.trials[kind] = (stats.trials[kind] ?? 0) + 1;
-    if (i === 0 || !shots.has(`phone-${kind}`)) await shot(`phone-${kind}`, p);
   }
 
-  // Боти грають паралельно
   const busy = new Set();
-  const deadline = Date.now() + 600_000;
-  let lastPhase = '';
-  while (Date.now() < deadline) {
-    if (await host.locator('text=Ще раз!').count()) break;
+  const deadline = Date.now() + LIMIT;
+  let last = '';
+  while (Date.now() < deadline && G?.phase !== 'final') {
     const g = G;
     if (g) {
-      const key = `${g.phase}-${g.question?.number}-${g.trial?.kind}-${g.final?.round}`;
-      if (key !== lastPhase) {
-        lastPhase = key;
-        if (g.phase === 'trialResult') stats.ghosts = g.ghosts.length;
-        if (g.phase === 'finalReveal') stats.finalRounds++;
-        console.log(`${g.phase} ${g.question?.number ?? ''} ${g.trial?.kind ?? ''} привиди: ${g.ghosts.length}${g.losers?.length ? ' програли: ' + g.losers.length : ''}`);
-        if (g.phase === 'question') shot(`02-question`, host, 1500);
-        if (g.phase === 'reveal') shot(`03-reveal`, host, 1200);
-        if (g.phase === 'trialIntro') shot(`10-intro-${g.trial.kind}`, host, 1200);
-        if (g.phase === 'trial') {
-          shot(`11-trial-${g.trial.kind}`, host, ['mirror', 'cats', 'spiders'].includes(g.trial.kind) ? 1400 : 2500);
-          if (['mirror', 'cats', 'spiders', 'keys', 'broom'].includes(g.trial.kind)) shot(`12-trial-${g.trial.kind}-input`, host, Math.max(0, g.trial.inputAt - g.serverNow) + 1200);
+      const key = `${g.phase}-${g.hour}-${g.question?.number}-${g.trial?.stage}-${g.yard?.turn}`;
+      if (key !== last) {
+        last = key;
+        const t = g.trial;
+        if (g.phase === 'intro') shot('01-intro', host, 5200);
+        if (g.phase === 'doors') shot(g.hour === 1 ? '02-doors' : '03-doors-later', host, 1800);
+        if (g.phase === 'enter') {
+          shot(`04-enter-${g.room}`, host, 2900);
+          shot('phone-enter', phones[1], 500);
+          console.log(`${g.hour}: ${g.room}${g.omen ? ', прикмета ' + g.omen : ''}`);
         }
-        if (g.phase === 'trialResult') shot(`13-result-${g.trial.kind}`, host, 1800);
-        if (g.phase === 'calm') shot(`04-calm`, host, 800);
-        if (g.phase === 'finalIntro') shot(`20-final-intro`, host, 1200);
-        if (g.phase === 'finalRound') shot(`21-escape`, host, 3500);
-        if (g.phase === 'finalReveal') shot(`22-escape-reveal-${g.final.round}`, host, 1500);
+        if (g.phase === 'question') shot(`05-q-${g.room}`, host, 900);
+        if (g.phase === 'reveal') {
+          shot(`06-reveal-${g.room}`, host, 500);
+          shot('phone-reveal', phones[1], 300);
+        }
+        if (t && g.phase === 'trial') {
+          const show = t.inputAt - g.serverNow;
+          const tag = t.kind + (t.stage ? '-' + t.stage : '');
+          shot(`10-${tag}`, host, t.stage === 'search' ? 3200 : show > 1500 ? show * 0.6 : 1200);
+          if (show > 800) shot(`11-${tag}-input`, host, show + 900);
+        }
+        if (g.phase === 'verdict') {
+          stats.died += g.verdict.died.length;
+          stats.revived += g.verdict.revived.length;
+          shot(`12-verdict-${g.room}`, host, 1900);
+          shot(`phone-verdict-${g.verdict.burned && Object.keys(g.verdict.burned).length ? 'burn' : 'ok'}`, phones[1], 400);
+        }
+        if (g.phase === 'yardIntro') {
+          shot('20-yard-intro', host, 1000);
+          shot('phone-yard-intro', phones[1], 300);
+        }
+        if (g.phase === 'plan') {
+          stats.turns = g.yard.turn;
+          shot(`21-plan-${g.yard.turn}`, host, 1300);
+        }
+        if (g.phase === 'move') {
+          for (const e of g.yard.frames.flatMap((f) => f.events)) stats.events[e.t] = (stats.events[e.t] ?? 0) + 1;
+          shot(`22-move-${g.yard.turn}`, host, 1000);
+          shot('phone-moved', phones[1], (g.yard.stepMs ?? 800) * 3 + 200);
+        }
       }
+      if (g.trial?.hush?.eyes === 'open') shot('11-hush-open', host);
       phones.forEach((p, i) => {
         if (busy.has(i)) return;
         busy.add(i);
         play(p, i)
-          .catch((e) => console.log('bot', e.message))
+          .catch((e) => console.log('гравець', e.message.split('\n')[0]))
           .finally(() => setTimeout(() => busy.delete(i), 150));
       });
-      if (g.phase === 'question' && !shots.has('phone-question')) shot('phone-question', phones[1], 300);
-      if (g.phase === 'finalRound' && !shots.has('phone-final')) shot('phone-final', phones[1], 600);
     }
-    await sleep(120);
+    await sleep(100);
   }
   stop = true;
+  const finished = G?.phase === 'final';
   await host.waitForTimeout(3500);
   await host.screenshot({ path: `${S}/night-30-final.png` });
-  await phones[0].screenshot({ path: `${S}/night-30-phone-final.png` });
-  const spoken = await host.evaluate(() => window.__spoken);
-  const cut = await host.evaluate(() => window.__cut);
-  const finished = (await host.locator('text=Ще раз!').count()) > 0;
-  console.log(spoken.map((s) => '  🗣️ ' + s).join('\n'));
-  console.log(
-    `гравців: ${N} | відповідей: ${stats.answers} | випробування: ${JSON.stringify(stats.trials)} | духів: ${stats.ghosts} | раундів утечі: ${stats.finalRounds} | обірвано фраз: ${cut.length} | фінал: ${finished ? 'так' : 'НІ'}`,
-  );
+  const spoken = (await host.evaluate(() => window.__spoken)) ?? [];
+  const cut = (await host.evaluate(() => window.__cut)) ?? [];
+  if (process.env.VOICE) console.log(spoken.map((s) => '  🗣️ ' + s).join('\n'));
+  console.log(`гравців: ${N} | ${JSON.stringify(stats)} | обірвано фраз: ${cut.length} | фінал: ${finished ? 'так' : 'НІ'}`);
+  console.log('не влізло:', fit.size ? [...fit] : 'усе влізло');
   console.log('помилки:', errors.length ? errors : 'немає');
   await browser.close();
-  process.exit(errors.length || !finished ? 1 : 0);
+  process.exit(errors.length || fit.size || !finished ? 1 : 0);
 })();

@@ -1,38 +1,56 @@
 import { albOptionSteal } from "../albatross.ts";
 import type { AlbPlan } from "@vechirka/shared";
 import {
-  NIGHT_ALIVE_START,
+  NIGHT_DIRS,
+  NIGHT_FLAMES,
+  NIGHT_GHOST_STEPS,
   NIGHT_HAUNT_MS,
   NIGHT_POINTS,
-  NIGHT_TRACK,
-  NIGHT_TRIALS,
+  NIGHT_QUIZ,
+  NIGHT_ROOMS,
+  NIGHT_SPARKS,
+  NIGHT_STEPS,
+  NIGHT_YARD_TURNS,
   getGame,
+  isNightQuiz,
+  nightDistances,
   type NightAward,
-  type NightFinalPublic,
+  type NightDir,
+  type NightDoorFamily,
+  type NightOmen,
   type NightPhase,
   type NightPrivate,
   type NightPublic,
-  type NightTrialKind,
+  type NightRoomKind,
   type NightTrialPrivate,
+  type NightVerdict,
+  type NightYardFrame,
   type QuizQuestionData,
 } from "@vechirka/shared";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { shuffle } from "../util.ts";
 import { CLOSER_QUESTIONS } from "../closer/content.ts";
 import { NIGHT_FINAL_CATEGORIES, NIGHT_QUESTIONS } from "./content.ts";
-import { TRIAL_KINDS, makeTrial, type Trial, type TrialOutcome } from "./trials.ts";
+import { NIGHT_WHISPERS } from "./scenes.ts";
+import { makeTrial, type Trial, type TrialOutcome } from "./trials.ts";
+import { makeYard, moveYard, type Yard } from "./yard.ts";
 
 /** Тривалості фаз, мс (самі випробування мають власний час — вони на реакцію) */
 export const NIGHT_TIMING = {
-  intro: 13_000,
-  question: 20_000,
-  reveal: 6000,
-  trialIntro: 9000,
-  trialResult: 7500,
-  calm: 5000,
-  finalIntro: 14_000,
-  finalRound: 15_000,
-  finalReveal: 6500,
+  intro: 15_000,
+  doors: 12_000,
+  /** Найменше; довге правило й прикмета додають часу, щоб устигли прочитати й дослухати */
+  enter: 7000,
+  riddle: 17_000,
+  dark: 24_000,
+  stranger: 12_000,
+  reveal: 4800,
+  verdict: 8500,
+  yardIntro: 15_000,
+  plan: 14_000,
+  /** Скільки триває один крок ходи; після ходи — ще пауза */
+  step: 800,
+  moveTail: 1300,
   allDoneGrace: 700,
   haunt: NIGHT_HAUNT_MS,
 };
@@ -40,22 +58,31 @@ export const NIGHT_TIMING = {
 const speed = Number(process.env.GAME_SPEED) || 1;
 if (speed !== 1) for (const k of Object.keys(NIGHT_TIMING) as (keyof typeof NIGHT_TIMING)[]) NIGHT_TIMING[k] /= speed;
 
-export const NIGHT_QUESTION_COUNT = 9;
-export const NIGHT_FINAL_ROUNDS = 8;
+export const NIGHT_HOURS = 7;
+/** На якій годині можлива прикмета і з якою ймовірністю */
+const OMEN_FROM = 2;
+const OMEN_CHANCE = 0.55;
 
 interface Question {
-  id: string;
-  data: QuizQuestionData;
+  category: string;
+  text: string;
   options: string[];
   correct: number;
 }
 
 interface Stats {
   correct: number;
-  ghostCorrect: number;
-  survived: number;
+  passed: number;
+  burned: number;
+  revived: number;
+  swaps: number;
+  lanterns: number;
   diedAt: number | null;
+  /** Двійник, якого не викрили */
+  fooled: boolean;
 }
+
+const newStats = (): Stats => ({ correct: 0, passed: 0, burned: 0, revived: 0, swaps: 0, lanterns: 0, diedAt: null, fooled: false });
 
 export class NightGame implements GameInstance {
   private phase: NightPhase = "intro";
@@ -63,241 +90,383 @@ export class NightGame implements GameInstance {
   private cancelTimer: (() => void) | null = null;
   private cancelGrace: (() => void) | null = null;
   private cancelStage: (() => void) | null = null;
+  private cancelTick: (() => void) | null = null;
 
-  private questions: Question[] = [];
-  private qIdx = -1;
-  private answers = new Map<string, number>();
-  private picks: Record<string, number> = {};
+  private flames: Record<string, number> = {};
+  private sparks: Record<string, number> = {};
+  private garlic = new Set<string>();
   private gained: Record<string, number> = {};
-  private ghosts = new Set<string>();
+
+  private hour = 0;
+  private deck: Record<NightDoorFamily, NightRoomKind[]>;
+  private doors: NightRoomKind[] = [];
+  private votes = new Map<string, number>();
+  private opened: number | null = null;
+  private whispers = new Map<string, string>();
+  private room: NightRoomKind | null = null;
+  private omen: NightOmen | null = null;
+  private omens: NightOmen[] = [];
+  private marked: string | null = null;
+
+  private strangers = NIGHT_FINAL_CATEGORIES;
+  private question: Question | null = null;
+  private round = 0;
+  private answers = new Map<string, number>();
+  private answeredMs = new Map<string, number>();
+  private askedAt = 0;
+  private hits: Record<string, number> = {};
   /** Дух → жертва й до якого часу варіанти закриті */
   private haunts = new Map<string, { target: string; until: number }>();
 
-  private trialQueue: NightTrialKind[] = [];
   private trial: Trial | null = null;
-  private outcome: TrialOutcome | null = null;
-  private victims: string[] = [];
-  private losers: string[] = [];
-  private pardoned: string | null = null;
+  private verdict: NightVerdict | null = null;
 
-  private final: NightFinalPublic | null = null;
-  private finalCats = NIGHT_FINAL_CATEGORIES;
-  private finalCorrect: number[] = [];
-  private finalPicks = new Map<string, number[]>();
-  private finalDone = new Set<string>();
+  private yard: Yard | null = null;
+  private turn = 0;
+  private plans = new Map<string, NightDir[]>();
+  private planned = new Set<string>();
+  private frames: NightYardFrame[] = [];
+  private moveAt = 0;
 
   private stats = new Map<string, Stats>();
   private awards: NightAward[] = [];
 
   constructor(
     private ctx: GameContext<NightPublic, NightPrivate>,
-    /** Для тестів і показу: порядок випробувань */
-    forcedTrials?: NightTrialKind[],
-    private questionCount = NIGHT_QUESTION_COUNT,
+    /** Для тестів і показу: які кімнати й у якому порядку (незалежно від голосування) */
+    private forced: NightRoomKind[] = [],
+    private hours = NIGHT_HOURS,
+    private withOmens = true,
   ) {
-    const rest = shuffle(
-      TRIAL_KINDS.filter((k) => !forcedTrials?.includes(k)),
-      ctx.random,
-    );
-    this.trialQueue = [...(forcedTrials ?? []), ...rest];
+    this.deck = this.newDeck();
+  }
+
+  private newDeck(): Record<NightDoorFamily, NightRoomKind[]> {
+    const all = shuffle(Object.keys(NIGHT_ROOMS) as NightRoomKind[], this.ctx.random);
+    const of = (f: NightDoorFamily) => all.filter((k) => NIGHT_ROOMS[k].family === f);
+    return { mind: of("mind"), skill: of("skill"), fate: of("fate") };
   }
 
   start() {
-    for (const p of this.ctx.players()) this.stats.set(p.id, { correct: 0, ghostCorrect: 0, survived: 0, diedAt: null });
-    this.questions = this.pickQuestions(this.questionCount);
-    this.finalCats = shuffle(NIGHT_FINAL_CATEGORIES, this.ctx.random);
-    this.enter("intro", NIGHT_TIMING.intro, () => this.nextQuestion());
+    for (const p of this.ctx.players()) {
+      this.stats.set(p.id, newStats());
+      this.flames[p.id] = NIGHT_FLAMES;
+      this.sparks[p.id] = 0;
+    }
+    this.strangers = shuffle(NIGHT_FINAL_CATEGORIES, this.ctx.random);
+    this.omens = shuffle<NightOmen>(["owl", "cat", "eye"], this.ctx.random);
+    this.enter("intro", NIGHT_TIMING.intro, () => this.nextHour());
   }
 
   dispose() {
     this.cancelTimer?.();
     this.cancelGrace?.();
     this.cancelStage?.();
+    this.cancelTick?.();
   }
 
-  private pickQuestions(need: number): Question[] {
+  // ---------- Хто є хто ----------
+
+  private ids() {
+    return this.ctx.players().map((p) => p.id);
+  }
+
+  private isGhost = (id: string) => (this.flames[id] ?? 0) <= 0;
+
+  private living() {
+    return this.ids().filter((id) => !this.isGhost(id));
+  }
+
+  /** Хто грає в кімнаті: усі на зв'язку (якщо раптом нікого — усі) */
+  private present() {
+    const on = this.ctx.players().filter((p) => p.connected).map((p) => p.id);
+    return on.length ? on : this.ids();
+  }
+
+  private pick<T>(list: readonly T[]): T {
+    return list[Math.floor(this.ctx.random() * list.length)];
+  }
+
+  // ---------- Година: двері ----------
+
+  private nextHour() {
+    this.hour++;
+    this.trial = null;
+    this.verdict = null;
+    this.question = null;
+    this.room = null;
+    this.opened = null;
+    this.omen = null;
+    this.marked = null;
+    this.gained = {};
+    this.votes.clear();
+    if (this.hour > this.hours) return this.startYard();
+    const families: NightDoorFamily[] = ["mind", "skill", "fate"];
+    this.doors = shuffle(
+      families.map((f) => {
+        if (!this.deck[f].length) this.deck[f] = this.newDeck()[f];
+        return this.deck[f][0];
+      }),
+      this.ctx.random,
+    );
+    this.whispers = new Map(this.ids().map((id) => [id, this.whisperFor(id)]));
+    this.enter("doors", NIGHT_TIMING.doors, () => this.openDoor());
+  }
+
+  /** Живим — моторошна дрібниця, духам — правда про одні з дверей: вони вже всюди були */
+  private whisperFor(id: string): string {
+    if (this.isGhost(id)) {
+      const i = Math.floor(this.ctx.random() * this.doors.length);
+      return `За ${["першими", "другими", "третіми"][i]} дверима — «${NIGHT_ROOMS[this.doors[i]].title}». Живі цього не знають.`;
+    }
+    const others = this.ctx.players().filter((p) => p.id !== id);
+    return this.pick(NIGHT_WHISPERS).replace("{n}", others.length ? this.pick(others).name : "Гапка");
+  }
+
+  private openDoor() {
+    const tally = this.doors.map((_, i) => [...this.votes.values()].filter((v) => v === i).length);
+    const max = Math.max(...tally);
+    this.opened = this.pick(tally.flatMap((n, i) => (n === max ? [i] : [])));
+    const kind = this.forced[this.hour - 1] ?? this.doors[this.opened];
+    for (const f of Object.keys(this.deck) as NightDoorFamily[]) this.deck[f] = this.deck[f].filter((k) => k !== kind);
+    this.room = kind;
+    if (this.withOmens && this.hour >= OMEN_FROM && this.ctx.random() < OMEN_CHANCE) {
+      this.omen = this.omens[this.hour % this.omens.length];
+      if (this.omen === "eye") this.marked = this.pick(this.living());
+    }
+    const words = NIGHT_ROOMS[kind].rule.length * 55 + (this.omen ? 3500 : 0);
+    this.enter("enter", Math.max(NIGHT_TIMING.enter, NIGHT_TIMING.enter * 0.45 + words / speed), () => this.runRoom());
+  }
+
+  private runRoom() {
+    const kind = this.room!;
+    this.gained = {};
+    if (isNightQuiz(kind)) {
+      this.round = 0;
+      this.hits = {};
+      this.answeredMs.clear();
+      return this.nextQuestion();
+    }
+    this.trial = makeTrial(kind, this.present(), {
+      now: () => this.ctx.now(),
+      random: this.ctx.random,
+      ghost: this.isGhost,
+      fortune: () => {
+        const q = this.pick(CLOSER_QUESTIONS);
+        return { text: q.text, unit: q.unit, answer: q.answer };
+      },
+    });
+    this.trial.begin();
+    this.runTrial();
+  }
+
+  // ---------- Питання ----------
+
+  private pickQuestion(): Question {
     const fromDb = this.ctx.content<QuizQuestionData>().filter((c) => !this.ctx.usedContent.has(c.id));
     const builtIn = NIGHT_QUESTIONS.map((q) => ({
       id: q.id,
       data: { category: q.category, text: q.text, answer: q.answer, wrong: q.wrong, note: "" },
     }));
-    let pool = shuffle(fromDb, this.ctx.random);
-    if (pool.length < need) {
-      const seen = new Set(pool.map((p) => p.data.text));
-      const fresh = builtIn.filter((b) => !this.ctx.usedContent.has(b.id) && !seen.has(b.data.text));
-      pool = [...pool, ...shuffle(fresh, this.ctx.random)];
-    }
+    let pool = fromDb.length ? fromDb : builtIn.filter((b) => !this.ctx.usedContent.has(b.id));
     // Усе вже траплялося — починаємо коло спочатку
-    if (pool.length < need) pool = shuffle([...this.ctx.content<QuizQuestionData>(), ...builtIn], this.ctx.random);
-    return pool.slice(0, need).map((c) => {
-      this.ctx.usedContent.add(c.id);
-      const options = shuffle([c.data.answer, ...c.data.wrong.slice(0, 3)], this.ctx.random);
-      return { id: c.id, data: c.data, options, correct: options.indexOf(c.data.answer) };
-    });
+    if (!pool.length) pool = [...this.ctx.content<QuizQuestionData>(), ...builtIn];
+    const c = this.pick(pool);
+    this.ctx.usedContent.add(c.id);
+    const options = shuffle([c.data.answer, ...c.data.wrong.slice(0, 3)], this.ctx.random);
+    return { category: c.data.category, text: c.data.text, options, correct: options.indexOf(c.data.answer) };
   }
 
-  // ---------- Питання ----------
-
-  private get question() {
-    return this.questions[this.qIdx] ?? null;
+  private strangerQuestion(): Question {
+    const cat = this.strangers.shift()!;
+    this.strangers.push(cat);
+    const odd = this.pick(cat.no);
+    const options = shuffle([odd, ...shuffle(cat.yes, this.ctx.random).slice(0, 3)], this.ctx.random);
+    return { category: "Одне слово тут чуже", text: cat.category, options, correct: options.indexOf(odd) };
   }
 
   private nextQuestion() {
-    this.qIdx++;
-    this.trial = null;
-    this.outcome = null;
-    this.victims = [];
-    this.losers = [];
-    if (!this.question) return this.startFinal();
+    const kind = this.room;
+    if (!kind || !isNightQuiz(kind)) return;
+    if (this.round >= NIGHT_QUIZ[kind].rounds) return this.endQuiz();
+    this.round++;
+    this.question = kind === "stranger" ? this.strangerQuestion() : this.pickQuestion();
     this.answers.clear();
     this.haunts.clear();
-    this.picks = {};
-    this.gained = {};
-    this.enter("question", NIGHT_TIMING.question, () => this.endQuestion());
+    this.askedAt = this.ctx.now();
+    this.enter("question", NIGHT_TIMING[kind], () => this.endQuestion());
   }
 
   private endQuestion() {
     const q = this.question!;
-    this.picks = Object.fromEntries(this.answers);
-    this.gained = {};
-    const wrong: string[] = [];
-    for (const p of this.ctx.players()) {
-      const ok = this.answers.get(p.id) === q.correct;
-      const ghost = this.ghosts.has(p.id);
-      if (ok) {
-        const st = this.stats.get(p.id)!;
-        st.correct++;
-        if (ghost) st.ghostCorrect++;
-        this.award(p.id, ghost ? NIGHT_POINTS.ghost : NIGHT_POINTS.alive);
-      } else if (!ghost && p.connected) wrong.push(p.id);
+    const wrong = new Set<string>();
+    for (const id of this.ids()) {
+      if (this.answers.get(id) !== q.correct) {
+        wrong.add(id);
+        continue;
+      }
+      this.hits[id] = (this.hits[id] ?? 0) + 1;
+      this.stats.get(id)!.correct++;
+      this.award(id, this.isGhost(id) ? NIGHT_POINTS.ghostAnswer : NIGHT_POINTS.answer);
     }
-    for (const [g, h] of this.haunts) if (wrong.includes(h.target)) this.award(g, NIGHT_POINTS.haunt);
-    this.victims = wrong;
-    this.enter("reveal", NIGHT_TIMING.reveal, () => (this.victims.length ? this.startTrial() : this.enter("calm", NIGHT_TIMING.calm, () => this.nextQuestion())));
+    for (const [g, h] of this.haunts) if (wrong.has(h.target)) this.award(g, NIGHT_POINTS.haunt);
+    this.enter("reveal", NIGHT_TIMING.reveal, () => this.nextQuestion());
+  }
+
+  private endQuiz() {
+    const kind = this.room;
+    if (!kind || !isNightQuiz(kind)) return;
+    const { need, rounds } = NIGHT_QUIZ[kind];
+    const who = this.present();
+    const hits = (id: string) => this.hits[id] ?? 0;
+    const top = Math.max(...who.map(hits));
+    // Найкращий — найбільше влучань, а серед рівних найшвидший
+    const best = who.filter((id) => hits(id) === top && top > 0).sort((a, b) => (this.answeredMs.get(a) ?? 0) - (this.answeredMs.get(b) ?? 0))[0] ?? null;
+    this.question = null;
+    this.judgeRoom({ losers: who.filter((id) => hits(id) < need), results: Object.fromEntries(who.map((id) => [id, `${hits(id)} з ${rounds}`])), best }, who);
   }
 
   // ---------- Випробування ----------
 
-  private startTrial() {
-    const kind = this.trialQueue.shift() ?? TRIAL_KINDS[Math.floor(this.ctx.random() * TRIAL_KINDS.length)];
-    this.trial = makeTrial(kind, this.victims, {
-      now: () => this.ctx.now(),
-      random: this.ctx.random,
-      everyone: this.ctx.players().map((p) => p.id),
-      fortune: () => {
-        const q = CLOSER_QUESTIONS[Math.floor(this.ctx.random() * CLOSER_QUESTIONS.length)];
-        return { text: q.text, unit: q.unit, answer: q.answer };
-      },
-    });
-    this.outcome = null;
-    this.enter("trialIntro", NIGHT_TIMING.trialIntro, () => this.runTrial());
-  }
-
   private runTrial() {
     const t = this.trial!;
-    t.begin();
-    this.enter("trial", t.endsAt - this.ctx.now(), () => this.endTrial());
+    this.enter("trial", t.endsAt - this.ctx.now(), () => this.stageOver());
     // Показ закінчився — ховаємо підказки з екрана й відкриваємо введення
-    if (t.showMs > 0) this.cancelStage = this.ctx.schedule(t.showMs, () => this.refresh());
+    if (t.inputAt > this.ctx.now()) this.cancelStage = this.ctx.schedule(t.inputAt - this.ctx.now(), () => this.refresh());
+    if (t.tickMs)
+      this.cancelTick = this.ctx.every(t.tickMs, () => {
+        t.tick();
+        this.refresh();
+        this.checkTrialDone();
+      });
   }
 
-  private endTrial() {
+  private stageOver() {
     const t = this.trial!;
-    this.outcome = t.resolve();
-    // Гапці потрібен хтось живий, щоб було кого лякати: якщо гинуть усі живі — одного вона милує
-    const alive = this.ctx.players().filter((p) => !this.ghosts.has(p.id));
-    if (this.outcome.losers.length && alive.every((p) => this.outcome!.losers.includes(p.id))) {
-      const tried = this.outcome.losers.filter((id) => t.submitted.has(id));
-      const pool = tried.length ? tried : this.outcome.losers;
-      const lucky = pool[Math.floor(this.ctx.random() * pool.length)];
-      this.outcome.losers = this.outcome.losers.filter((id) => id !== lucky);
-      this.pardoned = lucky;
-      const who = this.ctx.players().find((p) => p.id === lucky)?.name ?? "";
-      this.outcome.note = [this.outcome.note, `Гапка змилувалась — ${who} лишається серед живих`].filter(Boolean).join(". ");
-    } else this.pardoned = null;
-    this.losers = this.outcome.losers;
-    this.gained = {};
-    for (const id of t.players) {
-      if (this.losers.includes(id)) {
-        this.ghosts.add(id);
-        this.stats.get(id)!.diedAt = this.qIdx;
-      } else if (id !== this.pardoned) {
-        this.stats.get(id)!.survived++;
-        this.award(id, NIGHT_POINTS.survive);
+    if (t.next()) return this.runTrial();
+    this.judgeRoom(t.resolve(), t.players);
+  }
+
+  private checkTrialDone() {
+    const t = this.trial;
+    if (t?.earlyEnd && this.phase === "trial") this.maybeAllDone(t.actors(), t.submitted.size, () => this.stageOver());
+  }
+
+  // ---------- Чиї вогники гаснуть ----------
+
+  private judgeRoom(o: TrialOutcome, who: string[]) {
+    const burned: Record<string, number> = {};
+    const saved: string[] = [];
+    const revived: string[] = [];
+    const passed = o.passed ?? who.filter((id) => !o.losers.includes(id));
+    const wasLiving = this.living();
+    let pardoned: string | null = null;
+
+    for (const id of o.losers.filter((x) => !this.isGhost(x))) {
+      if (this.garlic.delete(id)) {
+        saved.push(id);
+        continue;
       }
+      const cost = this.omen === "cat" || (this.omen === "eye" && this.marked === id) ? 2 : 1;
+      burned[id] = Math.min(cost, this.flames[id]);
     }
-    this.enter("trialResult", NIGHT_TIMING.trialResult, () => this.nextQuestion());
+    // Гапці потрібен хтось живий, щоб було кого лякати: якщо гаснуть усі — одного вона милує
+    if (wasLiving.every((id) => (burned[id] ?? 0) >= this.flames[id])) {
+      pardoned = this.pick(wasLiving);
+      burned[pardoned] = this.flames[pardoned] - 1;
+      if (!burned[pardoned]) delete burned[pardoned];
+    }
+    for (const [id, n] of Object.entries(burned)) {
+      this.flames[id] -= n;
+      this.stats.get(id)!.burned += n;
+    }
+    const died = wasLiving.filter((id) => this.isGhost(id));
+    for (const id of died) {
+      this.sparks[id] = 0;
+      this.stats.get(id)!.diedAt ??= this.hour;
+    }
+
+    for (const id of passed) {
+      const ghost = !wasLiving.includes(id);
+      this.stats.get(id)!.passed++;
+      this.award(id, (ghost ? NIGHT_POINTS.ghostPass : NIGHT_POINTS.pass) * (this.omen === "eye" && this.marked === id ? 3 : 1));
+      if (!ghost) continue;
+      this.sparks[id]++;
+      if (this.sparks[id] < NIGHT_SPARKS) continue;
+      this.sparks[id] = 0;
+      this.flames[id] = 1;
+      this.stats.get(id)!.revived++;
+      revived.push(id);
+    }
+    if (this.room === "double" && o.best) this.stats.get(o.best)!.fooled = true;
+    const garlic = o.best && !this.isGhost(o.best) && !this.garlic.has(o.best) ? o.best : null;
+    if (garlic) this.garlic.add(garlic);
+
+    this.verdict = { passed, burned, saved, died, revived, pardoned, garlic, results: o.results, note: o.note };
+    this.enter("verdict", NIGHT_TIMING.verdict, () => this.nextHour());
   }
 
-  // ---------- Фінал: утеча до млина ----------
+  // ---------- Подвір'я ----------
 
-  private startFinal() {
-    const pos: Record<string, number> = {};
-    for (const p of this.ctx.players()) pos[p.id] = this.ghosts.has(p.id) ? 0 : NIGHT_ALIVE_START;
-    this.final = { round: 0, category: "", words: [], correct: null, picks: {}, moves: {}, grabs: [], pos, winner: null };
-    this.gained = {};
-    this.enter("finalIntro", NIGHT_TIMING.finalIntro, () => this.finalRound());
-  }
-
-  private finalRound() {
-    const f = this.final!;
-    const cat = this.finalCats[f.round % this.finalCats.length];
-    f.round++;
-    const yes = 2 + Math.floor(this.ctx.random() * 3);
-    const words = shuffle(
-      [...shuffle(cat.yes, this.ctx.random).slice(0, yes).map((w) => ({ w, ok: true })), ...shuffle(cat.no, this.ctx.random).slice(0, 6 - yes).map((w) => ({ w, ok: false }))],
+  private startYard() {
+    this.hour = this.hours;
+    this.yard = makeYard(
+      this.living(),
+      this.ids().filter((id) => this.isGhost(id)),
       this.ctx.random,
     );
-    f.category = cat.category;
-    f.words = words.map((x) => x.w);
-    this.finalCorrect = words.flatMap((x, i) => (x.ok ? [i] : []));
-    f.correct = null;
-    f.picks = {};
-    f.moves = {};
-    f.grabs = [];
-    this.finalPicks.clear();
-    this.finalDone.clear();
-    this.enter("finalRound", NIGHT_TIMING.finalRound, () => this.endFinalRound());
+    this.enter("yardIntro", NIGHT_TIMING.yardIntro, () => this.nextTurn());
   }
 
-  private endFinalRound() {
-    const f = this.final!;
-    f.correct = this.finalCorrect;
-    f.picks = Object.fromEntries(this.finalPicks);
-    const before = { ...f.pos };
-    for (const p of this.ctx.players()) {
-      const picks = this.finalPicks.get(p.id) ?? [];
-      const move = picks.reduce((s, i) => s + (this.finalCorrect.includes(i) ? 1 : -1), 0);
-      f.moves[p.id] = move;
-      f.pos[p.id] = Math.max(0, Math.min(NIGHT_TRACK, f.pos[p.id] + move));
+  private nextTurn() {
+    const y = this.yard!;
+    if (this.turn >= NIGHT_YARD_TURNS || !this.living().some((id) => y.pos[id])) return this.finish();
+    this.turn++;
+    this.plans.clear();
+    this.planned.clear();
+    this.frames = [];
+    this.gained = {};
+    this.enter("plan", NIGHT_TIMING.plan, () => this.move());
+  }
+
+  private move() {
+    const y = this.yard!;
+    // Ближче до світанку Мара поспішає
+    const start: NightYardFrame = { pos: { ...y.pos }, mara: y.mara, flames: { ...this.flames }, events: [] };
+    const steps = moveYard(y, this.plans, { flames: this.flames, garlic: this.garlic }, this.turn > NIGHT_YARD_TURNS / 2 ? 3 : 2);
+    this.frames = [start, ...steps];
+    this.gained = {};
+    for (const e of this.frames.flatMap((f) => f.events)) {
+      if (e.t === "gate") this.award(e.id, NIGHT_POINTS.gate[y.out.indexOf(e.id)] ?? NIGHT_POINTS.gate[NIGHT_POINTS.gate.length - 1]);
+      if (e.t === "lantern") {
+        this.stats.get(e.id)!.lanterns++;
+        this.award(e.id, NIGHT_POINTS.lantern);
+      }
+      if (e.t === "swap") {
+        this.stats.get(e.ghost)!.swaps++;
+        this.stats.get(e.id)!.diedAt ??= this.hours + 1;
+        this.award(e.ghost, NIGHT_POINTS.swap);
+      }
+      if (e.t === "hit") {
+        this.stats.get(e.id)!.burned++;
+        if (e.dead) this.stats.get(e.id)!.diedAt ??= this.hours + 1;
+      }
     }
-    // Дух, що наздогнав живого (був позаду — тепер поруч чи попереду), краде в нього крок
-    const grabbed = new Set<string>();
-    for (const g of this.ctx.players().filter((p) => this.ghosts.has(p.id))) {
-      const victim = this.ctx
-        .players()
-        .filter((p) => !this.ghosts.has(p.id) && !grabbed.has(p.id) && before[g.id] < before[p.id] && f.pos[g.id] >= f.pos[p.id] && f.pos[p.id] < NIGHT_TRACK)
-        .sort((a, b) => f.pos[b.id] - f.pos[a.id])[0];
-      if (!victim) continue;
-      grabbed.add(victim.id);
-      f.pos[victim.id] = Math.max(0, f.pos[victim.id] - 1);
-      f.pos[g.id] = Math.min(NIGHT_TRACK, f.pos[g.id] + 1);
-      f.grabs.push([g.id, victim.id]);
-    }
-    const top = Math.max(...Object.values(f.pos));
-    if (top >= NIGHT_TRACK || f.round >= NIGHT_FINAL_ROUNDS) {
-      const leaders = this.ctx.players().filter((p) => f.pos[p.id] === top);
-      // Нічия: вище той, хто більше пройшов за останній раунд, далі — живі
-      leaders.sort((a, b) => (f.moves[b.id] ?? 0) - (f.moves[a.id] ?? 0) || Number(this.ghosts.has(a.id)) - Number(this.ghosts.has(b.id)));
-      f.winner = leaders[0]?.id ?? null;
-    }
-    this.enter("finalReveal", NIGHT_TIMING.finalReveal, () => (f.winner ? this.finish() : this.finalRound()));
+    this.moveAt = this.ctx.now();
+    this.enter("move", NIGHT_TIMING.step * NIGHT_STEPS + NIGHT_TIMING.moveTail, () => this.nextTurn());
+  }
+
+  private maraDistance(id: string): number | null {
+    const y = this.yard;
+    if (!y || this.phase !== "plan" || this.isGhost(id) || !y.pos[id]) return null;
+    const [mx, my] = y.mara;
+    const d = nightDistances(y.cells, y.pos[id])[my][mx];
+    return d >= 0 && d <= 6 ? d : null;
   }
 
   private finish() {
-    const f = this.final!;
     this.gained = {};
-    for (const p of this.ctx.players()) this.award(p.id, p.id === f.winner ? NIGHT_POINTS.winner : f.pos[p.id] * NIGHT_POINTS.perStep);
+    for (const id of this.living()) if (this.yard!.pos[id]) this.award(id, NIGHT_POINTS.outside);
     this.awards = this.computeAwards();
     this.enter("final", null);
   }
@@ -305,26 +474,33 @@ export class NightGame implements GameInstance {
   private computeAwards(): NightAward[] {
     const out: NightAward[] = [];
     const s = [...this.stats];
-    const best = (key: keyof Stats, min = 1) => s.filter(([, v]) => (v[key] as number) >= min).sort((a, b) => (b[1][key] as number) - (a[1][key] as number))[0];
-    const enc = best("correct", 3);
-    if (enc) out.push({ id: "encyclopedia", emoji: "📜", title: "Енциклопедія", playerId: enc[0], text: `${enc[1].correct} правильних відповідей` });
-    const lives = best("survived", 2);
-    if (lives) out.push({ id: "lives", emoji: "🐈‍⬛", title: "Дев'ять життів", playerId: lives[0], text: `пережито випробувань: ${lives[1].survived}` });
-    const ghost = best("ghostCorrect", 2);
-    if (ghost) out.push({ id: "ghost", emoji: "👻", title: "Неспокійний дух", playerId: ghost[0], text: `${ghost[1].ghostCorrect} правильних уже духом` });
-    const first = s.filter(([, v]) => v.diedAt !== null).sort((a, b) => a[1].diedAt! - b[1].diedAt!)[0];
-    if (first && first[1].diedAt! <= 2) out.push({ id: "first", emoji: "🕸️", title: "Перша жертва", playerId: first[0], text: `дух уже з ${first[1].diedAt! + 1}-го питання` });
-    const untouched = s.filter(([id, v]) => !this.ghosts.has(id) && v.survived === 0);
-    if (untouched.length === 1) out.push({ id: "untouched", emoji: "🛡️", title: "Недоторканність", playerId: untouched[0][0], text: "жодного випробування за ніч" });
-    return out;
+    const best = (key: "correct" | "passed" | "revived" | "swaps" | "lanterns", min: number) =>
+      s.filter(([, v]) => v[key] >= min).sort((a, b) => b[1][key] - a[1][key])[0];
+    const first = this.yard?.out[0];
+    if (first) out.push({ id: "gate", emoji: "🐓", title: "До перших півнів", playerId: first, text: "за воротами раніше за всіх" });
+    const whole = s.filter(([, v]) => v.burned === 0);
+    if (whole.length === 1) out.push({ id: "whole", emoji: "🕯️", title: "Незгасна свічка", playerId: whole[0][0], text: "жодного вогника не втрачено" });
+    const back = best("revived", 1);
+    if (back) out.push({ id: "back", emoji: "👻", title: "Туди й назад", playerId: back[0], text: `повернень із того світу: ${back[1].revived}` });
+    const thief = best("swaps", 1);
+    if (thief) out.push({ id: "thief", emoji: "🫳", title: "Чуже життя", playerId: thief[0], text: `забрано чужих свічок: ${thief[1].swaps}` });
+    const fool = s.find(([, v]) => v.fooled);
+    if (fool) out.push({ id: "double", emoji: "🎭", title: "Хто це був?", playerId: fool[0], text: "двійник, якого ніхто не викрив" });
+    const sage = best("correct", 3);
+    if (sage) out.push({ id: "sage", emoji: "📜", title: "Знає забагато", playerId: sage[0], text: `правильних відповідей: ${sage[1].correct}` });
+    const dead = s.filter(([, v]) => v.diedAt !== null).sort((a, b) => a[1].diedAt! - b[1].diedAt!)[0];
+    if (dead && dead[1].diedAt! <= this.hours) out.push({ id: "first", emoji: "🕸️", title: "Перша жертва", playerId: dead[0], text: `свічка згасла на ${dead[1].diedAt}-й годині` });
+    const brave = best("passed", 4);
+    if (brave) out.push({ id: "brave", emoji: "🧄", title: "Міцні нерви", playerId: brave[0], text: `кімнат пройдено: ${brave[1].passed}` });
+    return out.slice(0, 6);
   }
 
   // ---------- Дії гравців ----------
 
-  /** Западліст ховає варіант відповіді з телефона — серед ночі ще й птах шкодить */
+  /** Западліст ховає варіант відповіді з телефона (у темряві варіантів на телефоні немає — нема що красти) */
   albatross(): AlbPlan | null {
     const q = this.question;
-    if (this.phase !== "question" || !q) return null;
+    if (this.phase !== "question" || !q || this.room === "dark") return null;
     return albOptionSteal(
       this.ctx,
       this.timer,
@@ -337,17 +513,22 @@ export class NightGame implements GameInstance {
     if (!raw || typeof raw !== "object" || !this.stats.has(playerId)) return;
     const a = raw as Record<string, unknown>;
 
+    if (a.type === "door" && this.phase === "doors") {
+      const index = Number(a.index);
+      if (!Number.isInteger(index) || index < 0 || index >= this.doors.length) return;
+      this.votes.set(playerId, index);
+      this.refresh();
+      return this.maybeAllDone(this.ids(), this.votes.size, () => this.openDoor());
+    }
+
     if (a.type === "answer" && this.phase === "question") {
       const index = Number(a.index);
       if (this.hauntOf(playerId)) return;
       if (this.answers.has(playerId) || !Number.isInteger(index) || index < 0 || index > 3) return;
       this.answers.set(playerId, index);
+      this.answeredMs.set(playerId, (this.answeredMs.get(playerId) ?? 0) + this.ctx.now() - this.askedAt);
       this.refresh();
-      return this.maybeAllDone(
-        this.ctx.players().map((p) => p.id),
-        this.answers.size,
-        () => this.endQuestion(),
-      );
+      return this.maybeAllDone(this.ids(), this.answers.size, () => this.endQuestion());
     }
 
     if (a.type === "haunt" && typeof a.target === "string") {
@@ -359,31 +540,26 @@ export class NightGame implements GameInstance {
     if (a.type === "trial" && this.phase === "trial" && this.trial?.canAct(playerId)) {
       this.trial.act(playerId, a.value);
       this.refresh();
-      if (this.trial.earlyEnd) this.maybeAllDone(this.trial.actors(), this.trial.submitted.size, () => this.endTrial());
-      return;
+      return this.checkTrialDone();
     }
 
-    if (a.type === "final" && this.phase === "finalRound" && !this.finalDone.has(playerId)) {
-      const words = this.final!.words.length;
-      const picks = Array.isArray(a.picks) ? [...new Set(a.picks.map((x) => Math.round(Number(x))))].filter((i) => i >= 0 && i < words) : [];
-      this.finalPicks.set(playerId, picks);
-      if (a.done) this.finalDone.add(playerId);
+    if (a.type === "plan" && this.phase === "plan" && this.yard?.pos[playerId] && !this.planned.has(playerId)) {
+      const max = this.isGhost(playerId) ? NIGHT_GHOST_STEPS : NIGHT_STEPS;
+      const steps = (Array.isArray(a.steps) ? a.steps : []).filter((s): s is NightDir => typeof s === "string" && Object.hasOwn(NIGHT_DIRS, s)).slice(0, max);
+      this.plans.set(playerId, steps);
+      if (a.done) this.planned.add(playerId);
       this.refresh();
-      return this.maybeAllDone(
-        this.ctx.players().map((p) => p.id),
-        this.finalDone.size,
-        () => this.endFinalRound(),
-      );
+      return this.maybeAllDone(Object.keys(this.yard.pos), this.planned.size, () => this.move());
     }
   }
 
   /** Кого дух ще може налякати: живих, що думають і яких ніхто не лякав. Раз за питання */
   private hauntable(id: string): string[] {
-    if (this.phase !== "question" || !this.ghosts.has(id) || this.haunts.has(id)) return [];
+    if (this.phase !== "question" || !this.isGhost(id) || this.haunts.has(id)) return [];
     const taken = new Set([...this.haunts.values()].map((h) => h.target));
     return this.ctx
       .players()
-      .filter((p) => p.connected && !this.ghosts.has(p.id) && !this.answers.has(p.id) && !taken.has(p.id))
+      .filter((p) => p.connected && !this.isGhost(p.id) && !this.answers.has(p.id) && !taken.has(p.id))
       .map((p) => p.id);
   }
 
@@ -392,34 +568,11 @@ export class NightGame implements GameInstance {
     return null;
   }
 
-  /** Ставка залу: хто переживе випробування (у «Котячому суді» вирішує сам зал — там без ставок) */
-  wager() {
-    const t = this.trial;
-    if (!t || t.kind === "court" || !["trialIntro", "trial", "trialResult"].includes(this.phase)) return null;
-    const bettors = this.ctx.players().map((p) => p.id).filter((id) => !t.players.includes(id));
-    if (!bettors.length) return null;
-    const solo = t.players.length === 1;
-    const lost = (id: string) => this.losers.includes(id);
-    return {
-      key: `night-${this.qIdx}`,
-      title: solo ? `${this.ctx.players().find((p) => p.id === t.players[0])?.name ?? "?"}: виживе чи ні?` : "Хто переживе випробування?",
-      options: solo
-        ? [
-            { id: "live", label: "Виживе", emoji: "💪" },
-            { id: "die", label: "Стане духом", emoji: "👻" },
-          ]
-        : t.players.map((id) => ({ id, label: this.ctx.players().find((p) => p.id === id)?.name ?? "?", playerId: id })),
-      bettors,
-      points: NIGHT_POINTS.bet,
-      open: this.phase === "trialIntro",
-      timer: this.phase === "trialIntro" ? this.timer : null,
-      result: this.phase !== "trialResult" ? null : solo ? [lost(t.players[0]) ? "die" : "live"] : t.players.filter((id) => !lost(id)),
-    };
-  }
-
   onConnectionChange() {
-    if (this.phase === "question") this.maybeAllDone(this.ctx.players().map((p) => p.id), this.answers.size, () => this.endQuestion());
-    if (this.phase === "finalRound") this.maybeAllDone(this.ctx.players().map((p) => p.id), this.finalDone.size, () => this.endFinalRound());
+    if (this.phase === "doors") this.maybeAllDone(this.ids(), this.votes.size, () => this.openDoor());
+    if (this.phase === "question") this.maybeAllDone(this.ids(), this.answers.size, () => this.endQuestion());
+    if (this.phase === "plan") this.maybeAllDone(Object.keys(this.yard!.pos), this.planned.size, () => this.move());
+    this.checkTrialDone();
     this.refresh();
   }
 
@@ -433,8 +586,9 @@ export class NightGame implements GameInstance {
 
   private award(id: string, pts: number) {
     if (!pts) return;
-    this.gained[id] = (this.gained[id] ?? 0) + pts;
-    this.ctx.addScore(id, pts);
+    const sum = pts * (this.omen === "owl" && !this.yard ? 2 : 1);
+    this.gained[id] = (this.gained[id] ?? 0) + sum;
+    this.ctx.addScore(id, sum);
   }
 
   private enter(phase: NightPhase, ms: number | null, then?: () => void) {
@@ -444,6 +598,8 @@ export class NightGame implements GameInstance {
     this.cancelGrace = null;
     this.cancelStage?.();
     this.cancelStage = null;
+    this.cancelTick?.();
+    this.cancelTick = null;
     this.phase = phase;
     this.timer = ms === null ? null : { endsAt: this.ctx.now() + ms, duration: ms };
     if (ms !== null && then) this.cancelTimer = this.ctx.schedule(ms, then);
@@ -456,57 +612,69 @@ export class NightGame implements GameInstance {
   }
 
   private done(): string[] {
+    if (this.phase === "doors") return [...this.votes.keys()];
     if (this.phase === "question") return [...this.answers.keys()];
     if (this.phase === "trial") return [...(this.trial?.submitted ?? [])];
-    if (this.phase === "finalRound") return [...this.finalDone];
+    if (this.phase === "plan") return [...this.planned];
     return [];
-  }
-
-  private trialStage() {
-    const t = this.trial!;
-    if (this.phase === "trialResult") return "result" as const;
-    return this.phase === "trial" && this.ctx.now() >= t.inputAt ? ("input" as const) : ("show" as const);
   }
 
   private publish() {
     const q = this.question;
-    const showQ = this.phase === "question" || this.phase === "reveal";
+    const kind = this.room;
+    const showQ = (this.phase === "question" || this.phase === "reveal") && q && kind && isNightQuiz(kind);
     const t = this.trial;
-    const showTrial = t && (this.phase === "trialIntro" || this.phase === "trial" || this.phase === "trialResult");
-    const stage = showTrial ? this.trialStage() : "show";
+    const showTrial = t && (this.phase === "trial" || this.phase === "verdict");
+    const stage = this.phase === "verdict" ? "result" : t && this.ctx.now() >= t.inputAt ? "input" : "show";
+    const y = this.yard;
     this.ctx.setPublic({
       phase: this.phase,
       timer: this.timer,
       serverNow: this.ctx.now(),
-      ghosts: [...this.ghosts],
-      question:
-        q && showQ
-          ? {
-              number: this.qIdx + 1,
-              total: this.questions.length,
-              category: q.data.category,
-              text: q.data.text,
-              options: q.options,
-              correct: this.phase === "reveal" ? q.correct : null,
-            }
-          : null,
-      done: this.done(),
-      picks: this.phase === "reveal" ? this.picks : {},
-      gained: this.gained,
-      trial: showTrial
+      hour: this.hour,
+      hours: this.hours,
+      flames: { ...this.flames },
+      sparks: { ...this.sparks },
+      garlic: [...this.garlic],
+      doors: this.phase === "doors" || this.phase === "enter" ? this.doors.map((k) => ({ sound: NIGHT_ROOMS[k].sound })) : [],
+      votes: this.phase === "doors" || this.phase === "enter" ? Object.fromEntries(this.votes) : {},
+      opened: this.opened,
+      room: this.room,
+      omen: this.omen,
+      marked: this.marked,
+      question: showQ
         ? {
-            kind: t.kind,
-            inputAt: this.phase === "trialIntro" ? 0 : t.inputAt,
-            endsAt: this.phase === "trialIntro" ? 0 : t.endsAt,
-            ...(this.phase === "trialIntro" ? {} : t.tv(stage)),
-            ...(this.phase === "trialResult" && this.outcome ? { results: this.outcome.results, note: this.outcome.note } : {}),
+            number: this.round,
+            total: NIGHT_QUIZ[kind].rounds,
+            category: q.category,
+            text: q.text,
+            options: q.options,
+            correct: this.phase === "reveal" ? q.correct : null,
           }
         : null,
-      haunts: this.phase === "question" || this.phase === "reveal" ? [...this.haunts].map(([g, h]) => [g, h.target]) : [],
-      victims: this.victims,
-      losers: this.phase === "trialResult" ? this.losers : [],
-      pardoned: this.phase === "trialResult" ? this.pardoned : null,
-      final: this.final,
+      hits: this.hits,
+      done: this.done(),
+      picks: this.phase === "reveal" ? Object.fromEntries(this.answers) : {},
+      gained: this.gained,
+      haunts: showQ ? [...this.haunts].map(([g, h]) => [g, h.target]) : [],
+      trial: showTrial ? { kind: t.kind, inputAt: t.inputAt, endsAt: t.endsAt, ...t.tv(stage) } : null,
+      verdict: this.phase === "verdict" ? this.verdict : null,
+      yard: y
+        ? {
+            cells: y.cells,
+            gate: y.gate,
+            turn: this.turn,
+            turns: NIGHT_YARD_TURNS,
+            pos: y.pos,
+            mara: y.mara,
+            lanterns: y.lanterns,
+            out: y.out,
+            flash: this.turn % 3 === 1,
+            frames: this.phase === "move" ? this.frames : [],
+            moveAt: this.moveAt,
+            stepMs: NIGHT_TIMING.step,
+          }
+        : null,
       awards: this.awards,
     });
   }
@@ -515,36 +683,37 @@ export class NightGame implements GameInstance {
     const t = this.trial;
     for (const p of this.ctx.players()) {
       let trial: NightTrialPrivate | null = null;
-      if (t && (this.phase === "trialIntro" || this.phase === "trial" || this.phase === "trialResult")) {
+      if (t && this.phase === "trial") {
         trial = {
           kind: t.kind,
           role: t.players.includes(p.id) ? "player" : "watch",
           submitted: t.submitted.has(p.id),
-          ...t.phone(p.id),
+          ...(t.players.includes(p.id) ? t.phone(p.id) : {}),
         };
       }
       this.ctx.setPrivate(p.id, {
         answer: this.answers.get(p.id) ?? null,
+        vote: this.votes.get(p.id) ?? null,
+        whisper: this.phase === "doors" ? (this.whispers.get(p.id) ?? null) : null,
         trial,
-        finalPicks: this.finalPicks.get(p.id) ?? [],
-        canHaunt: this.phase === "question" && this.ghosts.has(p.id) && !this.haunts.has(p.id) ? this.hauntable(p.id) : null,
+        plan: this.plans.get(p.id) ?? [],
+        near: this.maraDistance(p.id),
+        canHaunt: this.phase === "question" && this.isGhost(p.id) && !this.haunts.has(p.id) ? this.hauntable(p.id) : null,
         haunted: this.phase === "question" ? this.hauntOf(p.id) : null,
       });
     }
   }
 }
 
-function forcedFromEnv(): NightTrialKind[] | undefined {
-  const raw = process.env.NIGHT_TRIALS;
-  if (!raw) return undefined;
-  return raw
+function forcedFromEnv(): NightRoomKind[] {
+  return (process.env.NIGHT_ROOMS ?? "")
     .split(",")
     .map((s) => s.trim())
-    .filter((s): s is NightTrialKind => s in NIGHT_TRIALS);
+    .filter((s): s is NightRoomKind => s in NIGHT_ROOMS);
 }
 
 export const nightGame: GameDefinition = {
   info: getGame("night")!,
-  // NIGHT_TRIALS=broom,keys — порядок випробувань (показ, перевірка); NIGHT_QUESTIONS=4 — скільки питань
-  create: (ctx) => new NightGame(ctx, forcedFromEnv(), Number(process.env.NIGHT_QUESTIONS) || NIGHT_QUESTION_COUNT),
+  // NIGHT_ROOMS=hide,hush — які кімнати відкривати (показ, перевірка); NIGHT_HOURS=4 — скільки годин; NIGHT_OMENS=none — без прикмет
+  create: (ctx) => new NightGame(ctx, forcedFromEnv(), Number(process.env.NIGHT_HOURS) || NIGHT_HOURS, process.env.NIGHT_OMENS !== "none"),
 };
