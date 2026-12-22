@@ -118,7 +118,7 @@ export function HallTv({ state, players }: { state: PartyView; players: PlayerVi
   }, [phase]);
 
   useEffect(() => {
-    if (bet?.result) (Object.keys(bet.won).length ? sfx.ding : sfx.boing)();
+    if (bet?.result) (Object.keys(bet.won).length ? sfx.ding : sfx.wrong)();
   }, [phase]);
 
   const count = laugh?.by.length ?? 0;

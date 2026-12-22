@@ -42,8 +42,8 @@ function useHostSounds(g: CloserPublic | null) {
     const key = `${g.phase}-${g.index}-${g.victim ?? ""}`;
     if (key === prev.current) return;
     prev.current = key;
-    if (g.phase === "twist") sfx.fanfare();
-    if (g.phase === "sabotage" && g.victim) sfx.boing();
+    if (g.phase === "twist") sfx.surprise();
+    if (g.phase === "sabotage" && g.victim) sfx.sneaky();
     if (g.phase === "question") sfx.whoosh();
     if (g.phase === "reveal") sfx.drumroll(1.6);
   }, [g]);
@@ -346,7 +346,7 @@ function Reveal({ g, players, byId }: { g: CloserPublic; players: PlayerView[]; 
       if (r.winners.length && !r.burned) {
         sfx.ding();
         burst({ x: 0.5, y: 0.55, power: r.exact.length ? 1.4 : 0.8 });
-      } else sfx.boing();
+      } else sfx.wrong();
     }, 1700);
     return () => clearTimeout(t);
   }, [r.index]); // eslint-disable-line react-hooks/exhaustive-deps

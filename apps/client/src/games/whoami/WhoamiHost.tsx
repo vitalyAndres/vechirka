@@ -272,7 +272,7 @@ function Answered({ g, byId }: { g: WhoamiPublic; byId: ById }) {
   const verdict = last?.type === "q" ? last.verdict : null;
   useEffect(() => {
     if (!verdict) return;
-    once(`who-a-${g.turn}-${g.log.length}`, () => (verdict === "yes" ? sfx.ding() : verdict === "no" ? sfx.boing() : sfx.sting()));
+    once(`who-a-${g.turn}-${g.log.length}`, () => (verdict === "yes" ? sfx.ding() : verdict === "no" ? sfx.wrong() : sfx.sneaky()));
   }, [verdict, g.turn, g.log.length]);
   if (!last || last.type !== "q") return null;
   const columns = (["yes", "no", "partly", "unknown"] as const).map((v) => [v, Object.entries(last.votes).filter(([, x]) => x === v).map(([id]) => id)] as const);
@@ -336,7 +336,7 @@ function Reveal({ g, p, byId }: { g: WhoamiPublic; p: PlayerView; byId: ById }) 
       if (r.ok) {
         sfx.fanfare();
         r.questions <= 3 ? celebrate() : burst();
-      } else sfx.sting();
+      } else sfx.surprise();
     });
   }, [r, g.turn]);
   if (!r) return null;

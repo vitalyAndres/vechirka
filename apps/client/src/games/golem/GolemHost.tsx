@@ -219,7 +219,7 @@ function Show({ g, byId, players, clock, told }: { g: GolemPublic; byId: Map<str
     }
     if (g.phase === "verdict") {
       at(GOLEM_VERDICT.votes, () => sfx.drumroll(1.3));
-      at(GOLEM_VERDICT.fall, () => (v?.fallen === null ? sfx.fanfare() : sfx.boing()));
+      at(GOLEM_VERDICT.fall, () => (v?.fallen === null ? sfx.fanfare() : sfx.wrong()));
       if (v?.fallen !== null) at(GOLEM_VERDICT.fall + 620, () => sfx.thud(0.9));
     }
     return () => ts.forEach(clearTimeout);

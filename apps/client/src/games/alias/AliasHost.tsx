@@ -41,7 +41,7 @@ function useHostSounds(g: AliasPublic | null) {
     if (key !== p.key) {
       if (g.phase === "roundIntro") sfx.gong();
       if (g.phase === "word") sfx.whoosh();
-      if (g.phase === "reveal") (g.reveal?.guessed.length ? sfx.ding : sfx.boing)();
+      if (g.phase === "reveal") (g.reveal?.guessed.length ? sfx.ding : sfx.wrong)();
       p.guessed = 0;
       p.clues = 0;
     }

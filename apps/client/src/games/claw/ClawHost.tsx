@@ -253,7 +253,7 @@ function useHostSounds(g: ClawPublic | null) {
   const caught = g?.toys.filter((t) => t.state === "caught").length ?? 0;
   const was = useRef(0);
   useEffect(() => {
-    if (caught > was.current && g?.phase === "round") sfx.sting();
+    if (caught > was.current && g?.phase === "round") sfx.sneaky();
     was.current = caught;
   }, [caught, g?.phase]);
   useEffect(() => {

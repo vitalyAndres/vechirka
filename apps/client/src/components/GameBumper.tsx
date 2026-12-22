@@ -5,6 +5,7 @@ import type { PartyView, PlayerView } from "../lib/types";
 import { CoverScene, coverOf, patternCss } from "./covers/Cover";
 import { Avatar } from "./Avatar";
 import { buzz, sfx } from "../lib/sfx";
+import { moodOf } from "../lib/moods";
 import { useStrict } from "../lib/theme";
 
 /**
@@ -46,9 +47,9 @@ export function GameBumper({ run, state, players, mode }: { run: number | null; 
   const game = getGame(state.selectedGame);
   useEffect(() => {
     if (run === null) return;
-    if (mode === "tv") sfx.sting();
+    if (mode === "tv") sfx.sting(moodOf(state.selectedGame), state.selectedGame);
     else buzz([25, 50, 90]);
-  }, [run, mode]);
+  }, [run, mode]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <AnimatePresence>
       {run !== null && game && (

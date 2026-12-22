@@ -38,13 +38,13 @@ function useHostSounds(g: WheelPublic | null) {
     if (g.phase === "event" && l?.kind === "sector") {
       const s = WHEEL_SECTORS[l.sector];
       if (s.kind === "bankrupt" || s.kind === "bomb") sfx.boom();
-      else if (s.tone === "sneaky") sfx.boing();
+      else if (s.tone === "sneaky") sfx.sneaky();
       else sfx.ding();
     }
     if (g.phase === "task") sfx.horn();
     if (g.phase === "result" && l) {
       const good = (l.kind === "letter" && l.count > 0) || l.kind === "lantern" || ((l.kind === "solve" || l.kind === "task") && l.ok);
-      (good ? sfx.ding : sfx.boing)();
+      (good ? sfx.ding : sfx.wrong)();
       if (l.kind === "solve" && l.ok) burst({ x: 0.7, y: 0.4, power: 1 });
     }
     if (g.phase === "roundEnd") sfx.fanfare();

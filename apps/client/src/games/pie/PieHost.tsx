@@ -69,7 +69,7 @@ function usePieSounds(g: PiePublic | undefined | null) {
         case "deal":
           return sfx.gong();
         case "react":
-          return g.play!.nopes.length ? sfx.boing() : sfx.whoosh();
+          return g.play!.nopes.length ? sfx.wrong() : sfx.whoosh();
         case "act":
           if (g.play && g.play.nopes.length % 2 === 0) {
             if (g.play.card === "shuffle") return sfx.flaps(1, 0.12);

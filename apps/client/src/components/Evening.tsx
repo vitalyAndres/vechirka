@@ -134,7 +134,7 @@ export function EveningHost({ summary, room }: { summary: EveningSummary; room: 
       speak("І зірка вечора…", { queue: true });
     }
     if (step.kind === "star" && star) {
-      sfx.fanfare();
+      sfx.victory();
       celebrate(strict ? 1200 : 3000);
       speak(`${rowOf(star.playerId)?.name}! ${star.text}. Оплески!`, { queue: true });
     }

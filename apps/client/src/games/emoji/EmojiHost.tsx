@@ -133,7 +133,7 @@ function Guess({ g, byId, players }: { g: EmojiPublic; byId: ById; players: Play
     prev.current = g.solvers.length;
   }, [g.solvers.length]);
   useEffect(() => {
-    if (reveal) once(`emoji-reveal-${g.turn}`, () => (g.solvers.length ? (sfx.fanfare(), celebrate(1200)) : sfx.boing()));
+    if (reveal) once(`emoji-reveal-${g.turn}`, () => (g.solvers.length ? (sfx.fanfare(), celebrate(1200)) : sfx.wrong()));
   }, [reveal]); // eslint-disable-line react-hooks/exhaustive-deps
   const guessers = players.filter((p) => p.id !== g.author);
   const a = g.author ? byId.get(g.author) : null;

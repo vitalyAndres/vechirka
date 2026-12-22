@@ -336,7 +336,7 @@ function useHostSounds(g: HkPublic | null) {
       if (g.result.ok) {
         sfx.ding();
         burst({ power: g.result.stars });
-      } else sfx.boing();
+      } else sfx.wrong();
     } else if (g.phase === "over") {
       sfx.fanfare();
       if (g.history.filter((r) => r.ok).length * 2 >= g.rounds) celebrate(2500);

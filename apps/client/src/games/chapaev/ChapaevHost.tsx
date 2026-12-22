@@ -93,7 +93,7 @@ function useHostSounds(g: ChapaevPublic | null) {
     if (g.phase === "roundIntro") sfx.gong();
     if (g.phase === "volley") sfx.drumroll();
     if (g.phase === "twist") {
-      if (g.twist && CHAPAEV_TWISTS[g.twist.kind].sneaky) sfx.boing();
+      if (g.twist && CHAPAEV_TWISTS[g.twist.kind].sneaky) sfx.sneaky();
       else sfx.drumroll();
     }
     if (g.phase === "result" && g.last?.knocked) {

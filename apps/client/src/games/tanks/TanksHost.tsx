@@ -339,7 +339,7 @@ function useHostSounds(g: TanksPublic | null) {
         sfx.horn();
         burst({ x: 0.5, y: 0.25, power: 1.1 });
         if (g.round >= g.rounds) setTimeout(() => celebrate(1500), 500);
-      } else sfx.boing();
+      } else sfx.wrong();
     }
   }, [g]);
 }

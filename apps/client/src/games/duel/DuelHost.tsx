@@ -200,7 +200,7 @@ function Matchup({ g, m, byId, actors }: { g: DuelPublic; m: DuelMatchupView; by
     once(`duel-result-${key}`, () => {
       sfx.drumroll(RESULT_DELAY - 0.15);
       t = setTimeout(() => {
-        if (r.winner === null) sfx.boing();
+        if (r.winner === null) sfx.wrong();
         else sfx.ding();
         if (r.knockout) burst({ y: 0.5, power: 1.3 });
       }, RESULT_DELAY * 1000);

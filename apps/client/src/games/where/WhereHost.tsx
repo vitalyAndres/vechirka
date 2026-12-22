@@ -46,7 +46,7 @@ function useHostSounds(g: WherePublic | null) {
     const key = `${g.phase}-${g.round}`;
     if (key !== prev.current) {
       prev.current = key;
-      if (g.phase === "twist") sfx.sting();
+      if (g.phase === "twist") sfx.surprise();
       if (g.phase === "guess") sfx.whoosh();
     }
     if (g.hint && !hint.current) sfx.ding();

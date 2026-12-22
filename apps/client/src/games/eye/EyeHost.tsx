@@ -27,7 +27,7 @@ export function EyeHost({ room, state, players }: HostGameProps) {
     const key = `${g.phase}-${g.round}`;
     if (key === prev.current) return;
     prev.current = key;
-    if (g.phase === "twist") sfx.sting();
+    if (g.phase === "twist") sfx.surprise();
     if (g.phase === "work") sfx.whoosh();
   }, [g]);
   if (!g) return null;

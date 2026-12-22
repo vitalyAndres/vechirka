@@ -4,7 +4,7 @@ import { phaseIn } from "../../lib/phase";
 import type { RapLine, RapPerformanceView, RapPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { speak, useNarration } from "../../lib/speech";
-import { useMusicPlaylist } from "../../lib/music";
+import { useMusicDuck } from "../../lib/music";
 import { rapLine } from "../narration";
 import type { PlayerView } from "../../lib/types";
 import { Avatar } from "../../components/Avatar";
@@ -69,7 +69,7 @@ export function RapHost({ room, state, players }: HostGameProps) {
   const g = useGamePublic<RapPublic>(state);
   const byId: ById = new Map(players.map((p) => [p.id, p]));
   // Хіп-хоп біти; коли гра читає вірш, біт лише трохи тихішає
-  useMusicPlaylist("hiphop", g?.phase === "perform" ? 0.75 : 0.3);
+  useMusicDuck(g?.phase === "perform" ? 0.75 : 0.3);
   useNarration(g ? rapLine(g, byId) : null);
   if (!g) return null;
   const nick = (id: string) => g.nicks[id] ?? byId.get(id)?.name ?? "";

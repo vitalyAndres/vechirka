@@ -91,7 +91,7 @@ function useHostSounds(g: GolfPublic | null) {
     prev.current = key;
     if (g.phase === "holeIntro") sfx.gong();
     if (g.phase === "twist" && g.twist) {
-      if (GOLF_TWISTS[g.twist.kind].sneaky) sfx.boing();
+      if (GOLF_TWISTS[g.twist.kind].sneaky) sfx.sneaky();
       else sfx.drumroll();
     }
     if (g.phase === "result" && g.last?.aces.length) {

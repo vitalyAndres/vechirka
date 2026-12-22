@@ -116,7 +116,7 @@ export function Field({ room, g, players, course }: { room: Room; g: GolfPublic;
     const onFx = (f: GolfFx, live: Playing, c: GolfCourse, st: GolfPublic) => {
       if (f.k === "boom") return boom(f.x!, f.y!);
       if (f.k === "fire") {
-        sfx.boom();
+        sfx.cannon();
         return spark(450, (el) => {
           const puffs = [0, 1, 2, 3, 4].map((i) => ({ a: i * 1.25, el: shape(el, "circle", { fill: "#fff", opacity: 0.8 }) }));
           return (k) => {
@@ -128,7 +128,7 @@ export function Field({ room, g, players, course }: { room: Room; g: GolfPublic;
           };
         });
       }
-      if (f.k === "air") return sfx.whoosh();
+      if (f.k === "air") return sfx.spring();
       const id = f.id!;
       const n = Number(id.slice(1));
       if (id[0] === "k" && c.blocks?.[n]) {
@@ -139,7 +139,7 @@ export function Field({ room, g, players, course }: { room: Room; g: GolfPublic;
       else if (id[0] === "c") {
         const coin = st.coins[n];
         if (!coin) return;
-        sfx.pickup();
+        sfx.coin();
         const color = ballColor(st.balls[f.b ?? 0]?.color ?? 0);
         spark(800, (el) => {
           const t = shape(el, "text", { x: coin.x, "text-anchor": "middle", "font-size": 46, "font-weight": 900, fill: color, stroke: INK, "stroke-width": 9, "paint-order": "stroke" });
@@ -223,7 +223,7 @@ export function Field({ room, g, players, course }: { room: Room; g: GolfPublic;
           if (holedAt >= 0 && fi >= holedAt) {
             if (!live.holed.has(i)) {
               live.holed.add(i);
-              sfx.ding();
+              sfx.cup();
             }
             scale = Math.max(0, 1 - ((fi - holedAt) * t.step) / 300);
           }

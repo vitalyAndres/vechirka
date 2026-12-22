@@ -20,7 +20,8 @@ import { useRandomPick } from "../components/GamePicker";
 import { Hero, Shelf, useAttract } from "../components/LobbyStage";
 import { MuteButton } from "../components/MuteButton";
 import { MusicButton } from "../components/MusicButton";
-import { useBackgroundMusic } from "../lib/music";
+import { useBackgroundMusic, useMusicMood } from "../lib/music";
+import { moodOf } from "../lib/moods";
 import { SoundUnlockHint, VoiceButton } from "../components/VoiceButton";
 import { ReactionLayer } from "../components/Reactions";
 import { AlbatrossLayer } from "../components/Albatross";
@@ -63,6 +64,7 @@ export default function Host() {
   const { state, status } = useRoom(room);
   useWakeLock(true);
   useBackgroundMusic();
+  useMusicMood(moodOf(state?.phase === "playing" ? state.selectedGame : null));
   useRoomTheme(state?.theme);
   useHostThemeSync(room, state?.theme);
 

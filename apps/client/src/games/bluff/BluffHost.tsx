@@ -268,7 +268,7 @@ function RevealCard({
           sfx.ding();
           burst({ y: 0.55, power: choosers.length ? 1.2 : 0.6 });
         } else {
-          sfx.boing();
+          sfx.wrong();
         }
       }, STAMP_DELAY * 1000);
     });

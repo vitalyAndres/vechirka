@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { runningAudio, sfx } from "../../lib/sfx";
+import { runningAudio, sfx, sfxVolume } from "../../lib/sfx";
 import { useMusicHold } from "../../lib/music";
 
 /**
@@ -35,7 +35,7 @@ export function useNightAmbience(on: boolean) {
       band.Q.value = 1.6;
       const gain = a.createGain();
       gain.gain.setValueAtTime(0.0001, a.currentTime);
-      gain.gain.linearRampToValueAtTime(0.13, a.currentTime + 3);
+      gain.gain.linearRampToValueAtTime((0.13 * sfxVolume()) / 0.7, a.currentTime + 3);
       const gust = a.createOscillator();
       gust.frequency.value = 0.07;
       const depth = a.createGain();

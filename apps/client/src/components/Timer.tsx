@@ -19,7 +19,7 @@ export function Timer({ timer, serverNow, size = 96, sound }: Props) {
   useEffect(() => {
     if (!sound || !active || seconds === lastTick.current) return;
     lastTick.current = seconds;
-    if (seconds <= 5 && seconds > 0) sfx.tickUrgent();
+    if (seconds <= 5 && seconds > 0) sfx.tickUrgent(seconds);
     else if (seconds <= 10 && seconds > 0) sfx.tick();
   }, [seconds, sound, active]);
 

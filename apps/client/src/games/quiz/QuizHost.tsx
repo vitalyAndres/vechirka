@@ -54,7 +54,7 @@ function useHostSounds(g: QuizPublic | null) {
     if (!g) return;
     once(`quiz-snd-${key}-${g.timer?.endsAt}`, () => {
       if (g.phase === "roundIntro") sfx.gong();
-      if (g.phase === "twist") sfx.fanfare();
+      if (g.phase === "twist") sfx.surprise();
       if (g.phase === "question") sfx.whoosh();
       if (g.phase === "reveal" || g.phase === "trapReveal") sfx.ding();
     });
@@ -318,7 +318,7 @@ function TrapReveal({ g, byId }: { g: QuizPublic; byId: Map<string, PlayerView> 
   const r = g.trapResult!;
   useEffect(() => {
     if (r.order.length) burst({ x: 0.3, y: 0.5 });
-    if (r.failed.length) setTimeout(() => sfx.boing(), 500);
+    if (r.failed.length) setTimeout(() => sfx.wrong(), 500);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="grid flex-1 grid-cols-2 gap-8">

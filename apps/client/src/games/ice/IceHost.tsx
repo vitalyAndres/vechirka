@@ -245,7 +245,7 @@ function useHostSounds(g: IcePublic | null) {
     prev.current = key;
     if (g.phase === "round") (g.live ? sfx.horn : sfx.gong)();
     if (g.phase === "roundEnd" && g.result) {
-      if (g.result.winner.startsWith("bot:")) return sfx.boing();
+      if (g.result.winner.startsWith("bot:")) return sfx.wrong();
       sfx.fanfare();
       burst({ x: 0.5, y: 0.3, power: 1 });
       if (g.round >= g.rounds) setTimeout(() => celebrate(1500), 500);

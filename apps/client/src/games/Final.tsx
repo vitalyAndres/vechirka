@@ -100,7 +100,7 @@ export function FinalHost({ players, room, awards = [] }: { players: PlayerView[
 
   useEffect(() => {
     once(`final-${list.map((p) => p.score).join("-")}`, () => {
-      sfx.fanfare();
+      sfx.victory();
       setTimeout(() => celebrate(3000), 1300);
       const said = prizes.map((a) => `Нагорода «${a.title}» — ${a.p.name}.`).join(" ");
       setTimeout(() => speak(`${winners.length > 1 ? "Нічия! Перемагають" : "Перемагає"} ${title}! ${said}`), 1300);
