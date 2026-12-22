@@ -284,7 +284,7 @@ function Split({ task, v, labels, open, whole, id, live, u }: { task: EyeTask; v
           <g key={i} transform={`translate(${dx - cx} ${dy - cy})`}>
             <g clipPath={`url(#w${i}${id})`}>{whole}</g>
             {labels && (
-              <text x={at(x + span / 2, 185)[0]} y={at(x + span / 2, 185)[1] + 34} textAnchor="middle" fontSize={112} className="font-display font-black" fill="#fff" stroke={INK} strokeWidth={22} strokeLinejoin="round" paintOrder="stroke">
+              <text x={at(x + span / 2, 165)[0]} y={at(x + span / 2, 165)[1] + 34} textAnchor="middle" fontSize={100} className="font-display font-black" fill="#fff" stroke={INK} strokeWidth={22} strokeLinejoin="round" paintOrder="stroke">
                 {Math.round(labels[i])}
               </text>
             )}

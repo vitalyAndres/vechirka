@@ -222,7 +222,7 @@ function Plate({ p, r, on, best, kind, small, children }: { p: PlayerView | unde
         <div className={`sticker relative aspect-square w-[min(100cqw,100cqh)] overflow-hidden !rounded-xl ${best ? "outline-[6px] outline-sun" : ""}`}>
           <Board className={`h-full w-full ${r.v ? "" : "opacity-40"}`}>{children}</Board>
           {on && (
-            <motion.div initial={{ scale: 1.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.18 }} className={`sticker-sm font-display absolute right-2 px-3 py-0.5 font-black ${kind === "split" ? "top-2" : "bottom-2"} ${kind === "split" ? "text-xl" : small ? "text-2xl" : "text-4xl"} ${best ? "bg-sun text-ink" : "bg-cream text-ink"}`} data-testid="eye-pct">
+            <motion.div initial={{ scale: 1.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.18 }} className={`sticker-sm font-display absolute right-1.5 bottom-1.5 px-2.5 py-0.5 font-black ${kind === "split" ? (small ? "text-base" : "text-xl") : small ? "text-2xl" : "text-4xl"} ${best ? "bg-sun text-ink" : "bg-cream text-ink"}`} data-testid="eye-pct">
               {!r.v ? "—" : spilled ? "через край" : kind === "split" ? `±${eyePct(r.err)}` : eyePct(r.got[0])}
             </motion.div>
           )}
