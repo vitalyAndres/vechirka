@@ -670,46 +670,6 @@ export const COVERS: Record<string, CoverArt> = {
     ),
   },
 
-  // Контрабанда — валіза на рентгені, над нею кашкет і два пильні ока
-  customs: {
-    bg: "#24544d",
-    bg2: "#2d655d",
-    deep: "#0c211e",
-    pattern: "checks",
-    art: (
-      <O>
-        <g className="cv-bob">
-          <path d="M112 96q88-26 176 0l4 60q-92 34-184 0z" fill="#ffd9b0" />
-          <ellipse cx="160" cy="124" rx="24" ry="19" fill="#fff" />
-          <ellipse cx="240" cy="124" rx="24" ry="19" fill="#fff" />
-          <circle cx="166" cy="132" r="9" fill={INK} stroke="none" />
-          <circle cx="234" cy="132" r="9" fill={INK} stroke="none" />
-          <path d="M134 108l46 10M266 108l-46 10" strokeWidth={10} />
-          <path d="M92 66C80 6 146 0 200 0s120 6 108 66l-22 18H114z" fill="#2f7a66" />
-          <path d="M108 66h184v24H108z" fill="#d8412f" />
-          <path d="M100 90q100-24 200 0l-18 24q-82-22-164 0z" fill={INK} />
-          <circle cx="200" cy="44" r="17" fill="#ffc83d" />
-        </g>
-        <path d="M156 170v-16q0-14 14-14h60q14 0 14 14v16" fill="none" strokeWidth={26} />
-        <path d="M156 170v-16q0-14 14-14h60q14 0 14 14v16" fill="none" stroke="#7a4a22" strokeWidth={12} />
-        <rect x="52" y="164" width="296" height="138" rx="24" fill="#c8752f" />
-        <path d="M94 164v138M306 164v138" stroke={INK} strokeWidth={28} strokeLinecap="butt" />
-        <path d="M94 164v138M306 164v138" stroke="#6b3f1c" strokeWidth={15} strokeLinecap="butt" />
-        <rect x="118" y="182" width="164" height="102" rx="10" fill="#eef6ef" />
-        <g stroke="none">
-          <circle cx="164" cy="238" r="31" fill="#e08535" opacity="0.9" />
-          <path d="M136 220l-4-28 22 14h20l22-14-4 28z" fill="#e08535" opacity="0.9" />
-          <path d="M194 246l58-46 10 12-10 6 6 8-10 4 5 9-11 3 4 9-36 17z" fill="#2f66a8" opacity="0.88" />
-        </g>
-        <g className="cv-float">
-          <path d="M282 236l84-22 12 48-84 22z" fill="#8fd19a" />
-          <path d="M270 246h104v56H270z" fill="#ffeab8" />
-          <path d="M270 246l52 32 52-32" fill="none" />
-        </g>
-      </O>
-    ),
-  },
-
   // Танчики — рикошет у лабіринті
   tanks: {
     bg: "#c9a24a",

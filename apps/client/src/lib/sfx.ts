@@ -254,29 +254,6 @@ export const sfx = {
     noise(0.12, 0.26, 0, 900);
     tone({ freq: 180, to: 90, dur: 0.08, type: "sine", vol: 0.18 });
   },
-  /** Печатка б'є по столу */
-  stamp: () => {
-    tone({ freq: 150, to: 60, dur: 0.12, type: "sine", vol: 0.45 });
-    noise(0.06, 0.3, 0, 900);
-    noise(0.05, 0.1, 0.12, 2600);
-  },
-  /** Рентген: двічі пискнув */
-  scan: () => {
-    tone({ freq: 1240, dur: 0.09, type: "sine", vol: 0.14 });
-    tone({ freq: 1240, dur: 0.14, type: "sine", vol: 0.14, delay: 0.16 });
-  },
-  /** Папір по столу */
-  paper: () => {
-    noise(0.12, 0.16, 0, 3800);
-    noise(0.09, 0.1, 0.1, 5200);
-  },
-  /** Службовий пес: двічі гавкнув */
-  bark: () => {
-    [0, 0.28].forEach((d) => {
-      tone({ freq: 420, to: 170, dur: 0.13, type: "sawtooth", vol: 0.2, delay: d });
-      noise(0.1, 0.2, d, 1100);
-    });
-  },
   reaction: () => tone({ freq: 900 + Math.random() * 500, dur: 0.06, type: "sine", vol: 0.08 }),
   /**
    * Табло-перекидка: густе клацання пластинок, що рідшає під кінець.

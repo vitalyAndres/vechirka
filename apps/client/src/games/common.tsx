@@ -88,18 +88,16 @@ export function Scores({ gained, players, title = "Рахунок 📊" }: { gai
   const top = Math.max(1, leader?.score ?? 0);
   // Смуга під рядком росте від старого рахунку до нового: видно, хто наздоганяє
   const bar = (score: number) => `${Math.max(0, Math.min(100, (score / top) * 100))}%`;
-  // Велика компанія на невисокому екрані: рядки щільніші, щоб таблиця влізла цілком
-  const dense = now.length > 5 && window.innerHeight < 900;
   return (
-    <div className={`flex flex-1 flex-col items-center ${dense ? "gap-3" : "gap-6"}`}>
+    <div className="flex flex-1 flex-col items-center gap-6">
       <motion.h2
         initial={{ scale: 0.5, rotate: -10 }}
         animate={{ scale: 1, rotate: -2 }}
-        className={`font-display text-outline font-black ${dense ? "text-4xl" : "text-6xl"}`}
+        className="font-display text-outline text-6xl font-black"
       >
         {title}
       </motion.h2>
-      <div className={`flex w-full max-w-4xl flex-col ${dense ? "gap-2" : "gap-3"}`} data-testid="scores">
+      <div className="flex w-full max-w-4xl flex-col gap-3">
         {now.map((p, i) => {
           const g = gained[p.id] ?? 0;
           const moved = before.findIndex((x) => x.id === p.id) - i;
@@ -109,7 +107,7 @@ export function Scores({ gained, players, title = "Рахунок 📊" }: { gai
               initial={{ x: -80, opacity: 0 }}
               animate={{ x: 0, opacity: 1, rotate: i === 0 ? -0.8 : 0 }}
               transition={{ delay: i * 0.08 }}
-              className={`sticker relative flex items-center gap-4 overflow-hidden px-6 ${dense ? "py-0.5" : "py-3"} [&>*]:relative ${i === 0 && p.score > 0 ? "bg-sun text-ink" : "bg-night-2"}`}
+              className={`sticker relative flex items-center gap-4 overflow-hidden px-6 py-3 [&>*]:relative ${i === 0 && p.score > 0 ? "bg-sun text-ink" : "bg-night-2"}`}
             >
               {i > 0 && p.score > 0 && (
                 <motion.i
@@ -122,7 +120,7 @@ export function Scores({ gained, players, title = "Рахунок 📊" }: { gai
                 />
               )}
               <span className="font-display w-10 text-3xl font-black opacity-50">{i + 1}</span>
-              <Avatar avatar={p.avatar} size={dense ? 42 : 56} offline={!p.connected} vip={p.id === leader?.id && p.score > 0} />
+              <Avatar avatar={p.avatar} size={56} offline={!p.connected} vip={p.id === leader?.id && p.score > 0} />
               <span className="font-display flex-1 truncate text-3xl font-black">{p.name}</span>
               {moved > 0 && <span className="text-xl font-black text-[#389e0d]">▲{moved}</span>}
               {moved < 0 && <span className="text-xl font-black text-buoy">▼{-moved}</span>}
