@@ -217,7 +217,7 @@ export function AtlasMap({ map, box, flip = false, onTap, paint, camera, glow = 
           ))}
         </div>
       )}
-      {map === "city" && <span className="pointer-events-none absolute bottom-0 left-0 bg-white/80 px-1.5 text-[11px] text-[#1d2b33]">© OpenStreetMap</span>}
+      {map === "city" && <span className="pointer-events-none absolute bottom-0 left-0 bg-white/80 px-1.5 text-[11px] text-[#1d2b33]">© OpenStreetMap contributors</span>}
       {failed && <span className="absolute inset-x-4 top-4 rounded-lg bg-white px-3 py-2 text-center text-sm font-bold text-[#1d2b33]">Мапа не завантажилась, пробую ще раз…</span>}
     </div>
   );

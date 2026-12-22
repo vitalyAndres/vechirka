@@ -1503,7 +1503,7 @@ export function whereLine(g: WherePublic, byId: Names, truth: boolean): Line | n
       const top = first.km === 0 ? `${name(byId, first.id)} влучає просто в ціль.` : say(first.bull ? WHERE_BULL : first.km < fade ? WHERE_NEAR : WHERE_MEH, first);
       let tail = "";
       if (r.guide?.fooled.length) tail = fresh(WHERE_FOOLED).replaceAll("{n}", name(byId, r.guide.id)).replaceAll("{c}", String(r.guide.fooled.length));
-      else if (r.marks.length > 1 && last.km > fade * 0.8) tail = last.over === "у воді" ? say(WHERE_SEA, last) : last.over && Math.random() < 0.4 ? say(WHERE_LAND, last, last.over) : say(WHERE_LAST, last);
+      else if (r.marks.length > 1 && last.km > fade * 0.8) tail = last.over === "вода" ? say(WHERE_SEA, last) : last.over && Math.random() < 0.4 ? say(WHERE_LAND, last, last.over) : say(WHERE_LAST, last);
       return { key, text: `${what} ${top} ${tail}`.trim() };
     }
     case "scores":

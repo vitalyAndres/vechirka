@@ -88,8 +88,8 @@ test("геометрія: відстань, зсув, проєкція, обри
   assert.ok(Math.abs(whereKm([0, 179.5], [0, -179.5]) - 111) < 1, "через лінію зміни дат");
   for (const deg of [0, 45, 200, 315]) assert.ok(Math.abs(whereKm([48, 30], whereMove([48, 30], deg, 900)) - 900) < 1);
   assert.ok(Math.abs(unmercLat(mercY(48.3)) - 48.3) < 1e-9);
-  assert.equal(whereDistance(0.742), "740 м");
-  assert.equal(whereDistance(12.44), "12,4 км");
+  assert.equal(whereDistance(0.742), "740\u00a0м");
+  assert.equal(whereDistance(12.44), "12,4\u00a0км");
   for (const id of WORLD_SHAPES) {
     const a = areas("world").find((x) => x.id === id)!;
     assert.ok(a, id);
@@ -138,7 +138,7 @@ test("підказка на половині часу; бонус за сміл�
   assert.deepEqual(f.priv.p0.pin, at, "зафіксовану мітку вже не зрушити");
   act("p1", { t: "pin", at });
   f.advance(WHERE_TIMING.guess / 2 + 100);
-  assert.match(f.pub.hint!, /півкуля/);
+  assert.match(f.pub.hint!, /півкуля/i);
   f.until("reveal");
   const by = Object.fromEntries(f.pub.reveal!.marks.map((m) => [m.id, m]));
   assert.equal(by.p0.points, WHERE.best + WHERE.bullseye + WHERE.early);
@@ -305,4 +305,19 @@ test("Западліст зсуває лише незафіксовану міт
 test("мапи дивляться туди, де всі відповіді", () => {
   const [w, s, e, n] = WHERE_BOX.ukraine;
   for (const p of [...UKRAINE_PHOTOS, ...UKRAINE_NOTES]) assert.ok(p.at[1] > w && p.at[1] < e && p.at[0] > s && p.at[0] < n, p.id);
+});
+
+test("гід у великій компанії не бере більше за стелю", () => {
+  const names = ["Оля", "Петро", "Марта", "Іван", "Юля", "Тарас", "Зоя", "Лев"];
+  const { f, act, spot } = setup(names, "world", [], "guide");
+  f.until("reveal");
+  f.until("twist");
+  f.until("guess");
+  const guide = f.players.find((p) => f.priv[p.id].role === "guide")!.id;
+  const lie = whereMove(spot().at, 90, 6000);
+  act(guide, { t: "flag", at: lie });
+  for (const p of f.players) if (p.id !== guide) act(p.id, { t: "pin", at: lie });
+  f.until("reveal");
+  assert.equal(f.pub.reveal!.guide!.fooled.length, 7);
+  assert.equal(f.pub.reveal!.guide!.points, WHERE.fooledMax);
 });

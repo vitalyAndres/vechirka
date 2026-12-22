@@ -353,6 +353,10 @@ export class WhereGame implements GameInstance {
   }
 
   private hintText(): string {
+    const t = this.hintWords();
+    return t[0].toUpperCase() + t.slice(1);
+  }
+  private hintWords(): string {
     const s = this.spot!;
     if (this.map === "city") return s.at[0] > (this.box[1] + this.box[3]) / 2 ? "північніше від середини мапи" : "південніше від середини мапи";
     if (this.map === "ukraine") {
@@ -396,7 +400,9 @@ export class WhereGame implements GameInstance {
       const bull = r.km <= this.scale.bull;
       let points = place === 0 ? WHERE.best : Math.round((WHERE.rest * Math.exp(-r.km / this.scale.fade)) / 10) * 10;
       if (bull) points += WHERE.bullseye;
-      if (r.m.early && r.m.locked) points += WHERE.early;
+      // Тицьнути навмання й одразу зафіксувати — ще не сміливість
+      const early = r.m.early && r.m.locked && points >= WHERE.early;
+      if (early) points += WHERE.early;
       if (this.twist === "blitz") points = Math.round((points * 1.5) / 10) * 10;
       let dare: "win" | "lose" | null = null;
       if (this.daring.has(r.id)) {
@@ -404,7 +410,7 @@ export class WhereGame implements GameInstance {
         dare = n === 1 ? (r.km <= this.scale.fade ? "win" : "lose") : place < Math.max(1, Math.floor(n / 2)) ? "win" : "lose";
         points = dare === "win" ? points * 2 : points - WHERE.dareLoss;
       }
-      return { id: r.id, at: r.at, from: this.wind ? r.m.at : null, km: r.km, points, bull, early: r.m.early && r.m.locked, dare, over: this.over(r.at) };
+      return { id: r.id, at: r.at, from: this.wind ? r.m.at : null, km: r.km, points, bull, early, dare, over: this.over(r.at) };
     });
 
     let guide: WhereReveal["guide"] = null;
@@ -413,7 +419,7 @@ export class WhereGame implements GameInstance {
       const off = f ? (s.area ? areaKm(f, s.area) : whereKm(f, s.at)) : Infinity;
       const honest = off <= this.scale.fade * 0.4;
       const fooled = f && !honest ? rows.filter((r) => whereKm(r.at, f) < whereKm(r.at, s.at)).map((r) => r.id) : [];
-      guide = { id: this.guide, at: f, fooled, points: !f ? 0 : honest ? WHERE.fooled * 1.5 : fooled.length * WHERE.fooled };
+      guide = { id: this.guide, at: f, fooled, points: !f ? 0 : honest ? WHERE.fooled * 1.5 : Math.min(WHERE.fooledMax, fooled.length * WHERE.fooled) };
       this.stats.get(this.guide)!.fooled += fooled.length;
     }
     let author: WhereReveal["author"] = null;
@@ -425,6 +431,7 @@ export class WhereGame implements GameInstance {
     this.reveal = {
       at: s.at,
       name: s.name,
+      place: this.placeOf(s),
       fact: s.fact,
       credit: s.credit,
       area: s.area?.id ?? null,
@@ -454,10 +461,18 @@ export class WhereGame implements GameInstance {
     this.enter("reveal", plan.total / speed, () => this.afterReveal());
   }
 
+  /** Країна чи область, якщо назва місця її не каже */
+  private placeOf(s: Spot): string {
+    if (this.map === "city" || s.area || ON_BORDER.has(s.id) || /США|Київ|Крим|щина|Шотландія|Англія|Вельс|Ірландія/.test(s.name)) return "";
+    const a = areaAt(this.map, s.at, 40);
+    const name = a ? (SHORT_NAME[a.id] ?? a.name) : "";
+    return s.name.toLowerCase().includes(name.toLowerCase().slice(0, 6)) ? "" : name;
+  }
+
   private over(at: LatLon): string {
     if (this.map === "city") return "";
     const a = areaAt(this.map, at);
-    return a ? a.name : this.map === "ukraine" && (at[0] < WHERE_BOX.ukraine[1] - 1.1 || at[0] > 54.4 || at[1] < 19.1 || at[1] > 42.9) ? "за краєм мапи" : WATER;
+    return a ? a.name : this.map === "ukraine" && (at[0] < 37 || at[0] > 60 || at[1] < 12 || at[1] > 51) ? "за краєм мапи" : WATER;
   }
 
   private award(id: string, points: number) {
@@ -657,6 +672,10 @@ export class WhereGame implements GameInstance {
   }
 }
 
+/** Як країну називають уголос, а не в атласі */
+const SHORT_NAME: Record<string, string> = { US: "США", CN: "Китай", AE: "ОАЕ" };
+/** Стоять просто на кордоні: одну країну чи область не назвати */
+const ON_BORDER = new Set(["iguazu", "deadsea", "maho", "khunjerab", "chornohora"]);
 const WATER = "вода";
 
 export const whereGame: GameDefinition = {

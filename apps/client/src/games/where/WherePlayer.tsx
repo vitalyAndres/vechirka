@@ -16,7 +16,7 @@ const NORTH = ["північ", "північний схід", "схід", "пі�
 
 export function WherePlayer({ room, state, players, me, priv }: PlayerGameProps<WherePrivate>) {
   const g = useGamePublic<WherePublic>(state);
-  const truth = useTruth(g);
+  const truth = useTruth(g, 450);
   if (!g) return null;
   if (g.phase === "final") return <FinalPlayer players={players} me={me} room={room} awards={g.awards} />;
   if (!priv) return <Watch room={room} emoji="🗺️" title="Дивись на екран" text="Літак уже в повітрі. Наступний рейс — твій" />;
@@ -93,7 +93,7 @@ function Guess({ room, g, priv, avatar }: { room: Room; g: WherePublic; priv: Wh
         ? { t: `Вітер: ${g.wind.word}, ${whereDistance(g.wind.km)}`, s: "Мітку знесе. Став із поправкою" }
         : g.hint
           ? { t: "Підказка", s: g.hint }
-          : { t: mine ? "Пересувай, доки не певно" : "Торкнися мапи", s: g.twist === "flip" ? "Мапа догори дриґом: південь угорі" : `Зафіксуєш до підказки — +${WHERE.early}` };
+          : { t: mine ? "Можна пересунути" : "Торкнися мапи", s: g.twist === "flip" ? "Мапа догори дриґом: південь угорі" : `Влучна мітка до підказки — ще +${WHERE.early}` };
 
   return (
     <FitColumn>
@@ -247,7 +247,10 @@ function Result({ g, meId, truth, room }: { g: WherePublic; meId: string; truth:
           {m.dare === "lose" && " · ва-банк згорів"}
         </p>
       )}
-      <p className="mt-2 max-w-[28ch] text-base font-bold text-cream/60">{r.name}</p>
+      <p className="mt-2 max-w-[28ch] text-base font-bold text-cream/60">
+        {r.name}
+        {r.place && `, ${r.place}`}
+      </p>
     </Center>
   );
 }

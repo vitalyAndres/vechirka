@@ -153,7 +153,7 @@ function Twist({ g }: { g: WherePublic }) {
 function Wind({ g, big }: { g: WherePublic; big?: boolean }) {
   const w = g.wind!;
   return (
-    <div className={`sticker-sm flex items-center gap-3 bg-sky text-ink ${big ? "px-6 py-3 text-4xl" : "px-4 py-2 text-2xl"}`} data-testid="where-wind">
+    <div className={`sticker-sm flex items-center gap-3 bg-[#bfe0f2] text-[#14222b] ${big ? "px-6 py-3 text-4xl" : "px-4 py-2 text-2xl"}`} data-testid="where-wind">
       <svg viewBox="-50 -50 100 100" className={big ? "h-20 w-20" : "h-12 w-12"} style={{ transform: `rotate(${w.deg}deg)` }} aria-hidden>
         <path d="M0-44L26-6H10V42H-10V-6H-26Z" fill="#fff" stroke="#14222b" strokeWidth={6} strokeLinejoin="round" />
       </svg>
@@ -192,7 +192,7 @@ function Guess({ g, players, byId }: { g: WherePublic; players: PlayerView[]; by
               <div className="font-display text-xl font-black">
                 {t.emoji} {t.title}
               </div>
-              {g.twist !== "wind" && <div className="mt-1 text-base leading-snug font-bold">{t.text}</div>}
+              {g.twist !== "wind" && g.twist !== "guide" && <div className="mt-1 text-base leading-snug font-bold">{t.text}</div>}
             </div>
           )}
           {g.wind && <Wind g={g} />}
@@ -217,7 +217,7 @@ function Guess({ g, players, byId }: { g: WherePublic; players: PlayerView[]; by
                 <div className="font-display text-2xl leading-tight font-black">{g.hint}</div>
               </motion.div>
             ) : (
-              <p className="text-lg leading-snug font-bold text-cream/60">Підказка — на половині часу. Хто зафіксує мітку раніше, отримає +100</p>
+              g.twist !== "guide" && <p className="text-lg leading-snug font-bold text-cream/60">Підказка — на половині часу. Влучна мітка до неї — ще +100</p>
             )}
           </div>
         </div>
@@ -231,14 +231,14 @@ function Task({ task, g }: { task: WhereTask; g: WherePublic }) {
   if (task.kind === "photo") return <Photo src={serverUrl() + task.src} peep={g.twist === "peep"} />;
   if (task.kind === "note")
     return (
-      <div className="grid h-full place-items-center">
-        <div className="sticker relative flex aspect-[3/2] max-h-full w-full max-w-[52rem] -rotate-1 bg-[#fbf4e2] p-8 text-[#1d2b33]" data-testid="where-note">
+      <div className="grid h-full place-items-center [container-type:size]">
+        <div className="sticker relative flex aspect-[3/2] w-[min(97cqw,144cqh,52rem)] -rotate-1 bg-[#fbf4e2] p-7 text-[#1d2b33]" data-testid="where-note">
           <div className="flex flex-[1.7] flex-col justify-center pr-8">
-            <p className={`font-display leading-snug font-bold text-balance ${task.text.length > 105 ? "text-3xl" : "text-4xl"}`}>{task.text}</p>
+            <p className={`font-display leading-snug font-bold text-balance ${task.text.length > 105 ? "text-[min(1.9rem,6cqh)]" : "text-[min(2.3rem,7.4cqh)]"}`}>{task.text}</p>
           </div>
           <div className="flex flex-1 flex-col justify-between border-l-[3px] border-[#c9b98f] pl-8">
             <Stamp n={g.round} />
-            <div className="flex flex-col gap-7 pb-2">
+            <div className="flex flex-col gap-[5cqh] pb-1">
               <span className="border-b-[3px] border-[#c9b98f] text-xl font-bold">Кому: вам</span>
               <span className="border-b-[3px] border-[#c9b98f] text-xl font-bold">Звідки: ?</span>
               <span className="border-b-[3px] border-[#c9b98f]">&nbsp;</span>
@@ -257,7 +257,7 @@ function Task({ task, g }: { task: WhereTask; g: WherePublic }) {
 }
 
 const Stamp = ({ n }: { n: number }) => (
-  <svg viewBox="0 0 120 140" className="w-32 rotate-3 self-end" aria-hidden>
+  <svg viewBox="0 0 120 140" className="w-[min(8rem,24cqh)] rotate-3 self-end" aria-hidden>
     <path d="M6 6H114V134H6Z" fill="#fff" stroke="#1d2b33" strokeWidth={5} strokeDasharray="9 6" />
     <rect x="17" y="17" width="86" height="106" fill={["#e5484d", "#2f7fa8", "#3c9a63", "#e0922f"][n % 4]} />
     <path d="M60 104C40 78 34 70 34 57a26 26 0 0 1 52 0c0 13-6 21-26 47Z" fill="#fff" />
@@ -293,7 +293,7 @@ function Photo({ src, peep }: { src: string; peep: boolean }) {
         data-testid="where-photo"
       >
         <div ref={hole} className="absolute inset-0" style={peep ? { clipPath: "circle(11% at 50% 50%)" } : undefined}>
-          <img src={src} alt="" className="h-full w-full object-cover" onLoad={(e) => setRatio(Math.max(0.5, Math.min(2.6, e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)))} />
+          <img src={src} alt="" className="h-full w-full object-cover" onLoad={(e) => setRatio(Math.max(0.5, Math.min(6, e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)))} />
         </div>
       </div>
     </div>
@@ -310,7 +310,10 @@ const bounce = (t: number) => {
 const lerpCam = (a: Cam, b: Cam, t: number): Cam => {
   let dx = b.x - a.x;
   dx -= Math.round(dx);
-  return { x: a.x + dx * t, y: a.y + (b.y - a.y) * t, k: a.k * (b.k / a.k) ** t };
+  const k = a.k * (b.k / a.k) ** t;
+  // Центр їде в лад із наближенням: усе, що видно на початку й наприкінці, не випадає з кадру посередині
+  const m = Math.abs(b.k / a.k - 1) < 0.02 ? t : (1 / k - 1 / a.k) / (1 / b.k - 1 / a.k);
+  return { x: a.x + dx * m, y: a.y + (b.y - a.y) * m, k };
 };
 
 function Reveal({ g, byId, truth }: { g: WherePublic; byId: Map<string, PlayerView>; truth: boolean }) {
@@ -398,9 +401,10 @@ function Reveal({ g, byId, truth }: { g: WherePublic; byId: Map<string, PlayerVi
       <div className="flex w-[25rem] shrink-0 flex-col gap-3">
         {truth ? (
           <motion.div {...phaseIn} className="sticker overflow-hidden bg-cream text-ink" data-testid="where-answer">
-            {g.task?.kind === "photo" && <img src={serverUrl() + g.task.src} alt="" className="h-32 w-full border-b-4 border-ink object-cover" />}
+            {g.task?.kind === "photo" && lines(r) < 6 && <img src={serverUrl() + g.task.src} alt="" className="h-[min(8rem,14vh)] w-full border-b-4 border-ink object-cover" />}
             <div className="px-4 py-3">
               <div className="font-display text-2xl leading-tight font-black text-balance">{r.name}</div>
+              {r.place && <div className="mt-0.5 text-lg leading-tight font-bold">{r.place}</div>}
               {r.fact && <p className="mt-1.5 text-base leading-snug font-bold">{r.fact}</p>}
               {r.credit && <p className="mt-1.5 truncate text-xs font-bold opacity-60">{r.credit}</p>}
             </div>
@@ -417,12 +421,12 @@ function Reveal({ g, byId, truth }: { g: WherePublic; byId: Map<string, PlayerVi
   );
 }
 
-function Row({ p, children, points, top }: { p: PlayerView | undefined; children: ReactNode; points: number | null; top?: boolean }) {
+function Row({ p, children, points, top, tight }: { p: PlayerView | undefined; children: ReactNode; points: number | null; top?: boolean; tight?: boolean }) {
   return (
-    <div className={`sticker-sm flex items-center gap-2.5 py-1 pr-3 pl-1.5 ${top ? "bg-sun text-ink" : "bg-night-2"}`}>
-      <Avatar avatar={p?.avatar ?? 0} size={36} />
-      <div className="min-w-0 flex-1 leading-tight">
-        <div className="font-display truncate text-base font-black">{p?.name}</div>
+    <div className={`sticker-sm flex items-center gap-2.5 pr-3 pl-1.5 ${tight ? "py-px" : "py-1"} ${top ? "bg-sun text-ink" : "bg-night-2"}`}>
+      <Avatar avatar={p?.avatar ?? 0} size={tight ? 28 : 36} />
+      <div className={`min-w-0 flex-1 ${tight ? "leading-[1.1]" : "leading-tight"}`}>
+        <div className={`font-display truncate font-black ${tight ? "text-sm" : "text-base"}`}>{p?.name}</div>
         <div className="truncate text-sm font-bold opacity-80">{children}</div>
       </div>
       {points !== null && (
@@ -435,21 +439,25 @@ function Row({ p, children, points, top }: { p: PlayerView | undefined; children
   );
 }
 
+/** Скільки рядків у таблиці раунду: від цього залежить, чи стискати її */
+const lines = (r: NonNullable<WherePublic["reveal"]>) => r.marks.length + (r.guide ? 1 : 0) + (r.author ? 1 : 0) + (r.absent.length ? 1 : 0);
+
 function Board({ g, byId, shown, truth }: { g: WherePublic; byId: Map<string, PlayerView>; shown: number; truth: boolean }) {
   const r = g.reveal!;
   // До відповіді кілометрів не видно — лише куди кого занесло
+  const tight = lines(r) > 5;
   const rows = truth ? r.marks : r.marks.slice(r.marks.length - shown);
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden" data-testid="where-board">
       {rows.map((m, i) => (
-        <Row key={m.id} p={byId.get(m.id)} points={truth ? m.points : null} top={truth && i === 0}>
+        <Row key={m.id} p={byId.get(m.id)} points={truth ? m.points : null} top={truth && i === 0} tight={tight}>
           {truth
             ? [
                 m.km === 0 ? "просто в ціль" : whereDistance(m.km),
-                m.bull && m.km > 0 && "яблучко",
-                m.early && "без підказки",
                 m.dare === "win" && "ва-банк ×2",
                 m.dare === "lose" && "ва-банк згорів",
+                m.bull && m.km > 0 && "яблучко",
+                m.early && "без підказки",
               ]
                 .filter(Boolean)
                 .join(" · ")
@@ -457,12 +465,12 @@ function Board({ g, byId, shown, truth }: { g: WherePublic; byId: Map<string, Pl
         </Row>
       ))}
       {truth && r.guide && (
-        <Row p={byId.get(r.guide.id)} points={r.guide.points}>
+        <Row p={byId.get(r.guide.id)} points={r.guide.points} tight={tight}>
           🧳 гід · {r.guide.fooled.length ? `заблукало: ${r.guide.fooled.length}` : r.guide.points ? "показує чесно" : r.guide.at ? "ніхто не повірив" : "мовчить"}
         </Row>
       )}
       {truth && r.author && (
-        <Row p={byId.get(r.author.id)} points={r.author.points}>
+        <Row p={byId.get(r.author.id)} points={r.author.points} tight={tight}>
           📸 {r.author.points ? "автор фото" : "фото, якого не впізнав ніхто"}
         </Row>
       )}

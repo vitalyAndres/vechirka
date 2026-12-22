@@ -31,6 +31,8 @@ export const WHERE = {
   dareLoss: 300,
   /** Гід: за кожного, чия мітка ближча до брехні, ніж до правди */
   fooled: 300,
+  /** …але не більше: інакше у великій компанії брехня вигідніша за географію */
+  fooledMax: 1200,
   /** «Своє місто»: автор фото — коли хтось упізнав; і ще за кожного, хто ні */
   author: 300,
   authorMiss: 200,
@@ -66,6 +68,8 @@ export type WhereTask =
 export interface WhereReveal {
   at: LatLon;
   name: string;
+  /** Країна чи область, коли з назви не видно */
+  place: string;
   fact: string;
   /** Автор і ліцензія фото */
   credit: string;
@@ -238,10 +242,10 @@ export const unmercLat = (y: number) => (2 * Math.atan(Math.exp((0.5 - y) * 2 * 
 
 /** «740 м», «12,4 км», «8 412 км» */
 export function whereDistance(km: number): string {
-  if (km < 0.01) return "0 м";
-  if (km < 1) return `${Math.round((km * 1000) / 10) * 10} м`;
-  if (km < 20) return `${(Math.round(km * 10) / 10).toLocaleString("uk")} км`;
-  return `${Math.round(km).toLocaleString("uk")} км`;
+  if (km < 0.01) return "0\u00a0м";
+  if (km < 1) return `${Math.round((km * 1000) / 10) * 10}\u00a0м`;
+  if (km < 20) return `${(Math.round(km * 10) / 10).toLocaleString("uk")}\u00a0км`;
+  return `${Math.round(km).toLocaleString("uk")}\u00a0км`;
 }
 
 /** Розкриття на ТВ: коли падає кожна мітка (від найдальшої), коли з'являється відповідь і скільки все триває, мс */

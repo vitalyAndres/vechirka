@@ -133,7 +133,7 @@ const tile = (x, y) => `<svg xmlns="http://www.w3.org/2000/svg" width="256" heig
     if (round < 3) await phones[0].screenshot({ path: `${S}/where-${round}-p0-end.png` });
     const over = await host.evaluate(() => [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth]);
     if (over[0] > 1 || over[1] > 1) errors.push(`раунд ${round}: ТВ прокручується на ${over}`);
-    console.log(round, (await host.locator('[data-testid=where-answer] .font-display').innerText()).slice(0, 60));
+    console.log(round, (await host.locator('[data-testid=where-answer]').innerText()).replace(/\n/g, ' / ').slice(0, 120));
     await host.waitForSelector('[data-testid=where-reveal]', { state: 'detached', timeout: 60000 });
   }
   if (round >= 8 || MODE === 'city') {

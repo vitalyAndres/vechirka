@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { WHERE, whereSpec, type ItemStatus, type ItemView, type LatLon, type WherePhotoData } from "@vechirka/shared";
 import { PickPhoto, PinPicker } from "../games/where/PhotoPin";
 import { adminApi } from "./api";
@@ -13,6 +13,9 @@ export function WherePhotoEditor({ item, onSave, onClose }: { item: ItemView | n
   const [at, setAt] = useState<LatLon | null>(d ? [d.lat, d.lon] : null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Поле виправили — стара помилка більше не потрібна
+  useEffect(() => setError(null), [photo, name, note, at]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();

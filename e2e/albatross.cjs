@@ -10,7 +10,7 @@ const TITLES = {
   sea: 'Морський бій', quiz: 'Бліц-квіз', words: 'Перегони слів', pinball: 'Пінбол', hooks: 'Руки-гаки',
   bluff: 'Вигадай!', duel: 'Хто смішніше?', hockey: 'Аерохокей', chapaev: 'Чапаєв', alias: 'Австралійський еліас',
   closer: 'Ближче до правди', wisdom: 'Цитати мудрєців', golf: 'Міні-гольф', rap: 'Енімем', emoji: 'Емодзі-кіно',
-  manual: 'Абсурдна інструкція', claw: 'Кран-машина', night: 'До перших півнів', powerpointer: 'Паверпоінтер', telephone: 'Зіпсований телефон', tanks: 'Танчики', ice: 'Останній на льодині',
+  manual: 'Абсурдна інструкція', claw: 'Кран-машина', night: 'До перших півнів', powerpointer: 'Паверпоінтер', telephone: 'Зіпсований телефон', tanks: 'Танчики', ice: 'Останній на льодині', where: 'Де це?',
 };
 const COUNT = Number(process.env.COUNT ?? 2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -92,6 +92,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         await p.mouse.down();
         await p.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.4, { steps: 5 });
         await p.mouse.up();
+      }
+      // «Де це?»: поставити мітку, але не фіксувати
+      if (GAME === 'where') {
+        const b = await p.locator('[data-testid=where-map] canvas').boundingBox({ timeout: 200 }).catch(() => null);
+        if (b && !p.__pinned) await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+        p.__pinned = !!b;
       }
       // «Ближче до правди»: набрати й надіслати число
       if (GAME === 'closer' && (await p.locator('[data-testid=keypad]').count().catch(() => 0))) {

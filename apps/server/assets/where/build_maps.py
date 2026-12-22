@@ -57,7 +57,7 @@ world = {"q": 100, "areas": [{"id": i, "n": n, "c": c, "r": rings(g, 100, 0.02, 
          "lakes": [r for g in lakes for r in rings(g, 100, 0.03)], "rivers": []}
 
 # ---------- Україна з областями ----------
-B = box(19, 43, 43, 54.5)
+B = box(12, 37, 51, 60)
 regions, around = {}, {}
 for f in load("ne_10m_admin_1_states_provinces"):
     p, g = f["properties"], shape(f["geometry"]).buffer(0)
@@ -77,7 +77,7 @@ for n, gs in regions.items():
     u["areas"].append({"id": n, "n": n, "c": "", "r": rings(unary_union([g.buffer(0.004) for g in gs]).buffer(-0.004), 500, 0.006, 0.001)})
 for a3, gs in around.items():
     g = unary_union([x.buffer(0.004) for x in gs]).buffer(-0.004).intersection(B)
-    u["areas"].append({"id": a3, "n": W[a3][1] if a3 in W else a3, "c": "сусід", "r": rings(g, 500, 0.012, 0.004)})
+    u["areas"].append({"id": a3, "n": W[a3][1] if a3 in W else a3, "c": "сусід", "r": rings(g, 500, 0.03, 0.02)})
 RIVERS = {"Dnieper": 1, "Dnipro": 1, "Dniester": 0, "Southern Bug": 0, "Desna": 0, "Pripyat": 0, "Donets": 0, "Danube": 1, "Tisza": 0, "Siret": 0, "Prut": 0, "Seym": 0, "Don": 1, "Vistula": 1}
 land = unary_union([g for gs in [*regions.values(), *around.values()] for g in gs]).buffer(0.01)
 for f in load("ne_10m_rivers_lake_centerlines"):
