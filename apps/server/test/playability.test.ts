@@ -3,14 +3,11 @@ process.env.DUEL_RULES = "two";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  AD_CLIENT_POINTS,
   BLUFF_SURE_FINE,
   DUEL_RULES,
   duelRule,
   MANUAL_GIFT_BONUS,
   TALE_ITEM_POINTS,
-  type AdPrivate,
-  type AdPublic,
   type BluffPrivate,
   type BluffPublic,
   type DuelPrivate,
@@ -64,7 +61,6 @@ import { WhoamiGame } from "../src/games/whoami/WhoamiGame.ts";
 import { PieGame } from "../src/games/pie/PieGame.ts";
 import { BluffGame, POINTS_FOOLED, POINTS_TRUTH } from "../src/games/bluff/BluffGame.ts";
 import { DuelGame } from "../src/games/duel/DuelGame.ts";
-import { AdGame } from "../src/games/ad/AdGame.ts";
 import { ManualGame } from "../src/games/manual/ManualGame.ts";
 import { TaleGame } from "../src/games/tale/TaleGame.ts";
 import { RapGame } from "../src/games/rap/RapGame.ts";
@@ -131,29 +127,6 @@ test("казка: хто не пише, підкидає річ; вплели �
   assert.ok(line.points >= TALE_ITEM_POINTS);
   f.until("scores");
   assert.ok(f.scores[giver] >= TALE_ITEM_POINTS);
-});
-
-test("реклама: у другому раунді продукти вигадують гравці й заробляють на голосах", () => {
-  const f = fakeContext<AdPublic, AdPrivate>(["А", "Б", "В"]);
-  const g = new AdGame(f.ctx);
-  g.start();
-  f.until("invent");
-  assert.equal(f.pub.round, 2);
-  g.onAction("p0", { type: "invent", product: "парасолька для риб" });
-  f.until("write");
-  const author = f.players.map((p) => p.id).find((id) => f.priv[id].brief!.client === "p0")!;
-  assert.equal(f.priv[author].brief!.product, "Парасолька для риб");
-  assert.notEqual(author, "p0");
-  for (const p of f.players) g.onAction(p.id, { type: "submit", slogan: "Бери!", fine: "", voice: "shop", music: "pop", mascot: "🦄" });
-  f.until("vote");
-  assert.ok(f.pub.ads.every((a) => a.client === null), "до результатів замовника не видно");
-  const voter = f.players.map((p) => p.id).find((id) => id !== author && id !== "p0")!;
-  g.onAction(voter, { type: "vote", index: f.priv[author].mine! });
-  f.until("result");
-  assert.equal(f.pub.results.find((r) => r.author === author)!.client, "p0");
-  const before = f.scores.p0 ?? 0;
-  f.until("scores");
-  assert.ok((f.scores.p0 ?? 0) - before >= AD_CLIENT_POINTS * 2);
 });
 
 test("вигадай: печатка «Певність» подвоює правду, а помилку віддає авторові брехні; лише дві на гру", () => {

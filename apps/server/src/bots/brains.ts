@@ -3,7 +3,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   seaArea,
-  AD_MASCOTS,
+  AD_ACTORS,
+  AD_PER_AD,
   AD_MUSIC,
   AD_VOICES,
   ALIAS_MODE_ORDER,
@@ -43,6 +44,7 @@ import {
   BOT_COMMENTS,
   BOT_DESCRIBE,
   BOT_FILLS,
+  BOT_EDITS,
   BOT_FINE,
   BOT_GUESSES,
   BOT_LIES,
@@ -270,24 +272,40 @@ export const BRAINS: Record<string, Brain> = {
     const { pub, priv } = v;
     if (!priv) return null;
     if (pub.phase === "invent" && priv.invention && !priv.invention.product && ready(v, 0.15, 0.5)) return { type: "invent", product: pick(v, priv.invention.ideas as string[]) };
-    if (pub.phase === "write" && priv.brief && !priv.draft && ready(v, 0.15, 0.4)) {
+    if ((pub.phase === "relay" || pub.phase === "write") && priv.brief && !priv.draft && ready(v, 0.15, 0.4)) {
       const product = String(priv.brief.product);
-      const slogan = pick(v, BOT_SLOGANS)!;
+      const line = pick(v, BOT_SLOGANS)!;
+      const ideas = priv.ideas as string[];
+      const own = line.startsWith("{p}") ? line.replace("{p}", product) : line.replace("{p}", lowerFirst(product));
+      const slogans = pub.phase === "relay" || pub.format === "finale" ? ideas : [];
       return {
         type: "submit",
-        slogan: slogan.startsWith("{p}") ? slogan.replace("{p}", product) : slogan.replace("{p}", lowerFirst(product)),
-        fine: pick(v, BOT_FINE),
+        problem: ideas[0],
+        slogan: slogans.length && v.rnd() < 0.7 ? pick(v, slogans) : own,
+        fine: pub.phase === "relay" && pub.step === 2 ? ideas[0] : pick(v, BOT_FINE),
         voice: pick(v, AD_VOICES)!.id,
         music: pick(v, AD_MUSIC)!.id,
-        mascot: pick(v, AD_MASCOTS),
+        actor: pick(v, AD_ACTORS)!.id,
+        genre: pick(v, priv.genres as string[]) ?? null,
       };
     }
-    if (pub.phase === "vote" && !pub.done.includes(v.me) && priv.myVotes.length < pub.votesEach && ready(v, 0.1, 0.35)) {
-      const ad = pick(
-        v,
-        (pub.ads as { index: number; auto: boolean }[]).filter((a) => !a.auto && a.index !== priv.mine && !priv.myVotes.includes(a.index)),
-      );
-      return ad && { type: "vote", index: ad.index };
+    if (pub.phase === "edit" && priv.edit && !priv.edit.sent && ready(v, 0.2, 0.6)) {
+      const words = priv.edit.words as string[];
+      const long = words.map((w, i) => ({ w, i })).filter((x) => x.w.replace(/[^\p{L}]/gu, "").length > 4);
+      const word = pick(v, long)?.i ?? null;
+      return { type: "edit", word, to: pick(v, BOT_EDITS)! };
+    }
+    const canPay = (i: number) => priv.wallet > 0 && (priv.spent[i] ?? 0) < AD_PER_AD && !(priv.closed as number[]).includes(i);
+    if (pub.phase === "show") {
+      // Щоразу кидаємо щось різне: 0–2 купюри, врозкид за часом ролика
+      const key = `pay-${pub.round}-${pub.showIndex}`;
+      if (v.mem[key] === undefined) v.mem[key] = v.rnd() < 0.35 ? 0 : 1 + Math.floor(v.rnd() * 2);
+      const n = priv.spent[pub.showIndex] ?? 0;
+      if (n < v.mem[key] && canPay(pub.showIndex) && ready(v, 0.45 + n * 0.12, 0.7 + n * 0.12)) return { type: "pay", index: pub.showIndex };
+    }
+    if (pub.phase === "sale" && !pub.done.includes(v.me) && ready(v, 0.1, 0.4)) {
+      const ad = pick(v, (pub.ads as { index: number }[]).filter((a) => canPay(a.index)));
+      return ad ? { type: "pay", index: ad.index } : { type: "leave" };
     }
     return null;
   },

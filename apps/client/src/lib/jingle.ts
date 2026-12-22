@@ -82,7 +82,7 @@ function ac() {
 }
 
 /** Програти джингл ролику за розкладом показу. Повертає «зупинити» */
-export function playJingle(music: AdMusicId, seedText: string, plan: AdShowPlan, syllables: number): () => void {
+export function playJingle(music: AdMusicId, seedText: string, plan: Pick<AdShowPlan, "speechAt" | "outroAt" | "end">, syllables: number): () => void {
   // Для перевірок у браузері: які джингли звучали
   const w = window as unknown as { __jingles?: { music: AdMusicId; syllables: number }[] };
   (w.__jingles ??= []).push({ music, syllables });
