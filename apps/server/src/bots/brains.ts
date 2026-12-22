@@ -160,6 +160,37 @@ function doodle(v: BotView) {
 
 // ---------- Мізки ----------
 
+/** «Пиріг із сюрпризом»: їдок зважує ризик і вирішує, грати карту чи кусати */
+function pieEater(v: BotView): unknown {
+  const { pub, priv } = v;
+  const can = (c: string) => (priv.playable as string[]).includes(c);
+  const has = (c: string) => (priv.hand as string[]).includes(c);
+  const play = (c: string) => ({ type: "play", card: c });
+  const next = priv.known[0] as string | undefined;
+  const risk = next ? (next === "cracker" ? 1 : 0) : pub.crackers / Math.max(1, pub.left);
+  const steal = () => {
+    const rich = others(v)
+      .filter((p) => !pub.out.includes(p.id) && (pub.hands[p.id] ?? 0) > 0)
+      .sort((a, b) => pub.hands[b.id] - pub.hands[a.id] || v.rnd() - 0.5)[0];
+    return rich ? { type: "play", card: "steal", target: rich.id } : null;
+  };
+  const eat = { type: "eat" };
+  if (risk === 0) return eat;
+  // Без вогнегасника страшно вже від 15%, з ним — хіба що петарда точно наступна
+  const scared = risk > (has("ext") ? 0.45 : 0.15);
+  if (scared && !next && can("peek")) return play("peek");
+  if (scared) {
+    const outs = shuffleIds(v, ["pass", "shuffle", "spoon"].filter(can));
+    if (outs.length) return play(outs[0]);
+    if (can("steal")) return steal() ?? eat;
+  }
+  if (can("pepper") && v.rnd() < 0.35) return play("pepper");
+  if (can("steal") && v.rnd() < 0.3) return steal() ?? eat;
+  return eat;
+}
+
+const shuffleIds = (v: BotView, a: string[]) => a.map((x) => [v.rnd(), x] as const).sort((p, q) => p[0] - q[0]).map(([, x]) => x);
+
 export const BRAINS: Record<string, Brain> = {
   bluff(v) {
     const { pub, priv } = v;
@@ -233,6 +264,33 @@ export const BRAINS: Record<string, Brain> = {
       return { type: "judge", ok };
     }
     if (pub.phase === "ask" && priv.role === "guesser" && ready(v, 0.06, 0.22)) return whoGuesser(v);
+    return null;
+  },
+
+  pie(v) {
+    const { pub, priv } = v;
+    if (!priv) return null;
+    if (priv.ghost) {
+      if (priv.canBoo && once(v, `boo-${pub.round}-${pub.bite?.n ?? 0}`) && v.rnd() < 0.08) return { type: "boo" };
+      if (pub.phase === "turn" && !priv.bet && ready(v, 0.05, 0.2)) return { type: "bet", bet: pub.crackers / Math.max(1, pub.left) > 0.25 ? "boom" : "safe" };
+      return null;
+    }
+    if (pub.phase === "react" && priv.canNope) {
+      if (!ready(v, 0.25, 0.7) || !once(v, `nope-${pub.timer?.endsAt}`)) return null;
+      const p = pub.play;
+      const mine = p.by === v.me;
+      const cancelled = p.nopes.length % 2 === 1;
+      // Свою скасовану карту рятуємо; чужу б'ємо, якщо вона проти нас
+      const want = mine ? (cancelled ? 0.5 : 0) : cancelled ? 0.05 : p.target === v.me ? 0.65 : 0.08;
+      return v.rnd() < want ? { type: "nope" } : null;
+    }
+    if (pub.phase === "defuse" && priv.hideMax != null && ready(v, 0.15, 0.4)) {
+      // Ще їсти самому — ховаємо глибше; інакше часто підкладаємо найближчим сусідам
+      const near = pub.eatsLeft > 1 ? 0 : 0.5;
+      const pos = v.rnd() < near ? Math.floor(v.rnd() * 3) : Math.floor(v.rnd() * (priv.hideMax + 1));
+      return { type: "hide", pos: Math.max(pub.eatsLeft > 1 ? 2 : 0, pos) };
+    }
+    if (pub.phase === "turn" && priv.canEat && ready(v, 0.08, 0.3)) return pieEater(v);
     return null;
   },
 

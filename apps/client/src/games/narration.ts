@@ -25,6 +25,7 @@ import {
   type TalePublic,
   type WhoamiPublic,
   WHO_VERDICT_TEXT,
+  type PiePublic,
   type AdPublic,
   type PPPublic,
   type TelPublic,
@@ -1092,6 +1093,121 @@ export function whoamiLine(g: WhoamiPublic, byId: Names): Line | null {
       return { key: "scores", text: "Усі побували в кріслі. Рахунок!" };
     case "final":
       return { key: "final", text: "Тепер ви знаєте, хто ви. Хоча б на цей вечір." };
+    default:
+      return null;
+  }
+}
+
+// ---------- «Пиріг із сюрпризом» ----------
+
+/** «1 шматок», «3 шматки», «7 шматків» */
+export function slicesWord(n: number) {
+  return `${n} ${agree(n, "шматок", "шматки", "шматків", "шматка")}`;
+}
+/** «1 петарда», «3 петарди», «7 петард» */
+export function crackersWord(n: number) {
+  return `${n} ${agree(n, "петарда", "петарди", "петард", "петарди")}`;
+}
+
+const PIE_TURN_RISKY = [
+  "{n}, пиріг цокає. Чи це серце?",
+  "{n}, смачного. Можливо, востаннє.",
+  "{n}, шанси погані, апетит чудовий.",
+  "{n}, відкушуй. Ми відійдемо на два метри.",
+  "{n}, у цьому пирозі петард більше, ніж здорового глузду за столом.",
+];
+const PIE_BOOM = [
+  "Бабах! {n} тепер на стелі.",
+  "Бах! {n} вибуває. Десерт переміг.",
+  "Вибух! Від кухаря лишився ковпак, від репутації — нічого. {n} вибуває.",
+  "Бабах! {n}, це був не ізюм.",
+  "Бах! {n} тепер привид. Зате без калорій.",
+  "Вибух! {n}, стоматолог уже в дорозі.",
+  "Бабах! {n} зустрічає десерт обличчям. Десерт сильніший.",
+  "Бах! Кухню доведеться білити наново. Рахунок отримує {n}.",
+];
+const PIE_FIRST = [
+  "Перша жертва пирога! {n}, це навіть не рекорд, це діагноз.",
+  "Бабах! {n} вибуває раніше за всіх. Привиди кухні вітають.",
+  "Бах! {n}, вечеря тривала менше, ніж реклама.",
+];
+const PIE_DEFUSE = [
+  "Петарда! Але вогнегасник напоготові. {n}, ховай її назад. І не посміхайся так.",
+  "Пш-ш-ш! {n} у піні, зате з бровами. Куди ховаємо петарду?",
+  "Петарда не бахнула. {n}, підклади її комусь, кого любиш.",
+  "Врятувала піна, а не розум. {n}, ховай петарду.",
+];
+const PIE_PASS = [
+  "{n} передає тарілку. {t}, приємного апетиту за двох.",
+  "Боягузтво, загорнуте в чемність. {t}, їж за двох.",
+  "{n} раптом на дієті. {t}, твоя черга страждати.",
+];
+const PIE_STEAL = ["{n} цупить карту. {t}, перевір кишені.", "Крадіжка за столом! {t}, мінус карта, плюс образа.", "{n} має довгі руки. {t} має на карту менше."];
+const PIE_SHUFFLE = ["Пиріг крутиться! Тепер ніхто нічого не знає. Як завжди.", "Перемішано. Усі таємниці — в крихти.", "{n} крутить пиріг. План був хитрий, поки він був."];
+const PIE_PEEK = ["{n} підглядає в пиріг. Дивіться на обличчя, воно все скаже.", "{n} знає, що далі. Питання — чи скаже правду.", "{n} підглядає. Негарно, але корисно."];
+const PIE_PEPPER = ["Перчинка! {t}, рот горить, карти забудь.", "{t}, це не чай, це перець. Свій хід — без карт."];
+const PIE_SPOON = ["{n} лізе ложкою з іншого боку. Наче там безпечніше.", "Ложка! {n} їсть пиріг з кінця. Манери лишилися вдома."];
+const PIE_NOPE = ["Відмовка! Не сьогодні.", "Відмовка! {n}, план гарний, але ні.", "Скасовано! {n} робить вигляд, що так і треба."];
+const PIE_UNNOPE = ["Відмовка на відмовку! Карта все-таки діє.", "Скасування скасовано. Юристи аплодують."];
+const PIE_CHERRY = ["Вишенька! Плюс сто п'ятдесят.", "Вишенька! Комусь сьогодні щастить без жодних заслуг."];
+const PIE_HUNGRY = ["{n}, тобі їсти кілька шматків поспіль. Друзі, які ж добрі друзі.", "{n}, тарілка повна. Дякуй сусідам."];
+
+/** Як pick, але двічі поспіль того самого не скаже: у цій грі події часто повторюються */
+const lastSaid = new Map<string[], string>();
+function fresh(lines: string[]) {
+  const line = pick(lines.filter((l) => l !== lastSaid.get(lines)));
+  lastSaid.set(lines, line);
+  return line;
+}
+
+const fill = (line: string, n: string, t = "") => line.replaceAll("{n}", n).replaceAll("{t}", t);
+
+export function pieLine(g: PiePublic, byId: Names): Line | null {
+  const who = name(byId, g.current);
+  const b = g.bite;
+  const risk = g.crackers / Math.max(1, g.left);
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: "Пиріг із сюрпризом! По черзі відкушуємо шматок. У пирозі запечені петарди: попалася без вогнегасника — вибуваєш. Карти на телефоні допоможуть схитрувати. Останній за столом перемагає.",
+      };
+    case "deal":
+      return {
+        key: `deal-${g.round}`,
+        text: g.round > 1 ? `Другий пиріг! Привиди повертаються за стіл. ${crackersWord(g.crackers)} на ${slicesWord(g.left)}.` : `Пиріг на столі: ${slicesWord(g.left)}, з них ${crackersWord(g.crackers)}. Починає ${who}.`,
+      };
+    case "turn": {
+      const last = g.log[g.log.length - 1];
+      if (last?.type === "boo") return { key: `boo-${g.round}-${last.by}`, text: `Бу! Привид ${name(byId, last.by)} лякає. ${who}, у тебе п'ять секунд!` };
+      const key = `turn-${g.round}-${b?.n ?? 0}-${g.current}-${g.left}-${g.out.length}`;
+      if (g.eatsLeft > 1 && last?.type === "card" && last.card === "pass") return { key, text: fill(fresh(PIE_HUNGRY), who) };
+      if (last?.type === "card" && last.by === g.current) return null;
+      // Лякаємо через раз: про високий ризик і так видно з екрана
+      if (risk >= 0.3 && Math.random() < 0.5) return { key, text: fill(fresh(PIE_TURN_RISKY), who) };
+      return { key, text: pick([`${who}, твій шматок.`, `Їсть ${who}.`, `${who}, смачного.`]) };
+    }
+    case "act": {
+      const p = g.play;
+      if (!p) return null;
+      const n = name(byId, p.by);
+      const t = name(byId, p.target);
+      const key = `act-${g.round}-${p.by}-${p.card}-${g.timer?.endsAt}`;
+      if (p.nopes.length % 2) return { key, text: fill(fresh(PIE_NOPE), n) };
+      if (p.nopes.length) return { key, text: fresh(PIE_UNNOPE) };
+      const lines = { pass: PIE_PASS, steal: PIE_STEAL, shuffle: PIE_SHUFFLE, peek: PIE_PEEK, pepper: PIE_PEPPER, spoon: PIE_SPOON, nope: null, ext: null }[p.card];
+      return lines && { key, text: fill(fresh(lines), n, t) };
+    }
+    case "slice":
+      return b?.what === "cherry" ? { key: `cherry-${b.n}`, text: fresh(PIE_CHERRY) } : null;
+    case "defuse":
+      return b && { key: `defuse-${b.n}`, text: fill(fresh(PIE_DEFUSE), name(byId, b.by)) };
+    case "boom":
+      return b && { key: `boom-${b.n}`, text: fill(fresh(g.out.length === 1 && g.order.length > 2 ? PIE_FIRST : PIE_BOOM), name(byId, b.by)) };
+    case "roundEnd":
+      return { key: `round-end-${g.round}`, text: g.winner ? `За столом лишається ${name(byId, g.winner)}! Пиріг переможено.` : "Пиріг скінчився раніше за гравців. Нічия, і всі ситі." };
+    case "final":
+      return { key: "final", text: "Кухня в руїнах, але було смачно." };
     default:
       return null;
   }

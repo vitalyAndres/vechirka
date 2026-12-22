@@ -47,6 +47,8 @@ import { AdHost } from "./ad/AdHost";
 import { AdPlayer } from "./ad/AdPlayer";
 import { WhoamiHost } from "./whoami/WhoamiHost";
 import { WhoamiPlayer } from "./whoami/WhoamiPlayer";
+import { PieHost } from "./pie/PieHost";
+import { PiePlayer } from "./pie/PiePlayer";
 
 export const GAME_VIEWS: Record<string, GameViews> = {
   bluff: { Host: BluffHost, Player: BluffPlayer },
@@ -73,4 +75,5 @@ export const GAME_VIEWS: Record<string, GameViews> = {
   tale: { Host: TaleHost, Player: TalePlayer },
   ad: { Host: AdHost, Player: AdPlayer },
   whoami: { Host: WhoamiHost, Player: WhoamiPlayer },
+  pie: { Host: PieHost, Player: PiePlayer },
 };

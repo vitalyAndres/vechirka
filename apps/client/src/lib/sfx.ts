@@ -166,6 +166,11 @@ export const sfx = {
     noise(0.35, 0.25, 0.04, 900);
     tone({ freq: 120, to: 40, dur: 0.5, type: "sawtooth", vol: 0.15 });
   },
+  /** Вогнегасник: шипить піна */
+  hiss: () => {
+    noise(1.1, 0.3, 0, 4200);
+    noise(0.5, 0.15, 0.05, 2200);
+  },
   /** Щит вберіг */
   shieldHit: () => {
     tone({ freq: 1320, to: 660, dur: 0.25, type: "sine", vol: 0.15 });
