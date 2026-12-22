@@ -43,6 +43,7 @@ const GAME_MOOD: Record<string, Mood> = {
   claw: "arcade",
   where: "lounge",
   eye: "neon",
+  blurry: "lounge",
   golem: "lounge",
 };
 

@@ -702,6 +702,37 @@ export const COVERS: Record<string, CoverArt> = {
       </O>
     ),
   },
+  // Сліпошарий еліас — окуляри: крізь одне скельце кавун, крізь друге самі квадрати
+  blurry: {
+    bg: "#1f8a86",
+    bg2: "#27a09b",
+    deep: "#0c3032",
+    pattern: "plain",
+    art: (
+      <O>
+        <g transform="translate(56 22) scale(.86)">
+        <path d="M22 118C6 96 14 66 40 60M378 118c16-22 8-52-18-58" fill="none" strokeWidth={16} />
+        <g className="cv-float">
+          <path d="M182 168c10-16 26-16 36 0" fill="none" strokeWidth={18} />
+          <circle cx="108" cy="172" r="82" fill="#fff7df" strokeWidth={16} />
+          <path d="M48 164a60 60 0 0 0 120 0z" fill="#2f9e4f" />
+          <path d="M60 164a48 48 0 0 0 96 0z" fill="#ff5b5b" strokeWidth={6} />
+          <path d="M84 178l4 10M108 182v11M132 178l-4 10" strokeWidth={7} />
+          <circle cx="292" cy="172" r="82" fill="#fff7df" strokeWidth={16} />
+          <g strokeWidth={0}>
+            <path d="M232 144h30v30h-30zM322 144h30v30h-30z" fill="#bfe3c4" />
+            <path d="M262 144h60v30h-60z" fill="#ff8f86" />
+            <path d="M240 174h22v30h-22zM322 174h22v30h-22z" fill="#2f9e4f" />
+            <path d="M262 174h30v30h-30z" fill="#ff5b5b" />
+            <path d="M292 174h30v30h-30z" fill="#e24848" />
+            <path d="M262 204h60v26h-60z" fill="#57b56d" />
+          </g>
+          <path d="M66 128q18-24 44-26M250 128q18-24 44-26" fill="none" stroke="#fff" strokeWidth={9} />
+        </g>
+        </g>
+      </O>
+    ),
+  },
   // Хто це зліпив? — потвора з трьох різних аркушів, зшита нитками
   golem: {
     bg: "#7a4fb0",

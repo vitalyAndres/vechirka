@@ -5,6 +5,8 @@
  */
 import {
   WHERE_TWISTS,
+  BLURRY_TWISTS,
+  type BlurryPublic,
   EYE_TWISTS,
   TEL_CHALLENGES,
   type WherePublic,
@@ -1535,6 +1537,63 @@ export function whereLine(g: WherePublic, byId: Names, truth: boolean): Line | n
       return { key: `where-scores-${g.round}`, text: pick(["Проміжна посадка. Дивимось на рахунок.", "Рахунок. Дехто тут явно без паспорта."]) };
     case "final":
       return { key: "final", text: "Приземлились! Аплодисменти пілоту, співчуття географам." };
+    default:
+      return null;
+  }
+}
+
+// ---------- Сліпошарий еліас ----------
+
+const BLURRY_ASK: Record<string, string[]> = {
+  thing: ["Що це за річ?", "Річ. Не «оте», а назва.", "Предмет. Такий лежить у когось удома."],
+  animal: ["Хто це?", "Хтось живий. І воно на вас дивиться.", "Істота. Можливо, родич когось із присутніх."],
+  food: ["Щось їстівне. Мабуть.", "Їжа. Не лижіть екран.", "Це їдять. Питання — що."],
+  place: ["Місце на планеті. Яке?", "Туди возять туристів. Куди?"],
+  art: ["Шедевр. Який саме?", "Мистецтво. Зараз хтось скаже «Мона Ліза» навмання.", "Картина. Музейна тиша, будь ласка."],
+  logo: ["Чий це знак?", "Логотип. Ви за це колись платили."],
+  scene: ["Що тут коїться?", "Сцена з життя. Не питайте, з чийого.", "Очам не вірте. Але опишіть."],
+  photo: ["Кадр від когось із вас.", "Це знімали просто тут. Уже страшно."],
+};
+const BLURRY_FAST = ["{n} бачить крізь стіни. Перевірте, чи замкнено ванну.", "{n} — і це майже наосліп! Окуліст плаче від щастя.", "{n} упізнає пляму з першого погляду. Багатий досвід плям."];
+const BLURRY_OK = ["{n} — перше місце в кадрі.", "{n} встигає раніше за всіх. Решта протирає окуляри.", "Є! {n} забирає кадр."];
+const BLURRY_LATE = ["{n} чекає, доки все стане видно, і тоді вгадує. Стратегія.", "{n} впізнає це останньої миті. Краще пізно, ніж як решта."];
+const BLURRY_MISS = ["А {n} бачить тут «{t}». Запишіться до лікаря.", "«{t}» — це версія, яку дає {n}. Ми збережемо її для суду.", "{n} каже «{t}». Моргніть двічі, якщо вам потрібна допомога."];
+const BLURRY_NONE = ["Ніхто. Стільки очей, а толку — як від дверного вічка.", "Жодної правильної відповіді. Кіт сусідів упізнав, а ви ні.", "Ніхто не впізнав. А воно ж майже махало вам рукою."];
+
+export function blurryLine(g: BlurryPublic, byId: Names): Line | null {
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text:
+          g.mode === "photos"
+            ? "Сліпошарий еліас, домашній випуск! Фотографуєте щось навколо, а решта вгадує це крізь туман."
+            : pick(["Сліпошарий еліас! Кадр проявляється поволі. Хто впізнав — тисне «Знаю». Схибив — сидить до наступного.", "Сліпошарий еліас! Перевіримо зір, пам'ять і самовпевненість. Що раніше впізнали, то більше балів."]),
+      };
+    case "collect":
+      return { key: "collect", text: "Телефони в руки. Знайдіть щось впізнаване й зніміть зблизька. Шкарпетки теж рахуються." };
+    case "card": {
+      const t = g.twist && BLURRY_TWISTS[g.twist];
+      if (t) return { key: `blurry-card-${g.round}`, text: `${t.title}! ${t.text}.` };
+      if (g.final) return { key: `blurry-card-${g.round}`, text: "Останній кадр. Усі бали подвійні, усі виправдання — теж." };
+      return { key: `blurry-card-${g.round}`, text: fresh(BLURRY_ASK[g.kind ?? "thing"]) };
+    }
+    case "show":
+      return g.hint ? { key: `blurry-hint-${g.round}`, text: `Підказую. ${g.hint}. Чесно-чесно.` } : null;
+    case "reveal": {
+      const r = g.reveal;
+      if (!r) return null;
+      const key = `blurry-end-${g.round}`;
+      const what = `${r.answer.replace(/[«»]/g, "")}!`;
+      const best = r.rows.find((x) => x.right);
+      const miss = r.rows.filter((x) => !x.right && x.text);
+      const bad = miss.length ? miss[Math.floor(Math.random() * miss.length)] : null;
+      const top = best ? fresh(best.p < 0.35 ? BLURRY_FAST : best.p < 0.8 ? BLURRY_OK : BLURRY_LATE).replaceAll("{n}", name(byId, best.id)) : fresh(BLURRY_NONE);
+      const tail = r.lied ? "А підказку я вигадав. Перепрошую. Ні." : bad ? fresh(BLURRY_MISS).replaceAll("{n}", name(byId, bad.id)).replaceAll("{t}", bad.text) : "";
+      return { key, text: `${what} ${top} ${tail}`.trim() };
+    }
+    case "final":
+      return { key: "final", text: "Можна кліпати. Дивимось, у кого око алмаз, а в кого — скельце від пляшки." };
     default:
       return null;
   }

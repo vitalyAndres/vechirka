@@ -1,0 +1,3673 @@
+[
+{
+"id": "accordion",
+"kind": "thing",
+"answer": "Акордеон",
+"accept": [
+"баян",
+"гармонь",
+"гармошка",
+"акордіон"
+],
+"w": 900,
+"h": 666,
+"credit": "Фото: Peter Shanks · CC BY 2.0"
+},
+{
+"id": "aircraft",
+"kind": "thing",
+"answer": "Дирижабль",
+"accept": [
+"цепелін",
+"аеростат"
+],
+"w": 900,
+"h": 593,
+"credit": "Фото: Cindy Funk · CC BY 2.0"
+},
+{
+"id": "alarm-clock",
+"kind": "thing",
+"answer": "Будильник",
+"accept": [
+"годинник"
+],
+"w": 768,
+"h": 900,
+"credit": "Фото: John Christian Fjellestad · CC BY 2.0"
+},
+{
+"id": "alpaca",
+"kind": "animal",
+"answer": "Альпака",
+"accept": [
+"лама"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Dave Lonsdale · CC BY 2.0"
+},
+{
+"id": "ambulance",
+"kind": "thing",
+"answer": "Швидка допомога",
+"accept": [
+"швидка",
+"машина швидкої",
+"машина швидкої допомоги",
+"скора",
+"амбуланс"
+],
+"w": 900,
+"h": 599,
+"credit": "Фото: Shawn Olah · CC BY 2.0"
+},
+{
+"id": "ant",
+"kind": "animal",
+"answer": "Мураха",
+"accept": [
+"мурашка",
+"мурахи",
+"мурашки",
+"мурах"
+],
+"w": 900,
+"h": 640,
+"credit": "Фото: Linda Tanner · CC BY 2.0"
+},
+{
+"id": "artichoke",
+"kind": "food",
+"answer": "Артишок",
+"accept": [
+"артишоки"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Arrhakis World · CC BY 2.0"
+},
+{
+"id": "backpack",
+"kind": "thing",
+"answer": "Рюкзак",
+"accept": [
+"наплічник",
+"портфель",
+"ранець"
+],
+"w": 667,
+"h": 900,
+"credit": "Фото: Dustin Gaffke · CC BY 2.0"
+},
+{
+"id": "balloon",
+"kind": "thing",
+"answer": "Повітряна куля",
+"accept": [
+"куля",
+"аеростат",
+"монгольф'єр"
+],
+"w": 602,
+"h": 900,
+"credit": "Фото: Martin Pettitt · CC BY 2.0"
+},
+{
+"id": "banana",
+"kind": "food",
+"answer": "Банани",
+"accept": [
+"банан"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Kris · CC BY 2.0"
+},
+{
+"id": "barrel",
+"kind": "thing",
+"answer": "Бочка",
+"accept": [
+"діжка",
+"барило"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: brankomaster · CC BY 2.0"
+},
+{
+"id": "bat",
+"kind": "animal",
+"answer": "Кажан",
+"accept": [
+"летюча миша",
+"летюча мишка",
+"лилик",
+"кажани"
+],
+"w": 650,
+"h": 900,
+"credit": "Фото: BuzzFarmers · CC BY 2.0"
+},
+{
+"id": "honeycomb",
+"kind": "food",
+"answer": "Стільники",
+"accept": [
+"соти",
+"мед",
+"бджолині соти",
+"медові стільники",
+"медові соти"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Mike Lee · CC BY 2.0"
+},
+{
+"id": "bicycle",
+"kind": "thing",
+"answer": "Велосипед",
+"accept": [
+"ровер",
+"велік",
+"велик",
+"байк"
+],
+"w": 900,
+"h": 900,
+"credit": "Фото: John Hritz · CC BY 2.0"
+},
+{
+"id": "billiard-table",
+"kind": "thing",
+"answer": "Більярд",
+"accept": [
+"більярдні кулі",
+"пул",
+"кулі",
+"більярдний стіл",
+"снукер"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Nan Palmero · CC BY 2.0"
+},
+{
+"id": "binoculars",
+"kind": "thing",
+"answer": "Бінокль",
+"accept": [
+"біноклі",
+"оглядовий бінокль"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Carlo Alfredo Clerici · CC BY 2.0"
+},
+{
+"id": "bowling-equipment",
+"kind": "thing",
+"answer": "Кеглі",
+"accept": [
+"боулінг",
+"кегля",
+"кегельбан"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Nan Palmero · CC BY 2.0"
+},
+{
+"id": "broccoli",
+"kind": "food",
+"answer": "Романеско",
+"accept": [
+"броколі",
+"капуста романеско",
+"капуста",
+"цвітна капуста",
+"брокколі"
+],
+"w": 900,
+"h": 752,
+"credit": "Фото: Михал Орела · CC BY 2.0"
+},
+{
+"id": "butterfly",
+"kind": "animal",
+"answer": "Метелик",
+"accept": [
+"метелик на квітці",
+"бабочка",
+"мотиль"
+],
+"w": 900,
+"h": 595,
+"credit": "Фото: Fundación Córdoba Capital Europea de la Cultura · CC BY 2.0"
+},
+{
+"id": "calculator",
+"kind": "thing",
+"answer": "Калькулятор",
+"accept": [],
+"w": 900,
+"h": 848,
+"credit": "Фото: Michael Pedersen · CC BY 2.0"
+},
+{
+"id": "camel",
+"kind": "animal",
+"answer": "Верблюд",
+"accept": [],
+"w": 900,
+"h": 748,
+"credit": "Фото: Pablo Nicolás Taibi Cicare · CC BY 2.0"
+},
+{
+"id": "camera",
+"kind": "thing",
+"answer": "Фотоапарат",
+"accept": [
+"камера",
+"полароїд",
+"фотокамера",
+"фотік",
+"поляроїд"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: JOHNNY LAI · CC BY 2.0"
+},
+{
+"id": "candle",
+"kind": "thing",
+"answer": "Свічка",
+"accept": [
+"свіча",
+"свічечка"
+],
+"w": 900,
+"h": 595,
+"credit": "Фото: Casey Fleser · CC BY 2.0"
+},
+{
+"id": "cannon",
+"kind": "thing",
+"answer": "Гармата",
+"accept": [
+"пушка"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: A torre da derrotA · CC BY 2.0"
+},
+{
+"id": "castle",
+"kind": "place",
+"answer": "Замок",
+"accept": [
+"фортеця",
+"старий замок",
+"палац"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Ryan Lea · CC BY 2.0"
+},
+{
+"id": "cat",
+"kind": "animal",
+"answer": "Кошеня в келиху",
+"accept": [
+"кошеня",
+"кіт",
+"кішка",
+"котик",
+"котеня",
+"кицька",
+"кіт у келиху"
+],
+"w": 900,
+"h": 900,
+"credit": "Фото: Nicolas Ledez · CC BY 2.0"
+},
+{
+"id": "caterpillar",
+"kind": "animal",
+"answer": "Гусінь",
+"accept": [
+"гусениця",
+"гусінка"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Kerry Wixted · CC BY 2.0"
+},
+{
+"id": "chicken",
+"kind": "animal",
+"answer": "Півень",
+"accept": [
+"курка",
+"петух",
+"когут",
+"півник"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Kalle Gustafsson · CC BY 2.0"
+},
+{
+"id": "christmas-tree",
+"kind": "thing",
+"answer": "Ялинка",
+"accept": [
+"новорічна ялинка",
+"ялина",
+"різдвяна ялинка",
+"ялинка новорічна",
+"йолка"
+],
+"w": 675,
+"h": 900,
+"credit": "Фото: Andrew Mason · CC BY 2.0"
+},
+{
+"id": "coffee-cup",
+"kind": "food",
+"answer": "Кава",
+"accept": [
+"капучино",
+"лате",
+"латте",
+"чашка кави",
+"капучіно",
+"кава з молоком",
+"кофе"
+],
+"w": 900,
+"h": 599,
+"credit": "Фото: Kathryn Decker · CC BY 2.0"
+},
+{
+"id": "coin",
+"kind": "thing",
+"answer": "Монета",
+"accept": [
+"гроші",
+"монетка",
+"копійка",
+"євро"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Chris Gladis · CC BY 2.0"
+},
+{
+"id": "common-sunflower",
+"kind": "thing",
+"answer": "Соняшник",
+"accept": [
+"сонях",
+"соняхи",
+"соняшники",
+"подсолнух"
+],
+"w": 900,
+"h": 879,
+"credit": "Фото: Joerg Moellenkamp · CC BY 2.0"
+},
+{
+"id": "corded-phone",
+"kind": "thing",
+"answer": "Телефон-автомат",
+"accept": [
+"телефон",
+"таксофон",
+"телефонний автомат"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: mmphotography.it · CC BY 2.0"
+},
+{
+"id": "crab",
+"kind": "animal",
+"answer": "Краб",
+"accept": [],
+"w": 900,
+"h": 675,
+"credit": "Фото: Weimar Meneses · CC BY 2.0"
+},
+{
+"id": "crocodile",
+"kind": "animal",
+"answer": "Крокодил",
+"accept": [
+"алігатор",
+"аллігатор"
+],
+"w": 900,
+"h": 900,
+"credit": "Фото: Chuck Feder · CC BY 2.0"
+},
+{
+"id": "croissant",
+"kind": "food",
+"answer": "Круасан",
+"accept": [
+"рогалик",
+"круасани",
+"круассан",
+"рогалики"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Wenjie, Zhang  | A Certain Slant of Light · CC BY 2.0"
+},
+{
+"id": "crown",
+"kind": "thing",
+"answer": "Діадема",
+"accept": [
+"корона",
+"тіара",
+"діадема корона"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: MuLaN™ · CC BY 2.0"
+},
+{
+"id": "cucumber",
+"kind": "food",
+"answer": "Огірок",
+"accept": [
+"огірки"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: A Thomas McPunk · CC BY 2.0"
+},
+{
+"id": "dice",
+"kind": "thing",
+"answer": "Гральний кубик",
+"accept": [
+"кубик",
+"гральна кістка",
+"кістка",
+"кості",
+"гральні кості",
+"кубік",
+"зарік"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Jeff Turner · CC BY 2.0"
+},
+{
+"id": "dinosaur",
+"kind": "animal",
+"answer": "Динозавр",
+"accept": [
+"тиранозавр",
+"рекс",
+"тірекс",
+"ті рекс",
+"тиранозавр рекс",
+"діназавр"
+],
+"w": 787,
+"h": 900,
+"credit": "Фото: Iain A Wanless · CC BY 2.0"
+},
+{
+"id": "dolphin",
+"kind": "animal",
+"answer": "Дельфін",
+"accept": [],
+"w": 900,
+"h": 600,
+"credit": "Фото: Ryosuke Sekido · CC BY 2.0"
+},
+{
+"id": "doughnut",
+"kind": "food",
+"answer": "Пончик",
+"accept": [
+"донат",
+"пампушка",
+"пончік"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Jelly Modern Doughnuts · CC BY 2.0"
+},
+{
+"id": "dragonfly",
+"kind": "animal",
+"answer": "Бабка",
+"accept": [
+"стрекоза",
+"бабочка стрекоза"
+],
+"w": 900,
+"h": 700,
+"credit": "Фото: Squeezyboy · CC BY 2.0"
+},
+{
+"id": "egg",
+"kind": "food",
+"answer": "Яєчня",
+"accept": [
+"яйця",
+"яйце",
+"яєшня",
+"глазунья",
+"смажені яйця",
+"омлет"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: brownpau · CC BY 2.0"
+},
+{
+"id": "elephant",
+"kind": "animal",
+"answer": "Слон",
+"accept": [],
+"w": 900,
+"h": 665,
+"credit": "Фото: Sophie ffrench-Constant · CC BY 2.0"
+},
+{
+"id": "fire-hydrant",
+"kind": "thing",
+"answer": "Пожежний гідрант",
+"accept": [
+"гідрант"
+],
+"w": 600,
+"h": 900,
+"credit": "Фото: Sankar Sankarshanan · CC BY 2.0"
+},
+{
+"id": "fireplace",
+"kind": "thing",
+"answer": "Камін",
+"accept": [
+"піч",
+"пічка",
+"буржуйка"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Craig Howell · CC BY 2.0"
+},
+{
+"id": "flag",
+"kind": "thing",
+"answer": "Прапор Франції",
+"accept": [
+"прапор",
+"французький прапор",
+"франція"
+],
+"w": 900,
+"h": 712,
+"credit": "Фото: Nathan Hughes Hamilton · CC BY 2.0"
+},
+{
+"id": "fox",
+"kind": "animal",
+"answer": "Лисиця",
+"accept": [
+"лис",
+"лиска",
+"лисичка",
+"ліса"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Nakae · CC BY 2.0"
+},
+{
+"id": "french-fries",
+"kind": "food",
+"answer": "Картопля фрі",
+"accept": [
+"фрі",
+"картопля",
+"картошка фрі",
+"картошка",
+"смажена картопля"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Dominik Schwind · CC BY 2.0"
+},
+{
+"id": "frog",
+"kind": "animal",
+"answer": "Жаба",
+"accept": [
+"жабка",
+"ропуха",
+"деревна жаба"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Mohd. Farid · CC BY 2.0"
+},
+{
+"id": "frying-pan",
+"kind": "thing",
+"answer": "Сковорідка",
+"accept": [
+"сковорода",
+"пательня"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: _bekahhogue · CC BY 2.0"
+},
+{
+"id": "giraffe",
+"kind": "animal",
+"answer": "Жирафа",
+"accept": [
+"жираф"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Lawrie Skinner · CC BY 2.0"
+},
+{
+"id": "goldfish",
+"kind": "animal",
+"answer": "Риба-клоун",
+"accept": [
+"немо",
+"риба",
+"рибка",
+"рибка немо",
+"клоун",
+"актинія"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Tony Alter · CC BY 2.0"
+},
+{
+"id": "guitar",
+"kind": "thing",
+"answer": "Гітара",
+"accept": [
+"акустична гітара"
+],
+"w": 675,
+"h": 900,
+"credit": "Фото: José María Mateos · CC BY 2.0"
+},
+{
+"id": "hamburger",
+"kind": "food",
+"answer": "Бургер",
+"accept": [
+"гамбургер",
+"чізбургер",
+"булка з котлетою"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Tony Alter · CC BY 2.0"
+},
+{
+"id": "hamster",
+"kind": "animal",
+"answer": "Хом'як",
+"accept": [
+"хомячок",
+"хом'ячок"
+],
+"w": 900,
+"h": 602,
+"credit": "Фото: Sara Spildener · CC BY 2.0"
+},
+{
+"id": "harbor-seal",
+"kind": "animal",
+"answer": "Морський лев",
+"accept": [
+"тюлень",
+"морський котик",
+"нерпа",
+"морж",
+"морський лев тюлень"
+],
+"w": 900,
+"h": 599,
+"credit": "Фото: Frankzed · CC BY 2.0"
+},
+{
+"id": "harp",
+"kind": "thing",
+"answer": "Арфа",
+"accept": [],
+"w": 600,
+"h": 900,
+"credit": "Фото: Frédéric BISSON · CC BY 2.0"
+},
+{
+"id": "headphones",
+"kind": "thing",
+"answer": "Навушники",
+"accept": [
+"наушники"
+],
+"w": 657,
+"h": 900,
+"credit": "Фото: GBPublic_PR · CC BY 2.0"
+},
+{
+"id": "hedgehog",
+"kind": "animal",
+"answer": "Їжак",
+"accept": [
+"їжачок",
+"їжак звичайний"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Andy Roberts · CC BY 2.0"
+},
+{
+"id": "helicopter",
+"kind": "thing",
+"answer": "Гелікоптер",
+"accept": [
+"вертоліт",
+"гвинтокрил",
+"вертольот"
+],
+"w": 900,
+"h": 579,
+"credit": "Фото: stuart.mike · CC BY 2.0"
+},
+{
+"id": "high-heels",
+"kind": "thing",
+"answer": "Туфля",
+"accept": [
+"туфлі",
+"підбори",
+"каблуки",
+"черевик",
+"шпильки",
+"взуття",
+"туфля на підборах",
+"туфлі на підборах"
+],
+"w": 900,
+"h": 603,
+"credit": "Фото: Prat PR · CC BY 2.0"
+},
+{
+"id": "hippopotamus",
+"kind": "animal",
+"answer": "Бегемот",
+"accept": [
+"гіпопотам",
+"бегемотик"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Adam Axon · CC BY 2.0"
+},
+{
+"id": "horse",
+"kind": "animal",
+"answer": "Кінь",
+"accept": [
+"коні",
+"кобила",
+"лошадь",
+"конячка",
+"коняка"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: darcyadelaide · CC BY 2.0"
+},
+{
+"id": "hot-dog",
+"kind": "food",
+"answer": "Хотдог",
+"accept": [
+"хот дог",
+"сосиска в тісті"
+],
+"w": 675,
+"h": 900,
+"credit": "Фото: Naotake Murayama · CC BY 2.0"
+},
+{
+"id": "ice-cream",
+"kind": "food",
+"answer": "Морозиво",
+"accept": [
+"мороженко",
+"десерт",
+"фруктове морозиво"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Luca Conti · CC BY 2.0"
+},
+{
+"id": "jellyfish",
+"kind": "animal",
+"answer": "Медуза",
+"accept": [],
+"w": 900,
+"h": 675,
+"credit": "Фото: sheilapic76 · CC BY 2.0"
+},
+{
+"id": "kangaroo",
+"kind": "animal",
+"answer": "Кенгуру",
+"accept": [
+"валабі"
+],
+"w": 600,
+"h": 900,
+"credit": "Фото: Scott Calleja · CC BY 2.0"
+},
+{
+"id": "kettle",
+"kind": "thing",
+"answer": "Чайник",
+"accept": [
+"заварник",
+"чайничок"
+],
+"w": 900,
+"h": 676,
+"credit": "Фото: KARL-SEBASTIAN SCHULTE · CC BY 2.0"
+},
+{
+"id": "kitchen-knife",
+"kind": "thing",
+"answer": "Ніж",
+"accept": [
+"кухонний ніж"
+],
+"w": 900,
+"h": 602,
+"credit": "Фото: Manfred Schary · CC BY 2.0"
+},
+{
+"id": "koala",
+"kind": "animal",
+"answer": "Коала",
+"accept": [],
+"w": 900,
+"h": 675,
+"credit": "Фото: Bev Sykes · CC BY 2.0"
+},
+{
+"id": "ladybug",
+"kind": "animal",
+"answer": "Сонечко",
+"accept": [
+"божа корівка",
+"зозулька",
+"бедрик"
+],
+"w": 900,
+"h": 598,
+"credit": "Фото: Jason Levesque · CC BY 2.0"
+},
+{
+"id": "lantern",
+"kind": "thing",
+"answer": "Ліхтар",
+"accept": [
+"лампа",
+"ліхтарик"
+],
+"w": 675,
+"h": 900,
+"credit": "Фото: aimee.craze · CC BY 2.0"
+},
+{
+"id": "lemon",
+"kind": "food",
+"answer": "Лимони",
+"accept": [
+"лимон"
+],
+"w": 900,
+"h": 620,
+"credit": "Фото: Gabriel González · CC BY 2.0"
+},
+{
+"id": "light-bulb",
+"kind": "thing",
+"answer": "Лампочка",
+"accept": [
+"лампа",
+"лампочка розжарювання"
+],
+"w": 900,
+"h": 671,
+"credit": "Фото: Ramunas Geciauskas · CC BY 2.0"
+},
+{
+"id": "lighthouse",
+"kind": "place",
+"answer": "Маяк",
+"accept": [],
+"w": 596,
+"h": 900,
+"credit": "Фото: julnegre · CC BY 2.0"
+},
+{
+"id": "lion",
+"kind": "animal",
+"answer": "Лев",
+"accept": [
+"левчик"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Steve Collis · CC BY 2.0"
+},
+{
+"id": "lipstick",
+"kind": "thing",
+"answer": "Помада",
+"accept": [
+"губна помада",
+"помади",
+"губні помади"
+],
+"w": 900,
+"h": 900,
+"credit": "Фото: Lauren Friedman · CC BY 2.0"
+},
+{
+"id": "lobster",
+"kind": "food",
+"answer": "Омар",
+"accept": [
+"лобстер",
+"рак",
+"лангуст",
+"раки"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Lori Branham · CC BY 2.0"
+},
+{
+"id": "microphone",
+"kind": "thing",
+"answer": "Мікрофон",
+"accept": [],
+"w": 900,
+"h": 602,
+"credit": "Фото: Cristian Borquez · CC BY 2.0"
+},
+{
+"id": "microwave-oven",
+"kind": "thing",
+"answer": "Мікрохвильовка",
+"accept": [
+"мікрохвильова піч",
+"мікрохвильова",
+"духовка",
+"мікроволновка"
+],
+"w": 900,
+"h": 496,
+"credit": "Фото: David French · CC BY 2.0"
+},
+{
+"id": "monkey",
+"kind": "animal",
+"answer": "Мавпа",
+"accept": [
+"капуцин",
+"мавпочка",
+"обезьяна"
+],
+"w": 900,
+"h": 900,
+"credit": "Фото: justinmclachlan · CC BY 2.0"
+},
+{
+"id": "motorcycle",
+"kind": "thing",
+"answer": "Мотоцикл",
+"accept": [
+"байк",
+"мото",
+"мотик"
+],
+"w": 900,
+"h": 663,
+"credit": "Фото: antic_eye · CC BY 2.0"
+},
+{
+"id": "mushroom",
+"kind": "food",
+"answer": "Гриб",
+"accept": [
+"білий гриб",
+"боровик",
+"грибочок",
+"підберезник"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Keith McDuffee · CC BY 2.0"
+},
+{
+"id": "orange",
+"kind": "food",
+"answer": "Апельсин",
+"accept": [
+"мандарин",
+"мандарина",
+"помаранча"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Claudio Calvao · CC BY 2.0"
+},
+{
+"id": "ostrich",
+"kind": "animal",
+"answer": "Страус ему",
+"accept": [
+"страус",
+"ему"
+],
+"w": 900,
+"h": 599,
+"credit": "Фото: Antony Grossy · CC BY 2.0"
+},
+{
+"id": "owl",
+"kind": "animal",
+"answer": "Сова",
+"accept": [
+"сич",
+"пугач",
+"філін"
+],
+"w": 600,
+"h": 900,
+"credit": "Фото: Benjamin Watson · CC BY 2.0"
+},
+{
+"id": "pancake",
+"kind": "food",
+"answer": "Млинці",
+"accept": [
+"панкейки",
+"оладки",
+"млинчики",
+"панкейк",
+"оладьї",
+"млинець"
+],
+"w": 900,
+"h": 900,
+"credit": "Фото: Tradlands · CC BY 2.0"
+},
+{
+"id": "panda",
+"kind": "animal",
+"answer": "Панда",
+"accept": [
+"велика панда"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Mertie . · CC BY 2.0"
+},
+{
+"id": "parachute",
+"kind": "thing",
+"answer": "Параплан",
+"accept": [
+"парашут",
+"парапланерист",
+"парашутист"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Rosmarie Voegtli · CC BY 2.0"
+},
+{
+"id": "parking-meter",
+"kind": "thing",
+"answer": "Паркомат",
+"accept": [
+"паркувальний лічильник",
+"лічильник",
+"паркометр",
+"паркувальний автомат",
+"парковочний автомат"
+],
+"w": 674,
+"h": 900,
+"credit": "Фото: Scott Robinson · CC BY 2.0"
+},
+{
+"id": "parrot",
+"kind": "animal",
+"answer": "Папуга",
+"accept": [
+"ара",
+"папуга ара",
+"попугай"
+],
+"w": 598,
+"h": 900,
+"credit": "Фото: Fábio Grison · CC BY 2.0"
+},
+{
+"id": "penguin",
+"kind": "animal",
+"answer": "Пінгвін",
+"accept": [
+"королівський пінгвін",
+"імператорський пінгвін"
+],
+"w": 604,
+"h": 900,
+"credit": "Фото: Zemlinki! · CC BY 2.0"
+},
+{
+"id": "piano",
+"kind": "thing",
+"answer": "Рояль",
+"accept": [
+"піаніно",
+"фортепіано",
+"фортеп'яно"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: frontriver · CC BY 2.0"
+},
+{
+"id": "pig",
+"kind": "animal",
+"answer": "Бородавочник",
+"accept": [
+"кабан",
+"пумба",
+"вепр",
+"дика свиня",
+"свиня",
+"дикий кабан"
+],
+"w": 900,
+"h": 664,
+"credit": "Фото: jumblejet · CC BY 2.0"
+},
+{
+"id": "pineapple",
+"kind": "food",
+"answer": "Ананас",
+"accept": [],
+"w": 900,
+"h": 506,
+"credit": "Фото: Mr Thinktank · CC BY 2.0"
+},
+{
+"id": "pizza",
+"kind": "food",
+"answer": "Піца",
+"accept": [
+"піцца",
+"пепероні"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Kyle Van Horn · CC BY 2.0"
+},
+{
+"id": "polar-bear",
+"kind": "animal",
+"answer": "Білий ведмідь",
+"accept": [
+"ведмідь",
+"полярний ведмідь",
+"медвідь"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Josh Grenier · CC BY 2.0"
+},
+{
+"id": "pomegranate",
+"kind": "food",
+"answer": "Гранат",
+"accept": [
+"гранати"
+],
+"w": 900,
+"h": 663,
+"credit": "Фото: Elvert Barnes · CC BY 2.0"
+},
+{
+"id": "popcorn",
+"kind": "food",
+"answer": "Попкорн",
+"accept": [],
+"w": 677,
+"h": 900,
+"credit": "Фото: sushi♥ina · CC BY 2.0"
+},
+{
+"id": "power-plugs-and-sockets",
+"kind": "thing",
+"answer": "Розетка",
+"accept": [
+"електрична розетка"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Adrien Lebrun · CC BY 2.0"
+},
+{
+"id": "pretzel",
+"kind": "food",
+"answer": "Крендель",
+"accept": [
+"претцель",
+"брецель",
+"бретцель",
+"бублик",
+"прецель"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Melinda · CC BY 2.0"
+},
+{
+"id": "pumpkin",
+"kind": "food",
+"answer": "Гарбуз",
+"accept": [
+"тиква"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Alex C · CC BY 2.0"
+},
+{
+"id": "rabbit",
+"kind": "animal",
+"answer": "Кролик",
+"accept": [
+"заєць",
+"кріль",
+"зайчик",
+"зайчик"
+],
+"w": 900,
+"h": 720,
+"credit": "Фото: Mike Fisher · CC BY 2.0"
+},
+{
+"id": "raccoon",
+"kind": "animal",
+"answer": "Єнот",
+"accept": [
+"енот"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Paxson Woelber · CC BY 2.0"
+},
+{
+"id": "red-panda",
+"kind": "animal",
+"answer": "Червона панда",
+"accept": [
+"панда",
+"мала панда",
+"руда панда"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: tara m ♥ · CC BY 2.0"
+},
+{
+"id": "refrigerator",
+"kind": "thing",
+"answer": "Холодильник",
+"accept": [],
+"w": 599,
+"h": 900,
+"credit": "Фото: Garrette · CC BY 2.0"
+},
+{
+"id": "rhinoceros",
+"kind": "animal",
+"answer": "Носоріг",
+"accept": [],
+"w": 900,
+"h": 675,
+"credit": "Фото: Jocelyn Saurini · CC BY 2.0"
+},
+{
+"id": "rocket",
+"kind": "thing",
+"answer": "Космічний шатл",
+"accept": [
+"ракета",
+"шатл",
+"шаттл",
+"космічний корабель",
+"космічна ракета",
+"спейс шатл"
+],
+"w": 675,
+"h": 900,
+"credit": "Фото: shankar s. · CC BY 2.0"
+},
+{
+"id": "rose",
+"kind": "thing",
+"answer": "Троянда",
+"accept": [
+"роза",
+"ружа",
+"червона троянда"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: F_A · CC BY 2.0"
+},
+{
+"id": "rugby-ball",
+"kind": "thing",
+"answer": "М'яч для американського футболу",
+"accept": [
+"м'яч для регбі",
+"регбі",
+"м'яч",
+"регбійний м'яч",
+"американський футбол"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: U.S. Army RDECOM · CC BY 2.0"
+},
+{
+"id": "saxophone",
+"kind": "thing",
+"answer": "Саксофон",
+"accept": [],
+"w": 900,
+"h": 754,
+"credit": "Фото: christina rutz · CC BY 2.0"
+},
+{
+"id": "scorpion",
+"kind": "animal",
+"answer": "Скорпіон",
+"accept": [],
+"w": 900,
+"h": 675,
+"credit": "Фото: kreezzalee · CC BY 2.0"
+},
+{
+"id": "seahorse",
+"kind": "animal",
+"answer": "Морський коник",
+"accept": [
+"морський конік",
+"коник"
+],
+"w": 900,
+"h": 900,
+"credit": "Фото: Frontierofficial · CC BY 2.0"
+},
+{
+"id": "sewing-machine",
+"kind": "thing",
+"answer": "Швейна машинка",
+"accept": [
+"швейна машина",
+"машинка для шиття"
+],
+"w": 900,
+"h": 900,
+"credit": "Фото: Axelph. · CC BY 2.0"
+},
+{
+"id": "shark",
+"kind": "animal",
+"answer": "Акула",
+"accept": [],
+"w": 900,
+"h": 720,
+"credit": "Фото: Antonio Zugaldia · CC BY 2.0"
+},
+{
+"id": "skunk",
+"kind": "animal",
+"answer": "Скунс",
+"accept": [],
+"w": 900,
+"h": 675,
+"credit": "Фото: Reynosa Blogs · CC BY 2.0"
+},
+{
+"id": "snail",
+"kind": "animal",
+"answer": "Равлик",
+"accept": [
+"слимак",
+"улітка"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Risto K · CC BY 2.0"
+},
+{
+"id": "snake",
+"kind": "animal",
+"answer": "Змія",
+"accept": [
+"пітон",
+"удав",
+"гадюка",
+"зелена змія"
+],
+"w": 900,
+"h": 599,
+"credit": "Фото: Leonardo Aguiar · CC BY 2.0"
+},
+{
+"id": "snowman",
+"kind": "thing",
+"answer": "Сніговик",
+"accept": [
+"сніговік",
+"снігова баба"
+],
+"w": 680,
+"h": 900,
+"credit": "Фото: Mark Rain · CC BY 2.0"
+},
+{
+"id": "spider",
+"kind": "animal",
+"answer": "Павук",
+"accept": [
+"тарантул"
+],
+"w": 900,
+"h": 900,
+"credit": "Фото: José Moutinho · CC BY 2.0"
+},
+{
+"id": "squirrel",
+"kind": "animal",
+"answer": "Білка",
+"accept": [
+"вивірка",
+"білочка"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Noël Zia Lee · CC BY 2.0"
+},
+{
+"id": "starfish",
+"kind": "animal",
+"answer": "Морська зірка",
+"accept": [
+"зірка"
+],
+"w": 900,
+"h": 598,
+"credit": "Фото: ume-y · CC BY 2.0"
+},
+{
+"id": "stop-sign",
+"kind": "thing",
+"answer": "Знак «Стоп»",
+"accept": [
+"стоп",
+"дорожній знак",
+"знак",
+"stop"
+],
+"w": 900,
+"h": 674,
+"credit": "Фото: Duncan Hull · CC BY 2.0"
+},
+{
+"id": "submarine",
+"kind": "thing",
+"answer": "Підводний човен",
+"accept": [
+"субмарина",
+"підлодка",
+"підводна лодка"
+],
+"w": 900,
+"h": 598,
+"credit": "Фото: _caas · CC BY 2.0"
+},
+{
+"id": "sushi",
+"kind": "food",
+"answer": "Суші",
+"accept": [
+"роли",
+"роли",
+"роллы",
+"суші роли",
+"ролли"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Graham Stanley · CC BY 2.0"
+},
+{
+"id": "swan",
+"kind": "animal",
+"answer": "Чорний лебідь",
+"accept": [
+"лебідь"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Stefan Munder · CC BY 2.0"
+},
+{
+"id": "tank",
+"kind": "thing",
+"answer": "Танк",
+"accept": [],
+"w": 900,
+"h": 900,
+"credit": "Фото: AJ Gulyas · CC BY 2.0"
+},
+{
+"id": "taxi",
+"kind": "thing",
+"answer": "Таксі",
+"accept": [
+"жовте таксі",
+"машина таксі"
+],
+"w": 900,
+"h": 596,
+"credit": "Фото: Krystal T · CC BY 2.0"
+},
+{
+"id": "tent",
+"kind": "thing",
+"answer": "Намет",
+"accept": [
+"палатка",
+"наметик"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Jelle Vandebeeck · CC BY 2.0"
+},
+{
+"id": "toilet",
+"kind": "thing",
+"answer": "Унітаз",
+"accept": [
+"туалет"
+],
+"w": 675,
+"h": 900,
+"credit": "Фото: Daniel Oines · CC BY 2.0"
+},
+{
+"id": "toilet-paper",
+"kind": "thing",
+"answer": "Туалетний папір",
+"accept": [
+"рулон",
+"папір",
+"рулон туалетного паперу",
+"туалетка"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Luciano Belviso · CC BY 2.0"
+},
+{
+"id": "toothbrush",
+"kind": "thing",
+"answer": "Зубна щітка",
+"accept": [
+"щітка"
+],
+"w": 900,
+"h": 684,
+"credit": "Фото: James Bowe · CC BY 2.0"
+},
+{
+"id": "tortoise",
+"kind": "animal",
+"answer": "Черепаха",
+"accept": [],
+"w": 900,
+"h": 716,
+"credit": "Фото: John Haslam · CC BY 2.0"
+},
+{
+"id": "traffic-light",
+"kind": "thing",
+"answer": "Світлофор",
+"accept": [],
+"w": 667,
+"h": 900,
+"credit": "Фото: Taymaz Valley · CC BY 2.0"
+},
+{
+"id": "train",
+"kind": "thing",
+"answer": "Трамвай",
+"accept": [
+"трамвайчик",
+"старий трамвай"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: GörlitzPhotography · CC BY 2.0"
+},
+{
+"id": "turkey",
+"kind": "animal",
+"answer": "Індик",
+"accept": [
+"індичка",
+"індюк"
+],
+"w": 900,
+"h": 720,
+"credit": "Фото: Paul VanDerWerf · CC BY 2.0"
+},
+{
+"id": "violin",
+"kind": "thing",
+"answer": "Скрипка",
+"accept": [
+"віолончель"
+],
+"w": 675,
+"h": 900,
+"credit": "Фото: Scott Edmunds · CC BY 2.0"
+},
+{
+"id": "football",
+"kind": "thing",
+"answer": "Футбольний м'яч",
+"accept": [
+"м'яч",
+"мячик"
+],
+"w": 900,
+"h": 590,
+"credit": "Фото: Joe Lodge · CC BY 2.0"
+},
+{
+"id": "waffle",
+"kind": "food",
+"answer": "Вафлі",
+"accept": [
+"вафля",
+"бельгійські вафлі"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Jamie · CC BY 2.0"
+},
+{
+"id": "washing-machine",
+"kind": "thing",
+"answer": "Пральна машина",
+"accept": [
+"пралка",
+"пральна машинка",
+"стиралка"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: andreas_fischler · CC BY 2.0"
+},
+{
+"id": "watch",
+"kind": "thing",
+"answer": "Годинник",
+"accept": [
+"наручний годинник",
+"часи"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Jhong Dizon · CC BY 2.0"
+},
+{
+"id": "watermelon",
+"kind": "food",
+"answer": "Кавун",
+"accept": [],
+"w": 900,
+"h": 675,
+"credit": "Фото: Dicemanic · CC BY 2.0"
+},
+{
+"id": "whale",
+"kind": "animal",
+"answer": "Кит",
+"accept": [
+"хвіст кита",
+"кіт кит"
+],
+"w": 768,
+"h": 768,
+"credit": "Фото: Alberto Otero García · CC BY 2.0"
+},
+{
+"id": "woodpecker",
+"kind": "animal",
+"answer": "Дятел",
+"accept": [],
+"w": 900,
+"h": 780,
+"credit": "Фото: Sarah Stierch · CC BY 2.0"
+},
+{
+"id": "woodpecker0",
+"kind": "animal",
+"answer": "Колібрі",
+"accept": [],
+"w": 900,
+"h": 675,
+"credit": "Фото: Crycks · CC BY 2.0"
+},
+{
+"id": "zebra",
+"kind": "animal",
+"answer": "Зебра",
+"accept": [],
+"w": 900,
+"h": 889,
+"credit": "Фото: Kazue  Shima · CC BY 2.0"
+},
+{
+"id": "peach",
+"kind": "food",
+"answer": "Персик",
+"accept": [
+"нектарин"
+],
+"w": 900,
+"h": 900,
+"credit": "Фото: Bob Doran · CC BY 2.0"
+},
+{
+"id": "grape",
+"kind": "food",
+"answer": "Виноград",
+"accept": [],
+"w": 900,
+"h": 675,
+"credit": "Фото: epen2c · CC BY 2.0"
+},
+{
+"id": "drum",
+"kind": "thing",
+"answer": "Барабани",
+"accept": [
+"барабан",
+"ударна установка",
+"ударні"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Bill Ward · CC BY 2.0"
+},
+{
+"id": "chainsaw",
+"kind": "thing",
+"answer": "Бензопила",
+"accept": [
+"пила",
+"бензопіла"
+],
+"w": 900,
+"h": 544,
+"credit": "Фото: Clint Budd · CC BY 2.0"
+},
+{
+"id": "flashlight",
+"kind": "thing",
+"answer": "Ліхтарик",
+"accept": [
+"ліхтар",
+"фонарик"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Cezary Borysiuk · CC BY 2.0"
+},
+{
+"id": "bull",
+"kind": "animal",
+"answer": "Бізон",
+"accept": [
+"зубр",
+"буйвіл",
+"бик"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: dominik18s · CC BY 2.0"
+},
+{
+"id": "otter",
+"kind": "animal",
+"answer": "Видра",
+"accept": [
+"бобер",
+"нутрія"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: U.S. Fish and Wildlife Service Northeast Region · CC BY 2.0"
+},
+{
+"id": "eagle",
+"kind": "animal",
+"answer": "Орел",
+"accept": [
+"яструб",
+"коршак",
+"беркут",
+"шуліка",
+"сокіл",
+"хижий птах"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: Hop Phan · CC BY 2.0"
+},
+{
+"id": "deer",
+"kind": "animal",
+"answer": "Олень",
+"accept": [
+"лось",
+"північний олень"
+],
+"w": 900,
+"h": 640,
+"credit": "Фото: Claude Robillard · CC BY 2.0"
+},
+{
+"id": "suitcase",
+"kind": "thing",
+"answer": "Валізи",
+"accept": [
+"валіза",
+"чемодан",
+"чемодани"
+],
+"w": 900,
+"h": 453,
+"credit": "Фото: Herry Lawford · CC BY 2.0"
+},
+{
+"id": "carrot",
+"kind": "food",
+"answer": "Морква",
+"accept": [
+"морквина",
+"морковка"
+],
+"w": 900,
+"h": 603,
+"credit": "Фото: David Santaolalla · CC BY 2.0"
+},
+{
+"id": "radish",
+"kind": "food",
+"answer": "Редиска",
+"accept": [
+"редис",
+"редька"
+],
+"w": 900,
+"h": 600,
+"credit": "Фото: m4tik - 128db · CC BY 2.0"
+},
+{
+"id": "bell-pepper",
+"kind": "food",
+"answer": "Солодкий перець",
+"accept": [
+"перець",
+"болгарський перець",
+"паприка"
+],
+"w": 900,
+"h": 603,
+"credit": "Фото: Alan Cleaver · CC BY 2.0"
+},
+{
+"id": "laptop",
+"kind": "thing",
+"answer": "Ноутбук",
+"accept": [
+"лептоп",
+"комп'ютер",
+"ноут",
+"макбук"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Dudu Pontes · CC BY 2.0"
+},
+{
+"id": "tree-house",
+"kind": "place",
+"answer": "Будинок на дереві",
+"accept": [
+"хатинка на дереві",
+"будиночок на дереві",
+"дім на дереві",
+"дерев'яний будинок",
+"хата на дереві"
+],
+"w": 819,
+"h": 900,
+"credit": "Фото: Wicker Paradise · CC BY 2.0"
+},
+{
+"id": "fork",
+"kind": "thing",
+"answer": "Виделка",
+"accept": [
+"вилка"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: jnyemb · CC BY 2.0"
+},
+{
+"id": "sock",
+"kind": "thing",
+"answer": "Шкарпетки",
+"accept": [
+"носки",
+"шкарпетка",
+"смугасті шкарпетки"
+],
+"w": 900,
+"h": 900,
+"credit": "Фото: Reedz Malik · CC BY 2.0"
+},
+{
+"id": "tie",
+"kind": "thing",
+"answer": "Краватка",
+"accept": [
+"галстук",
+"костюм"
+],
+"w": 599,
+"h": 900,
+"credit": "Фото: Jukka Zitting · CC BY 2.0"
+},
+{
+"id": "glasses",
+"kind": "animal",
+"answer": "Собака в окулярах",
+"accept": [
+"собака",
+"окуляри",
+"пес",
+"песик",
+"собака у окулярах"
+],
+"w": 900,
+"h": 584,
+"credit": "Фото: Michael Ciarleglio · CC BY 2.0"
+},
+{
+"id": "golf-cart",
+"kind": "thing",
+"answer": "Гольф-кар",
+"accept": [
+"гольфкар",
+"машина",
+"гольф кар",
+"машинка для гольфу",
+"гольфмобіль"
+],
+"w": 900,
+"h": 675,
+"credit": "Фото: Andy Rusch · CC BY 2.0"
+},
+{
+"id": "art-mona",
+"kind": "art",
+"answer": "«Мона Ліза»",
+"accept": [
+"джоконда",
+"мона лиза"
+],
+"w": 612,
+"h": 900,
+"credit": "Суспільне надбання",
+"note": "Леонардо да Вінчі, початок XVI століття"
+},
+{
+"id": "art-pearl",
+"kind": "art",
+"answer": "«Дівчина з перлиною сережкою»",
+"accept": [
+"дівчина з сережкою",
+"дівчина з перлиною",
+"дівчина з перловою сережкою",
+"дівчина з перлинною сережкою",
+"сережка"
+],
+"w": 759,
+"h": 900,
+"credit": "Суспільне надбання",
+"note": "Ян Вермер, близько 1665"
+},
+{
+"id": "art-starry2",
+"kind": "art",
+"answer": "«Зоряна ніч»",
+"accept": [
+"зіркова ніч",
+"зоряна ніч ван гога"
+],
+"w": 900,
+"h": 717,
+"credit": "Суспільне надбання",
+"note": "Вінсент ван Гог, 1889"
+},
+{
+"id": "art-scream",
+"kind": "art",
+"answer": "«Крик»",
+"accept": [
+"крик мунка"
+],
+"w": 725,
+"h": 900,
+"credit": "Суспільне надбання",
+"note": "Едвард Мунк, 1893"
+},
+{
+"id": "art-venus",
+"kind": "art",
+"answer": "«Народження Венери»",
+"accept": [
+"венера"
+],
+"w": 900,
+"h": 600,
+"credit": "Суспільне надбання",
+"note": "Сандро Боттічеллі, близько 1485"
+},
+{
+"id": "art-creation",
+"kind": "art",
+"answer": "«Створення Адама»",
+"accept": [
+"сотворіння адама",
+"адам",
+"сикстинська капела",
+"створення адама мікеланджело"
+],
+"w": 900,
+"h": 408,
+"credit": "Суспільне надбання",
+"note": "Мікеланджело, стеля Сикстинської капели"
+},
+{
+"id": "art-wave",
+"kind": "art",
+"answer": "«Велика хвиля»",
+"accept": [
+"хвиля",
+"велика хвиля в канагаві",
+"хвиля хокусая",
+"велика хвиля канагава",
+"цунамі"
+],
+"w": 900,
+"h": 605,
+"credit": "Суспільне надбання",
+"note": "Кацусіка Хокусай, близько 1831"
+},
+{
+"id": "art-gothic",
+"kind": "art",
+"answer": "«Американська готика»",
+"accept": [
+"американська готіка"
+],
+"w": 746,
+"h": 900,
+"credit": "Суспільне надбання",
+"note": "Грант Вуд, 1930"
+},
+{
+"id": "art-kiss",
+"kind": "art",
+"answer": "«Поцілунок»",
+"accept": [
+"поцілунок клімта"
+],
+"w": 897,
+"h": 900,
+"credit": "Суспільне надбання",
+"note": "Густав Клімт, 1908"
+},
+{
+"id": "art-cossacks",
+"kind": "art",
+"answer": "«Запорожці пишуть листа турецькому султанові»",
+"accept": [
+"запорожці",
+"козаки пишуть листа",
+"козаки",
+"запорожці пишуть листа",
+"лист турецькому султану",
+"козаки пишуть листа султану",
+"запорізькі козаки"
+],
+"w": 900,
+"h": 532,
+"credit": "Суспільне надбання",
+"note": "Ілля Рєпін, 1891"
+},
+{
+"id": "art-napoleon",
+"kind": "art",
+"answer": "«Наполеон на перевалі Сен-Бернар»",
+"accept": [
+"наполеон",
+"наполеон на коні",
+"наполеон перетинає альпи",
+"наполеон переходить альпи",
+"бонапарт"
+],
+"w": 761,
+"h": 900,
+"credit": "Суспільне надбання",
+"note": "Жак-Луї Давід, 1801"
+},
+{
+"id": "art-square",
+"kind": "art",
+"answer": "«Чорний квадрат»",
+"accept": [
+"квадрат",
+"чорний квадрат малевича"
+],
+"w": 898,
+"h": 900,
+"credit": "Суспільне надбання",
+"note": "Казимир Малевич, народжений у Києві"
+},
+{
+"id": "art-sunflowers",
+"kind": "art",
+"answer": "«Соняшники»",
+"accept": [
+"соняшник",
+"соняхи",
+"соняшники ван гога"
+],
+"w": 674,
+"h": 900,
+"credit": "Суспільне надбання",
+"note": "Вінсент ван Гог, 1888"
+},
+{
+"id": "art-bandaged",
+"kind": "art",
+"answer": "«Автопортрет із перев'язаним вухом»",
+"accept": [
+"ван гог",
+"автопортрет ван гога",
+"автопортрет",
+"вінсент ван гог",
+"автопортрет з перев'язаним вухом"
+],
+"w": 688,
+"h": 900,
+"credit": "Суспільне надбання",
+"note": "Вінсент ван Гог, 1889"
+},
+{
+"id": "art-bedroom",
+"kind": "art",
+"answer": "«Спальня в Арлі»",
+"accept": [
+"спальня",
+"кімната",
+"спальня ван гога",
+"кімната ван гога"
+],
+"w": 900,
+"h": 721,
+"credit": "Суспільне надбання",
+"note": "Вінсент ван Гог, 1888"
+},
+{
+"id": "art-lilies",
+"kind": "art",
+"answer": "«Водяні лілії»",
+"accept": [
+"латаття",
+"лілії",
+"лілії моне"
+],
+"w": 900,
+"h": 627,
+"credit": "Суспільне надбання",
+"note": "Клод Моне"
+},
+{
+"id": "art-ermine",
+"kind": "art",
+"answer": "«Дама з горностаєм»",
+"accept": [
+"дівчина з горностаєм",
+"горностай",
+"жінка з горностаєм",
+"пані з горностаєм"
+],
+"w": 669,
+"h": 900,
+"credit": "Суспільне надбання",
+"note": "Леонардо да Вінчі, близько 1490"
+},
+{
+"id": "art-liberty",
+"kind": "art",
+"answer": "«Свобода, що веде народ»",
+"accept": [
+"свобода веде народ",
+"свобода на барикадах",
+"свобода",
+"французька революція"
+],
+"w": 900,
+"h": 719,
+"credit": "Суспільне надбання",
+"note": "Ежен Делакруа, 1830"
+},
+{
+"id": "art-milkmaid",
+"kind": "art",
+"answer": "«Молочниця»",
+"accept": [
+"дівчина з молоком",
+"молочарка"
+],
+"w": 803,
+"h": 900,
+"credit": "Суспільне надбання",
+"note": "Ян Вермер, близько 1658"
+},
+{
+"id": "art-meninas",
+"kind": "art",
+"answer": "«Меніни»",
+"accept": [
+"фрейліни"
+],
+"w": 782,
+"h": 900,
+"credit": "Суспільне надбання",
+"note": "Дієго Веласкес, 1656"
+},
+{
+"id": "art-babel",
+"kind": "art",
+"answer": "«Вавилонська вежа»",
+"accept": [
+"вежа",
+"вавілонська вежа",
+"вавилон"
+],
+"w": 900,
+"h": 663,
+"credit": "Суспільне надбання",
+"note": "Пітер Брейгель Старший, 1563"
+},
+{
+"id": "art-ninth",
+"kind": "art",
+"answer": "«Дев'ятий вал»",
+"accept": [
+"9 вал",
+"вал",
+"море",
+"шторм"
+],
+"w": 900,
+"h": 605,
+"credit": "Суспільне надбання",
+"note": "Іван Айвазовський із Феодосії, 1850"
+},
+{
+"id": "art-swing",
+"kind": "art",
+"answer": "«Гойдалка»",
+"accept": [
+"гойдалки",
+"дівчина на гойдалці",
+"качелі",
+"качеля"
+],
+"w": 697,
+"h": 900,
+"credit": "Суспільне надбання",
+"note": "Жан-Оноре Фрагонар, 1767"
+},
+{
+"id": "art-wanderer",
+"kind": "art",
+"answer": "«Мандрівник над морем туману»",
+"accept": [
+"мандрівник",
+"мандрівник над туманом",
+"подорожній над морем туману"
+],
+"w": 703,
+"h": 900,
+"credit": "Суспільне надбання",
+"note": "Каспар Давід Фрідріх, 1818"
+},
+{
+"id": "art-athens",
+"kind": "art",
+"answer": "«Афінська школа»",
+"accept": [
+"афіни"
+],
+"w": 900,
+"h": 641,
+"credit": "Суспільне надбання",
+"note": "Рафаель, 1511"
+},
+{
+"id": "art-vitruvian",
+"kind": "art",
+"answer": "«Вітрувіанська людина»",
+"accept": [
+"вітрувіанець",
+"людина да вінчі",
+"вітрувіанський чоловік"
+],
+"w": 592,
+"h": 843,
+"credit": "Суспільне надбання",
+"note": "Леонардо да Вінчі, близько 1490"
+},
+{
+"id": "art-arnolfini",
+"kind": "art",
+"answer": "«Портрет подружжя Арнольфіні»",
+"accept": [
+"арнольфіні",
+"чета арнольфіні",
+"подружжя арнольфіні"
+],
+"w": 658,
+"h": 900,
+"credit": "Суспільне надбання",
+"note": "Ян ван Ейк, 1434"
+},
+{
+"id": "art-dogs",
+"kind": "art",
+"answer": "«Собаки грають у покер»",
+"accept": [
+"собаки за покером",
+"собаки",
+"покер",
+"собаки грають в карти",
+"собаки грають у карти",
+"пси грають у покер"
+],
+"w": 900,
+"h": 697,
+"credit": "Суспільне надбання",
+"note": "Кассіус Кулідж, 1903"
+},
+{
+"id": "art-cafe",
+"kind": "art",
+"answer": "«Нічна тераса кафе»",
+"accept": [
+"кафе",
+"тераса кафе вночі",
+"нічне кафе",
+"тераса кафе",
+"кафе ван гога"
+],
+"w": 709,
+"h": 900,
+"credit": "Суспільне надбання",
+"note": "Вінсент ван Гог, 1888"
+},
+{
+"id": "art-almond",
+"kind": "art",
+"answer": "«Квітучий мигдаль»",
+"accept": [
+"мигдаль",
+"гілка мигдалю",
+"цвіт мигдалю",
+"сакура",
+"квітучі гілки мигдалю"
+],
+"w": 900,
+"h": 659,
+"credit": "Суспільне надбання",
+"note": "Вінсент ван Гог, 1890"
+},
+{
+"id": "art-adele",
+"kind": "art",
+"answer": "«Портрет Аделі Блох-Бауер»",
+"accept": [
+"золота адель",
+"адель",
+"дама в золотому",
+"жінка в золотому",
+"адель блох бауер"
+],
+"w": 900,
+"h": 900,
+"credit": "Суспільне надбання",
+"note": "Густав Клімт, 1907"
+},
+{
+"id": "art-kateryna",
+"kind": "art",
+"answer": "«Катерина»",
+"accept": [
+"катерина шевченка"
+],
+"w": 618,
+"h": 900,
+"credit": "Суспільне надбання",
+"note": "Тарас Шевченко, 1842"
+},
+{
+"id": "art-librarian",
+"kind": "art",
+"answer": "«Бібліотекар»",
+"accept": [
+"людина з книжок",
+"книжник"
+],
+"w": 640,
+"h": 900,
+"credit": "Суспільне надбання",
+"note": "Джузеппе Арчімбольдо, близько 1566"
+},
+{
+"id": "art-gypsy",
+"kind": "art",
+"answer": "«Сонна циганка»",
+"accept": [
+"циганка",
+"лев і циганка",
+"спляча циганка"
+],
+"w": 900,
+"h": 575,
+"credit": "Суспільне надбання",
+"note": "Анрі Руссо, 1897"
+},
+{
+"id": "art-tiger",
+"kind": "art",
+"answer": "«Тигр у тропічну бурю»",
+"accept": [
+"тигр",
+"тигр в джунглях",
+"тигр у джунглях"
+],
+"w": 900,
+"h": 719,
+"credit": "Суспільне надбання",
+"note": "Анрі Руссо, 1891"
+},
+{
+"id": "art-hunters",
+"kind": "art",
+"answer": "«Мисливці на снігу»",
+"accept": [
+"мисливці"
+],
+"w": 900,
+"h": 645,
+"credit": "Суспільне надбання",
+"note": "Пітер Брейгель Старший, 1565"
+},
+{
+"id": "art-smoker",
+"kind": "art",
+"answer": "«Череп із сигаретою»",
+"accept": [
+"череп",
+"скелет із сигаретою",
+"скелет",
+"череп з сигаретою",
+"скелет курить",
+"скелет з сигаретою"
+],
+"w": 679,
+"h": 900,
+"credit": "Суспільне надбання",
+"note": "Вінсент ван Гог, 1886"
+},
+{
+"id": "art-putti",
+"kind": "art",
+"answer": "«Янголята» Рафаеля",
+"accept": [
+"янголи",
+"янголята",
+"ангели",
+"ангелочки",
+"сикстинська мадонна",
+"ангелята",
+"купідони"
+],
+"w": 900,
+"h": 536,
+"credit": "Суспільне надбання",
+"note": "Рафаель, нижній край «Сикстинської мадонни»"
+},
+{
+"id": "art-whistler",
+"kind": "art",
+"answer": "«Мати Вістлера»",
+"accept": [
+"мати художника",
+"мати",
+"мама вістлера",
+"матір вістлера"
+],
+"w": 900,
+"h": 675,
+"credit": "Суспільне надбання",
+"note": "Джеймс Вістлер, 1871"
+},
+{
+"id": "art-gleaners",
+"kind": "art",
+"answer": "«Збиральниці колосків»",
+"accept": [
+"збиральниці",
+"збирачки колосків",
+"збиральниці колосся"
+],
+"w": 900,
+"h": 674,
+"credit": "Суспільне надбання",
+"note": "Жан-Франсуа Мілле, 1857"
+},
+{
+"id": "art-supper",
+"kind": "art",
+"answer": "«Таємна вечеря»",
+"accept": [
+"тайна вечеря",
+"вечеря",
+"остання вечеря"
+],
+"w": 900,
+"h": 507,
+"credit": "Суспільне надбання",
+"note": "Леонардо да Вінчі, 1498"
+},
+{
+"id": "art-jatte",
+"kind": "art",
+"answer": "«Недільний день на острові Гранд-Жатт»",
+"accept": [
+"гранд жатт",
+"неділя в парку",
+"недільний день",
+"неділя на острові гранд жатт",
+"пікнік"
+],
+"w": 900,
+"h": 606,
+"credit": "Суспільне надбання",
+"note": "Жорж Сера, 1886"
+},
+{
+"id": "art-watch",
+"kind": "art",
+"answer": "«Нічна варта»",
+"accept": [
+"нічний дозор",
+"варта"
+],
+"w": 900,
+"h": 732,
+"credit": "Суспільне надбання",
+"note": "Рембрандт, 1642"
+},
+{
+"id": "weird-sharkbath",
+"kind": "scene",
+"answer": "Акула у ванні",
+"accept": [],
+"w": 900,
+"h": 600,
+"credit": "Колаж із фото: Darius Dunlap, Antonio Zugaldia · CC BY 2.0",
+"wrong": [
+"Дельфін у ванні",
+"Акула в басейні",
+"Хтось миє чобіт"
+]
+},
+{
+"id": "weird-penguinpool",
+"kind": "scene",
+"answer": "Пінгвін на більярдному столі",
+"accept": [],
+"w": 900,
+"h": 600,
+"credit": "Колаж із фото: scupperssf, Dolfingrl · CC BY 2.0",
+"wrong": [
+"Пінгвін на футбольному полі",
+"Сорока на більярдному столі",
+"Офіціант грає в більярд"
+]
+},
+{
+"id": "weird-catcastle",
+"kind": "scene",
+"answer": "Велетенський кіт перед замком",
+"accept": [],
+"w": 900,
+"h": 600,
+"credit": "Колаж із фото: David Dawson, Dustin Iskandar · CC BY 2.0",
+"wrong": [
+"Велетенський собака перед замком",
+"Кіт на піщаній горі",
+"Дракон стереже замок"
+]
+},
+{
+"id": "weird-burgerufo",
+"kind": "scene",
+"answer": "Бургер летить над замком",
+"accept": [],
+"w": 900,
+"h": 600,
+"credit": "Колаж із фото: Ryan Lea, thegarethwiscombe · CC BY 2.0",
+"wrong": [
+"Повітряна куля над замком",
+"Пончик летить над замком",
+"Бургер падає на місто"
+]
+},
+{
+"id": "weird-boarwing",
+"kind": "scene",
+"answer": "Кабан на параплані",
+"accept": [],
+"w": 900,
+"h": 600,
+"credit": "Колаж із фото: Rosmarie Voegtli, Robert Scoble · CC BY 2.0",
+"wrong": [
+"Носоріг на параплані",
+"Кабан стрибає з літака",
+"Корова на повітряній кулі"
+]
+},
+{
+"id": "weird-bearpiano",
+"kind": "scene",
+"answer": "Ведмідь за роялем",
+"accept": [],
+"w": 900,
+"h": 600,
+"credit": "Колаж із фото: frontriver, Jerome Bon · CC BY 2.0",
+"wrong": [
+"Баран за роялем",
+"Ведмідь на барабанах",
+"Диригент у шубі"
+]
+},
+{
+"id": "weird-owlcoffee",
+"kind": "scene",
+"answer": "Сова в чашці кави",
+"accept": [],
+"w": 900,
+"h": 600,
+"credit": "Колаж із фото: shelnew19, Ann · CC BY 2.0",
+"wrong": [
+"Їжак у чашці кави",
+"Сова в горщику борщу",
+"Кіт у чашці какао"
+]
+},
+{
+"id": "weird-zebrataxi",
+"kind": "scene",
+"answer": "Зебра на даху таксі",
+"accept": [],
+"w": 900,
+"h": 600,
+"credit": "Колаж із фото: Krystal T, Kevin Walsh · CC BY 2.0",
+"wrong": [
+"Кінь на даху таксі",
+"Зебра на пішохідному переході",
+"Зебра на даху автобуса"
+]
+},
+{
+"id": "weird-donutbike",
+"kind": "scene",
+"answer": "Велосипед на пончиках",
+"accept": [],
+"w": 900,
+"h": 600,
+"credit": "Колаж із фото: A Continuous Lean, Jeff Turner · CC BY 2.0",
+"wrong": [
+"Велосипед на піцах",
+"Самокат на пончиках",
+"Велосипед у квітах"
+]
+},
+{
+"id": "weird-raccoontoilet",
+"kind": "scene",
+"answer": "Єнот на унітазі",
+"accept": [],
+"w": 900,
+"h": 600,
+"credit": "Колаж із фото: Daniel Oines, Lisa Zins · CC BY 2.0",
+"wrong": [
+"Кіт на унітазі",
+"Єнот у пральній машині",
+"Єнот на троні"
+]
+},
+{
+"id": "weird-hippofountain",
+"kind": "scene",
+"answer": "Бегемот у фонтані",
+"accept": [],
+"w": 900,
+"h": 600,
+"credit": "Колаж із фото: Fiona Bradley, Adam Axon · CC BY 2.0",
+"wrong": [
+"Слон у фонтані",
+"Бегемот у ставку",
+"Камінь у фонтані"
+]
+},
+{
+"id": "weird-cucumbersub",
+"kind": "scene",
+"answer": "Огірок замість підводного човна",
+"accept": [],
+"w": 900,
+"h": 600,
+"credit": "Колаж із фото: _caas, Jason Sandeman · CC BY 2.0",
+"wrong": [
+"Банан замість підводного човна",
+"Крокодил атакує корабель",
+"Огірок у банці"
+]
+},
+{
+"id": "weird-elephantpizza",
+"kind": "scene",
+"answer": "Слон на піці",
+"accept": [],
+"w": 900,
+"h": 600,
+"credit": "Колаж із фото: Ray Dehler, Charles Barilleaux · CC BY 2.0",
+"wrong": [
+"Мамонт на торті",
+"Слон на килимі",
+"Бегемот на піці"
+]
+},
+{
+"id": "weird-whalevenice",
+"kind": "scene",
+"answer": "Кит летить над Венецією",
+"accept": [],
+"w": 900,
+"h": 600,
+"credit": "Колаж із фото: Mark Hintsa, Green Fire Productions · CC BY 2.0",
+"wrong": [
+"Дирижабль над Венецією",
+"Кит у міському басейні",
+"Акула летить над Одесою"
+]
+},
+{
+"id": "weird-roosterbike",
+"kind": "scene",
+"answer": "Півень на мотоциклі",
+"accept": [],
+"w": 900,
+"h": 600,
+"credit": "Колаж із фото: antic_eye, The 5th Ape · CC BY 2.0",
+"wrong": [
+"Індик на велосипеді",
+"Півень на тракторі",
+"Папуга на мотоциклі"
+]
+},
+{
+"id": "weird-hamsterlaptop",
+"kind": "scene",
+"answer": "Хом'як за ноутбуком",
+"accept": [],
+"w": 900,
+"h": 600,
+"credit": "Колаж із фото: Dudu Pontes, Sara Spildener · CC BY 2.0",
+"wrong": [
+"Щур за ноутбуком",
+"Хом'як біля телевізора",
+"Кіт на клавіатурі"
+]
+},
+{
+"id": "weird-camelsnow",
+"kind": "scene",
+"answer": "Верблюд їде на снігоприбиральній машині",
+"accept": [],
+"w": 900,
+"h": 600,
+"credit": "Колаж із фото: Faramarz Hashemi, Iain A Wanless · CC BY 2.0",
+"wrong": [
+"Олень тягне снігоприбиральну машину",
+"Верблюд на лижах",
+"Ведмідь ремонтує вантажівку"
+]
+},
+{
+"id": "weird-monkeywash",
+"kind": "scene",
+"answer": "Мавпа лізе з пральної машини",
+"accept": [],
+"w": 900,
+"h": 600,
+"credit": "Колаж із фото: andreas_fischler, Alias 0591 · CC BY 2.0",
+"wrong": [
+"Кіт лізе з пральної машини",
+"Мавпа лізе з холодильника",
+"Пральна машина втікає з дому"
+]
+},
+{
+"id": "place-stonehenge",
+"kind": "place",
+"answer": "Стоунгендж",
+"accept": [
+"стоунхендж",
+"кромлех"
+],
+"w": 800,
+"h": 533,
+"credit": "Фото: TobyEditor · CC BY 4.0",
+"file": "stonehenge"
+},
+{
+"id": "place-sphinx",
+"kind": "place",
+"answer": "Сфінкс",
+"accept": [
+"великий сфінкс",
+"сфінкс у гізі",
+"піраміди",
+"єгипет"
+],
+"w": 800,
+"h": 544,
+"credit": "Фото: youssef_alam · CC BY 3.0",
+"file": "sphinx"
+},
+{
+"id": "place-wall",
+"kind": "place",
+"answer": "Великий китайський мур",
+"accept": [
+"китайська стіна",
+"велика китайська стіна",
+"китайський мур",
+"мур"
+],
+"w": 800,
+"h": 533,
+"credit": "Фото: Ronnie Macdonald from Chelmsford, United Kingdom · CC BY 2.0",
+"file": "wall"
+},
+{
+"id": "place-opera",
+"kind": "place",
+"answer": "Сіднейська опера",
+"accept": [
+"сіднейський оперний театр",
+"оперний театр у сіднеї",
+"сідней",
+"опера"
+],
+"w": 800,
+"h": 452,
+"credit": "Фото: David Edwards · CC BY 3.0",
+"file": "opera"
+},
+{
+"id": "place-goldengate",
+"kind": "place",
+"answer": "Міст «Золота брама»",
+"accept": [
+"золоті ворота",
+"золота брама",
+"міст золоті ворота",
+"голден гейт",
+"міст",
+"сан франциско"
+],
+"w": 600,
+"h": 800,
+"credit": "Фото: WikiBud78 · CC BY-SA 4.0",
+"file": "goldengate"
+},
+{
+"id": "place-rushmore",
+"kind": "place",
+"answer": "Гора Рашмор",
+"accept": [
+"рашмор",
+"президенти",
+"президенти на горі"
+],
+"w": 800,
+"h": 533,
+"credit": "Фото: Alfonso Sintjago from Minneapolis, Minnesota · CC BY 2.0",
+"file": "rushmore"
+},
+{
+"id": "place-hollywood",
+"kind": "place",
+"answer": "Знак Голлівуду",
+"accept": [
+"голлівуд",
+"напис голлівуд",
+"знак голлівуд"
+],
+"w": 800,
+"h": 296,
+"credit": "Фото: Patrick Kajirian · CC BY 3.0",
+"file": "hollywood"
+},
+{
+"id": "place-machu",
+"kind": "place",
+"answer": "Мачу-Пікчу",
+"accept": [
+"мачу пікчу"
+],
+"w": 800,
+"h": 533,
+"credit": "Фото: Bhasker Thodla · CC BY 3.0",
+"file": "machu"
+},
+{
+"id": "place-eiffel",
+"kind": "place",
+"answer": "Ейфелева вежа",
+"accept": [
+"париж",
+"ейфелева башта",
+"вежа",
+"ейфель"
+],
+"w": 800,
+"h": 533,
+"credit": "Фото: Guilhem Vellut from Paris, France · CC BY 2.0",
+"file": "eiffel"
+},
+{
+"id": "place-burjarab",
+"kind": "place",
+"answer": "Готель «Парус» у Дубаї",
+"accept": [
+"бурдж ель араб",
+"бурдж аль араб",
+"парус",
+"дубай",
+"готель парус",
+"готель"
+],
+"w": 800,
+"h": 512,
+"credit": "Фото: brett jordan · CC BY 2.0",
+"file": "burjarab"
+},
+{
+"id": "place-swallow",
+"kind": "place",
+"answer": "Ластівчине гніздо",
+"accept": [
+"гніздо ластівки",
+"ласточкине гніздо"
+],
+"w": 800,
+"h": 600,
+"credit": "Фото: 7777777kz · CC BY 3.0",
+"file": "swallow"
+},
+{
+"id": "place-potemkin",
+"kind": "place",
+"answer": "Потьомкінські сходи",
+"accept": [
+"сходи",
+"одеса",
+"потьомкінська драбина"
+],
+"w": 800,
+"h": 534,
+"credit": "Фото: Posterrr · CC BY-SA 4.0",
+"file": "potemkin"
+},
+{
+"id": "place-goldgate",
+"kind": "place",
+"answer": "Золоті ворота в Києві",
+"accept": [
+"золоті ворота",
+"київ"
+],
+"w": 800,
+"h": 600,
+"credit": "Фото: Наталья Филатова · CC BY 3.0",
+"file": "goldgate"
+},
+{
+"id": "place-lvivopera",
+"kind": "place",
+"answer": "Львівська опера",
+"accept": [
+"оперний театр",
+"львів",
+"львівський оперний театр",
+"опера",
+"оперний"
+],
+"w": 800,
+"h": 533,
+"credit": "Фото: Prymasal · CC BY-SA 4.0",
+"file": "lvivopera"
+},
+{
+"id": "place-lavra",
+"kind": "place",
+"answer": "Києво-Печерська лавра",
+"accept": [
+"лавра",
+"печерська лавра",
+"церква",
+"київ"
+],
+"w": 800,
+"h": 531,
+"credit": "Фото: Aleksandr Zykov from Russia · CC BY-SA 2.0",
+"file": "lavra"
+},
+{
+"id": "place-dniprohes",
+"kind": "place",
+"answer": "Дніпрогес",
+"accept": [
+"дніпрогэс",
+"гребля",
+"дамба",
+"гес"
+],
+"w": 800,
+"h": 600,
+"credit": "Фото: Юлія Войтенко · CC BY-SA 3.0",
+"file": "dniprohes"
+},
+{
+"id": "place-moai",
+"kind": "place",
+"answer": "Статуї острова Пасхи",
+"accept": [
+"моаї",
+"острів пасхи",
+"статуї",
+"пасхи"
+],
+"w": 800,
+"h": 600,
+"credit": "Фото: Hhooper1 at English Wikipedia · CC BY 2.5",
+"file": "moai"
+},
+{
+"id": "place-tunnel",
+"kind": "place",
+"answer": "Тунель кохання",
+"accept": [
+"тунель",
+"клевань",
+"тунель любові"
+],
+"w": 800,
+"h": 657,
+"credit": "Фото: serhei · CC BY 3.0",
+"file": "tunnel"
+},
+{
+"id": "logo-apple",
+"kind": "logo",
+"answer": "Apple",
+"accept": [
+"епл",
+"ейпл",
+"еппл",
+"яблуко"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-youtube",
+"kind": "logo",
+"answer": "YouTube",
+"accept": [
+"ютуб",
+"ютьюб"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-instagram",
+"kind": "logo",
+"answer": "Instagram",
+"accept": [
+"інстаграм",
+"інста",
+"інстаграмм"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-telegram",
+"kind": "logo",
+"answer": "Telegram",
+"accept": [
+"телеграм",
+"телеграмм",
+"телега"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-whatsapp",
+"kind": "logo",
+"answer": "WhatsApp",
+"accept": [
+"вотсап",
+"ватсап",
+"вацап",
+"вотсапп",
+"ватсапп"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-tiktok",
+"kind": "logo",
+"answer": "TikTok",
+"accept": [
+"тікток",
+"тік ток",
+"тикток"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-spotify",
+"kind": "logo",
+"answer": "Spotify",
+"accept": [
+"спотіфай",
+"спотифай"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-netflix",
+"kind": "logo",
+"answer": "Netflix",
+"accept": [
+"нетфлікс",
+"нетфликс"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-nike",
+"kind": "logo",
+"answer": "Nike",
+"accept": [
+"найк",
+"найкі"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-adidas",
+"kind": "logo",
+"answer": "Adidas",
+"accept": [
+"адідас",
+"адидас"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-mcdonalds",
+"kind": "logo",
+"answer": "McDonald's",
+"accept": [
+"макдональдз",
+"макдональдс",
+"мак",
+"макдак",
+"макдоналдс"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-starbucks",
+"kind": "logo",
+"answer": "Starbucks",
+"accept": [
+"старбакс"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-bmw",
+"kind": "logo",
+"answer": "BMW",
+"accept": [
+"бмв",
+"бумер",
+"беха"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-audi",
+"kind": "logo",
+"answer": "Audi",
+"accept": [
+"ауді",
+"ауди"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-volkswagen",
+"kind": "logo",
+"answer": "Volkswagen",
+"accept": [
+"фольксваген",
+"фольц",
+"vw",
+"вольксваген"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-toyota",
+"kind": "logo",
+"answer": "Toyota",
+"accept": [
+"тойота"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-playstation",
+"kind": "logo",
+"answer": "PlayStation",
+"accept": [
+"плейстейшн",
+"плейстейшен",
+"ps",
+"плойка",
+"пс"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-viber",
+"kind": "logo",
+"answer": "Viber",
+"accept": [
+"вайбер"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-discord",
+"kind": "logo",
+"answer": "Discord",
+"accept": [
+"діскорд",
+"дискорд"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-steam",
+"kind": "logo",
+"answer": "Steam",
+"accept": [
+"стім",
+"стим"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-bluetooth",
+"kind": "logo",
+"answer": "Bluetooth",
+"accept": [
+"блютуз",
+"блютус",
+"блютуc"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-googlechrome",
+"kind": "logo",
+"answer": "Google Chrome",
+"accept": [
+"хром",
+"гугл хром",
+"chrome",
+"google",
+"гугл"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-firefox",
+"kind": "logo",
+"answer": "Firefox",
+"accept": [
+"файрфокс",
+"фаєрфокс",
+"мозіла",
+"мозілла"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-facebook",
+"kind": "logo",
+"answer": "Facebook",
+"accept": [
+"фейсбук"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-pinterest",
+"kind": "logo",
+"answer": "Pinterest",
+"accept": [
+"пінтерест",
+"пинтерест"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-tesla",
+"kind": "logo",
+"answer": "Tesla",
+"accept": [
+"тесла"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-ferrari",
+"kind": "logo",
+"answer": "Ferrari",
+"accept": [
+"ферарі",
+"феррарі"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-shell",
+"kind": "logo",
+"answer": "Shell",
+"accept": [
+"шелл",
+"шел"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-kfc",
+"kind": "logo",
+"answer": "KFC",
+"accept": [
+"кфс",
+"кейефсі"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-cocacola",
+"kind": "logo",
+"answer": "Coca-Cola",
+"accept": [
+"кока кола",
+"кола"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-mastercard",
+"kind": "logo",
+"answer": "Mastercard",
+"accept": [
+"мастеркард",
+"мастеркарт",
+"мастер кард"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-airbnb",
+"kind": "logo",
+"answer": "Airbnb",
+"accept": [
+"ейрбнб",
+"еірбнб",
+"аірбнб"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-wikipedia",
+"kind": "logo",
+"answer": "Wikipedia",
+"accept": [
+"вікіпедія",
+"вікі",
+"википедия"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-duolingo",
+"kind": "logo",
+"answer": "Duolingo",
+"accept": [
+"дуолінго",
+"дуолинго",
+"сова дуолінго"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-snapchat",
+"kind": "logo",
+"answer": "Snapchat",
+"accept": [
+"снепчат",
+"снапчат"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-opel",
+"kind": "logo",
+"answer": "Opel",
+"accept": [
+"опель"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+},
+{
+"id": "logo-twitch",
+"kind": "logo",
+"answer": "Twitch",
+"accept": [
+"твіч",
+"твич"
+],
+"w": 800,
+"h": 600,
+"credit": "Знак належить власникові марки"
+}
+]
