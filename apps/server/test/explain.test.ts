@@ -67,7 +67,7 @@ test("ведучий говорить довше за таймер — чека�
 
 test("перед раундом чекаємо лише пояснення, кнопка — тільки коли гра справді стоїть", () => {
   const { log, tick, explain } = setup("roundIntro");
-  assert.ok(!log.view);
+  assert.equal(JSON.stringify(log.view), "null");
   explain.setVoice(2);
   tick(12_000);
   assert.equal(log.view?.held, true);
