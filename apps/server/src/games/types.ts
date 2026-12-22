@@ -48,6 +48,8 @@ export interface HallWager {
   timer?: { endsAt: number; duration: number } | null;
   /** Що справдилось (одне чи кілька); немає — ще невідомо */
   result?: string[] | null;
+  /** Не показувати на ТВ і не казати, хто на що ставить */
+  quiet?: boolean;
 }
 
 export interface GameInstance {

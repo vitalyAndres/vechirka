@@ -27,6 +27,8 @@ export interface HallBet {
   result: string[] | null;
   /** Виграш: гравець → бали */
   won: Record<string, number>;
+  /** Ставка лише для телефонів: на ТВ її не видно (у «Мафії» привиди не мають підказувати живим) */
+  quiet?: boolean;
 }
 
 export interface HallLaugh {

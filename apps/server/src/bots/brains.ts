@@ -34,6 +34,7 @@ import { NIGHT_FINAL_CATEGORIES } from "../games/night/content.ts";
 import { NIGHT_DOUBLE_WORDS } from "../games/night/scenes.ts";
 import { chapaevBotShot } from "../games/chapaev/bot.ts";
 import { golfBotShot } from "../games/golf/bot.ts";
+import { mafiaBotClaim, mafiaBotPick, mafiaBotPoint, mafiaBotVote, mafiaSuspicion, type MafiaBotView } from "../games/mafia/bot.ts";
 import { maskTitle } from "../games/emoji/EmojiGame.ts";
 import { PP_QUESTIONS } from "../games/powerpointer/content.ts";
 import { EMOJI_TITLES, EMOJI_TITLES_ADULT } from "../games/emoji/content.ts";
@@ -801,6 +802,58 @@ export const BRAINS: Record<string, Brain> = {
     const want = pub.hole.rule === "sumo" ? ["heavy", "bomb"] : dist < 420 && !pub.hole.rule ? ["magnet"] : v.rnd() < 0.3 ? ["ghost", "ring", "jump", "bomb", "turbo"] : [];
     const trick = v.rnd() < 0.35 ? pick(v, left.filter((t) => want.includes(t))) : undefined;
     return { t: "shoot", ...shot, trick };
+  },
+
+  mafia(v) {
+    const { pub, priv } = v;
+    if (!priv) return null;
+    const b: MafiaBotView = { me: v.me, pub, priv, rnd: v.rnd, mem: (v.mem.mafia ??= {}) };
+    // Газету бот читає навіть мовчки
+    if (pub.phase === "paper") mafiaSuspicion(b);
+    const pocket = priv.pocket && !priv.pocket.used ? priv.pocket : null;
+    switch (pub.phase) {
+      case "roles":
+        return !priv.seen && ready(v, 0.08, 0.35) ? { type: "seen" } : null;
+      case "night": {
+        const g = priv.ghost;
+        if (g) return g.targets.length && !g.haunt && !g.roles && ready(v, 0.15, 0.5) && once(v, `haunt-${pub.day}`) ? { type: "haunt", target: pick(v, g.targets) } : null;
+        if (!priv.task || priv.task.pick || !ready(v, 0.08, 0.32)) return null;
+        if (priv.smear?.left && !priv.smear.target && once(v, `smear-${pub.day}`) && v.rnd() < 0.45) return { type: "smear", target: pick(v, priv.smear.targets) };
+        if (pocket && pocket.id !== "bell" && !pocket.armed && pub.day > 1 && once(v, `arm-${pub.day}`) && v.rnd() < 0.4) return { type: "arm", on: true };
+        return mafiaBotPick(b);
+      }
+      case "dawn":
+        if (!priv.dying || priv.dying.pick || !ready(v, 0.35, 0.7)) return null;
+        return { type: "note", target: mafiaBotVote(b, priv.dying.targets) ?? pick(v, priv.dying.targets) };
+      case "talk": {
+        if (priv.ghost || !ready(v, 0.06, 0.4)) return null;
+        if (once(v, `claim-${pub.day}`)) {
+          const role = mafiaBotClaim(b);
+          if (role) return { type: "claim", role };
+        }
+        // Спершу здогад, а згодом, коли показали інші, — чи не передумати
+        if (once(v, `point-${pub.day}`)) {
+          v.mem.mafiaAgain = v.now + (pub.timer.duration * (0.15 + v.rnd() * 0.3));
+          return mafiaBotPoint(b);
+        }
+        if (v.now >= v.mem.mafiaAgain && once(v, `again-${pub.day}`)) {
+          const a = mafiaBotPoint(b);
+          const old = pub.points.find((p: { by: string; target: string }) => p.by === v.me);
+          if (a && a.type === "point" && a.target !== old?.target) return a;
+        }
+        if (v.now >= v.mem.mafiaAgain && !pub.done.includes(v.me) && once(v, `ready-${pub.day}`)) return { type: "ready" };
+        return null;
+      }
+      case "vote":
+      case "revote": {
+        if (priv.ghost || priv.voted || !ready(v, 0.1, 0.5)) return null;
+        if (pub.phase === "revote" && pub.accused.includes(v.me)) return null;
+        const target = mafiaBotVote(b, pub.phase === "revote" ? pub.accused : undefined);
+        if (target && pocket?.id === "bell" && !pocket.armed && pub.day > 1 && once(v, `bell-${pub.day}`) && v.rnd() < 0.4) return { type: "arm", on: true };
+        return { type: "vote", target };
+      }
+    }
+    return null;
   },
 
   chapaev(v) {

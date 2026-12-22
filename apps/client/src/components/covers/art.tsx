@@ -733,6 +733,36 @@ export const COVERS: Record<string, CoverArt> = {
       </O>
     ),
   },
+  // Мафія — капелюх над дахами, у вікнах світло, а очі не сплять
+  mafia: {
+    bg: "#8f1626",
+    bg2: "#a81c30",
+    deep: "#2a060c",
+    pattern: "rays",
+    art: (
+      <O>
+        <circle cx="200" cy="142" r="122" fill="#ffe3a3" />
+        <g className="cv-float">
+          <path d="M92 300c4-52 40-72 74-80h68c34 8 70 28 74 80z" fill="#1d1a28" />
+          <path d="M168 222l32 62 32-62z" fill={CREAM} />
+          <path d="M193 236h14l7 40-14 20-14-20z" fill="#e5203f" />
+          <path d="M150 136q0 86 50 90 50-4 50-90z" fill="#2a1a20" />
+          <path d="M240 140q2 62-28 82 38-12 38-82z" fill="#ff8a5c" strokeWidth={0} />
+          <path d="M166 160q14-13 27 1-14 7-27-1zM207 161q13-14 27-1-13 8-27 1z" fill="#ffd23f" strokeWidth={4} />
+          <path d="M142 122q-4-74 32-80 16-2 26 8 10-10 26-8 36 6 32 80z" fill="#2b2738" />
+          <path d="M141 122q59 18 118 0l-2-24q-57 15-114 0z" fill="#e5203f" />
+          <path d="M96 138q14-22 46-20 58 16 116 0 32-2 46 20-46 28-104 28T96 138z" fill="#2b2738" />
+          <path d="M206 202l46 14-4 12-44-13z" fill="#a8622f" />
+          <g className="cv-flash">
+            <circle cx="252" cy="223" r="9" fill="#ff9a2e" strokeWidth={4} />
+          </g>
+          <path d="M264 212q18-16 6-34t8-34" fill="none" stroke={CREAM} strokeWidth={9} opacity={0.75} />
+        </g>
+        <path d="M20 330v-60l34-30 34 30v-22h34v52h36v-34l28-26 28 26v34h36v-52h34v22l34-30 34 30v60z" fill="#3a0a14" />
+        <path d="M46 274h16v18H46zM100 268h14v16h-14zM178 276h16v18h-16zM286 268h14v16h-14zM342 274h16v18h-16z" fill="#ffd23f" strokeWidth={4} />
+      </O>
+    ),
+  },
   // Хто це зліпив? — потвора з трьох різних аркушів, зшита нитками
   golem: {
     bg: "#7a4fb0",

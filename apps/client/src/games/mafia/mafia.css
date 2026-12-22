@@ -1,0 +1,285 @@
+/*
+ * «Мафія»: нуар на вулиці Ліхтарній. Власна палітра, від теми платформи не залежить.
+ * ТВ — контейнер: --v — одиниця світу сцени (ширина 1800), --u — сота частка висоти.
+ */
+@layer components {
+.mf {
+  --ink: #120d12;
+  --night: #0a1020;
+  --bone: #f1e7d2;
+  --paper: #ece0c4;
+  --paper-2: #d9caa6;
+  --gold: #e2b765;
+  --blood: #b32432;
+  --ember: #ff6b4a;
+  --mist: #a9b4c8;
+  --serif: "Playfair Display Variable", Georgia, serif;
+  position: relative;
+  overflow: hidden;
+  background: var(--night);
+  color: var(--bone);
+  font-family: "Golos Text Variable", system-ui, sans-serif;
+  font-weight: 500;
+  font-variant-numeric: lining-nums;
+  color-scheme: dark;
+}
+.mf-tv {
+  container-type: size;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.mf-in {
+  --u: min(1cqh, 0.52cqw);
+  --v: calc(100cqw / 1800);
+  position: absolute;
+  inset: 0;
+}
+.mf-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* Підписи, нитки й аватарки їдуть за камерою сцени */
+.mf-layer {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.mf-h1 {
+  font-family: var(--serif);
+  font-weight: 900;
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+}
+.mf-shade {
+  text-shadow: 0 2px 0 #000a, 0 0 24px #000c;
+}
+.mf-label {
+  font-size: calc(var(--u) * 2.5);
+  font-weight: 700;
+  color: var(--mist);
+}
+.mf-plate {
+  position: absolute;
+  transform: translate(-50%, 0);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  white-space: nowrap;
+}
+.mf-name {
+  max-width: calc(var(--v) * 204);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: #100c14e6;
+  color: var(--bone);
+  border: 1.5px solid #e2b76566;
+  border-radius: 3px;
+  padding: 0.12em 0.55em 0.18em;
+  font-size: calc(var(--v) * 27);
+  font-weight: 700;
+  line-height: 1.2;
+}
+.mf-bubble {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, 0);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: calc(var(--v) * 12);
+  padding: calc(var(--v) * 5) calc(var(--v) * 13) calc(var(--v) * 7);
+  font-size: calc(var(--v) * 22);
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px #0008;
+}
+.mf-bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--v) * -9);
+  margin-left: calc(var(--v) * -9);
+  border: calc(var(--v) * 9) solid transparent;
+  border-bottom: 0;
+  border-top-color: var(--paper);
+}
+.mf-shadow * {
+  fill: #0c0d18;
+  stroke: none;
+}
+.mf-panel {
+  background: #0d0b13e0;
+  border: 1.5px solid #e2b76540;
+  border-radius: calc(var(--u) * 1);
+}
+/* Газета */
+.mf-paper {
+  background:
+    radial-gradient(120% 90% at 20% 0%, #fff7e022, transparent 60%),
+    repeating-linear-gradient(93deg, #0000 0 3px, #7a5a2a08 3px 4px),
+    var(--paper);
+  color: #1c1512;
+  box-shadow: 0 2px 0 #cbb98f, 0 18px 50px #000b;
+}
+.mf-rule {
+  border: 0;
+  border-top: 3px double #1c1512;
+}
+.mf-stamp {
+  color: var(--blood);
+  border: 0.14em solid currentColor;
+  border-radius: 0.2em;
+  padding: 0.08em 0.4em;
+  font-family: var(--serif);
+  font-weight: 900;
+  transform: rotate(-6deg);
+  display: inline-block;
+}
+/* Картка ролі перевертається */
+.mf-flip {
+  perspective: 1200px;
+}
+.mf-flip > div {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.6s cubic-bezier(0.3, 0.9, 0.3, 1);
+}
+.mf-flip[data-open="true"] > div {
+  transform: rotateY(180deg);
+}
+.mf-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  box-shadow: inset 0 0 0 2px #e2b76580, 0 14px 40px #000a;
+}
+.mf-face-front {
+  transform: rotateY(180deg);
+}
+
+/* ── Телефон ── */
+.mf-ph {
+  overflow: clip;
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 12px;
+  border-radius: 18px;
+  padding: 14px;
+  background:
+    radial-gradient(90% 50% at 80% 0%, #2b3c63 0%, transparent 70%),
+    linear-gradient(180deg, #121a30, #0a0d18 60%, #0c0a12);
+}
+.mf-ph[data-mood="day"] {
+  background:
+    radial-gradient(100% 50% at 80% 0%, #7a4a3a 0%, transparent 70%),
+    linear-gradient(180deg, #33262c, #17121a 60%, #0f0c12);
+}
+.mf-ph[data-mood="ghost"] {
+  background:
+    radial-gradient(100% 60% at 50% 0%, #33565c 0%, transparent 70%),
+    linear-gradient(180deg, #14242a, #0a1115);
+}
+.mf-t {
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 26px;
+  line-height: 1.08;
+}
+.mf-s {
+  font-size: 15px;
+  line-height: 1.35;
+  color: #cfd3dd;
+}
+.mf-pick {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+  border-radius: 12px;
+  border: 2px solid #ffffff1f;
+  background: #ffffff0d;
+  padding: 7px 9px;
+  min-height: 50px;
+  text-align: left;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--bone);
+}
+.mf-pick:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.mf-pick[data-on="true"] {
+  border-color: var(--gold);
+  background: #e2b76533;
+}
+.mf-pick[data-on="true"][data-tone="blood"] {
+  border-color: var(--ember);
+  background: #b3243259;
+}
+.mf-pick:disabled {
+  opacity: 0.4;
+}
+.mf-btn {
+  border-radius: 12px;
+  background: var(--gold);
+  color: #1c120a;
+  font-weight: 800;
+  font-size: 18px;
+  padding: 13px 16px;
+  min-height: 52px;
+}
+.mf-btn:disabled {
+  opacity: 0.45;
+}
+.mf-btn[data-kind="ghost"] {
+  background: #2f2833;
+  color: var(--bone);
+  border: 2px solid #ffffff26;
+}
+.mf-btn[data-on="true"] {
+  background: #7fd0a0;
+  color: #0b1f14;
+}
+.mf-chip {
+  border-radius: 999px;
+  border: 2px solid #ffffff2b;
+  background: #ffffff0f;
+  color: var(--bone);
+  padding: 5px 11px;
+  font-size: 14px;
+  font-weight: 700;
+  min-height: 38px;
+}
+.mf-chip[data-on="true"] {
+  background: var(--paper);
+  border-color: var(--paper);
+  color: #1c1512;
+}
+}
+@keyframes mf-string {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes mf-drift {
+  from {
+    transform: translateX(-9%);
+  }
+  to {
+    transform: translateX(9%);
+  }
+}

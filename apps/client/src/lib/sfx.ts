@@ -485,6 +485,40 @@ const SOUNDS = {
     noise(0.9, 0.28, 0, 320, { to: 120, wet: 0.3 });
     kick(0, 0.5, 110);
   },
+  /** Дзвін на ратуші: великий, з довгим гулом */
+  toll: (times = 1) => {
+    for (let i = 0; i < times; i++) {
+      bell(midi(43), 3.4, 0.24, i * 1.5, { ratio: 2.41, bright: 1.5, wet: 0.7 });
+      bell(midi(50.2), 2.6, 0.1, i * 1.5 + 0.01, { ratio: 1.6, bright: 1, wet: 0.7 });
+      tone({ freq: midi(31), dur: 1.6, vol: 0.16, delay: i * 1.5, wet: 0.4 });
+    }
+  },
+  /** Старе авто проїжджає повз */
+  motor: () => {
+    for (let i = 0; i < 46; i++) {
+      const k = Math.sin((i / 46) * Math.PI);
+      tone({ freq: 46 + k * 16, to: 38, dur: 0.12, type: "sawtooth", vol: 0.012 + k * 0.075, lp: 320 + k * 500, delay: i * 0.145, pan: (i / 23 - 1) * 0.8 });
+    }
+    noise(6.4, 0.07, 0, 300, { to: 460, attack: 2.6, wet: 0.2 });
+  },
+  /** Далекий потяг: свисток і стукіт коліс */
+  train: () => {
+    [0, 0.75].forEach((d, i) => [622, 740, 932].forEach((f) => tone({ freq: f * 0.98, to: f, dur: i ? 1.5 : 0.5, type: "sawtooth", vol: 0.028, lp: 1900, vib: 12, hold: i ? 0.9 : 0.25, attack: 0.06, delay: d, wet: 0.8 })));
+    for (let i = 0; i < 20; i++) [0, 0.11].forEach((d) => noise(0.06, 0.13 * (1 - i / 24), 1.9 + i * 0.3 + d, 260, { to: 120, wet: 0.35, pan: 0.7 - i / 14 }));
+  },
+  /** Виття десь за містом */
+  howl: () => {
+    [1, 1.004].forEach((k) => {
+      tone({ freq: 310 * k, to: 560 * k, dur: 0.55, type: "triangle", vol: 0.05, lp: 1300, attack: 0.18, hold: 0.3, wet: 0.9 });
+      tone({ freq: 560 * k, to: 430 * k, dur: 1.9, type: "triangle", vol: 0.055, lp: 1200, attack: 0.05, hold: 0.7, vib: 22, delay: 0.5, wet: 0.9 });
+    });
+  },
+  /** Штамп на папері */
+  stamp: () => {
+    kick(0, 0.34, 120);
+    noise(0.05, 0.3, 0, 900, { to: 300 });
+    noise(0.14, 0.06, 0.05, 2400, { wet: 0.2 });
+  },
   /** Далекий півень */
   rooster: () => {
     [

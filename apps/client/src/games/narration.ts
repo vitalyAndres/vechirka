@@ -4,6 +4,11 @@
  * Говоримо коротко: голос не має заважати грі.
  */
 import {
+  isMafia,
+  MAFIA_EVENTS,
+  MAFIA_ROLES,
+  mafiaClueText,
+  type MafiaPublic,
   WHERE_TWISTS,
   BLURRY_TWISTS,
   type BlurryPublic,
@@ -1769,6 +1774,125 @@ export function golemLine(g: GolemPublic, byId: Names, told: boolean): Line | nu
     }
     case "final":
       return { key: "final", text: "Лабораторію зачинено. Руки помийте." };
+    default:
+      return null;
+  }
+}
+
+// ---------- Мафія ----------
+
+const MAFIA_DUSK = [
+  "Місто засинає. Хто не спить, того я бачу.",
+  "Сонце сідає. Двері на замок, хоча кому це допомагало.",
+  "Ніч. Вулиця порожня, а совість у декого ще порожніша.",
+  "Гасимо світло. На добраніч тим, кому пощастить.",
+  "Темнішає. Хтось лягає спати, а хтось виходить на роботу.",
+];
+const MAFIA_NIGHT = [
+  "Беріть телефони. Кожен має справу, навіть якщо це лише сон.",
+  "Телефони в руки, обличчя — камінь. Мафія, прошу до столу.",
+  "Хто всміхається у свій екран, той уже цікавий.",
+  "Робіть вибір. Тихо. Я чую, як хтось надто старанно вдає спокій.",
+];
+const MAFIA_LOST = [
+  "Світає. Місто рахує вікна. Одне не світиться. {n}. Роль: {t}.",
+  "Ранок. Кава, газета, а сусідів уже на одного менше. {n}. Роль: {t}.",
+  "Прокидаємось. Майже всі. {n} уже нікуди не поспішає. Роль: {t}.",
+];
+const MAFIA_SAFE = [
+  "Світає. Усі на місці. Мафія, ви там працюєте взагалі?",
+  "Ранок, і всі живі. Підозріло гарний початок.",
+  "Прокидаємось повним складом. Не звикайте.",
+];
+const MAFIA_SAVED = [
+  "Світає. Усі живі, хоча хтось дуже старається, щоб було інакше.",
+  "Ранок. Уночі мафія має плани, а плани мають проблеми. Усі живі.",
+  "Усі дихають. Комусь варто сказати дякую, але ніхто не знає кому.",
+];
+const MAFIA_TALK = [
+  "Говоріть. Перше правило: винен той, хто мовчить. Друге: і той, хто балакає.",
+  "Час підозр. Сваритися можна, битися — після гри.",
+  "Дивіться одне одному в очі. Хтось із вас бреше, і йому навіть не соромно.",
+  "Обговорюйте. Тягніть нитки. Дружба зачекає.",
+];
+const MAFIA_VOTE = ["Голосуємо. Кого виганяємо з міста?", "Час вирішувати. Помилка коштує одного сусіда.", "Голоси в телефони. Сумління можна не вмикати."];
+const MAFIA_TIE = ["Порівну! Місто не може визначитись. Останнє слово. Говоріть, {n}.", "Нічия. {n}, у вас кілька секунд, щоб урятувати свою репутацію."];
+const MAFIA_NOBODY = ["Сьогодні ніхто нікуди не їде. Мафія дякує за довіру.", "Нікого. Рішучості у вас — як у вареника.", "Місто розходиться ні з чим. Злочинність аплодує."];
+const MAFIA_CAUGHT = [
+  "{n}, на вихід. І це… {t}! Влучно. Хтось тут усе-таки думає.",
+  "Потяг подано. {n}. Роль: {t}. Мінус один капелюх на вулиці!",
+];
+const MAFIA_WRONG = [
+  "{n}, на вихід. Роль: {t}. Вітаю, ви робите за мафію її роботу.",
+  "Потяг подано. {n}. Роль: {t}. Невинна душа. Не вперше й не востаннє.",
+  "Їде {n}. Роль: {t}. Ой. Як незручно.",
+];
+const MAFIA_CALL = { mafia: ["Прокидається мафія. Оберіть свою жертву.", "Мафія, розплющуйте очі. Час працювати."], cop: ["Мафія засинає. Прокидається Комісар.", "Мафія спить. Комісаре, кого перевіримо?"], doctor: ["Комісар засинає. Прокидається Лікар.", "Тепер Лікар. Чий дім сьогодні рятуємо?"] };
+
+export function mafiaLine(g: MafiaPublic, byId: Names, told: boolean): Line | null {
+  const key = `mafia-${g.day}-${g.phase}`;
+  const role = (id: string) => MAFIA_ROLES[g.gone[id]?.role ?? "citizen"].title;
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text:
+          g.mode === "classic"
+            ? "Мафія. Ведучий сьогодні я. Телефон таємно скаже твою роль. Уночі всі заплющують очі, а я по черзі буджу мафію, Комісара й Лікаря. Удень говоріть і голосуйте, кого вигнати. Мафія перемагає, коли її не менше, ніж решти."
+            : "Мафія. Ведучий сьогодні я. Телефон таємно скаже твою роль. Уночі всі роблять вибір у телефонах, і мафія обирає жертву. Уранці газета друкує докази, а ви сперечаєтесь і голосуєте, кого вигнати. Мафія перемагає, коли її не менше, ніж решти.",
+      };
+    case "roles":
+      return { key, text: "Торкніться картки в телефоні. Не всміхайтеся. Не зітхайте. Я все бачу." };
+    case "dusk":
+      return { key, text: g.day === 1 ? "Місто засинає. Перша ніч тиха: мафія лише придивляється." : fresh(MAFIA_DUSK) };
+    case "night":
+      if (g.turn) return { key: `${key}-${g.turn}`, text: g.turn === "mafia" && g.day === 1 ? "Прокидається мафія. Познайомтесь і придивіться до сусідів." : fresh(MAFIA_CALL[g.turn]) };
+      return { key, text: fresh(MAFIA_NIGHT) };
+    case "dawn": {
+      const m = g.morning;
+      if (!m) return null;
+      return { key, text: m.victim ? fresh(MAFIA_LOST).replaceAll("{n}", name(byId, m.victim)).replaceAll("{t}", role(m.victim)) : fresh(m.saved ? MAFIA_SAVED : MAFIA_SAFE) };
+    }
+    case "paper": {
+      const m = g.morning;
+      if (!m) return null;
+      const say = [
+        g.event ? `${MAFIA_EVENTS[g.event].title}! ${MAFIA_EVENTS[g.event].text}.` : "",
+        ...m.clues.map((c) => {
+          const t = mafiaClueText(c, (id) => name(byId, id));
+          return `${t.title}: ${t.text}.`;
+        }),
+        m.note ? `У записці одне ім'я: ${name(byId, m.note)}.` : "",
+        m.knock && !m.note ? `А привид стукає в дім: ${name(byId, m.knock)}.` : "",
+      ].filter(Boolean);
+      return { key, text: `${g.mode === "classic" ? "" : "Свіжа газета! "}${say.join(" ") || "Новин нема. Є підозри."}` };
+    }
+    case "talk":
+      return { key, text: g.event === "silence" ? "Мовчимо! Лише телефони, жести й дуже промовисті погляди." : fresh(MAFIA_TALK) };
+    case "vote":
+      return { key, text: fresh(MAFIA_VOTE) };
+    case "count":
+      return told && g.tally && !g.tally.exiled && !g.tally.tie ? { key: `${key}-${g.tally.again}`, text: fresh(MAFIA_NOBODY) } : null;
+    case "plea":
+      return { key, text: fresh(MAFIA_TIE).replaceAll("{n}", list(byId, g.accused)) };
+    case "revote":
+      return { key, text: "Голосуємо ще раз. Тепер лише за них." };
+    case "exile": {
+      const id = g.accused[0];
+      const r = g.gone[id]?.role;
+      if (!r) return null;
+      if (r === "jester") return { key, text: `Їде ${name(byId, id)}. Роль: Блазень. І саме цього Блазень і хоче! Вітаємо шапку з дзвіночками.` };
+      return { key, text: fresh(isMafia(r) ? MAFIA_CAUGHT : MAFIA_WRONG).replaceAll("{n}", name(byId, id)).replaceAll("{t}", role(id)) };
+    }
+    case "truth": {
+      const t = g.truth;
+      if (!t) return null;
+      const bad = g.order.filter((id) => isMafia(t.roles[id]));
+      const who = `Мафія — це ${list(byId, bad)}.`;
+      return { key, text: t.winner === "mafia" ? `Місто належить мафії. ${who} Аплодисменти й адвоката, будь ласка.` : `Місто перемагає! ${who} Можна знову вірити сусідам. Хоча навіщо.` };
+    }
+    case "final":
+      return { key: "final", text: "Справу закрито. Обійміться й перевірте кишені." };
     default:
       return null;
   }

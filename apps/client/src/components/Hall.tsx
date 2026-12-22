@@ -118,7 +118,7 @@ export function HallTv({ state, players }: { state: PartyView; players: PlayerVi
   }, [phase]);
 
   useEffect(() => {
-    if (bet?.result) (Object.keys(bet.won).length ? sfx.ding : sfx.wrong)();
+    if (bet?.result && !bet.quiet) (Object.keys(bet.won).length ? sfx.ding : sfx.wrong)();
   }, [phase]);
 
   const count = laugh?.by.length ?? 0;
@@ -152,7 +152,7 @@ export function HallTv({ state, players }: { state: PartyView; players: PlayerVi
             })}
           </motion.div>
         )}
-        {bet && !hidden && <BetCard key={bet.key} bet={bet} players={players} serverNow={g?.hall?.now ?? 0} />}
+        {bet && !bet.quiet && !hidden && <BetCard key={bet.key} bet={bet} players={players} serverNow={g?.hall?.now ?? 0} />}
       </AnimatePresence>
     </div>
   );

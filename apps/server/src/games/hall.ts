@@ -109,9 +109,10 @@ export class Hall {
       timer: spec.open ? (spec.timer ?? null) : null,
       open: spec.open && !won,
       done: [...picks.keys()],
-      picks: spec.open && !won ? {} : Object.fromEntries(picks),
+      picks: spec.quiet || (spec.open && !won) ? {} : Object.fromEntries(picks),
       result: won ? (spec.result ?? null) : null,
       won: won ?? {},
+      ...(spec.quiet && { quiet: true }),
     };
   }
 
