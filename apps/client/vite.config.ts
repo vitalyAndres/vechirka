@@ -9,6 +9,6 @@ export default defineConfig({
     port: 5173,
     host: true,
     // API адмінки — на тому ж «походженні», щоб працювали куки сесії
-    proxy: { "/api": "http://localhost:2567" },
+    proxy: { "/api": "http://localhost:2567", "/where": "http://localhost:2567" },
   },
 });

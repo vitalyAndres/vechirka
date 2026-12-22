@@ -51,6 +51,8 @@ export const adminApi = {
     call<ImportReport>(`/packs/${packId}/import`, { json: { csv, status, dryRun } }),
   exportUrl: (packId: string) => `/api/admin/packs/${packId}/export.csv`,
   generate: (packId: string, req: GenerateRequest) => call<GenerateReport>(`/packs/${packId}/generate`, { json: req }),
+  wherePhoto: (img: string) => call<{ id: string }>("/where/photo", { json: { img } }),
+  wherePhotoUrl: (id: string) => `/api/admin/where/photo/${id}`,
   ppSearch: (q: string, page: number) => call<PPSearchPage>(`/pp/search?${new URLSearchParams({ q, page: String(page) })}`),
   ppKey: () => call<PPKeyState>("/pp/key"),
   ppSetKey: (key: string) => call<PPKeyState>("/pp/key", { json: { key } }),

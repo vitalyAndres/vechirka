@@ -37,6 +37,8 @@ import { IceHost } from "./ice/IceHost";
 import { IcePlayer } from "./ice/IcePlayer";
 import { ClawHost } from "./claw/ClawHost";
 import { ClawPlayer } from "./claw/ClawPlayer";
+import { WhereHost } from "./where/WhereHost";
+import { WherePlayer } from "./where/WherePlayer";
 import { TanksHost } from "./tanks/TanksHost";
 import { TanksPlayer } from "./tanks/TanksPlayer";
 import { PinballHost } from "./pinball/PinballHost";
@@ -74,6 +76,7 @@ export const GAME_VIEWS: Record<string, GameViews> = {
   telephone: { Host: TelephoneHost, Player: TelephonePlayer },
   ice: { Host: IceHost, Player: IcePlayer },
   claw: { Host: ClawHost, Player: ClawPlayer },
+  where: { Host: WhereHost, Player: WherePlayer },
   tanks: { Host: TanksHost, Player: TanksPlayer },
   pinball: { Host: PinballHost, Player: PinballPlayer },
   hooks: { Host: HooksHost, Player: HooksPlayer },

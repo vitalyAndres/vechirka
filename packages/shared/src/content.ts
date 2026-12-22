@@ -8,6 +8,7 @@ import { QUIZ_OPTION_MAX, type QuizQuestionData } from "./quiz";
 import { normalizeGuess, stemOf, type AliasLevel, type AliasWordData } from "./alias";
 import { parseNumber, type CloserQuestionData } from "./closer";
 import type { WisdomSayingData } from "./wisdom";
+import { WHERE, WHERE_PHOTO_ID, type WherePhotoData } from "./where";
 import { PP_IMAGE_ID, type PPImageData } from "./powerpointer";
 
 export type ItemStatus = "draft" | "approved";
@@ -61,6 +62,8 @@ export interface GameContentSpec<T = Record<string, unknown>> {
   summary(data: T): string;
   /** Елементи — картинки: додаються пошуком у відкритій бібліотеці, а не формою, CSV чи ШІ */
   media?: boolean;
+  /** Елементи — власні фото з міткою на мапі: своя форма, без CSV-імпорту й ШІ */
+  photo?: boolean;
 }
 
 // ---------- Допоміжне ----------
@@ -413,6 +416,31 @@ export const ppImageSpec: GameContentSpec<PPImageData> = {
   summary: (d) => `${d.title} ${d.creator} ${d.source}`,
 };
 
+// ---------- «Де це?» ----------
+
+export const whereSpec: GameContentSpec<WherePhotoData> = {
+  game: "where",
+  itemName: "фото",
+  photo: true,
+  fields: [],
+  csvColumns: ["name", "note", "lat", "lon", "img"],
+  validate(raw) {
+    const img = str(raw.img);
+    const name = str(raw.name);
+    const note = str(raw.note);
+    const num = (v: unknown) => (typeof v === "number" ? v : str(v) ? Number(str(v).replace(",", ".")) : Number.NaN);
+    const lat = num(raw.lat);
+    const lon = num(raw.lon);
+    if (!WHERE_PHOTO_ID.test(img)) return { ok: false, error: "Додайте фото" };
+    if (!name) return { ok: false, error: "Напишіть, що це за місце" };
+    if (name.length > WHERE.captionMax) return { ok: false, error: `Назва задовга (до ${WHERE.captionMax} символів)` };
+    if (note.length > 160) return { ok: false, error: "Примітка задовга (до 160 символів)" };
+    if (!(Math.abs(lat) <= 85) || !(Math.abs(lon) <= 180)) return { ok: false, error: "Поставте мітку на мапі" };
+    return { ok: true, data: { img, name, note, lat, lon } };
+  },
+  summary: (d) => `${d.name} ${d.note}`,
+};
+
 export const CONTENT_SPECS: Record<string, GameContentSpec<any>> = {
   bluff: bluffSpec,
   duel: duelSpec,
@@ -422,6 +450,7 @@ export const CONTENT_SPECS: Record<string, GameContentSpec<any>> = {
   closer: closerSpec,
   wisdom: wisdomSpec,
   powerpointer: ppImageSpec,
+  where: whereSpec,
 };
 
 // ---------- Адмін API: допоміжні типи ----------

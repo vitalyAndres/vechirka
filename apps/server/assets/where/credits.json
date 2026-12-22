@@ -1,0 +1,612 @@
+{
+ "moai": {
+  "author": "Hhooper1 at English Wikipedia",
+  "license": "CC BY 2.5",
+  "url": "https://commons.wikimedia.org/wiki/File:Easter_Island_Ahu_(2006).jpg"
+ },
+ "uyuni": {
+  "author": "Adam Jones from Kelowna, BC, Canada",
+  "license": "CC BY-SA 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Salar_de_Uyuni_-_World's_Largest_Salt_Flats_-_Bolivia_06_(3782692866).jpg"
+ },
+ "giant": {
+  "author": "Chris Allen",
+  "license": "CC BY-SA 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:The_Giant's_Causeway_-_geograph.org.uk_-_1371196.jpg"
+ },
+ "pamukkale": {
+  "author": "Carole Raddato from FRANKFURT, Germany",
+  "license": "CC BY-SA 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:The_hot_springs_and_travertines,_terraces_of_carbonate_minerals_left_by_the_flowing_water,_Hierapolis,_Phrygia,_Turkey_(32594081166).jpg"
+ },
+ "petra": {
+  "author": "reibai",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Petra_-_2557480763.jpg"
+ },
+ "meteora": {
+  "author": "Roman Lysogor",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:The_Holy_Monastery_Of_Varlaam_2_(50851740).jpeg"
+ },
+ "preikestolen": {
+  "author": "Богдан Митронов-Слоб…",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Preikestolen,_Norway_-_panoramio_(9).jpg"
+ },
+ "bryggen": {
+  "author": "weisserstier",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Gullskog%C3%A5rden_-_Bryggen_i_Bergen.jpg"
+ },
+ "seljalandsfoss": {
+  "author": "rheins",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Waterfall_Seljalandsfoss_-_2013.08_-_panoramio_(1).jpg"
+ },
+ "stonehenge": {
+  "author": "TobyEditor",
+  "license": "CC BY 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Stonehenge_with_Stone_60.jpg"
+ },
+ "atomium": {
+  "author": "Guillaume Baviere from Uppsala, Sweden",
+  "license": "CC BY-SA 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Belgium_2013-06-09_(9161529262).jpg"
+ },
+ "kinderdijk": {
+  "author": "John Morgan from Walnut Creek, CA, USA",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Windmills_of_Kinderdijk.jpg"
+ },
+ "cinque": {
+  "author": "Johnk996",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Cinque_Terre_-_panoramio_(2).jpg"
+ },
+ "bilbao": {
+  "author": "Björn S.",
+  "license": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:View_from_the_Puente_Pedro_Arrupe_-_panoramio_(1).jpg"
+ },
+ "navagio": {
+  "author": "sedljar",
+  "license": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Unnamed_Road,_Zakinthos_290_91,_Greece_-_panoramio_(65).jpg"
+ },
+ "palm": {
+  "author": "Dubai Tourism",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Skydiving_over_Palm_Jumeirah.jpg"
+ },
+ "burjarab": {
+  "author": "brett jordan",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D9%85%D9%84%D8%B9%D8%A8_%D8%AA%D9%86%D8%B3_%D8%A8%D8%B1%D8%AC_%D8%A7%D9%84%D8%B9%D8%B1%D8%A8.jpg"
+ },
+ "sphinx": {
+  "author": "youssef_alam",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Le_sphinx_-_le_gardien_de_l'histoire_-_panoramio.jpg"
+ },
+ "djenne": {
+  "author": "Ruud Zwart",
+  "license": "CC BY-SA 2.5",
+  "url": "https://commons.wikimedia.org/wiki/File:Djenne_great_mud_mosque.jpg"
+ },
+ "baobab": {
+  "author": "Frank Vassen",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:All%C3%A9e_des_Baobabs_near_Morondava,_Madagascar.jpg"
+ },
+ "potala": {
+  "author": "Ondřej Žváček",
+  "license": "CC BY 2.5",
+  "url": "https://commons.wikimedia.org/wiki/File:Potala.jpg"
+ },
+ "wall": {
+  "author": "Ronnie Macdonald from Chelmsford, United Kingdom",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Mutian_Yu_17_(4736913968).jpg"
+ },
+ "angkor": {
+  "author": "Christine Zenino from Chicago, US",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Tourist_Police_Angkor_Wat_(4361611332).jpg"
+ },
+ "shwedagon": {
+  "author": "Jose Javier Martin Espartosa from Madrid, España",
+  "license": "CC BY-SA 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:VIAJE_A_BIRMANIA_SEPT_2006_GRAN_PAGODA_DE_SHWEDAGAN_PAYA_9_(2916356783).jpg"
+ },
+ "petronas": {
+  "author": "irvin calicut",
+  "license": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Petronas_tower_and_clock_tower_malaysia_(6).jpg"
+ },
+ "marina": {
+  "author": "Giorces.",
+  "license": "CC BY 2.5",
+  "url": "https://commons.wikimedia.org/wiki/File:Marina_Bay_Sands,_Singapore_-_20140513.jpg"
+ },
+ "borobudur": {
+  "author": "CEphoto, Uwe Aranas",
+  "license": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Borobudur-Temple-Park_Indonesia_Stupas-of-Borobudur-08.jpg"
+ },
+ "fushimi": {
+  "author": "syvwlch",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Climbing_Fushimi_Inari_(2615306067).jpg"
+ },
+ "itsukushima": {
+  "author": "Jang Woo Lee",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:The_Itsukushima_Shrine_Japan_-_panoramio.jpg"
+ },
+ "himeji": {
+  "author": "Martin Kopta",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Himeji_(263427987).jpeg"
+ },
+ "uluru": {
+  "author": "Phil Whitehouse from London, United Kingdom",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Uluru_(2049629707).jpg"
+ },
+ "apostles": {
+  "author": "Ravi Kumar",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Birds_(120154057).jpeg"
+ },
+ "opera": {
+  "author": "David Edwards",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Sydney_summer_day_-_panoramio.jpg"
+ },
+ "moeraki": {
+  "author": "Bgabel",
+  "license": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:NZL-moeraki-boulder.jpg"
+ },
+ "goldengate": {
+  "author": "WikiBud78",
+  "license": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Golden_Gate_from_boat.png"
+ },
+ "rushmore": {
+  "author": "Alfonso Sintjago from Minneapolis, Minnesota",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Rushmore_IMG_5582_(15731377838).jpg"
+ },
+ "monument": {
+  "author": "Bernard Gagnon",
+  "license": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Monument_Valley_17.jpg"
+ },
+ "horseshoe": {
+  "author": "Mariordo (Mario Roberto Durán Ortiz)",
+  "license": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Horseshoe_Blend_09_2017_5985.jpg"
+ },
+ "prismatic": {
+  "author": "Frank Kovalchek from USA",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Grand_Prismatic_Spring,_Midway_Basin,_Yellowstone_National_Park_-_what_a_fantastic_sight!_(3643724147).jpg"
+ },
+ "vegas": {
+  "author": "kl91711",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Las_Vegas_2010_01_-_panoramio.jpg"
+ },
+ "hollywood": {
+  "author": "Patrick Kajirian",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:The_Hollywood_Sign_viewed_from_behind_-_panoramio.jpg"
+ },
+ "timessq": {
+  "author": "JackNielsen1",
+  "license": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:BoardCycle_in_Times_Square.jpg"
+ },
+ "cadillac": {
+  "author": "Richie Diesterheft from Chicago, IL, USA",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Cadillac_Ranch.jpg"
+ },
+ "carhenge": {
+  "author": "Emilykil",
+  "license": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Carhenge_sunny_day.JPG"
+ },
+ "walldrug": {
+  "author": "Tony Webster from Portland, Oregon, United States",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Dinosaur_%E2%80%94_Wall,_South_Dakota_(7155779812).jpg"
+ },
+ "waverock": {
+  "author": "osaka79",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Wave_Rock_-_panoramio_(1).jpg"
+ },
+ "machu": {
+  "author": "Bhasker Thodla",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:This_One_Needs_No_Title_(257025287).jpeg"
+ },
+ "iguazu": {
+  "author": "Diego3336",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Salto_Belgrano_-_2017-09-19.jpg"
+ },
+ "laboca": {
+  "author": "Werner Bayer",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:1974-Argentina.jpg"
+ },
+ "lajas": {
+  "author": "fabulousfabs",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Church_on_a_Bridge2.jpg"
+ },
+ "crosses": {
+  "author": "Dezidor",
+  "license": "CC BY 2.5",
+  "url": "https://commons.wikimedia.org/wiki/File:Kry%C5%BEi%C5%B3_kalnas17.jpg"
+ },
+ "crooked": {
+  "author": "Mister No",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Krzywy_Domek_-_panoramio_-_Mister_No_(1).jpg"
+ },
+ "dancing": {
+  "author": "fawasp",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Dancing_Tower,_Prague_-_Czech_Republic_-_panoramio.jpg"
+ },
+ "bran": {
+  "author": "Alexandru Panoiu from Bucharest, Romania",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Bran_Castle_(AP4H7933_2PP)_(16558647359).jpg"
+ },
+ "registan": {
+  "author": "Aleksandr Zykov from Russia",
+  "license": "CC BY-SA 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Registan,_Samarkand_(8589035333).jpg"
+ },
+ "gergeti": {
+  "author": "VASOG",
+  "license": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Vasil_Guleuri_01.jpg"
+ },
+ "azadi": {
+  "author": "سید محمود جوادی",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D8%A8%D8%B1%D8%AC_%D8%A2%D8%B2%D8%A7%D8%AF%DB%8C_..._Freedom_Tower_-_panoramio_(4).jpg"
+ },
+ "rongkhun": {
+  "author": "BrokenSphere",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Wat_Rong_Khun_pit_of_hell.JPG"
+ },
+ "lotus": {
+  "author": "Rohan singh rawat",
+  "license": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Lovely_Lotus_temple.jpg"
+ },
+ "sigiriya": {
+  "author": "Daibo Taku",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Sigiriya,_Sri_Lanka_-_panoramio_(39).jpg"
+ },
+ "taktsang": {
+  "author": "Douglas J. McLaughlin",
+  "license": "CC BY 2.5",
+  "url": "https://commons.wikimedia.org/wiki/File:Taktshang.jpg"
+ },
+ "boudhanath": {
+  "author": "Guillaume Baviere from Uppsala, Sweden",
+  "license": "CC BY-SA 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Nepal_2018-03-24_(40760225395).jpg"
+ },
+ "copacabana": {
+  "author": "Salvador Scofano",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Praia_de_Copacabana_em_abril_de_2011.jpg"
+ },
+ "favela": {
+  "author": "Eduardo P",
+  "license": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Vista_da_Favela_Santa_Marta.jpg"
+ },
+ "eiffel": {
+  "author": "Guilhem Vellut from Paris, France",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Summit_@_Eiffel_Tower_@_Paris_(35197085936).jpg"
+ },
+ "nyhavn": {
+  "author": "Bertilvidet assumed (based on copyright claims).",
+  "license": "CC BY 2.5",
+  "url": "https://commons.wikimedia.org/wiki/File:Nyhavn.JPG"
+ },
+ "seedvault": {
+  "author": "Martyn Smith from London, England",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Svalbard_Global_Seed_Vault_(16064027324).jpg"
+ },
+ "bastei": {
+  "author": "Udo und Joan Fugel on geo.hlipp.de",
+  "license": "CC BY-SA 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Elbsandsteingebirge_-_Bastei_-_geo.hlipp.de_-_6649.jpg"
+ },
+ "bled": {
+  "author": "edkohler from Minneapolis, USA",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Bled_(510380083).jpg"
+ },
+ "matterhorn": {
+  "author": "BECK François",
+  "license": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Matterhorn_a.jpg"
+ },
+ "deadsea": {
+  "author": "Arian Zwegers",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Dead_Sea,_man_reading.jpg"
+ },
+ "wadirum": {
+  "author": "paalia",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Jordan_-_general_1.jpg"
+ },
+ "sossusvlei": {
+  "author": "Sonse",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Deadvlei_(37032886464).jpg"
+ },
+ "whitehaven": {
+  "author": "Damien Dempsey from Melbourne, Australia",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Whitsunday_Island_-_Whitehaven_Beach_02.jpg"
+ },
+ "kelpies": {
+  "author": "Lachlancarter",
+  "license": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:The_Kelpies,_Helix_Park,_Falkirk,_Scotland.JPG"
+ },
+ "raggedass": {
+  "author": "YK Times",
+  "license": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Ragged_ass_road_sign.jpg"
+ },
+ "maho": {
+  "author": "Terrazzo",
+  "license": "CC BY-SA 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Warning_sign_on_Maho_Beach.jpg"
+ },
+ "pervert": {
+  "author": "Nesnad",
+  "license": "CC BY 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Pervertwarningsign-kinutapark-japan-2018-10-3.jpg"
+ },
+ "expressway": {
+  "author": "katorisi",
+  "license": "CC BY 2.5",
+  "url": "https://commons.wikimedia.org/wiki/File:Traffic-sign-shuto-expressway,minato-ward,tokyo-met.,japan.JPG"
+ },
+ "wombat": {
+  "author": "Maksym Kozlenko",
+  "license": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Wombat_crossing_road.jpg"
+ },
+ "tsunami": {
+  "author": "Millevache",
+  "license": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Tsunami_sign_Rawai_Beach.JPG"
+ },
+ "elephant": {
+  "author": "CEphoto, Uwe Aranas",
+  "license": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Malaysia_Traffic-signs_Warning-sign-20.jpg"
+ },
+ "khaosan": {
+  "author": "Shubert Ciencia Almaguer, Bambang, Nueva Vizcaya, Philippine",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Tuktukkhaosan.jpg"
+ },
+ "penguin": {
+  "author": "Akulovz",
+  "license": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Adeli_Penguin_crossing_Bellingshausen_Base's_territory_4799.JPG"
+ },
+ "kolkata": {
+  "author": "Biswarup Ganguly",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Park_Street_%26_Darga_Road_Crossing_-_Kolkata_2011-10-16_160443.JPG"
+ },
+ "khunjerab": {
+  "author": "Anees Jillani",
+  "license": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:A_road-sign_on_way_to_Khunjerab.jpg"
+ },
+ "woomera": {
+  "author": "Kr.afol at en.wikipedia",
+  "license": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Woomera-warning-sign.JPG"
+ },
+ "pripyat": {
+  "author": "Jorge Franganillo from Barcelona, Spain",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Pripyat_Cultural_Center_(24648153498).jpg"
+ },
+ "olesko": {
+  "author": "MARELBU",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:OLESKO_-_Zamek_(Polish)_(Ukrainian,_%D0%9E%D0%BB%D0%B5%D1%81%D1%8C%D0%BA%D0%BE,_Yiddish,_%D7%90%D7%9C%D7%A2%D7%A1%D7%A7_Alesk)_-_Monument_of_Polish_History_-_panoramio_-_MARELBU.jpg"
+ },
+ "khotyn": {
+  "author": "Tatyana",
+  "license": "CC BY 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Ukraine._Khotyn_Fortress._1.jpg"
+ },
+ "swallow": {
+  "author": "7777777kz",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Swallow's_Nest,_a_restaurant_in_area_Gaspra,_near_Yalta_-_panoramio.jpg"
+ },
+ "potemkin": {
+  "author": "Posterrr",
+  "license": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D0%9F%D1%80%D0%B8%D0%BC%D0%BE%D1%80%D1%81%D1%8C%D0%BA%D0%B8%D0%B9_%D0%B1%D1%83%D0%BB._P1260097.jpg"
+ },
+ "derzhprom": {
+  "author": "Alexostrov",
+  "license": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D0%A3%D0%BA%D1%80%D0%B0%D0%B8%D0%BD%D0%B0,_%D0%A5%D0%B0%D1%80%D1%8C%D0%BA%D0%BE%D0%B2_-_%D0%93%D0%BE%D1%81%D0%BF%D1%80%D0%BE%D0%BC_4.jpg"
+ },
+ "goldgate": {
+  "author": "Наталья Филатова",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D0%97%D0%BE%D0%BB%D0%BE%D1%82%D1%8B%D0%B5_%D0%B2%D0%BE%D1%80%D0%BE%D1%82%D0%B0_-_panoramio_(7).jpg"
+ },
+ "lavra": {
+  "author": "Aleksandr Zykov from Russia",
+  "license": "CC BY-SA 2.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Kiev_Pechersk_Lavra_(8750128376).jpg"
+ },
+ "lvivopera": {
+  "author": "Prymasal",
+  "license": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D0%9B%D1%8C%D0%B2%D1%96%D0%B2,_%D0%A2%D0%B5%D0%B0%D1%82%D1%80_%D0%BE%D0%BF%D0%B5%D1%80%D0%B8_%D1%82%D0%B0_%D0%B1%D0%B0%D0%BB%D0%B5%D1%82%D1%83_%D0%B2_%D1%8F%D0%BA%D0%BE%D0%BC%D1%83_%D0%B2%D0%B8%D1%81%D1%82%D1%83%D0%BF%D0%B0%D0%BB%D0%B8_%D0%B2%D0%B8%D0%B4%D0%B0%D1%82%D0%BD%D1%96_%D1%81%D0%BF%D1%96%D0%B2%D0%B0%D0%BA%D0%B8,_%D0%B0%D1%80%D1%82%D0%B8%D1%81%D1%82%D0%B8,_%D0%BA%D0%BE%D0%BC%D0%BF%D0%BE%D0%B7%D0%B8%D1%82%D0%BE%D1%80%D0%B8_%D1%81%D0%B2%D1%96%D1%82%D0%BE%D0%B2%D0%BE%D1%97_%D1%81%D0%BB%D0%B0%D0%B2%D0%B8,_%D0%A1%D0%B2%D0%BE%D0%B1%D0%BE%D0%B4%D0%B8_%D0%BF%D1%80._28.jpg"
+ },
+ "pidhirtsi": {
+  "author": "Sasha24",
+  "license": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D0%9F%D0%B0%D0%BB%D0%B0%D1%86_%D0%B2_%D0%9F%D1%96%D0%B4%D0%B3%D1%96%D1%80%D1%86%D1%8F%D1%85_%D0%BF%D0%B0%D0%BD%D0%BE%D1%80%D0%B0%D0%BC%D0%B02.jpg"
+ },
+ "sviatohirsk": {
+  "author": "Валерий Дед",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D0%9D%D0%B0%D0%B1%D0%B5%D1%80%D0%B5%D0%B6%D0%BD%D0%B0%D1%8F_-_panoramio_(10).jpg"
+ },
+ "palanok": {
+  "author": "badzeluk",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D0%97%D0%B0%D0%BC%D0%BE%D0%BA_%22%D0%9F%D0%B0%D0%BB%D0%B0%D0%BD%D0%BE%D0%BA%22_%D0%9C%D1%83%D0%BA%D0%B0%D1%87%D0%B5%D0%B2%D0%B5_-_Schloss_in_Mukacheve_-_Castle_in_Mukacheve_-_panoramio_-_badzeluk_(1).jpg"
+ },
+ "uzhhorod": {
+  "author": "Vasyl Haborets",
+  "license": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Uzhhorod-castle-hill-view.jpg"
+ },
+ "askania": {
+  "author": "Дмитрий Cкляренко",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D0%9B%D0%B0%D0%BC%D0%B0_-_panoramio.jpg"
+ },
+ "dniprohes": {
+  "author": "Юлія Войтенко",
+  "license": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D0%94%D0%BD%D1%96%D0%BF%D1%80%D0%BE%D0%93%D0%95%D0%A1_2_%D0%B7_%D0%BF%D1%80%D0%B0%D0%B2%D0%BE%D0%B3%D0%BE_%D0%B1%D0%B5%D1%80%D0%B5%D0%B3%D0%B0.jpg"
+ },
+ "pyrohiv": {
+  "author": "Norbert Aepli, Switzerland (User:Noebu)",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:2005-08-13_Pirogiv_229.JPG"
+ },
+ "tustan": {
+  "author": "Oksana Mosiichuk",
+  "license": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D0%97%D0%B8%D0%BC%D0%B0._%D0%A2%D1%83%D1%81%D1%82%D0%B0%D0%BD%D1%8C_2.jpg"
+ },
+ "chornohora": {
+  "author": "Андрій Угрин",
+  "license": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:View_of_pol._Skopeska12.jpg"
+ },
+ "shypit": {
+  "author": "user:seleonov",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D0%A8%D0%B8%D0%BF%D0%BE%D1%82_(%D0%B2%D0%BE%D0%B4%D0%BE%D0%BF%D0%B0%D0%B4).JPG"
+ },
+ "akkerman": {
+  "author": "vivali",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D0%A1%D1%82%D0%B0%D1%80%D0%B0_%D1%84%D0%BE%D1%80%D1%82%D0%B5%D1%86%D1%8F._%D0%A2%D1%80%D0%BE%D1%88%D0%BA%D0%B8_%D1%81%D1%83%D1%87%D0%B0%D1%81%D0%BD%D0%BE%D1%81%D1%82%D1%96._-_panoramio.jpg"
+ },
+ "baturyn": {
+  "author": "Valerii Sorokin",
+  "license": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D0%9F%D0%B0%D0%BB%D0%B0%D1%86_%D0%A0%D0%BE%D0%B7%D1%83%D0%BC%D0%BE%D0%B2%D1%81%D1%8C%D0%BA%D0%BE%D0%B3%D0%BE_-_%D0%91%D0%B0%D1%82%D1%83%D1%80%D0%B8%D0%BD_3.jpg"
+ },
+ "sudak": {
+  "author": "Валерий Дед",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D0%93%D0%B5%D0%BD%D1%83%D0%B7%D1%81%D0%BA%D0%B0%D1%8F_%D0%BA%D1%80%D0%BF%D0%BE%D1%81%D1%82%D1%8C_-_panoramio.jpg"
+ },
+ "bakhchysarai": {
+  "author": "Дмитрий Cкляренко",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D0%A5%D0%B0%D0%BD%D1%81%D0%BA%D0%B8%D0%B9_%D0%B4%D0%B2%D0%BE%D1%80%D0%B5%D1%86_-_panoramio_(25).jpg"
+ },
+ "tunnel": {
+  "author": "serhei",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%C2%AB%D0%93%D0%BB%D0%B0%D0%B2%D0%BD%D0%BE%D0%B5,_%D1%87%D1%82%D0%BE_%D0%B5%D1%81%D1%82%D1%8C_%D1%82%D1%8B_%D1%83_%D0%BC%D0%B5%D0%BD%D1%8F%C2%BB_-_panoramio.jpg"
+ },
+ "chernihiv": {
+  "author": "Иерей Максим Массалитин",
+  "license": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D0%A1%D0%BF%D0%B0%D1%81%D0%BE-%D0%9F%D1%80%D0%B5%D0%BE%D0%B1%D1%80%D0%B0%D0%B6%D0%B5%D0%BD%D1%81%D0%BA%D0%B8%D0%B9_%D1%81%D0%BE%D0%B1%D0%BE%D1%80_%D0%A7%D0%B5%D1%80%D0%BD%D0%B8%D0%B3%D0%BE%D0%B2%D0%B0-2.jpg"
+ },
+ "kremenets": {
+  "author": "Loki7281",
+  "license": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D0%A0%D1%83%D1%97%D0%BD%D0%B8_%D0%B7%D0%B0%D0%BC%D0%BA%D1%83_3.JPG"
+ },
+ "ostroh": {
+  "author": "Igor Chudo",
+  "license": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D0%9E%D1%81%D1%82%D1%80%D0%BE%D0%B3_%D0%B1%D0%B0%D1%88%D0%BD%D1%8F-%D0%B4%D0%BE%D0%BC-3-%D0%BF%D0%B0%D0%BD%D0%BE%D1%80%D0%B0%D0%BC%D0%B0.jpg"
+ },
+ "medzhybizh": {
+  "author": "durik1980",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Medzhybizh,_Khmel'nyts'ka_oblast,_Ukraine,_31530_-_panoramio_(28).jpg"
+ },
+ "synevyr": {
+  "author": "Михалевич Роксолана",
+  "license": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D0%97%D0%B0%D0%BA%D0%B0%D1%80%D0%BF%D0%B0%D1%82%D1%82%D1%8F_%D0%BE%D0%B7%D0%B5%D1%80%D0%BE_%D0%A1%D0%B8%D0%BD%D0%B5%D0%B2%D0%B8%D1%80.JPG"
+ },
+ "bukovel": {
+  "author": "Антон Алексеенко",
+  "license": "CC BY 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Bukovel_Haski.jpg"
+ },
+ "zhytomyr": {
+  "author": "Texnik",
+  "license": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:Korolev-museum-zhytomyr.jpg"
+ },
+ "dubno": {
+  "author": "Posterrr",
+  "license": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D0%9D%D0%B0%D0%B4%D0%B1%D1%80%D0%B0%D0%BC%D0%BD%D0%B8%D0%B9_%D0%BA%D0%BE%D1%80%D0%BF%D1%83%D1%81_DSCF3108.JPG"
+ },
+ "aktove": {
+  "author": "Pamani",
+  "license": "CC BY-SA 3.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D0%90%D0%BA%D1%82%D1%96%D0%B2%D1%81%D1%8C%D0%BA%D0%B8%D0%B9_%D0%BA%D0%B0%D0%BD%D1%8C%D0%B9%D0%BE%D0%BD8.JPG"
+ },
+ "shukhov": {
+  "author": "SNCH",
+  "license": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D0%92%D0%B5%D0%B6%D0%B0_%D1%96%D0%BD%D0%B6%D0%B5%D0%BD%D0%B5%D1%80%D0%B0_%D0%A8%D1%83%D1%85%D0%BE%D0%B2%D0%B0_%D0%9C%D0%B8%D0%BA%D0%BE%D0%BB%D0%B0%D1%97%D0%B2.jpg"
+ },
+ "zbarazh": {
+  "author": "Prymasal",
+  "license": "CC BY-SA 4.0",
+  "url": "https://commons.wikimedia.org/wiki/File:%D0%97%D0%B1%D0%B0%D1%80%D0%B0%D0%B6,_%D0%97%D0%B0%D0%BC%D0%BE%D0%BA.jpg"
+ }
+}

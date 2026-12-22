@@ -4,6 +4,8 @@
  * Говоримо коротко: голос не має заважати грі.
  */
 import {
+  WHERE_TWISTS,
+  type WherePublic,
   WHEEL_SECTORS,
   type WheelPublic,
   ALIAS_LEVELS,
@@ -1438,3 +1440,77 @@ export function clawLine(g: ClawPublic, byId: Names): Line | null {
   }
 }
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// ---------- «Де це?» ----------
+
+const kmWord = (n: number) => {
+  const d = n % 100;
+  return d > 10 && d < 15 ? "кілометрів" : n % 10 === 1 ? "кілометр" : n % 10 > 1 && n % 10 < 5 ? "кілометри" : "кілометрів";
+};
+/** Відстань для голосу: кругла й словом */
+function sayKm(km: number) {
+  if (km < 1) return `${Math.max(10, Math.round(km * 100) * 10)} метрів`;
+  const step = km > 1000 ? 100 : km > 100 ? 10 : 1;
+  const n = Math.round(km / step) * step;
+  return `${n} ${kmWord(n)}`;
+}
+const WHERE_ASK = {
+  photo: ["Де це?", "Дивимось на фото. Де це?", "Нова зупинка. Без підписів, без сорому.", "Впізнаєте? Ні? Чудово, ставте мітку.", "Мапа в руках. Географія — в минулому."],
+  note: ["Прийшла листівка. Зворотної адреси немає.", "Листівка від когось, хто забув підписати місце.", "Читаємо уважно: тут усе, крім назви."],
+  shape: ["Обрис. Без назви, без столиці, без жалю.", "Ось контур. Покажіть, де він живе.", "Знайдіть цю пляму на мапі."],
+};
+const WHERE_BULL = ["{n} — {km} від цілі. Це вже не гра, це прописка.", "{n}, {km}! Хтось тут був або хтось підглядає.", "Яблучко! {n} і {km}. Решта — вчіться.", "{n}: {km}. Навігатор нервово курить."];
+const WHERE_NEAR = ["Найближче — {n}: {km}. Можна пишатися.", "{n} бере раунд. {km} — і ніякої магії.", "Перше місце — {n}. {km} від правди."];
+const WHERE_MEH = ["Найближче — {n}, і це {km}. Уявіть тепер решту.", "Перемагає {n}: {km}. Серед сліпих і компас — король.", "{km} — і це був найкращий результат. {n}, вітаю, мабуть."];
+const WHERE_LAST = ["{n} — {km} повз. Та сама планета, і на тому дякую.", "{n}: {km}. За такий промах повертають гроші за квиток.", "А {n} у нас за {km}. Перекажіть, що літак уже полетів.", "{n}, {km}. Глобус просить більше його не чіпати.", "{n} промахується на {km}. Уроки географії передають вітання."];
+const WHERE_LAND = ["{n} ставить мітку: {p}. Сміливо. Неправильно, але сміливо.", "{n} обирає: {p}. Там дуже здивувалися.", "{p}. Саме туди поїде {n}, а ми — в інший бік."];
+const WHERE_SEA = ["{n} ставить мітку просто у воду. Рибам дуже приємно.", "{n} відправляє мітку на дно. Там теж гарно.", "{n} шукає вулицю посеред моря. Удачі з паркуванням."];
+const WHERE_FOOLED = ["Гід — {n}! І дехто повірив. Заблукало: {c}.", "{n} водить екскурсії в нікуди. Жертв: {c}.", "Дякуємо гіду: {n}. Туристів загублено: {c}."];
+
+export function whereLine(g: WherePublic, byId: Names, truth: boolean): Line | null {
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text:
+          g.mode === "city"
+            ? "Де це? Сьогодні — ваше місто. Зараз з'ясуємо, хто тут живе, а хто тільки спить."
+            : pick(["Де це? Фото на екрані, мапа в телефоні, назв немає. Найближча мітка забирає найбільше. Пристебніться.", "Де це? Гра, після якої хтось поверне атестат. Показую місце — ставте мітку."]),
+      };
+    case "collect":
+      return { key: "collect", text: "Діставайте фото. Двір, кав'ярня, та сама зупинка. Без людей, які потім подзвонять адвокату." };
+    case "twist": {
+      const t = g.twist && WHERE_TWISTS[g.twist];
+      return t && { key: `twist-${g.round}`, text: `${t.title}! ${t.text}.` };
+    }
+    case "guess": {
+      if (g.hint) return { key: `hint-${g.round}`, text: `Підказка для тих, хто пливе. ${g.hint}.` };
+      const key = `where-${g.round}`;
+      if (g.task?.kind === "note") return { key, text: `${fresh(WHERE_ASK.note)} ${g.task.text}` };
+      if (g.fallback && g.round === 1) return { key, text: "Фото замало, тож їдемо Україною. Де це?" };
+      return { key, text: fresh(WHERE_ASK[g.task?.kind ?? "photo"]) };
+    }
+    case "reveal": {
+      const r = g.reveal;
+      if (!r || !truth) return null;
+      const key = `where-end-${g.round}`;
+      const what = `${r.name}!`;
+      if (!r.marks.length) return { key, text: `${what} Жодної мітки. Сьогодні подорожуємо подумки.` };
+      const say = (lines: string[], m: { id: string; km: number }, p = "") => fresh(lines).replaceAll("{n}", name(byId, m.id)).replaceAll("{km}", sayKm(m.km)).replaceAll("{p}", p);
+      const fade = g.map === "world" ? 2000 : g.map === "ukraine" ? 170 : (Math.abs(g.box[3] - g.box[1]) * 111) / 5;
+      const first = r.marks[0];
+      const last = r.marks[r.marks.length - 1];
+      const top = first.km === 0 ? `${name(byId, first.id)} влучає просто в ціль.` : say(first.bull ? WHERE_BULL : first.km < fade ? WHERE_NEAR : WHERE_MEH, first);
+      let tail = "";
+      if (r.guide?.fooled.length) tail = fresh(WHERE_FOOLED).replaceAll("{n}", name(byId, r.guide.id)).replaceAll("{c}", String(r.guide.fooled.length));
+      else if (r.marks.length > 1 && last.km > fade * 0.8) tail = last.over === "у воді" ? say(WHERE_SEA, last) : last.over && Math.random() < 0.4 ? say(WHERE_LAND, last, last.over) : say(WHERE_LAST, last);
+      return { key, text: `${what} ${top} ${tail}`.trim() };
+    }
+    case "scores":
+      return { key: `where-scores-${g.round}`, text: pick(["Проміжна посадка. Дивимось на рахунок.", "Рахунок. Дехто тут явно без паспорта."]) };
+    case "final":
+      return { key: "final", text: "Приземлились! Аплодисменти пілоту, співчуття географам." };
+    default:
+      return null;
+  }
+}

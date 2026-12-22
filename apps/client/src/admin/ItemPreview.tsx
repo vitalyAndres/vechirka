@@ -29,6 +29,20 @@ export function ItemPreview({ game, item }: { game: string; item: ItemView }) {
       </div>
     );
   }
+  if (game === "where") {
+    return (
+      <div className="flex min-w-0 items-center gap-3">
+        <img src={adminApi.wherePhotoUrl(String(d.img))} alt="" loading="lazy" className="h-16 w-24 shrink-0 rounded-lg border-2 border-ink object-cover" />
+        <div className="min-w-0">
+          <div className="font-bold">{String(d.name)}</div>
+          {d.note ? <div className="text-sm text-cream/60">{String(d.note)}</div> : null}
+          <div className="text-xs text-cream/45">
+            {Number(d.lat).toFixed(4)}, {Number(d.lon).toFixed(4)}
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (game === "duel") {
     const parts = String(d.text).split("{name}");
     return (

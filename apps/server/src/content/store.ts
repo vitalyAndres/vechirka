@@ -34,6 +34,8 @@ const newId = () => randomBytes(6).toString("base64url");
 function dedupeKey(game: string, data: Record<string, unknown>): string {
   // Картинки — за ідентифікатором у бібліотеці
   if (game === "powerpointer") return `img:${String(data.id ?? "")}`;
+  // Те саме фото вдруге не додаємо, а два різні фото одного місця — можна
+  if (game === "where") return `photo:${String(data.img ?? "")}`;
   const main = String(game === "bluff" ? data.text : data.text ?? "");
   return main
     .toLocaleLowerCase("uk")
@@ -499,6 +501,12 @@ export class ContentStore {
       this.db
         .prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
         .run(`setting:${key}`, value);
+  }
+
+  /** Файли фото для «Де це?», на які посилається хоч один елемент */
+  wherePhotoIds(): Set<string> {
+    const rows = this.db.prepare("SELECT i.data FROM items i JOIN packs p ON p.id = i.pack_id WHERE p.game = 'where'").all() as Row[];
+    return new Set(rows.map((r) => String(JSON.parse(String(r.data)).img)));
   }
 
   imageIds(): Set<string> {

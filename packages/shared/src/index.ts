@@ -31,4 +31,5 @@ export * from "./themes";
 export * from "./evening";
 export * from "./whoami";
 export * from "./pie";
+export * from "./where";
 export * from "./hall.ts";

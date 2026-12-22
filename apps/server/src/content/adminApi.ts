@@ -4,6 +4,7 @@ import type { ContentStore } from "./store.ts";
 import { AdminAuth } from "./auth.ts";
 import { parseCsv, rowsToRecords, toCsv } from "./csv.ts";
 import { AiError, aiConfigured, claudeGenerator, type DraftGenerator } from "./ai.ts";
+import { adminPhotoRoute, pruneAdminPhotos, saveAdminPhoto } from "../games/where/photos.ts";
 import { ImageSearchError, checkKey, previewRoute, pruneImages, saveImage, searchImages } from "../games/powerpointer/images.ts";
 
 const STATUSES: ItemStatus[] = ["draft", "approved"];
@@ -66,6 +67,7 @@ export function adminRouter({ store, password, generate = claudeGenerator }: Adm
   const prune = () => {
     try {
       pruneImages(store.imageIds());
+      pruneAdminPhotos(store.wherePhotoIds());
     } catch (e) {
       console.error("Не вдалося прибрати картинки:", e);
     }
@@ -122,6 +124,7 @@ export function adminRouter({ store, password, generate = claudeGenerator }: Adm
     const pack = packOr404(req, res);
     if (!pack) return;
     if (CONTENT_SPECS[pack.game].media) return res.status(400).json({ error: "Картинки додаються через пошук картинок" });
+    if (CONTENT_SPECS[pack.game].photo) return res.status(400).json({ error: "Фото додаються по одному: з міткою на мапі" });
     const text = typeof req.body.csv === "string" ? req.body.csv : "";
     if (!text.trim()) return res.status(400).json({ error: "Порожній файл" });
     const spec = CONTENT_SPECS[pack.game];
@@ -157,6 +160,7 @@ export function adminRouter({ store, password, generate = claudeGenerator }: Adm
     const pack = packOr404(req, res);
     if (!pack) return;
     if (CONTENT_SPECS[pack.game].media) return res.status(400).json({ error: "Картинки додаються через пошук картинок" });
+    if (CONTENT_SPECS[pack.game].photo) return res.status(400).json({ error: "Фото додаються по одному: з міткою на мапі" });
     const count = Math.max(1, Math.min(GENERATE_MAX, Number(req.body.count) || 10));
     const kind = ["duel", "showdown", "mix"].includes(req.body.kind) ? req.body.kind : "mix";
     try {
@@ -182,6 +186,18 @@ export function adminRouter({ store, password, generate = claudeGenerator }: Adm
       res.status(500).json({ error: "Не вдалося згенерувати. Подробиці — у журналі сервера" });
     }
   });
+
+  // ---------- Фото для «Де це?» ----------
+
+  /** Фото вже зменшене в браузері; координати зйомки та інші метадані сервер викидає */
+  r.post("/where/photo", (req, res) => {
+    const img = typeof req.body?.img === "string" ? req.body.img : "";
+    const id = img ? saveAdminPhoto(Buffer.from(img, "base64")) : null;
+    if (!id) return res.status(400).json({ error: "Це не схоже на фото" });
+    res.json({ id });
+  });
+
+  r.get("/where/photo/:id", adminPhotoRoute);
 
   // ---------- Картинки «Паверпоінтера»: пошук у Pixabay ----------
 

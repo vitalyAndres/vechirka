@@ -4,6 +4,7 @@ import { CONTENT_SPECS, type ItemStatus, type ItemView, type PackView } from "@v
 import { adminApi } from "./api";
 import { ErrorBox, Toggle } from "./Modal";
 import { ItemEditor } from "./ItemEditor";
+import { WherePhotoEditor } from "./WherePhotoEditor";
 import { ItemPreview } from "./ItemPreview";
 import { ImportDialog } from "./ImportDialog";
 import { GenerateDialog } from "./GenerateDialog";
@@ -96,6 +97,8 @@ export function PackPanel({
     );
   };
 
+  const Editor = spec.photo ? WherePhotoEditor : ItemEditor;
+
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <PackHeader pack={pack} onChanged={onPackChanged} onDeleted={onPackDeleted} setError={setError} />
@@ -115,15 +118,19 @@ export function PackPanel({
             <button className="btn-sm bg-sun text-ink" onClick={() => setDialog({ kind: "edit", item: null })}>
               ＋ Додати {spec.itemName}
             </button>
-            <button className="btn-sm bg-sky text-ink" onClick={() => setDialog({ kind: "import" })}>
-              📥 Імпорт CSV
-            </button>
+            {!spec.photo && (
+              <button className="btn-sm bg-sky text-ink" onClick={() => setDialog({ kind: "import" })}>
+                📥 Імпорт CSV
+              </button>
+            )}
             <a className="btn-sm bg-night-3" href={adminApi.exportUrl(pack.id)} download>
               📤 Експорт CSV
             </a>
-            <button className="btn-sm bg-grape text-cream" onClick={() => setDialog({ kind: "generate" })} title={ai.configured ? "" : "ANTHROPIC_API_KEY не задано"}>
-              ✨ Згенерувати ШІ
-            </button>
+            {!spec.photo && (
+              <button className="btn-sm bg-grape text-cream" onClick={() => setDialog({ kind: "generate" })} title={ai.configured ? "" : "ANTHROPIC_API_KEY не задано"}>
+                ✨ Згенерувати ШІ
+              </button>
+            )}
           </>
         )}
         {drafts.length > 0 && (
@@ -186,7 +193,9 @@ export function PackPanel({
           {items.length === 0
             ? spec.media
               ? "Порожньо. Знайдіть картинки через «Пошук картинок»."
-              : "Порожньо. Додайте вручну, імпортуйте CSV або згенеруйте з ШІ."
+              : spec.photo
+                ? "Порожньо. Додайте фото вулиць, закладів і дворів, які знає ваша компанія. Для режиму «Своє місто» треба хоча б три."
+                : "Порожньо. Додайте вручну, імпортуйте CSV або згенеруйте з ШІ."
             : "Нічого не знайдено."}
         </div>
       ) : (
@@ -244,7 +253,7 @@ export function PackPanel({
       )}
 
       {dialog?.kind === "edit" && (
-        <ItemEditor
+        <Editor
           game={pack.game}
           item={dialog.item}
           onClose={() => setDialog(null)}

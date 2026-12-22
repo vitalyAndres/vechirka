@@ -674,6 +674,34 @@ export const COVERS: Record<string, CoverArt> = {
       </O>
     ),
   },
+  // Де це? — зім'ята мапа й мітка, що не влучила
+  where: {
+    bg: "#d96b43",
+    bg2: "#e07a53",
+    deep: "#4a1d12",
+    pattern: "plain",
+    art: (
+      <O>
+        <g transform="rotate(-5 200 190)">
+          <path d="M44 96l78-24 78 26 78-26 78 24v176l-78-24-78 26-78-26-78 24z" fill="#a9d0d8" />
+          <path d="M44 150c22-16 40 6 58-8s8-44 20-58l0-12-78 24zM44 214c26 6 44-10 66 6s30 6 38 36l-26-8-78 24z" fill="#f4e7c3" strokeWidth={6} />
+          <path d="M156 84l44 14 78-26 52 16c-6 20-34 18-40 38s22 30 6 50-42-4-58 12-40 12-46-10 12-30 2-50-34-20-38-44z" fill="#ecd9ae" strokeWidth={6} />
+          <path d="M262 232c14-22 40-20 54-6s26 4 40 2v44l-78-24-20 7z" fill="#dcd9a8" strokeWidth={6} />
+          <path d="M122 72v176M200 98v176M278 72v176" strokeWidth={5} strokeDasharray="3 13" />
+          <path d="M44 96l78-24 78 26 78-26 78 24v176l-78-24-78 26-78-26-78 24z" fill="none" />
+        </g>
+        <path d="M112 224C150 176 196 214 236 168" fill="none" strokeWidth={12} strokeDasharray="4 20" />
+        <path d="M94 210l34 30M128 210l-34 30" stroke="#e5484d" strokeWidth={13} />
+        <g className="cv-float">
+          <path d="M246 168C214 126 200 104 200 76a46 46 0 0 1 92 0c0 28-14 50-46 92z" fill="#e5484d" />
+          <circle cx="246" cy="76" r="25" fill="#fff" />
+          <circle cx="238" cy="74" r="5" fill="#14222b" strokeWidth={0} />
+          <circle cx="256" cy="74" r="5" fill="#14222b" strokeWidth={0} />
+          <path d="M238 88q9-7 18 0" fill="none" strokeWidth={5} />
+        </g>
+      </O>
+    ),
+  },
   ice: {
     bg: "#1f6f86",
     bg2: "#2b8199",
