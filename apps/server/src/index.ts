@@ -12,6 +12,7 @@ import { contentStore } from "./content/store.ts";
 import { adminRouter } from "./content/adminApi.ts";
 import { adminPassword } from "./content/auth.ts";
 import { ppImageRoute } from "./games/powerpointer/images.ts";
+import { golemSheetRoute } from "./games/golem/sheets.ts";
 import { whereImageRoute, whereMapRoute } from "./games/where/photos.ts";
 import { ttsRouter } from "./tts/index.ts";
 
@@ -46,6 +47,7 @@ const server = defineServer({
     // «Де це?»: мапи без підписів і фото поточних партій
     app.get("/where/map/:name", whereMapRoute);
     app.get("/where/img/:key", whereImageRoute);
+    app.get("/golem/:key", golemSheetRoute);
     app.use("/api/admin", adminRouter({ store, password: admin.password }));
     // Озвучка ведучого безкоштовними голосами: Edge, Google, Piper (офлайн)
     app.use("/api/tts", ttsRouter({ dataDir }));

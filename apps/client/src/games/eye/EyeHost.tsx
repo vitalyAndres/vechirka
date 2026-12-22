@@ -105,7 +105,7 @@ function Work({ g, task, players }: { g: EyePublic; task: EyeTask; players: Play
             </Chip>
             <Timer timer={g.timer} serverNow={g.serverNow} size={104} sound />
           </div>
-          <h2 className="font-display text-[min(4rem,8.4vh)] leading-[1.05] font-black text-balance" data-testid="eye-title">
+          <h2 className={`font-display ${task.kind === "guess" ? "text-[min(3.4rem,4.1vw,7.4vh)]" : "text-[min(4rem,8.4vh)]"} leading-[1.05] font-black text-balance`} data-testid="eye-title">
             {task.title}
           </h2>
           <p className="text-2xl leading-snug font-bold text-balance text-cream/75">{HOW[task.kind]}</p>

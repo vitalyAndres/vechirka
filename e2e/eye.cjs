@@ -63,6 +63,8 @@ async function swipe(p, pts, hold = 0) {
   await host.screenshot({ path: `${S}/eye-intro.png` });
 
   const over = async (what) => {
+    const cut = await host.evaluate(() => { const t = document.querySelector('[data-testid=eye-title]'); return t ? t.scrollWidth - t.clientWidth : 0; });
+    if (cut > 1) errors.push(`${what}: назва завдання ширша за місце на ${cut} px`);
     const o = await host.evaluate(() => [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth]);
     if (o[0] > 1 || o[1] > 1) errors.push(`${what}: ТВ прокручується на ${o}`);
   };

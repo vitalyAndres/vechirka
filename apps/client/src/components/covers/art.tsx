@@ -702,6 +702,36 @@ export const COVERS: Record<string, CoverArt> = {
       </O>
     ),
   },
+  // Хто це зліпив? — потвора з трьох різних аркушів, зшита нитками
+  golem: {
+    bg: "#7a4fb0",
+    bg2: "#8a60c0",
+    deep: "#25123d",
+    pattern: "plain",
+    art: (
+      <O>
+        <g className="cv-float">
+          <path d="M104 24L300 36L294 152L98 142Z" fill="#ffd75e" />
+          <path d="M150 128C124 60 178 44 204 46s72 16 48 88" fill="#9fd36b" />
+          <circle cx="178" cy="86" r="19" fill="#fff" />
+          <circle cx="226" cy="82" r="12" fill="#fff" />
+          <circle cx="182" cy="88" r="6" fill="#14222b" strokeWidth={0} />
+          <circle cx="225" cy="83" r="4" fill="#14222b" strokeWidth={0} />
+          <path d="M174 118l12-8 12 10 12-10 12 8" fill="none" strokeWidth={7} />
+          <path d="M170 48L160 20M206 44V12M240 52L256 26" fill="none" strokeWidth={7} />
+        </g>
+        <path d="M86 154L306 146L314 268L94 274Z" fill="#8fd0dc" />
+        <path d="M158 150L128 176L146 272H252L268 172L246 148Z" fill="#e5484d" />
+        <path d="M130 184L60 214L48 172M266 182L336 156L352 196" fill="none" strokeWidth={13} />
+        <path d="M200 172v86" strokeWidth={6} />
+        <circle cx="216" cy="196" r="5" fill="#fff" strokeWidth={4} />
+        <circle cx="216" cy="232" r="5" fill="#fff" strokeWidth={4} />
+        <path d="M100 282L304 278L300 388L92 390Z" fill="#f2a0b8" />
+        <path d="M146 280L138 360H104V376H172L198 306L218 376H290V360H250L250 279Z" fill="#fff3d9" />
+        <path d="M142 146l10 14 10-16 12 16 10-16 12 16 10-16 12 16 10-16 12 16 10-18M138 270l12 14 10-16 12 16 10-16 12 16 10-16 12 16 10-16 12 16 10-16" fill="none" strokeWidth={6} stroke="#14222b" />
+      </O>
+    ),
+  },
   // На око — піца, розрізана геть не навпіл, і ніж
   eye: {
     bg: "#2f7d6a",

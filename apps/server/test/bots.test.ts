@@ -7,7 +7,7 @@ import { BRAINS } from "../src/bots/brains.ts";
 import { fakeContext } from "./fakeContext.ts";
 
 /** Ігри, де боти керуються вбудованим ШІ гри (без окремих мізків) */
-const BUILT_IN = new Set(["hockey", "tanks", "hooks", "ice", "claw", "where", "eye"]);
+const BUILT_IN = new Set(["hockey", "tanks", "hooks", "ice", "claw", "where", "eye", "golem"]);
 
 /**
  * Кожну гру від початку до фіналу грають самі боти: водій ботів читає той самий стан, що й телефони,

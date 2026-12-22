@@ -42,7 +42,7 @@ function Seconds({ g }: { g: TelPublic }) {
  * телефонах (часто Android) екран встигав намалюватися зі старим таймером на нулі й одразу здавав
  * порожній малюнок. Тому здаємо, лише якщо самі бачили, як цей таймер ішов.
  */
-function useAutoSubmit(g: TelPublic, submit: () => void) {
+export function useAutoSubmit(g: Pick<TelPublic, "timer" | "serverNow">, submit: () => void) {
   const { seconds, active } = useCountdown(g.timer, g.serverNow);
   const armed = useRef(false);
   const fired = useRef(false);

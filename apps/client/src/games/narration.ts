@@ -6,8 +6,10 @@
 import {
   WHERE_TWISTS,
   EYE_TWISTS,
+  TEL_CHALLENGES,
   type WherePublic,
   type EyePublic,
+  type GolemPublic,
   WHEEL_SECTORS,
   type WheelPublic,
   ALIAS_LEVELS,
@@ -1567,3 +1569,56 @@ export function eyeLine(g: EyePublic, byId: Names, verdict: boolean): Line | nul
   }
 }
 const plural = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? "відсоток" : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? "відсотки" : "відсотків");
+
+// ---------- Хто це зліпив? ----------
+
+const GOLEM_DRAW = [
+  ["Малюємо голови. Обличчя бажане, але не обов'язкове.", "Голови! Шию доводимо до краю, бо пришивати нікуди."],
+  ["Тепер тулуби. Від чужої голови видно лише смужку. Повірте, так краще.", "Аркуші помінялися. Приробіть тулуб до того, чого не видно."],
+  ["Ноги. Скільки — вирішуйте самі.", "Останній ривок: ноги. На них це все якось має стояти."],
+];
+const GOLEM_ALIVE = ["Воно живе! Перепрошую.", "Воно дихає. Викликайте когось.", "Дивиться просто на вас. Обома. Чи скільки їх там.", "Воно рухається! Дітей від екрана, дорослих теж.", "Природа такого не планувала, а ви змогли."];
+const GOLEM_TIGHT = ["Шви рівні, аж підозріло.", "Пришито на совість. Де ви її взяли?", "Хірурги плачуть від заздрощів."];
+const GOLEM_LOOSE = ["Шви тримаються на чесному слові, а чесних тут немає.", "Це не шов, це натяк.", "Пришито поруч. Теж варіант.", "Частини тіла знайомляться вперше."];
+const GOLEM_FALL = [
+  ["Голова геть! Для цієї компанії — нічого нового. Претензії приймає {n}.", "Котиться голова. Робота, якою ніхто не пишається: {n}.", "Мінус голова. {n}, хтось має сказати це вголос: малювання — не твоє."],
+  ["Тулуб на підлозі. Дякуємо, {n}, далі самі.", "Тулуб відпадає. {n}, це був тулуб? Ми думали, шафа.", "Без тулуба навіть стрункіше. {n}, це комплімент. Не тобі."],
+  ["Ноги пішли самі. Далі від автора. {n}, вони праві.", "Ноги відпали. {n}, на таких і до холодильника не дійти.", "Ніг немає. Як і таланту. {n}, тримайся, більше нема на чому."],
+];
+const GOLEM_CROWN_SAY = ["Корона! Найкраща з найгірших: {t}.", "Перемога: {t}. Конкурс краси скасовує сам себе.", "{t} бере корону. Решту — на запчастини."];
+
+export function golemLine(g: GolemPublic, byId: Names, told: boolean): Line | null {
+  const key = `golem-${g.cycle}-${g.phase}-${g.beast?.id ?? g.step}`;
+  switch (g.phase) {
+    case "intro":
+      return { key: "intro", text: pick(["Хто це зліпив? Голова від одного, ноги від іншого, відповідальності — ні від кого.", "Хто це зліпив? Троє художників, одна потвора, жодного свідка. Починаємо."]) };
+    case "draw": {
+      const c = TEL_CHALLENGES.find((x) => x.id === g.challenge);
+      return { key, text: `${fresh(GOLEM_DRAW[g.step])}${c ? ` І підступ: ${c.title}. ${c.hint}.` : ""}` };
+    }
+    case "sew": {
+      if (!told || !g.beast) return null;
+      const worst = Math.min(...g.beast.seams);
+      return { key, text: `${g.beast.title}! ${fresh(GOLEM_ALIVE)} ${worst >= 75 ? fresh(GOLEM_TIGHT) : worst < 40 ? fresh(GOLEM_LOOSE) : ""}`.trim() };
+    }
+    case "vote":
+      return { key, text: pick(["Що відпаде? Голосуйте.", "Телефони в руки: чого тут не мало б бути?", "Оберіть, без чого йому стане легше."]) };
+    case "verdict": {
+      const v = g.verdict;
+      if (!v || !told) return null;
+      if (v.fallen === null) return { key, text: "Ніхто не голосує. Нехай живе, як є." };
+      if (v.auto[v.fallen]) return { key, text: "Відпадає те, що малює асистент. Він не ображається. Він записує." };
+      return { key, text: fresh(GOLEM_FALL[v.fallen]).replaceAll("{n}", name(byId, v.authors[v.fallen])) };
+    }
+    case "parade":
+      return { key, text: "Парад потвор! Усе пришито назад. Обирайте, кому корона." };
+    case "crown": {
+      const b = g.parade.find((x) => x.id === g.crown?.id);
+      return b && told ? { key, text: fresh(GOLEM_CROWN_SAY).replaceAll("{t}", b.title) } : null;
+    }
+    case "final":
+      return { key: "final", text: "Лабораторію зачинено. Руки помийте." };
+    default:
+      return null;
+  }
+}

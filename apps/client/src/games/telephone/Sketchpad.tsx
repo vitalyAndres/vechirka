@@ -1,19 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { type AlbAct, TEL_COLORS, TEL_ERASER, TEL_H, TEL_MAX_POINTS, TEL_MAX_STROKES, TEL_W, TEL_WIDTHS, type TelDrawing, type TelStroke } from "@vechirka/shared";
 import { buzz } from "../../lib/sfx";
 import { paint, strokePath, useCanvas } from "./Drawing";
 
 /** Полотно для малювання пальцем: кольори, товщина, гумка, «назад» і «очистити» */
-export function Sketchpad({ onChange, challenge = null, color: forced = 0 }: { onChange: (d: TelDrawing) => void; challenge?: string | null; color?: number }) {
+export function Sketchpad({ onChange, challenge = null, color: forced = 0, initial, over, padWidth }: { onChange: (d: TelDrawing) => void; challenge?: string | null; color?: number; /** З чого почати: чернетка після перезавантаження */ initial?: TelDrawing; /** Поверх аркуша, дотиків не ловить */ over?: ReactNode; /** Ширина полотна, px, коли під ним мало місця; кольори й пензлі лишаються на всю ширину */ padWidth?: number }) {
   const blind = challenge === "blind";
   const mono = challenge === "mono";
   const fat = challenge === "fat";
-  const strokes = useRef<TelDrawing>([]);
+  const strokes = useRef<TelDrawing>(initial ?? []);
   const cur = useRef<TelStroke | null>(null);
   const view = useRef({ ctx: null as CanvasRenderingContext2D | null, w: 0 });
   const [color, setColor] = useState(mono ? forced : 0);
   const [width, setWidth] = useState(fat ? TEL_WIDTHS.length - 1 : 1);
-  const [count, setCount] = useState(0);
+  const [count, setCount] = useState(initial?.length ?? 0);
   const ref = useCanvas((ctx, w) => {
     view.current = { ctx, w };
     paint(ctx, blind ? [] : strokes.current, w);
@@ -89,7 +89,7 @@ export function Sketchpad({ onChange, challenge = null, color: forced = 0 }: { o
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="relative">
+      <div className="relative mx-auto w-full" style={{ width: padWidth }}>
       {blind && <div className="pointer-events-none absolute inset-0 grid place-items-center text-center text-2xl font-black text-black/25">🙈 Малюй — ми все бачимо</div>}
       <canvas
         ref={ref}
@@ -102,6 +102,7 @@ export function Sketchpad({ onChange, challenge = null, color: forced = 0 }: { o
         onPointerCancel={up}
         onPointerLeave={up}
       />
+      {over && <div className="pointer-events-none absolute inset-[3px] overflow-hidden rounded-[0.55rem]">{over}</div>}
       </div>
       <div className="flex items-center justify-between gap-1.5">
         <div className="flex flex-1 justify-between">
@@ -133,7 +134,7 @@ export function Sketchpad({ onChange, challenge = null, color: forced = 0 }: { o
         </div>
         <div className="flex gap-1.5">
           <button
-            className="btn-sm bg-night-3 text-cream"
+            className="btn-sm bg-night-3 whitespace-nowrap text-cream"
             disabled={!count}
             onClick={() => {
               strokes.current.pop();
@@ -144,7 +145,7 @@ export function Sketchpad({ onChange, challenge = null, color: forced = 0 }: { o
             ↶ Назад
           </button>
           <button
-            className="btn-sm bg-night-3 text-cream"
+            className="btn-sm bg-night-3 whitespace-nowrap text-cream"
             disabled={!count}
             onClick={() => {
               strokes.current = [];
