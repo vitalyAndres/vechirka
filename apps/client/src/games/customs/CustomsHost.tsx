@@ -382,7 +382,7 @@ function Bag({ c, g, byId }: { c: CusCase; g: CusPublic; byId: ById }) {
       </div>
       <div className="cs-note cs-type">
         {/* У великій черзі місця мало: відповідь заступає запитання */}
-        <div style={clamp(crowd ? (c.ask ? 2 : 3) : c.ask ? 3 : 6)}>{c.note}</div>
+        <div style={clamp(crowd ? (c.ask ? 1 : 3) : c.ask ? 3 : 6)}>{c.note}</div>
         {c.ask && !(crowd && c.reply) && <div className="cs-ask" style={{ marginTop: u(0.6), ...clamp(crowd ? 2 : 3) }}>— {c.ask}</div>}
         {c.reply && <div style={clamp(crowd ? 2 : 3)}>— {c.reply}</div>}
       </div>

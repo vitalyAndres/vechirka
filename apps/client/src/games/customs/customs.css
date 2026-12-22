@@ -436,7 +436,7 @@
   align-items: center;
   justify-content: space-between;
   min-width: 0;
-  min-height: 6.1rem;
+  min-height: 5.6rem;
   padding: 0.3rem 0.15rem 0.25rem;
   border: 2.5px solid var(--ink);
   border-radius: 0.6rem;
@@ -458,13 +458,13 @@
   opacity: 0.45;
 }
 .cs-tile > svg {
-  width: 2.9rem;
-  height: 2.9rem;
+  width: 2.6rem;
+  height: 2.6rem;
 }
 .cs-slot {
   display: grid;
   place-items: center;
-  aspect-ratio: 1;
+  height: 3.4rem;
   min-width: 0;
   border: 2.5px dashed #f3e8cd88;
   border-radius: 0.6rem;

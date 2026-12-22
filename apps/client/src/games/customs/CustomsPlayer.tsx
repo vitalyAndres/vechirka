@@ -192,12 +192,12 @@ function Pack({ g, priv, me, send }: Props) {
       <div className="grid gap-2" style={{ gridTemplateColumns: priv.hasBottom ? "repeat(4, minmax(0, 1fr))" : "repeat(3, minmax(0, 5rem))", justifyContent: "center" }}>
         {Array.from({ length: CUS.cap }, (_, i) => (
           <button key={i} className="cs-slot" data-full={!!items[i] || undefined} onClick={() => items[i] && tap(items[i])} aria-label={items[i] ? `Вийняти: ${CUS_ITEM[items[i]].title}` : "Порожнє місце"}>
-            {items[i] ? <Item id={items[i]} className="w-4/5" /> : "у валізу"}
+            {items[i] ? <Item id={items[i]} className="h-12 w-12" /> : "у валізу"}
           </button>
         ))}
         {priv.hasBottom && (
           <button className="cs-slot" data-testid="customs-bottom" data-full={!!secret || undefined} data-aim={aim || undefined} onClick={() => (secret ? tap(secret) : setAim(!aim))}>
-            {secret ? <Item id={secret} className="w-4/5" /> : <span>{aim ? "обери річ" : "подвійне дно"}</span>}
+            {secret ? <Item id={secret} className="h-12 w-12" /> : <span>{aim ? "обери річ" : "подвійне дно"}</span>}
           </button>
         )}
       </div>
@@ -224,7 +224,7 @@ function Pack({ g, priv, me, send }: Props) {
       <div className="cs-screen" style={{ height: "5rem" }}>
         {items.length ? <Scan ids={items} seed={me.id + g.round} /> : <span className="cs-over text-sm font-semibold" style={{ color: "var(--ink)" }}>Тут буде видно, що покаже рентген</span>}
       </div>
-      <textarea className="cs-input" rows={3} maxLength={CUS.noteMax} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Декларація: що у валізі? Бреши" aria-label="Декларація" />
+      <textarea className="cs-input" rows={2} maxLength={CUS.noteMax} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Декларація: що у валізі? Бреши" aria-label="Декларація" />
       <div className="cs-dock mt-auto flex gap-2">
         <button className="cs-btn flex-1" onClick={next} data-testid="customs-excuse">
           Підкажи брехню
