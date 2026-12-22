@@ -41,7 +41,7 @@ const NOM_COLORS: Record<EveningNomination["id"], string> = {
   steady: "var(--color-mint)",
   universal: "var(--color-grape)",
   comeback: "var(--color-buoy)",
-  warmup: "var(--color-cream)",
+  warmup: "var(--surface-chip, var(--color-cream))",
 };
 
 const gamesWord = (n: number) => `${n} ${plural(n, "гра", "гри", "ігор")}`;

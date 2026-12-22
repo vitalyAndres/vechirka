@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ALB_CONTACT_MS, ALB_STEAL_SECONDS, type AlbAct, type AlbPlan, type QuizPrivate, type QuizPublic, type SeaPrivate, type SeaPublic, type WordsPrivate, type WordsPublic, type JkPrivate, type JkPublic } from "@vechirka/shared";
+import { ALB_CONTACT_MS, ALB_STEAL_SECONDS, type AlbAct, type AlbPlan, type QuizPrivate, type QuizPublic, type SeaPrivate, type SeaPublic, type WordsPrivate, type WordsPublic, type HkPrivate, type HkPublic, hkOrder } from "@vechirka/shared";
 import { Albatross, ALB_RARE } from "../src/rooms/albatross.ts";
 import type { GameInstance } from "../src/games/types.ts";
 import { QuizGame } from "../src/games/quiz/QuizGame.ts";
 import { SeaGame } from "../src/games/sea/SeaGame.ts";
 import { WordsGame } from "../src/games/words/WordsGame.ts";
-import { JunkGame } from "../src/games/junk/JunkGame.ts";
+import { HooksGame } from "../src/games/hooks/HooksGame.ts";
 import { fakeContext } from "./fakeContext.ts";
 
 /** Керований годинник для розкладу альбатроса */
@@ -159,18 +159,25 @@ test("перегони слів: альбатрос міняє літеру, с�
   assert.notEqual(f.pub.grid[i], "Ь");
 });
 
-test("збудуй з мотлоху: альбатрос повертає деталь власнику в руку", () => {
-  const f = fakeContext<JkPublic, JkPrivate>(["Оля", "Петро"]);
-  const game = new JunkGame(f.ctx);
+test("руки-гаки: альбатрос збиває всі гаки з речі, яку тягнуть", () => {
+  const f = fakeContext<HkPublic, HkPrivate>(["Оля", "Петро"]);
+  const game = new HooksGame(f.ctx);
+  game.plan = [hkOrder("piano")!];
   game.start();
-  f.until("build");
-  assert.equal(game.albatross(), null, "нічого не поставлено — нема що тягнути");
-  const hand = f.priv.p0.hand.length;
-  game.onAction("p0", { t: "place", kind: "beam", a: [15, 9], b: [17, 9] });
-  assert.equal(f.priv.p0.hand.length, hand - 1);
+  f.until("work");
+  assert.equal(game.albatross(), null, "ніхто нічого не тримає — нема що псувати");
+  const w = game.world!;
+  const piano = w.things.find((t) => t.look === "piano")!;
+  const p = piano.body.getPosition();
+  for (const h of w.hands) [h.x, h.y] = [p.x, p.y];
+  for (const id of ["p0", "p1"]) game.onAction(id, { t: "grab", on: true });
+  f.advance(200);
+  assert.equal(w.holders(piano).length, 2);
   const plan = game.albatross()!;
-  assert.equal(plan.kind, "grab");
-  f.advance(ALB_CONTACT_MS);
-  assert.equal(f.pub.items.length, 0);
-  assert.equal(f.priv.p0.hand.length, hand);
+  assert.equal(plan.kind, "peck");
+  assert.equal(plan.el, "hooks-arena");
+  f.advance(ALB_CONTACT_MS + 50);
+  assert.equal(w.holders(piano).length, 0);
+  assert.equal(f.priv.p0.slips, 1);
+  game.dispose();
 });

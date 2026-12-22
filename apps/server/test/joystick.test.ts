@@ -1,4 +1,4 @@
-/** Нові рішення stage-64 для ігор, де телефон — пульт: бонуси, залпи, прийоми, дрони, маневри, місії, скотч */
+/** Нові рішення stage-64 для ігор, де телефон — пульт: бонуси, залпи, прийоми, дрони, маневри, місії */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -10,7 +10,6 @@ import {
   HOCKEY_BET_POINTS,
   HOCKEY_BONUS_POINTS,
   HOCKEY_EVENT,
-  JUNK,
   PB_COOP_BALLS,
   PB_POINTS,
   RINK,
@@ -20,15 +19,10 @@ import {
   TANKS,
   TANKS_BLAST,
   TANKS_MODE_LIST,
-  jkLevel,
-  jkPrepare,
   type ChapaevPublic,
   type GolfPublic,
   type HockeyPrivate,
   type HockeyPublic,
-  type JkItem,
-  type JkPrivate,
-  type JkPublic,
   type PbPrivate,
   type PbPublic,
   type SeaPrivate,
@@ -42,8 +36,6 @@ import { GolfGame } from "../src/games/golf/GolfGame.ts";
 import { simulateStroke } from "../src/games/golf/physics.ts";
 import { HockeyGame } from "../src/games/hockey/HockeyGame.ts";
 import { Rink } from "../src/games/hockey/physics.ts";
-import { JunkGame } from "../src/games/junk/JunkGame.ts";
-import { JunkSim } from "../src/games/junk/sim.ts";
 import { PinballGame } from "../src/games/pinball/PinballGame.ts";
 import { SeaGame } from "../src/games/sea/SeaGame.ts";
 import { Arena } from "../src/games/tanks/arena.ts";
@@ -362,48 +354,5 @@ test("пінбол: виконана місія дає бали й поверт�
   assert.equal(g.mission, null);
   assert.equal(g.balls, PB_COOP_BALLS);
   assert.ok(g.team >= before + PB_POINTS.mission);
-  game.dispose();
-});
-
-// ---------- Мотлох ----------
-
-test("мотлох: кулька тримається лише за кінець балки й тягне її вгору", () => {
-  const level = jkLevel("gap")!;
-  const beam: JkItem = { id: 1, owner: "a", kind: "beam", a: [14, 8], b: [19, 8] };
-  const nope = jkPrepare(level, [beam], { kind: "balloon", a: [16.5, 12] });
-  assert.ok("error" in nope);
-  const ok = jkPrepare(level, [beam], { kind: "balloon", a: [19.2, 8.3] });
-  assert.ok("item" in ok);
-  assert.deepEqual(ok.item.a, [19, 8]);
-  const tip = (items: JkItem[]) => {
-    const sim = new JunkSim(level, items, () => 0.5);
-    for (let i = 0; i < 60; i++) sim.step(1 / 60);
-    return sim.parts[0].body!.getPosition().y;
-  };
-  assert.ok(tip([beam, { ...ok.item, id: 2, owner: "a" }]) > tip([beam]), "з кулькою балка менше провисає");
-});
-
-test("мотлох: «Скотч» — один на перевірку, обмотує найслабший вузол", () => {
-  const f = fakeContext<JkPublic, JkPrivate>(["Оля", "Петро"]);
-  const game = new JunkGame(f.ctx);
-  game.levels = [jkLevel("gap")!];
-  game.start();
-  f.until("build");
-  const [a, b] = f.pub.order;
-  game.onAction(a, { t: "tape" });
-  assert.equal(f.priv[a].tape, false, "під час будівництва скотч не потрібен");
-  game.onAction(a, { t: "place", kind: "beam", a: [14, 8], b: [18, 8] });
-  game.onAction(a, { t: "ready", on: true });
-  game.onAction(b, { t: "ready", on: true });
-  f.until("sim");
-  assert.equal(f.priv[a].tape, true);
-  f.advance(300);
-  game.onAction(a, { t: "tape" });
-  assert.equal(f.priv[a].tape, false);
-  assert.equal(game.sim!.bonds.filter((x) => x.taped).length, 1);
-  game.onAction(a, { t: "tape" });
-  assert.equal(game.sim!.bonds.filter((x) => x.taped).length, 1);
-  assert.equal(f.pub.hands[b].tape, true);
-  assert.ok(JUNK.tape > 1);
   game.dispose();
 });

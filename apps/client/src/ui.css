@@ -91,6 +91,11 @@
 :root[data-tone="light"] .bg-ink :is(.text-cream, [class*="text-cream/"]) {
   color: #f7f4ee;
 }
+/* «Кремовий» текст у світлих темах темний — а на насичених плашках має лишатися світлим */
+:root[data-tone="light"] :is(.bg-grape, .bg-buoy):is(.text-cream, [class*="text-cream/"]),
+:root[data-tone="light"] :is(.bg-grape, .bg-buoy) :is(.text-cream, [class*="text-cream/"]) {
+  color: #fff8ec;
+}
 /* Темні напівпрозорі підкладки, розраховані на темне тло, на світлому — легкі тіні */
 :root[data-tone="light"] :is(.bg-black\/20, .bg-black\/25, .bg-black\/30) {
   background-color: rgb(0 0 0 / 0.07);

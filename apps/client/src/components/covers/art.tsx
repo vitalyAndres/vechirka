@@ -678,36 +678,52 @@ export const COVERS: Record<string, CoverArt> = {
     ),
   },
 
-  // Збудуй міст — вежа з мотлоху
-  junk: {
-    bg: "#8bd3f7",
-    bg2: "#a3defa",
-    deep: "#4a2508",
+  // Руки-гаки — піаніно, яке тягнуть гуртом
+  hooks: {
+    bg: "#5fb4ea",
+    bg2: "#7cc4f0",
+    deep: "#1c2350",
     pattern: "plain",
     art: (
       <O>
-        <path d="M44 74q4-26 30-22 12-24 38-12 28-6 26 20 22 2 18 20H46q-10-2-2-6zM272 120q4-20 24-18 12-18 32-6 26 0 24 22H276z" fill="#fff" />
-        <path d="M-900 288h2200v500H-900z" fill="#59b85a" />
-        <g className="cv-teeter" style={{ transformOrigin: "200px 290px" }}>
-          <rect x="112" y="226" width="82" height="64" fill="#d98b3a" />
-          <path d="M112 226l82 64M194 226l-82 64" strokeWidth={6} />
-          <circle cx="246" cy="250" r="40" fill="#2b2740" />
-          <circle cx="246" cy="250" r="18" fill="#8bd3f7" />
-          <g transform="rotate(-5 200 206)">
-            <rect x="84" y="194" width="232" height="22" rx="4" fill="#b56a28" />
+        <path d="M26 250q4-24 28-20 12-22 36-10 26-6 24 18 20 2 16 18H28q-10-2-2-6zM286 264q4-18 22-16 12-16 30-6 24 0 22 20H290z" fill="#fff" />
+        <g className="cv-teeter" style={{ transformOrigin: "200px -60px" }}>
+          <g transform="rotate(-7 200 190)">
+            <rect x="88" y="136" width="224" height="122" rx="10" fill="#3a2f5b" />
+            <rect x="104" y="148" width="192" height="30" rx="6" fill="#54457f" />
+            <rect x="80" y="192" width="240" height="30" rx="4" fill="#fff" />
+            <path d="M110 192v30M140 192v30M170 192v30M200 192v30M230 192v30M260 192v30M290 192v30" strokeWidth={4} />
+            <path d="M110 194v14M140 194v14M200 194v14M230 194v14M260 194v14" strokeWidth={13} />
+            <circle cx="106" cy="264" r="11" fill="#ffc21a" />
+            <circle cx="294" cy="264" r="11" fill="#ffc21a" />
           </g>
-          <g transform="rotate(7 158 160)">
-            <rect x="120" y="126" width="70" height="66" rx="8" fill="#7a3fd0" />
-            <circle cx="155" cy="159" r="18" fill="#ffd23f" />
+          <g transform="translate(112 128) rotate(4)">
+            <path d="M0-300V-62" strokeWidth={12} />
+            <path d="M0-300V-62" stroke="#ff4d5e" strokeWidth={4} />
+            <path d="M-22 6v24M0 8v26M22 6v24M30-14l16 14-12 14" strokeWidth={30} />
+            <rect x="-34" y="-36" width="68" height="50" rx="22" fill="#fff" />
+            <path d="M-22 6v24M0 8v26M22 6v24M30-14l16 14-12 14" fill="#fff" stroke="#fff" strokeWidth={17} />
+            <rect x="-31" y="-34" width="62" height="46" rx="20" fill="#fff" stroke="none" />
+            <rect x="-28" y="-62" width="56" height="28" rx="9" fill="#ff4d5e" />
           </g>
-          <path d="M232 190l8-16-20-10 26-12-24-12 24-10-8-14" fill="none" stroke="#ff4d5e" strokeWidth={9} />
-          <g transform="rotate(12 214 104)">
-            <rect x="124" y="96" width="172" height="20" rx="4" fill="#d98b3a" />
+          <g transform="translate(200 116) rotate(-3)">
+            <path d="M0-300V-62" strokeWidth={12} />
+            <path d="M0-300V-62" stroke="#ffc53d" strokeWidth={4} />
+            <path d="M-22 6v24M0 8v26M22 6v24M30-14l16 14-12 14" strokeWidth={30} />
+            <rect x="-34" y="-36" width="68" height="50" rx="22" fill="#fff" />
+            <path d="M-22 6v24M0 8v26M22 6v24M30-14l16 14-12 14" fill="#fff" stroke="#fff" strokeWidth={17} />
+            <rect x="-31" y="-34" width="62" height="46" rx="20" fill="#fff" stroke="none" />
+            <rect x="-28" y="-62" width="56" height="28" rx="9" fill="#ffc53d" />
           </g>
-          <path d="M186 88l6-46h56l-4 58z" fill="#25d0c0" />
-          <path d="M248 56q28-4 24 14t-26 12" fill="none" strokeWidth={9} />
-          <path d="M218 42V20" />
-          <path d="M218 20h30l-9 9 9 9h-30z" fill="#ff4d5e" />
+          <g transform="translate(286 106) rotate(-8)">
+            <path d="M0-300V-62" strokeWidth={12} />
+            <path d="M0-300V-62" stroke="#36cf6b" strokeWidth={4} />
+            <path d="M-22 6v24M0 8v26M22 6v24M30-14l16 14-12 14" strokeWidth={30} />
+            <rect x="-34" y="-36" width="68" height="50" rx="22" fill="#fff" />
+            <path d="M-22 6v24M0 8v26M22 6v24M30-14l16 14-12 14" fill="#fff" stroke="#fff" strokeWidth={17} />
+            <rect x="-31" y="-34" width="62" height="46" rx="20" fill="#fff" stroke="none" />
+            <rect x="-28" y="-62" width="56" height="28" rx="9" fill="#36cf6b" />
+          </g>
         </g>
       </O>
     ),

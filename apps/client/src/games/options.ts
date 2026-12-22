@@ -6,9 +6,9 @@ export const OPTION_STYLES = [
   { bg: "var(--color-sky)", fg: "var(--color-ink)" },
   { bg: "var(--color-tangerine)", fg: "var(--color-ink)" },
   { bg: "var(--color-lime)", fg: "var(--color-ink)" },
-  { bg: "var(--color-grape)", fg: "var(--color-cream)" },
-  { bg: "var(--color-buoy)", fg: "var(--color-cream)" },
-  { bg: "var(--color-cream)", fg: "var(--color-ink)" },
+  { bg: "var(--color-grape)", fg: "#fff8ec" },
+  { bg: "var(--color-buoy)", fg: "#fff8ec" },
+  { bg: "var(--surface-chip, var(--color-cream))", fg: "var(--color-ink)" },
 ];
 export const OPTION_LETTERS = ["А", "Б", "В", "Г", "Д", "Е", "Ж", "З", "И"];
 

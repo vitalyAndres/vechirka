@@ -289,7 +289,7 @@ function MatchupResult({ g, me, myVote, room }: { g: DuelPublic; me: PlayerView;
     else
       card = { emoji: "🙈", title: pts ? `+${pts.toLocaleString("uk")}` : "0 балів", text: pts ? `Поразка, але голосів: ${votes}` : "Цього разу зал вирішив інакше", color: "var(--color-pink)" };
   } else if (myVote === null) {
-    card = { emoji: "🤷", title: "Без твого голосу", text: "Наступного разу встигни проголосувати!", color: "var(--color-cream)" };
+    card = { emoji: "🤷", title: "Без твого голосу", text: "Наступного разу встигни проголосувати!", color: "var(--surface-chip, var(--color-cream))" };
   } else if (r.winner === null) {
     card = { emoji: "🤝", title: "Нічия!", text: "Зал розколовся навпіл", color: "var(--color-sky)" };
   } else if (String(r.winner) === myVote) {

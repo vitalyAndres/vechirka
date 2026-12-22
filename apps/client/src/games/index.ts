@@ -37,8 +37,8 @@ import { TanksHost } from "./tanks/TanksHost";
 import { TanksPlayer } from "./tanks/TanksPlayer";
 import { PinballHost } from "./pinball/PinballHost";
 import { PinballPlayer } from "./pinball/PinballPlayer";
-import { JunkHost } from "./junk/JunkHost";
-import { JunkPlayer } from "./junk/JunkPlayer";
+import { HooksHost } from "./hooks/HooksHost";
+import { HooksPlayer } from "./hooks/HooksPlayer";
 import { WheelHost } from "./wheel/WheelHost";
 import { WheelPlayer } from "./wheel/WheelPlayer";
 import { TaleHost } from "./tale/TaleHost";
@@ -70,7 +70,7 @@ export const GAME_VIEWS: Record<string, GameViews> = {
   telephone: { Host: TelephoneHost, Player: TelephonePlayer },
   tanks: { Host: TanksHost, Player: TanksPlayer },
   pinball: { Host: PinballHost, Player: PinballPlayer },
-  junk: { Host: JunkHost, Player: JunkPlayer },
+  hooks: { Host: HooksHost, Player: HooksPlayer },
   wheel: { Host: WheelHost, Player: WheelPlayer },
   tale: { Host: TaleHost, Player: TalePlayer },
   ad: { Host: AdHost, Player: AdPlayer },

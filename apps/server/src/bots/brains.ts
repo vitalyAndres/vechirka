@@ -18,7 +18,6 @@ import {
   TEL_W,
   WHEEL_ALPHABET,
   duelRule,
-  jkPrepare,
   whoDeck,
   wordsAdjacent,
 } from "@vechirka/shared";
@@ -759,28 +758,6 @@ export const BRAINS: Record<string, Brain> = {
     const angle = Math.atan2(best.f.y - best.d.y, best.f.x - best.d.x) + (v.rnd() - 0.5) * 0.12;
     return { t: "shoot", disc: best.d.id, dx: Math.cos(angle), dy: Math.sin(angle), power: 0.55 + v.rnd() * 0.45 };
   },
-
-  junk(v) {
-    const { pub, priv } = v;
-    if (pub.phase === "sim" && priv?.tape && v.rnd() < 0.08) return { t: "tape" };
-    if (pub.phase !== "build" || !priv || priv.ready || !ready(v, 0.15, 0.45)) return null;
-    const key = `${pub.round}-${pub.attempt}`;
-    if (v.mem.junkKey !== key) {
-      v.mem.junkKey = key;
-      v.mem.placed = 0;
-      v.mem.tries = 0;
-    }
-    // Ставимо одну-дві деталі туди, де гра їх прийме, і кажемо «Готово»
-    if (v.mem.placed < 2 && v.mem.tries < 3 && priv.hand.length) {
-      v.mem.tries++;
-      const action = junkPlacement(v);
-      if (action) {
-        v.mem.placed++;
-        return action;
-      }
-    }
-    return { t: "ready", on: true };
-  },
 };
 
 /** Частотність українських літер — запасний план, коли словник не допоміг */
@@ -851,28 +828,6 @@ function wheelCandidates(board: (string | null)[], used: string[]): string[] {
     .filter((w) => w.length === len)
     .map((w) => w.toLocaleUpperCase("uk"))
     .filter((w) => [...w].every((ch, i) => (board[i] === null ? !usedSet.has(ch) && WHEEL_ALPHABET.includes(ch) : board[i] === ch)));
-}
-
-function junkPlacement(v: BotView) {
-  const level = v.pub.level;
-  const items = v.pub.items;
-  const [x0, y0, x1, y1] = level.view as [number, number, number, number];
-  const hand = v.priv.hand as string[];
-  const kind = hand.includes("beam") ? "beam" : hand.includes("balloon") ? "balloon" : hand[0];
-  const anchors: [number, number][] = [
-    ...(level.bolts as [number, number][]),
-    ...(items as { a: [number, number]; b?: [number, number] }[]).flatMap((it) => (it.b ? [it.a, it.b] : [it.a])),
-  ];
-  for (let i = 0; i < 40; i++) {
-    const a: [number, number] = anchors.length && v.rnd() < 0.8 ? pick(v, anchors)! : [x0 + v.rnd() * (x1 - x0), y0 + v.rnd() * (y1 - y0)];
-    const len = (x1 - x0) * (0.12 + v.rnd() * 0.2);
-    const ang = (v.rnd() - 0.5) * Math.PI;
-    const b: [number, number] = [a[0] + Math.cos(ang) * len * (v.rnd() < 0.5 ? -1 : 1), a[1] + Math.sin(ang) * len];
-    const two = kind === "beam" || kind === "spring";
-    const r = jkPrepare(level, items, { kind: kind as never, a, b: two ? b : undefined, angle: 0 });
-    if (!("error" in r)) return { t: "place", kind, a, b: two ? b : undefined, angle: 0 };
-  }
-  return null;
 }
 
 /** Випробування «Ночі»: значення для кожного виду (або undefined — ще рано) */

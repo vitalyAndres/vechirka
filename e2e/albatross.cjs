@@ -7,7 +7,7 @@ const S = process.argv[2] ?? require('os').tmpdir();
 const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
 const GAME = process.env.GAME ?? 'sea';
 const TITLES = {
-  sea: 'Морський бій', quiz: 'Бліц-квіз', words: 'Перегони слів', pinball: 'Пінбол', junk: 'Збудуй міст',
+  sea: 'Морський бій', quiz: 'Бліц-квіз', words: 'Перегони слів', pinball: 'Пінбол', hooks: 'Руки-гаки',
   bluff: 'Вигадай!', duel: 'Хто смішніше?', hockey: 'Аерохокей', chapaev: 'Чапаєв', alias: 'Австралійський еліас',
   closer: 'Ближче до правди', wisdom: 'Цитати мудрєців', golf: 'Міні-гольф', rap: 'Енімем', emoji: 'Емодзі-кіно',
   manual: 'Абсурдна інструкція', night: 'До перших півнів', powerpointer: 'Паверпоінтер', telephone: 'Зіпсований телефон', tanks: 'Танчики',
@@ -37,6 +37,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.waitForSelector('text=Ти в грі!');
     phones.push(p);
   }
+  for (let i = 0; i < Number(process.env.BOTS ?? 0); i++) await host.click('[data-testid=add-bot]').then(() => sleep(250));
   await phones[0].click(`text=${TITLES[GAME]}`);
   await phones[0].click('text=Всі в зборі');
   let seen = 0;
@@ -111,24 +112,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         else if (process.env.SUBMIT) await p.click('[data-testid=compose-ok]', { timeout: 300 }).catch(() => {});
       }
     }
-    // «Збудуй міст»: щось поставити, щоб альбатросу було що тягнути
-    if (GAME === 'junk') {
-      for (const p of phones) {
-        const chips = p.locator('[data-testid^=jk-kind-]');
-        if (!(await chips.count().catch(() => 0))) continue;
-        await chips.nth(Math.floor(Math.random() * (await chips.count()))).click({ timeout: 300 }).catch(() => {});
-        const box = await p.locator('[data-testid=jk-canvas]').boundingBox().catch(() => null);
-        if (!box) continue;
-        const ax = box.x + box.width * (0.3 + Math.random() * 0.4), ay = box.y + box.height * 0.55;
-        await p.mouse.move(ax, ay);
-        await p.mouse.down();
-        await p.mouse.move(ax + box.width * 0.15, ay - 4, { steps: 6 });
-        await p.mouse.up();
-        const btn = p.locator('[data-testid=jk-place]');
-        if (await btn.isEnabled({ timeout: 200 }).catch(() => false)) await btn.click({ timeout: 300 }).catch(() => {});
-        else await p.click('text=✖', { timeout: 200 }).catch(() => {});
-      }
-    }
+    // «Руки-гаки»: щоб альбатросу було що клювати, речі тримають боти — BOTS=3 (HOOKS_LEVELS=piano,sofa)
     await sleep(250);
   }
   console.log('появ:', seen, '| помилки:', errors.length ? errors : 'немає');

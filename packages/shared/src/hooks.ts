@@ -1,0 +1,219 @@
+/**
+ * «Руки-гаки»: бригада на всі руки. У кожного — рука-гак на тросі, якою керує телефон.
+ * Фізика спільна й жива: важке самотужки не підняти, тож замовлення виконують гуртом.
+ */
+
+/** Світ: x праворуч, y угору; усі розміри — в умовних метрах */
+export const HOOKS = {
+  w: 32,
+  h: 18,
+  /** Швидкість руки, м/с */
+  speed: 11,
+  /** Як далеко рука дістає, щоб схопити */
+  reach: 0.95,
+  /** Наскільки рука може відтягнутися від того, що тримає */
+  leash: 2.4,
+} as const;
+
+export const HK_COLORS = ["#ff4d5e", "#3aa0ff", "#ffc53d", "#36cf6b", "#b06cff", "#ff8a3d", "#22d3c5", "#ff6fb5"] as const;
+
+export type HkPhase = "intro" | "brief" | "work" | "result" | "over" | "final";
+
+// ---------- Умови зміни ----------
+
+export type HkTwist = "butter" | "moon" | "tied" | "wind" | "mirror";
+export const HK_TWISTS: Record<HkTwist, { emoji: string; title: string; text: string }> = {
+  butter: { emoji: "🧈", title: "Масляні рукавиці", text: "Усе вислизає за три секунди — перехоплюйте одне в одного" },
+  moon: { emoji: "🌙", title: "Місячна зміна", text: "Гравітація вихідна: усе легке, але летить далеко" },
+  tied: { emoji: "🪢", title: "Зв'язані одним шнурком", text: "Руки попарно на мотузці — далеко одна від одної не втечуть" },
+  wind: { emoji: "🌬️", title: "Протяг", text: "Хтось не зачинив вікно: речі здуває" },
+  mirror: { emoji: "🪞", title: "Дзеркальні рукавиці", text: "Ліворуч — це праворуч. І навпаки. Удачі" },
+};
+export const HK_TWIST_LIST = Object.keys(HK_TWISTS) as HkTwist[];
+
+// ---------- Замовлення ----------
+
+export type HkOrderId = "sort" | "piano" | "sofa" | "soup" | "tower" | "sling" | "scales" | "wire" | "well" | "sheep" | "drum" | "wreck";
+export type HkScenery = "street" | "yard" | "kitchen" | "farm" | "lab" | "room";
+
+export interface HkOrder {
+  id: HkOrderId;
+  emoji: string;
+  title: string;
+  /** Хто замовляє */
+  client: string;
+  /** Що каже замовник */
+  text: string;
+  /** Фізична підказка */
+  tip: string;
+  /** Скільки секунд на роботу */
+  time: number;
+  /** 0 — розминка, 1 — робота, 2 — виклик */
+  tier: 0 | 1 | 2;
+  scenery: HkScenery;
+  /** Умови, які тут не пасують */
+  no?: HkTwist[];
+}
+
+export const HK_ORDERS: readonly HkOrder[] = [
+  { id: "sort", emoji: "♻️", title: "Сміттєвий баскетбол", client: "Пан Василь, двірник", text: "Скло до скла, папір до паперу, риба — до риби. Не те в баку — бак плюється.", tip: "Не носи — кидай! Відпусти на розгоні", time: 75, tier: 0, scenery: "yard", no: ["moon"] },
+  { id: "well", emoji: "🦆", title: "Качка в колодязі", client: "Фермерка Ганна", text: "Качка впала в колодязь і задоволена. А я — ні. Руками туди не лізти!", tip: "Кидайте каміння: воно витісняє воду, і качка спливе", time: 70, tier: 0, scenery: "farm", no: ["tied"] },
+  { id: "tower", emoji: "📦", title: "Вежа до лінії", client: "Архітектор-самоук", text: "Складіть моє барахло до червоної лінії. І заберіть руки — хай стоїть саме.", tip: "Широке — вниз, легке — нагору. Беріть за середину", time: 85, tier: 0, scenery: "room", no: ["wind", "moon"] },
+  { id: "drum", emoji: "🐹", title: "Хом'як у пральці", client: "Стурбована господиня", text: "Хом'як у барабані. Він каже, що все гаразд, але виписуйте його звідти.", tip: "Хапайте за обід і крутіть усі в один бік: хом'як котиться вниз", time: 75, tier: 0, scenery: "room", no: ["moon", "wind", "butter"] },
+  { id: "piano", emoji: "🎹", title: "Піаніно на балкон", client: "Пані Стефа, третій поверх", text: "Ліфта немає, сходів немає, совісті у вантажників теж немає. На балкон, будь ласка.", tip: "Важке беруть гуртом: піднімайте разом і нижче не відпускайте", time: 60, tier: 1, scenery: "street", no: ["moon"] },
+  { id: "soup", emoji: "🥟", title: "Вареники на стіл", client: "Бабуся Одарка", text: "Каструлю на стіл, вареники — в каструлі. Хто розсипле, той не їсть.", tip: "За обидві ручки, рівно й без ривків. Розсипане можна зібрати", time: 70, tier: 1, scenery: "kitchen", no: ["moon", "wind"] },
+  { id: "scales", emoji: "⚖️", title: "Ваги впертого аптекаря", client: "Аптекар Зенон", text: "Розкладіть усе порівну. Подушка важить кілограм, цвях — дев'ять. Не питайте.", tip: "На обох шальках має бути однакова сума. Рахуйте вголос!", time: 90, tier: 1, scenery: "lab", no: ["wind", "tied"] },
+  { id: "wire", emoji: "💡", title: "Дайте світло!", client: "Сусід, у якого серіал", text: "Проводка згоріла, а в мене фінал сезону! З'єднайте клеми хоч ложками.", tip: "Метал до металу від клеми до клеми — і чотири секунди не ворушіться", time: 60, tier: 1, scenery: "lab", no: ["butter", "moon", "wind"] },
+  { id: "sling", emoji: "🍉", title: "Нагодуй бегемота", client: "Зоопарк, нічна зміна", text: "Бегемот голодний, підходити страшно. Ось кавуни, ось рогатка.", tip: "Відтягніть кавун гуртом і відпустіть одночасно — на «три»!", time: 80, tier: 1, scenery: "farm", no: ["moon", "tied"] },
+  { id: "sofa", emoji: "🛋️", title: "Диван за ріг", client: "Подружжя, яке мовчить", text: "Диван має бути нагорі. Ми вже намагалися. Ми вже не розмовляємо.", tip: "Один край уперед, інший за ним. У кутку — ставте сторчма", time: 95, tier: 2, scenery: "room", no: ["moon", "mirror"] },
+  { id: "sheep", emoji: "🐑", title: "Вівці переходять", client: "Пастух, що проспав", text: "Вівці вже йдуть. Про прірву вони не знають. І не хочуть знати.", tip: "Кладіть дошки через провалля й притримуйте, поки йдуть", time: 85, tier: 2, scenery: "farm", no: ["butter", "moon", "wind", "tied"] },
+  { id: "wreck", emoji: "🏚️", title: "Знести сарай", client: "Щасливий спадкоємець", text: "Дідів сарай — під знос. Куля на ланцюзі — у комплекті. Близько не підходити.", tip: "Відтягніть кулю всі разом — і відпустіть. Що вище, то гучніше", time: 80, tier: 2, scenery: "yard", no: ["moon", "wind"] },
+];
+export const hkOrder = (id: string | null | undefined) => HK_ORDERS.find((o) => o.id === id) ?? null;
+
+/** Скільки замовлень у зміні за режимом */
+export const HK_SHIFTS: Record<string, number> = { shift: 6, short: 4, double: 10 };
+
+/** Черга замовлень: починаємо з розминки, далі складніше; повтори — лише коли все вже було */
+export function hkPlan(count: number, random: () => number, used: (id: string) => boolean = () => false): HkOrder[] {
+  const bag = (tier: number) => {
+    const list = HK_ORDERS.filter((o) => o.tier === tier).map((o) => ({ o, k: random() + (used(o.id) ? 10 : 0) }));
+    return list.sort((a, b) => a.k - b.k).map((x) => x.o);
+  };
+  const bags = [bag(0), bag(1), bag(2)];
+  const out: HkOrder[] = [];
+  for (let i = 0; i < Math.min(count, HK_ORDERS.length); i++) {
+    // Перше — розминка, останнє — виклик, посередині — усього потроху
+    const want = i === 0 ? 0 : i === count - 1 ? 2 : i === 1 ? 1 : i % 3 === 0 ? 2 : i % 3 === 1 ? 0 : 1;
+    const from = [want, 1, 0, 2].find((t) => bags[t].length)!;
+    out.push(bags[from].shift()!);
+  }
+  return out;
+}
+
+// ---------- Сцена ----------
+
+export type HkShape = { c: [number, number, number] } | { p: [number, number][] };
+
+export interface HkThing {
+  id: number;
+  /** Як малювати */
+  look: string;
+  shapes: HkShape[];
+  /** Нерухоме: де стоїть (рухомі — в кадрах) */
+  at?: [number, number, number];
+  tint?: number;
+  label?: string;
+}
+
+export interface HkZone {
+  /** goal — сюди, nogo — руками не можна, line — висота, вода — в кадрі */
+  kind: "goal" | "nogo" | "line" | "water";
+  r: [number, number, number, number];
+  label?: string;
+}
+
+export interface HkScene {
+  /** Росте, коли з'явились нові речі */
+  v: number;
+  things: HkThing[];
+  zones: HkZone[];
+}
+
+/**
+ * Кадр фізики (координати ×100):
+ * o — рухомі речі: [id, x, y, кут, …] поспіль;
+ * h — руки в порядку order: [x, y, стан (0 — розкрита, 1 — стиснута, 2 — тримає, 3 — гравець зник), x і y місця хвату, натяг у %];
+ * g — важке, якому бракує рук: [id речі, скільки тримає, скільки треба];
+ * p — прогрес ×1000; n — зроблено / треба; k — скільки ще протримати, 0…100 (−1 — нема чого тримати);
+ * x — особливе для замовлення (рівень води, струм, рогатка…);
+ * e — події: [тип, x, y, сила].
+ */
+export interface HkFrame {
+  t: number;
+  r: number;
+  o: number[];
+  h: [number, number, number, number, number, number][];
+  g?: [number, number, number][];
+  p: number;
+  n?: [number, number];
+  k: number;
+  x?: number[];
+  e: [number, number, number, number][];
+}
+
+export const HK_EVENT = { grab: 1, drop: 2, thud: 3, good: 4, bad: 5, splash: 6, zap: 7, shot: 8, bleat: 9, slip: 10 } as const;
+
+// ---------- Бали ----------
+
+export const HK_POINTS = {
+  /** Замовлення виконано + за кожну зірку */
+  done: 200,
+  star: 100,
+  /** Не встигли — частка від цього за зроблене */
+  partial: 150,
+  /** «Золотий гак» замовлення: найбільше корисної роботи */
+  hook: 100,
+  /** Останнє замовлення — подвійне */
+  finalMult: 2,
+};
+
+/** Зірки — за запас часу */
+export const hkStars = (left: number) => (left >= 0.45 ? 3 : left >= 0.18 ? 2 : 1);
+
+export type HkNoteKind = "idle" | "drops" | "tug" | "heavy" | "half";
+export interface HkNote {
+  id: number;
+  kind: HkNoteKind;
+  who: string | null;
+}
+
+export interface HkResult {
+  order: HkOrderId;
+  ok: boolean;
+  stars: number;
+  /** Частка зробленого, 0…1 */
+  progress: number;
+  /** Скільки секунд пішло */
+  took: number;
+  points: number;
+  /** «Золотий гак» */
+  best: string | null;
+}
+
+export interface HkAward {
+  id: string;
+  emoji: string;
+  title: string;
+  playerId: string;
+  text: string;
+}
+
+export interface HkPublic {
+  phase: HkPhase;
+  serverNow: number;
+  timer: { endsAt: number; duration: number } | null;
+  round: number;
+  rounds: number;
+  order: HkOrderId | null;
+  twist: HkTwist | null;
+  scene: HkScene | null;
+  /** Порядок рук у кадрах */
+  hands: { id: string; color: number }[];
+  /** «Зв'язані»: пари індексів рук */
+  pairs: [number, number][];
+  result: HkResult | null;
+  history: HkResult[];
+  note: HkNote | null;
+  awards: HkAward[];
+}
+
+export interface HkPrivate {
+  color: number;
+  /** Що в руці: скільки рук уже тримає і скільки треба, щоб підняти */
+  hold: { name: string; look: string; hands: number; need: number } | null;
+  /** Щойно вислизнуло (росте з кожним разом — для вібрації) */
+  slips: number;
+}
+
+export type HkAction = { t: "joy"; x: number; y: number } | { t: "grab"; on: boolean };

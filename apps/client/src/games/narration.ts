@@ -52,7 +52,7 @@ import {
   type HockeyPublic,
   type QuizPublic,
 } from "@vechirka/shared";
-import type { JkPublic } from "@vechirka/shared";
+import { HK_TWISTS, hkOrder, type HkPublic } from "@vechirka/shared";
 import type { PlayerView } from "../lib/types";
 
 export interface Line {
@@ -926,56 +926,67 @@ export function pinballLine(g: PbPublic, byId: Names): Line | null {
   }
 }
 
-export function junkLine(g: JkPublic, byId: Names): Line | null {
-  const lvl = g.level;
+// ---------- «Руки-гаки» ----------
+
+export function hooksLine(g: HkPublic, byId: Names): Line | null {
+  const o = hkOrder(g.order);
   switch (g.phase) {
     case "intro":
       return {
         key: "intro",
-        text: "Будуємо з мотлоху! Кожен додає з телефона балки, пружини, ящики, шини й вентилятори. Потім вмикаємо фізику — і дивимося, чи встоїть.",
+        text: pick([
+          "Вітаю в бригаді «Руки-гаки»! У кожного одна рука, і та на тросі. Веди джойстиком, тримай «Хапай». Важке беріть гуртом — самотужки максимум зламаєш настрій.",
+          "Бригада «Руки-гаки», підйом! Замовники нас уже ненавидять, хоч ми ще не почали. Джойстик водить руку, кнопка хапає. Важке — тільки разом.",
+        ]),
       };
-    case "level":
-      return g.attempt > 1
-        ? { key: `level-${g.round}-${g.attempt}`, text: "Друга спроба! Конструкція лишається — латайте її новими деталями." }
-        : { key: `level-${g.round}`, text: `${["Раунд перший, простий", "Раунд другий, середній", "Раунд третій, складний"][g.round] ?? `Раунд ${g.round + 1}`}: ${lvl.title}. ${lvl.hint}` };
-    case "build":
-      return { key: `build-${g.round}-${g.attempt}`, text: pick(["Будуємо! Трикутники — найміцніші.", "До роботи! Кінці балок прилипають до болтів.", "Мотлох у руки — і вперед!"]) };
-    case "sim":
-      return {
-        key: `sim-${g.round}-${g.attempt}`,
-        text: pick(
-          lvl.kind === "bridge"
-            ? ["Візок рушає! Тримайте кулаки.", "Поїхали! Зараз дізнаємося, чи це міст, чи пастка."]
-            : lvl.kind === "tower"
-              ? ["Сейф падає! Тримайся, вежо.", "Увага… сейф у повітрі!"]
-              : lvl.kind === "shelter"
-                ? ["Каменепад! Яйця, тримайтеся.", "Каміння летить! Зараз перевіримо дах."]
-                : ["М'яч покотився! Тільки б у лунку.", "Котимо! Зараз дізнаємося, чи це жолоб, чи трамплін у нікуди."],
-        ),
-      };
-    case "result": {
-      const o = g.outcome;
+    case "brief": {
       if (!o) return null;
-      const key = `result-${g.round}-${g.attempt}`;
-      if (o.ok) return { key, text: pick(["Тріумф інженерії!", "Встояло! Хто б міг подумати.", "Ідеально! Мотлох, а працює."]) };
-      const weak = o.weak ? ` Перша тріщина — у вузлі: ${name(byId, o.weak)}.` : "";
-      const fail =
-        o.reason === "fell"
-          ? "Візок у прірві!"
-          : o.reason === "dropped"
-            ? "Сейф упав!"
-            : o.reason === "stuck"
-              ? "Візок застряг."
-              : o.reason === "hit"
-                ? "Камінь у кошику — яєчня на всіх!"
-                : o.reason === "lost"
-                  ? "М'яч пролетів повз лунку."
-                  : "Час вийшов.";
-      return { key, text: `${pick(["Епічно!", "Ой-ой-ой.", "Красиво розвалилося!"])} ${fail}${weak}` };
+      const last = g.round === g.rounds - 1 && g.rounds > 1;
+      const twist = g.twist ? ` І ще новина: ${HK_TWISTS[g.twist].title.toLowerCase()}. ${HK_TWISTS[g.twist].text}.` : "";
+      return { key: `brief-${g.round}`, text: `${last ? "Останнє замовлення, бали подвійні! " : ""}${o.title}. ${o.text}${twist}` };
+    }
+    case "work": {
+      const n = g.note;
+      if (!n) return { key: `work-${g.round}`, text: pick(["Хапай!", "До роботи, гаки!", "Час пішов. Замовник дивиться.", "Поїхали! Страховки немає."]) };
+      const who = name(byId, n.who);
+      const key = `note-${g.round}-${n.id}`;
+      switch (n.kind) {
+        case "idle":
+          return who ? { key, text: pick([`${who}, рука просто висить. Це декор?`, `Помічаю, що ${who} керує процесом. Мовчки. Здалеку. Без користі.`, `${who}, за споглядання не платять.`, `Агов, ${who}! Рука затерпла чи совість?`]) } : null;
+        case "drops":
+          return who ? { key, text: pick([`${who}, у тебе в роду були гравітаційні хвилі?`, `Знову на підлогу! ${who}, це річ, а не гаряча картопля.`, `${who} упускає все, крім нагоди щось упустити.`, `${who}, руки не з того місця, але хоч на тросі.`]) } : null;
+        case "tug":
+          return { key, text: pick(["Ви тягнете в різні боки. Як сімейна рада, тільки з меблями.", "Домовтеся, куди несемо! Річ зараз подасть на розлучення.", "Лебідь, рак і щука передають вітання.", "Тягнути треба в один бік. В ОДИН!"]) };
+        case "heavy":
+          return who ? { key, text: pick([`${who} тягне це самотужки. Героїчно. Марно.`, `Допоможіть! ${who} зараз порве пуп, а він на балансі бригади.`, `${who}, воно важче за твоє самолюбство. Клич інших!`]) } : null;
+        case "half":
+          return { key, text: pick(["Половину часу згаяно. З користю чи без — самі знаєте.", "Пів часу минуло! Замовник почав гризти квитанцію.", "Екватор! Прискорюйтеся, або кажіть, що так і було."]) };
+        default:
+          return null;
+      }
+    }
+    case "result": {
+      const r = g.result;
+      if (!r) return null;
+      const who = name(byId, r.best);
+      const best = who ? pick([` Золотий гак — ${who}!`, ` Найкорисніша рука — ${who}.`, ` На собі все тягне ${who}.`]) : "";
+      const text = r.ok
+        ? r.stars === 3
+          ? pick(["Три зірки! Це точно та сама бригада?", "Блискавично! Замовник навіть злякатися не встиг.", "Ідеально. Підозріло ідеально."])
+          : r.stars === 2
+            ? pick(["Готово! Дві зірки, третю хтось упустив.", "Прийнято! Не шедевр, але не соромно.", "Зроблено! Замовник киває. Повільно."])
+            : pick(["Встигли на останній секунді! Одна зірка — з жалю.", "Фух. Формально — виконано.", "Одна зірка. Зате ваша."])
+        : r.progress >= 0.7
+          ? pick(["Ще б трохи! Але «майже» в кошторис не впишеш.", "Так близько, що аж боляче дивитися."])
+          : r.progress >= 0.3
+            ? pick(["Зроблено частину. Решту зробить страхова.", "Половинчасто, як ремонт у родичів."])
+            : pick(["Провал. Зате який!", "Замовник плаче. Не від щастя.", "Руки-гаки — це ж мала бути метафора!"]);
+      return { key: `result-${g.round}`, text: text + best };
     }
     case "over": {
-      const ok = g.history.filter((h) => h.ok).length;
-      return { key: "over", text: `Будівельний сезон завершено: вдалих конструкцій ${ok} з ${g.rounds}.` };
+      const stars = g.history.reduce((n, r) => n + r.stars, 0);
+      const q = stars / (g.rounds * 3);
+      return { key: "over", text: `Зміну закрито! Зірок: ${stars} з ${g.rounds * 3}. ${q >= 0.7 ? "Вас рекомендують друзям." : q >= 0.35 ? "Вас рекомендують ворогам." : "Вас рекомендують оминати."}` };
     }
     default:
       return null;

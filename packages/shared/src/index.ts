@@ -23,7 +23,7 @@ export * from "./telephone";
 export * from "./tanks";
 export * from "./pinball";
 export * from "./albatross";
-export * from "./junk";
+export * from "./hooks";
 export * from "./wheel";
 export * from "./themes";
 export * from "./evening";

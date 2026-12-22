@@ -30,7 +30,7 @@ export function Timer({ timer, serverNow, size = 96, sound }: Props) {
     <div className={`relative shrink-0 ${urgent ? "animate-shake" : ""}`} style={{ width: size, height: size }}>
       <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90 drop-shadow-[3px_4px_0_var(--color-ink)]">
         <circle cx="50" cy="50" r="46" fill="var(--color-ink)" />
-        <circle cx="50" cy="50" r={r} fill={urgent ? "var(--color-buoy)" : "var(--color-cream)"} />
+        <circle cx="50" cy="50" r={r} fill={urgent ? "var(--color-buoy)" : "var(--surface-chip, var(--color-cream))"} />
         <circle
           cx="50"
           cy="50"
