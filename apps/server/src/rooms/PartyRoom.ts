@@ -91,7 +91,6 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
   /** Не йдемо далі, доки ведучий пояснює правила; гравці можуть це пропустити */
   private explain = new Explain({
     clock: this.gameClock,
-    people: () => [...this.state.players.values()].filter((p) => p.connected && !p.bot).map((p) => p.id),
     publish: (view) => (this.state.explain = view ? JSON.stringify(view) : ""),
     skip: () => this.skip(),
     enabled: process.env.INTRO_HOLD !== "off",
@@ -141,8 +140,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       if (this.canControl(client) && this.state.phase === "playing") this.skip(client);
     });
     this.onMessage(Msg.SkipExplain, (client) => {
-      const player = this.playerOf(client);
-      if (player && !this.state.paused) this.explain.vote(player.id);
+      if (this.playerOf(client) && !this.state.paused) this.explain.request();
     });
     this.onMessage(Msg.Voice, (client, level: unknown) => {
       if (client.sessionId === this.hostSessionId) this.explain.setVoice(Number(level) || 0);
@@ -223,7 +221,6 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       existing.connected = true;
       this.sendPrivate(playerId, client);
       this.game?.onConnectionChange?.(playerId);
-      this.explain.refresh();
       return;
     }
 
@@ -286,7 +283,6 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       if (player) {
         player.connected = false;
         this.game?.onConnectionChange?.(player.id);
-        this.explain.refresh();
         if (this.state.phase === "lobby") {
           if (code === CloseCode.CONSENTED) this.removePlayer(data.playerId);
           else this.scheduleRemoval(data.playerId);
@@ -313,7 +309,6 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       if (p) {
         p.connected = connected;
         this.game?.onConnectionChange?.(p.id);
-        this.explain.refresh();
       }
     }
   }

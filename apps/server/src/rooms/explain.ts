@@ -1,4 +1,4 @@
-import { explainKind, skipNeed, type ExplainKind, type ExplainView } from "@vechirka/shared";
+import { explainKind, type ExplainKind, type ExplainView } from "@vechirka/shared";
 import type { GameClock } from "./clock.ts";
 
 /** За скільки до кінця екрана перевіряємо, чи договорив ведучий: стільки ж лишається тиші після його слів */
@@ -8,10 +8,8 @@ const MAX_HOLD = 60_000;
 
 interface Deps {
   clock: GameClock;
-  /** Люди з телефонами на зв'язку (без ботів) */
-  people(): string[];
   publish(view: ExplainView | null): void;
-  /** Більшість натиснула «Пропустити» */
+  /** Хтось із гравців натиснув «Пропустити» */
   skip(): void;
   /** false — не чекати ведучого (перевірки) */
   enabled?: boolean;
@@ -28,7 +26,6 @@ export class Explain {
   private cancelCheck: (() => void) | null = null;
   private cap: ReturnType<typeof setTimeout> | null = null;
   private voice = 0;
-  private votes = new Set<string>();
   private shown = "";
   private paused = false;
   held = false;
@@ -62,19 +59,9 @@ export class Explain {
     if (this.held && !this.talking()) this.release();
   }
 
-  vote(id: string) {
-    if (!this.kind || !this.d.people().includes(id)) return;
-    this.votes.add(id);
-    this.refresh();
-  }
-
-  /** Хтось вийшов або повернувся: голосів уже може вистачати */
-  refresh() {
-    if (!this.kind) return;
-    const people = this.d.people();
-    const n = [...this.votes].filter((v) => people.includes(v)).length;
-    if (n && n >= skipNeed(people.length)) return this.d.skip();
-    this.publish();
+  /** Гравець натиснув «Пропустити». Запізніле натискання (кнопки вже нема) наступний етап не зачепить */
+  request() {
+    if (this.visible) this.d.skip();
   }
 
   setPaused(on: boolean) {
@@ -107,6 +94,10 @@ export class Explain {
     this.publish();
   }
 
+  private get visible() {
+    return this.kind === "intro" || (this.kind !== null && this.held);
+  }
+
   private talking() {
     // Перед раундом чекаємо саме пояснення, а жарт наостанок можна й обірвати
     return this.voice >= (this.kind === "intro" ? 1 : 2);
@@ -126,7 +117,6 @@ export class Explain {
     this.cancelCheck = null;
     this.kind = null;
     this.endsAt = 0;
-    this.votes.clear();
     this.release();
   }
 
@@ -137,9 +127,7 @@ export class Explain {
 
   private publish() {
     // Перед раундом кнопка з'являється, лише коли справді є чого чекати: інакше вона блимала б на три секунди
-    const on = this.kind && (this.kind === "intro" || this.held);
-    const people = on ? this.d.people() : [];
-    const view: ExplainView | null = on ? { kind: this.kind!, held: this.held, votes: [...this.votes], need: skipNeed(people.length) } : null;
+    const view: ExplainView | null = this.visible ? { kind: this.kind!, held: this.held } : null;
     const json = JSON.stringify(view);
     if (json === this.shown) return;
     this.shown = json;

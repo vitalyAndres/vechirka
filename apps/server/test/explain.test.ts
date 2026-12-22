@@ -5,14 +5,13 @@ import { GameClock } from "../src/rooms/clock.ts";
 import { Explain } from "../src/rooms/explain.ts";
 
 /** Гра з одним поясненням на 10 с: потім фаза "play" */
-function setup(phase = "intro", people = ["a", "b", "c"]) {
+function setup(phase = "intro") {
   mock.timers.reset();
   mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1000 });
   const clock = new GameClock();
   const log: { view: ExplainView | null; phase: string } = { view: null, phase };
   const explain: Explain = new Explain({
     clock,
-    people: () => people,
     publish: (v) => (log.view = v),
     skip: () => {
       explain.skipped();
@@ -28,7 +27,7 @@ function setup(phase = "intro", people = ["a", "b", "c"]) {
   const tick = (ms: number) => {
     for (let t = 0; t < ms; t += 100) mock.timers.tick(100);
   };
-  return { clock, explain, log, tick, people };
+  return { clock, explain, log, tick };
 }
 
 test("екрани з поясненнями", () => {
@@ -42,7 +41,7 @@ test("екрани з поясненнями", () => {
 
 test("ведучий мовчить — гра йде за своїм таймером", () => {
   const { log, tick } = setup();
-  assert.deepEqual(log.view, { kind: "intro", held: false, votes: [], need: 2 });
+  assert.deepEqual(log.view, { kind: "intro", held: false });
   tick(9900);
   assert.equal(log.phase, "intro");
   tick(200);
@@ -76,29 +75,31 @@ test("перед раундом чекаємо лише пояснення, кн
   assert.equal(log.phase, "play");
 });
 
-test("половина людей пропускає: і до кінця таймера, і поки ведучий говорить", () => {
+test("пропускає одне натискання: і до кінця таймера, і поки ведучий говорить", () => {
   for (const wait of [3000, 14_000]) {
     const { log, tick, explain, clock } = setup();
     explain.setVoice(2);
     tick(wait);
-    explain.vote("чужий");
-    explain.vote("a");
-    explain.vote("a");
-    assert.deepEqual(log.view?.votes, ["a"]);
     assert.equal(log.phase, "intro");
-    explain.vote("c");
+    explain.request();
     assert.equal(log.phase, "play");
     assert.equal(clock.paused, false);
     assert.equal(log.view, null);
   }
 });
 
-test("хтось вийшов — голосів, що вже є, може вистачити", () => {
-  const { log, explain, people } = setup();
-  explain.vote("a");
-  people.splice(1, 1);
-  explain.refresh();
-  assert.equal(log.phase, "play");
+test("натиснули двоє водночас — друге натискання наступний етап не пропускає", () => {
+  let skips = 0;
+  const { explain, clock } = setup();
+  const only = new Explain({ clock, publish: () => {}, skip: () => skips++ });
+  only.onPublic("quiz", { phase: "intro" });
+  only.request();
+  only.onPublic("quiz", { phase: "roundIntro" });
+  only.request();
+  only.onPublic("quiz", { phase: "question" });
+  only.request();
+  assert.equal(skips, 1);
+  explain.reset();
 });
 
 test("пауза й очікування не заважають одне одному; довше хвилини не чекаємо", () => {

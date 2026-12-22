@@ -11,12 +11,6 @@ export function explainOf(state: PartyView): ExplainView | null {
   return state.explain ? (JSON.parse(state.explain) as ExplainView) : null;
 }
 
-/** «1/2» для кнопки на ТВ, коли хтось уже хоче пропустити */
-export function skipCount(state: PartyView) {
-  const e = explainOf(state);
-  return e?.votes.length ? `${e.votes.length}/${e.need}` : undefined;
-}
-
 /** Скільки часу треба, щоб прочитати правила з екрана: заставка + близько 18 знаків за секунду */
 const readTime = (chars: number) => Math.min(24_000, BUMPER_MS.tv + chars * 55);
 
@@ -56,28 +50,21 @@ export function ExplainReport({ room, state }: { room: Room; state: PartyView })
   return null;
 }
 
-/** Телефон: «Пропустити пояснення». Гра йде далі, коли натисне половина людей */
-export function SkipExplain({ room, state, meId }: { room: Room; state: PartyView; meId: string }) {
+/** Телефон: «Пропустити пояснення». Вистачає одного натискання будь-кого з гравців */
+export function SkipExplain({ room, state }: { room: Room; state: PartyView }) {
   const e = explainOf(state);
   if (!e) return null;
-  const mine = e.votes.includes(meId);
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }} className="sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 mt-3">
       <button
         data-testid="skip-explain"
-        disabled={mine}
         onClick={() => {
           buzz(20);
           room.send(Msg.SkipExplain);
         }}
-        className="sticker flex w-full items-center justify-center gap-2 bg-cream px-4 py-3 text-lg font-black text-ink active:translate-y-0.5 disabled:bg-night-2 disabled:text-cream"
+        className="sticker w-full bg-cream px-4 py-3 text-lg font-black text-ink active:translate-y-0.5"
       >
-        {mine ? "Чекаємо решту" : e.kind === "intro" ? "Пропустити пояснення" : "Пропустити"}
-        {(mine || e.votes.length > 0) && (
-          <span className="tabular-nums opacity-75">
-            {e.votes.length} з {e.need}
-          </span>
-        )}
+        {e.kind === "intro" ? "Пропустити пояснення" : "Пропустити"}
       </button>
     </motion.div>
   );

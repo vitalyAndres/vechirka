@@ -51,18 +51,13 @@ async function check(browser, title, i) {
   const lost = said.cut.filter((c) => said.spoken.filter((s) => s === c).length < 2);
   if (lost.length) errors.push('обірвано: ' + lost.join(' | '));
 
-  // 2. Ще раз ту саму гру — і пропускаємо з двох телефонів із трьох
+  // 2. Ще раз ту саму гру — і пропускаємо з одного телефона
   host.once('dialog', (d) => d.accept());
   await host.click('text=Зупинити');
   await host.waitForSelector('text=Заходьте з телефонів');
   await vip.click('text=Всі в зборі');
   t = await start();
   await sleep(3500);
-  await phones[0].click('[data-testid=skip-explain]');
-  await sleep(400);
-  if (!(await phones[1].locator('[data-testid=skip-explain]').count())) errors.push('пропущено від одного голосу з трьох');
-  await phones[0].screenshot({ path: `${S}/ex-${i}-voted.png` });
-  await host.screenshot({ path: `${S}/ex-${i}-votes-tv.png` });
   await phones[1].click('[data-testid=skip-explain]');
   await phones[2].waitForSelector('[data-testid=skip-explain]', { state: 'detached', timeout: 3000 }).catch(() => errors.push('не пропускає'));
   console.log(`${title}: вступ ${(took / 1000).toFixed(1)} с, пропуск за ${((Date.now() - t) / 1000).toFixed(1)} с | ${said.spoken.join(' ').slice(0, 420)}\n   помилки: ${errors.length ? errors.join('; ') : 'немає'}`);

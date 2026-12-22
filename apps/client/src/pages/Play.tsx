@@ -160,7 +160,7 @@ export default function Play() {
               <div className="mt-3 empty:hidden">
                 <HallPhone room={room!} state={state} players={players} me={me} priv={priv} />
               </div>
-              <SkipExplain room={room!} state={state} meId={me.id} />
+              <SkipExplain room={room!} state={state} />
             </div>
           ) : (
             <Center>

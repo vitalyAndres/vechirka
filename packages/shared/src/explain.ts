@@ -23,13 +23,7 @@ export interface ExplainView {
   kind: ExplainKind;
   /** Час екрана вийшов, гра чекає лише на ведучого */
   held: boolean;
-  /** Хто вже натиснув */
-  votes: string[];
-  /** Скільки натискань треба: половина людей у грі */
-  need: number;
 }
 
 /** Що ведучий ще має сказати: 0 — нічого, 1 — лише жарт наостанок, 2 — саме пояснення */
 export type VoiceLevel = 0 | 1 | 2;
-
-export const skipNeed = (people: number) => Math.max(1, Math.ceil(people / 2));

@@ -8,7 +8,7 @@ import { buzz, sfx } from "../lib/sfx";
 import { useStrict } from "../lib/theme";
 
 /** Кнопки керування грою для ведучого: пауза й «пропустити етап» */
-export function HostGameControls({ room, paused, skips }: { room: Room; paused: boolean; skips?: string }) {
+export function HostGameControls({ room, paused }: { room: Room; paused: boolean }) {
   // P — пауза/продовжити з клавіатури (зручно з пульта-клавіатури біля ТВ)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -30,7 +30,7 @@ export function HostGameControls({ room, paused, skips }: { room: Room; paused: 
         {paused ? "Продовжити" : "Пауза"}
       </button>
       <button
-        className="sticker-sm relative flex h-11 items-center gap-2 bg-night-2 px-3 text-sm font-black"
+        className="sticker-sm flex h-11 items-center gap-2 bg-night-2 px-3 text-sm font-black"
         data-testid="skip"
         title="Перемотати до кінця поточного етапу"
         onClick={() => {
@@ -40,11 +40,6 @@ export function HostGameControls({ room, paused, skips }: { room: Room; paused: 
       >
         <SkipGlyph size={14} />
         Пропустити
-        {skips && (
-          <span data-testid="skip-votes" className="absolute -right-2 -bottom-2.5 rounded-full border-2 border-ink bg-sun px-2 text-ink tabular-nums">
-            {skips}
-          </span>
-        )}
       </button>
     </div>
   );
