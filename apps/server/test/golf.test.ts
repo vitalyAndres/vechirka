@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GOLF, GOLF_COURSES, GOLF_HOLES_PER_GAME, GOLF_TWIST_FX, golfCourse, golfHolePoints, pointInPoly, teeSpots, type GolfCourse, type GolfPublic, type GolfTrack } from "@vechirka/shared";
-import { freeSpot, simulateStroke } from "../src/games/golf/physics.ts";
+import { GOLF, GOLF_COIN, GOLF_COURSES, GOLF_HAND, GOLF_HOLES_PER_GAME, GOLF_SUMO, GOLF_TWIST_FX, flipGolfCourse, golfArena, golfCourse, golfHolePoints, golfPinAt, golfRingPoints, pointInPoly, teeSpots, type GolfCourse, type GolfMode, type GolfPublic, type GolfTrack, type GolfTrick } from "@vechirka/shared";
+import { freeSpot, simulateStroke, type StrokeOptions } from "../src/games/golf/physics.ts";
 import { GolfGame, GOLF_TIMING, pickGolfCourses, planGolfTwists } from "../src/games/golf/GolfGame.ts";
+import { golfBotShot, golfPath } from "../src/games/golf/bot.ts";
 import { fakeContext } from "./fakeContext.ts";
 
 const box: GolfCourse = {
@@ -20,10 +21,10 @@ const box: GolfCourse = {
   ],
 };
 
-const one = (c: GolfCourse, x: number, y: number, dx: number, dy: number, power: number, opts: { clock?: number; holeScale?: number; magnet?: boolean } = {}) => {
+const one = (c: GolfCourse, x: number, y: number, dx: number, dy: number, power: number, opts: StrokeOptions = {}, trick?: GolfTrick) => {
   const v = power * GOLF.maxSpeed;
   const len = Math.hypot(dx, dy);
-  return simulateStroke(c, [{ x, y, active: true, vx: (dx / len) * v, vy: (dy / len) * v }], opts);
+  return simulateStroke(c, [{ x, y, active: true, vx: (dx / len) * v, vy: (dy / len) * v, trick }], opts);
 };
 
 /** Сила, з якою м'яч зупиниться через d одиниць на траві */
@@ -72,95 +73,140 @@ test("фізика: м'ячі штовхають один одного", () => {
   assert.ok(r.hits.some((h) => h[2] === 1));
 });
 
-/** Найкращий удар перебором: влучити або підійти якомога ближче (обхідним шляхом) */
-function bestShot(c: GolfCourse, x: number, y: number, clock = 0) {
-  const dist = geo(c);
+/** Найкращий удар перебором: влучити, натиснути кнопку зачиненої брами або підійти якомога ближче (обхідним шляхом) */
+const paths = new Map<string, (x: number, y: number) => number>();
+function bestShot(c: GolfCourse, x: number, y: number, clock = 0, gone: ReadonlySet<string> = new Set()) {
+  const gate = (c.gates ?? []).findIndex((_, k) => !gone.has(`g${k}`));
+  const key = `${c.id}|${gate}`;
+  if (!paths.has(key)) paths.set(key, golfPath(c, gate >= 0 ? c.gates![gate].button : c.hole));
+  const dist = paths.get(key)!;
   let best: { dx: number; dy: number; power: number; score: number } | null = null;
-  for (let a = 0; a < 360; a += 4)
-    for (let p = 0.08; p <= 1.001; p += 0.08) {
+  for (let a = 0; a < 360; a += 5)
+    for (let p = 0.1; p <= 1.001; p += 0.1) {
       const dx = Math.cos((a * Math.PI) / 180);
       const dy = Math.sin((a * Math.PI) / 180);
-      const r = one(c, x, y, dx, dy, p, { clock });
-      const score = r.holed[0] >= 0 ? -1 : r.water[0] >= 0 ? 1e9 : dist(r.pos[0].x, r.pos[0].y);
+      const r = one(c, x, y, dx, dy, p, { clock, gone });
+      const pressed = gate >= 0 && r.fx.some((f) => f.id === `g${gate}`);
+      const score = r.holed[0] >= 0 ? -1 : r.water[0] >= 0 ? 1e9 : pressed ? 0 : dist(r.pos[0].x, r.pos[0].y);
       if (!best || score < best.score) best = { dx, dy, power: p, score };
+      if (score === -1) return best;
     }
   return best!;
 }
 
-/** Відстань до лунки в обхід стін і води (сітка 20 од, портали — переходи) */
-const geoCache = new Map<string, (x: number, y: number) => number>();
-function geo(c: GolfCourse) {
-  const hit = geoCache.get(c.id);
-  if (hit) return hit;
-  const S = 20;
-  const W = Math.ceil(GOLF.width / S);
-  const H = Math.ceil(GOLF.height / S);
-  const ok = (i: number, j: number) => {
-    const x = i * S + S / 2;
-    const y = j * S + S / 2;
-    if (!pointInPoly(x, y, c.shape) || (c.water ?? []).some((w) => pointInPoly(x, y, w))) return false;
-    for (const [x1, y1, x2, y2] of c.walls ?? []) {
-      const dx = x2 - x1;
-      const dy = y2 - y1;
-      const k = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy)));
-      if (Math.hypot(x - x1 - dx * k, y - y1 - dy * k) < 16) return false;
-    }
-    return true;
-  };
-  const cell = (x: number, y: number) => [Math.max(0, Math.min(W - 1, Math.floor(x / S))), Math.max(0, Math.min(H - 1, Math.floor(y / S)))];
-  const d = new Float64Array(W * H).fill(Infinity);
-  const [hi, hj] = cell(c.hole[0], c.hole[1]);
-  d[hj * W + hi] = 0;
-  // Дейкстра «на бідну руку»: черга, відсортована за відстанню
-  const q: [number, number][] = [[0, hj * W + hi]];
-  const portalCells = (c.portals ?? []).flatMap((p) => [
-    [cell(...p.a), cell(...p.b)],
-    [cell(...p.b), cell(...p.a)],
-  ]);
-  while (q.length) {
-    q.sort((u, v) => v[0] - u[0]);
-    const [du, u] = q.pop()!;
-    if (du > d[u]) continue;
-    const ui = u % W;
-    const uj = Math.floor(u / W);
-    const next: [number, number, number][] = [];
-    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) if (di || dj) next.push([ui + di, uj + dj, Math.hypot(di, dj) * S]);
-    for (const [[ai, aj], [bi, bj]] of portalCells) if (ai === ui && aj === uj) next.push([bi, bj, 0]);
-    for (const [i, j, w] of next) {
-      if (i < 0 || j < 0 || i >= W || j >= H || !ok(i, j)) continue;
-      const v = j * W + i;
-      if (du + w < d[v]) {
-        d[v] = du + w;
-        q.push([d[v], v]);
-      }
-    }
+/** Скільки ударів треба, щоб пройти лунку самотужки */
+function solve(c: GolfCourse) {
+  let [x, y] = c.tee;
+  let clock = 0;
+  const gone = new Set<string>();
+  for (let strokes = 1; strokes <= GOLF.maxStrokes; strokes++) {
+    const s = bestShot(c, x, y, clock, gone);
+    const r = one(c, x, y, s.dx, s.dy, s.power, { clock, gone });
+    clock += r.time;
+    for (const f of r.fx) if (f.k === "gone") gone.add(f.id!);
+    if (r.holed[0] >= 0) return strokes;
+    ({ x, y } = r.pos[0]);
   }
-  const f = (x: number, y: number) => {
-    const [i, j] = cell(x, y);
-    return Number.isFinite(d[j * W + i]) ? d[j * W + i] : 1e6;
-  };
-  geoCache.set(c.id, f);
-  return f;
+  return Infinity;
 }
 
-test("кожна лунка: ті й лунка на вільному місці, пройти можна за пар + 2", () => {
-  for (const c of GOLF_COURSES) {
-    for (const [x, y] of teeSpots(c, 8)) assert.ok(freeSpot(c, x, y), `${c.id}: ті ${x},${y}`);
-    assert.ok(freeSpot(c, c.hole[0], c.hole[1]), `${c.id}: лунка`);
-    let [x, y] = c.tee;
-    let strokes = 0;
-    let clock = 0;
-    for (; strokes < GOLF.maxStrokes; ) {
-      strokes++;
-      const s = bestShot(c, x, y, clock);
-      const r = one(c, x, y, s.dx, s.dy, s.power, { clock });
-      clock += r.time;
-      if (r.holed[0] >= 0) break;
-      ({ x, y } = r.pos[0]);
-      assert.ok(strokes < GOLF.maxStrokes, `${c.id}: не влучили`);
+const HOLES = GOLF_COURSES.filter((c) => !c.rule);
+for (const part of [0, 1, 2])
+  test(`кожна лунка: ті й лунка на вільному місці, пройти можна за пар + 2 (частина ${part + 1})`, () => {
+    for (const c of HOLES.filter((_, i) => i % 3 === part)) {
+      for (const [x, y] of teeSpots(c, 8)) assert.ok(freeSpot(c, x, y), `${c.id}: ті ${x},${y}`);
+      for (const [x, y] of [c.hole, c.holeTo ?? c.hole]) assert.ok(freeSpot(c, x, y), `${c.id}: лунка`);
+      const n = solve(c);
+      assert.ok(n <= c.par + 2, `${c.id}: ${n} ударів`);
     }
-    assert.ok(strokes <= c.par + 2, `${c.id}: ${strokes} ударів`);
+  });
+
+test("особливі поля: старт на вільному місці, монети — на полі, до всіх можна докотитись", () => {
+  for (const c of GOLF_COURSES.filter((c) => c.rule)) {
+    for (const [x, y] of teeSpots(c, 8)) assert.ok(freeSpot(c, x, y), `${c.id}: старт ${x},${y}`);
+    for (const k of c.coins ?? []) {
+      assert.ok(freeSpot(c, k.x, k.y), `${c.id}: монета ${k.x},${k.y}`);
+      assert.ok(golfPath(c, [k.x, k.y])(...c.tee) < 1e6, `${c.id}: до монети не дійти`);
+    }
+    if (c.rule === "target") {
+      const best = Math.max(...Array.from({ length: 21 }, (_, i) => one(c, ...c.tee, 1, 0, 0.3 + i * 0.03)).map((r) => (r.water[0] >= 0 ? 0 : golfRingPoints(Math.hypot(r.pos[0].x - c.hole[0], r.pos[0].y - c.hole[1])))));
+      assert.ok(best >= 250, `${c.id}: прямим ударом ${best}`);
+    }
   }
+});
+
+test("дзеркало: поле не змінює правил — той самий удар дає віддзеркалений шлях", () => {
+  for (const c of GOLF_COURSES)
+    for (const [fx, fy] of [[true, false], [false, true], [true, true]] as const) {
+      const m = flipGolfCourse(c, fx, fy);
+      assert.deepEqual(golfCourse(m.id), m, "знаходиться за id");
+      const a = one(c, ...c.tee, 1, 0.3, 0.7, { clock: 1.3 });
+      const b = one(m, ...m.tee, fx ? -1 : 1, fy ? -0.3 : 0.3, 0.7, { clock: 1.3 });
+      const [x, y] = [fx ? GOLF.width - b.pos[0].x : b.pos[0].x, fy ? GOLF.height - b.pos[0].y : b.pos[0].y];
+      assert.ok(Math.hypot(x - a.pos[0].x, y - a.pos[0].y) < 4, `${m.id}: ${JSON.stringify(a.pos[0])} ≠ ${x},${y}`);
+    }
+});
+
+test("механізми: трамплін, гармата, ящики, бочки, брама, прискорювач, планета, нора, втікачка", () => {
+  const river = { ...box, hole: [1400, 200] as [number, number], water: [[[700, 100], [860, 100], [860, 900], [700, 900]] as [number, number][]] };
+  const ramp = { ...river, ramps: [{ poly: [[540, 400], [670, 400], [670, 600], [540, 600]] as [number, number][], dx: 1, dy: 0 }] };
+  assert.ok(one(river, 200, 500, 1, 0, 0.9).water[0] > 0, "без трампліна — у воду");
+  const jumped = one(ramp, 200, 500, 1, 0, 0.7);
+  assert.equal(jumped.water[0], -1, "перелетів річку");
+  assert.ok(jumped.fx.some((f) => f.k === "air") && jumped.frames.some((f) => f[0] > 870));
+  assert.ok(one(ramp, 200, 500, 1, 0, 0.5).water[0] > 0, "повільно — не долетів");
+  const gun = one({ ...river, cannons: [{ x: 560, y: 500, angle: 0, sweep: 0, period: 3, speed: 900, fly: 420 }] }, 200, 500, 1, 0, 0.45);
+  assert.ok(gun.fx.some((f) => f.k === "fire") && gun.water[0] === -1 && gun.pos[0].x > 860, "гармата перекинула");
+
+  const crates = { ...box, blocks: [{ x: 700, y: 500, w: 90, h: 800 }] };
+  const strong = one(crates, 200, 500, 1, 0, 0.8);
+  assert.deepEqual(strong.fx.map((f) => f.id), ["k0"]);
+  assert.ok(strong.frames.some((f) => f[0] > 800), "пробив");
+  const soft = one(crates, 200, 500, 1, 0, powerFor(500));
+  assert.ok(soft.fx.length === 0 && soft.pos[0].x < 660, "легенько — відскочив");
+  assert.ok(one(crates, 200, 500, 1, 0, powerFor(700), { gone: new Set(["k0"]) }).pos[0].x > 800, "розбитого ящика вже немає");
+
+  const keg = { ...box, barrels: [[700, 500], [860, 500]] as [number, number][] };
+  const bang = simulateStroke(keg, [
+    { x: 300, y: 500, active: true, vx: 900, vy: 0 },
+    { x: 700, y: 640, active: true, vx: 0, vy: 0 },
+  ]);
+  assert.equal(bang.fx.filter((f) => f.k === "boom").length, 2, "сусідня бочка теж");
+  assert.equal(bang.booms[0], 2);
+  assert.ok(bang.frames.some((f) => f[3] > 700), "вибух відкинув чужий м'яч");
+
+  const lock = { ...box, gates: [{ button: [500, 500] as [number, number], wall: [700, 100, 700, 900] as [number, number, number, number] }] };
+  assert.ok(one(lock, 200, 300, 1, 0, 0.8).pos[0].x < 700, "зачинено");
+  assert.ok(one(lock, 200, 500, 1, 0, powerFor(700)).pos[0].x > 700, "кнопка відчинила");
+
+  const plain = one(box, 200, 300, 1, 0, 0.35).pos[0].x;
+  assert.ok(one({ ...box, boosts: [{ poly: [[300, 200], [400, 200], [400, 400], [300, 400]], dx: 1, dy: 0 }] }, 200, 300, 1, 0, 0.35).pos[0].x > plain + 300, "розігнало");
+  assert.ok(one({ ...box, wells: [{ x: 700, y: 500, r: 60, R: 350, a: 700 }] }, 200, 300, 1, 0, 0.7).pos[0].y > 320, "планета притягла");
+  assert.ok(one({ ...box, wells: [{ x: 700, y: 500, r: 80, R: 350, a: 700, pit: true }] }, 200, 480, 1, 0, 0.7).water[0] > 0, "чорна діра");
+  const mole = one({ ...box, hole: [1400, 850], burrows: [[500, 500], [1000, 250]] }, 200, 500, 1, 0, 0.5);
+  assert.ok(Math.abs(mole.pos[0].y - 250) < 5 && mole.pos[0].x > 1000, `виліз з іншої нори: ${JSON.stringify(mole.pos[0])}`);
+
+  const run = { ...box, holeTo: [1000, 800] as [number, number], holePeriod: 4 };
+  assert.deepEqual(golfPinAt(run, 0), [1000, 500]);
+  assert.deepEqual(golfPinAt(run, 2).map(Math.round), [1000, 800]);
+  assert.deepEqual(golfPinAt(run, 2, [300, 300]), [300, 300], "підлянка перенесла");
+  const cow = { ...box, movers: [{ look: "sheep" as const, r: 40, a: [700, 300] as [number, number], b: [700, 700] as [number, number], period: 4 }] };
+  assert.ok(one(cow, 560, 500, 1, 0, 0.6, { clock: 0.95 }).hits.length > 0, "вівця відбила");
+});
+
+test("нові прийоми: стрибок летить над водою, бомба розкидає чужих, рятівник котиться по воді", () => {
+  const river = { ...box, hole: [1400, 200] as [number, number], water: [[[400, 100], [640, 100], [640, 900], [400, 900]] as [number, number][]] };
+  assert.ok(one(river, 200, 500, 1, 0, 0.9).water[0] > 0);
+  assert.equal(one(river, 200, 500, 1, 0, 0.7, {}, "jump").water[0], -1);
+  assert.equal(one(river, 200, 500, 1, 0, 0.7, {}, "ring").water[0], -1);
+  assert.ok(one(river, 200, 500, 1, 0, powerFor(320), {}, "ring").water[0] > 0, "зупинився на воді — потонув");
+  const r = simulateStroke(box, [
+    { x: 300, y: 500, active: true, vx: 700, vy: 0, trick: "bomb" },
+    { x: 560, y: 500, active: true, vx: 0, vy: 0 },
+    { x: 600, y: 620, active: true, vx: 0, vy: 0 },
+  ]);
+  assert.equal(r.fx.filter((f) => f.k === "boom").length, 1);
+  assert.ok(r.pos[1].x > 900 && r.frames.some((f) => f[5] > 700), JSON.stringify(r.pos));
 });
 
 test("бали: менше ударів — більше; фінал ×2; не влучив — нуль", () => {
@@ -228,13 +274,19 @@ test("фізика: млин крутиться з годинником лунк
 function shootAll(game: GolfGame, pub: GolfPublic, course: GolfCourse, skip: string[] = []) {
   for (const b of pub.balls) {
     if (b.done || b.shot || skip.includes(b.id)) continue;
-    const s = bestShot(course, b.x, b.y, pub.clock);
+    const s = bestShot(course, b.x, b.y, pub.clock, new Set(pub.gone));
     game.onAction(b.id, { t: "shoot", dx: s.dx, dy: s.dy, power: s.power });
   }
 }
 
+const classic = (names: string[], mode: GolfMode = "classic") => {
+  const f = fakeContext<GolfPublic, never>(names);
+  (f.ctx as { mode?: string }).mode = mode;
+  return f;
+};
+
 test("гра: усі б'ють одночасно, м'ячі летять разом, повна гра до фіналу", () => {
-  const f = fakeContext<GolfPublic, never>(["Оля", "Петро", "Марта"]);
+  const f = classic(["Оля", "Петро", "Марта"]);
   const game = new GolfGame(f.ctx);
   game.start();
   f.until("aim");
@@ -265,7 +317,7 @@ test("гра: усі б'ють одночасно, м'ячі летять раз
 });
 
 test("гра: не вдарив — удар згорає; хто без зв'язку — на нього не чекаємо; вичерпав удари — 7", () => {
-  const f = fakeContext<GolfPublic, never>(["А", "Б", "В"]);
+  const f = classic(["А", "Б", "В"]);
   const game = new GolfGame(f.ctx);
   game.start();
   f.until("aim");
@@ -292,14 +344,14 @@ test("гра: не вдарив — удар згорає; хто без зв'я
 
 test("підлянки: «Задом наперед» і «Ватні руки» — лише для лідера, «Рокіровка» міняє м'ячі місцями", () => {
   process.env.GOLF_TWISTS = "mirror,weak,swap";
-  const f = fakeContext<GolfPublic, never>(["А", "Б", "В"]);
+  const f = classic(["А", "Б", "В"]);
   const game = new GolfGame(f.ctx);
   delete process.env.GOLF_TWISTS;
   game.start();
   f.until("aim");
   // Перший удар: А б'є до лунки, решта — ледь-ледь
-  const c = GOLF_COURSES[0];
-  game.onAction("p0", { t: "shoot", dx: 1, dy: 0, power: 0.45 });
+  const c = golfCourse(f.pub.hole!.course);
+  game.onAction("p0", { t: "shoot", dx: c.hole[0] > c.tee[0] ? 1 : -1, dy: 0, power: 0.45 });
   game.onAction("p1", { t: "shoot", dx: 0, dy: 1, power: 0.05 });
   game.onAction("p2", { t: "shoot", dx: 0, dy: -1, power: 0.05 });
   f.until("twist");
@@ -335,4 +387,174 @@ test("підлянки: «Задом наперед» і «Ватні руки»
     assert.ok(f.pub.twist!.other && f.pub.twist!.other !== f.pub.twist!.player);
   }
   game.dispose();
+});
+
+/** Гра на вказаних полях */
+function play(names: string[], holes: string, mode: GolfMode = "mix", env: Record<string, string> = {}) {
+  Object.assign(process.env, { GOLF_HOLES: holes, GOLF_TWISTS: "none,none,none,none,none,none,none,none", ...env });
+  const f = classic(names, mode);
+  const game = new GolfGame(f.ctx);
+  game.start();
+  for (const k of ["GOLF_HOLES", "GOLF_TWISTS", ...Object.keys(env)]) delete process.env[k];
+  f.until("aim");
+  return { f, game };
+}
+
+test("мішень: три удари всім, бали за кільце, рахунок ударів не псується", () => {
+  const { f, game } = play(["А", "Б"], "bullseye", "mix", { GOLF_FLIP: "0" });
+  assert.equal(f.pub.hole!.rule, "target");
+  assert.equal(f.pub.hole!.limit, 3);
+  const c = golfCourse("bullseye");
+  for (let k = 0; k < 3; k++) {
+    if (k) f.until("aim");
+    const b = f.pub.balls[0];
+    const d = Math.hypot(c.hole[0] - b.x, c.hole[1] - b.y);
+    game.onAction("p0", { t: "shoot", dx: c.hole[0] - b.x, dy: c.hole[1] - b.y, power: Math.max(0.05, powerFor(d)) });
+    game.onAction("p1", { t: "shoot", dx: -1, dy: 0, power: 0.05 });
+    f.advance(GOLF_TIMING.allShot + 10);
+  }
+  f.until("holeEnd");
+  assert.equal(f.pub.holePoints!.p0, 400);
+  const at = f.pub.balls[1];
+  assert.equal(f.pub.holePoints!.p1, golfRingPoints(Math.hypot(at.x - c.hole[0], at.y - c.hole[1])));
+  assert.deepEqual(f.pub.card, { p0: [0], p1: [0] });
+  game.dispose();
+});
+
+test("сумо: хто впав — вибув, майданчик меншає, останній забирає все", () => {
+  const { f, game } = play(["А", "Б", "В"], "sumo");
+  const out = (id: string) => {
+    const b = f.pub.balls.find((x) => x.id === id)!;
+    game.onAction(id, { t: "shoot", dx: b.x - 800, dy: b.y - 500, power: 1 });
+  };
+  out("p0");
+  game.onAction("p1", { t: "shoot", dx: 800 - f.pub.balls[1].x, dy: 500 - f.pub.balls[1].y, power: 0.12 });
+  game.onAction("p2", { t: "shoot", dx: 800 - f.pub.balls[2].x, dy: 500 - f.pub.balls[2].y, power: 0.12 });
+  f.until("result");
+  assert.deepEqual(f.pub.last!.fell, ["p0"]);
+  assert.equal(f.pub.last!.water.length, 0, "без штрафу");
+  f.until("aim");
+  assert.equal(f.pub.shrink, 0.86);
+  assert.ok(f.pub.balls[0].out && !f.pub.balls[1].out);
+  game.onAction("p1", { t: "shoot", dx: 0, dy: 1, power: 0.05 });
+  out("p2");
+  f.until("holeEnd");
+  assert.deepEqual(f.pub.holePoints, { p0: 0, p1: 4 * GOLF_SUMO.stay + GOLF_SUMO.last + GOLF_SUMO.alone, p2: GOLF_SUMO.stay });
+  game.dispose();
+});
+
+test("сумо: за виштовхнутий чужий м'яч — бали", () => {
+  const { f, game } = play(["А", "Б"], "sumo");
+  // p0 зверху, p1 знизу: p1 підкочується до краю, p0 — до середини, а потім його збиває
+  game.onAction("p0", { t: "shoot", dx: 0, dy: 1, power: 0.75 });
+  game.onAction("p1", { t: "shoot", dx: 0, dy: 1, power: 0.45 });
+  f.until("result");
+  assert.ok(!f.pub.balls[1].out);
+  f.until("aim");
+  game.onAction("p0", { t: "shoot", dx: f.pub.balls[1].x - f.pub.balls[0].x, dy: f.pub.balls[1].y - f.pub.balls[0].y, power: 1 });
+  game.onAction("p1", { t: "shoot", dx: 0, dy: -1, power: 0.01 });
+  f.until("holeEnd");
+  assert.deepEqual(f.pub.last!.fell, ["p1"]);
+  assert.deepEqual(f.pub.last!.pushes, { p0: 1 });
+  assert.equal(f.pub.holePoints!.p0, GOLF_SUMO.push + 4 * GOLF_SUMO.stay + GOLF_SUMO.last + GOLF_SUMO.alone);
+  game.dispose();
+});
+
+test("сумо: стояти на краю небезпечно — край обсипається", () => {
+  const { f, game } = play(["А", "Б"], "sumo");
+  const b = f.pub.balls[0];
+  // Докотитись до 400 од від центру (радіус 420) і зупинитись
+  game.onAction("p0", { t: "shoot", dx: b.x - 800, dy: b.y - 500, power: Math.sqrt(2 * GOLF.friction * GOLF_SUMO.friction * 170) / (GOLF.maxSpeed * GOLF_SUMO.power) });
+  game.onAction("p1", { t: "shoot", dx: 0, dy: 1, power: 0.05 });
+  f.until("result");
+  assert.ok(!f.pub.balls[0].out, "ще на майданчику");
+  f.until("holeEnd");
+  assert.ok(f.pub.balls[0].out, "край під ним упав");
+  assert.ok(pointInPoly(800, 850, golfArena(golfCourse("sumo"), 1).shape) && !pointInPoly(800, 880, golfArena(golfCourse("sumo"), 0.86).shape));
+  game.dispose();
+});
+
+test("монети: хто зачепив — того й бали; другому вже не дістанеться", () => {
+  const { f, game } = play(["А", "Б"], "vault", "mix", { GOLF_FLIP: "0" });
+  const total = f.pub.coins.length;
+  // Б'є той, хто стоїть ближче до монет: інакше заважає чужий м'яч
+  const [b0, b1] = [...f.pub.balls].sort((a, b) => b.x - a.x);
+  game.onAction(b0.id, { t: "shoot", dx: 480 - b0.x, dy: 500 - b0.y, power: 0.6 });
+  game.onAction(b1.id, { t: "shoot", dx: -1, dy: 0, power: 0.05 });
+  f.until("result");
+  const got = f.pub.last!.coins[b0.id];
+  assert.ok(got >= 2, `монет: ${got}`);
+  assert.equal(f.pub.gone.length, got);
+  assert.ok(total > got);
+  assert.equal(f.pub.purse[b0.id], got);
+  // Далі ніхто не б'є
+  f.until("holeEnd");
+  assert.equal(f.scores[b0.id], got * GOLF_COIN);
+  assert.equal(f.scores[b1.id] ?? 0, 0);
+  game.dispose();
+});
+
+test("режими: склад полів, монети не в «Класиці», у «Божевільні» фішечка щоудару, чотири різні прийоми", () => {
+  let seed = 11;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 20; k++) {
+    const mix = pickGolfCourses(rnd, new Set(), "", "mix");
+    assert.equal(mix.length, 6);
+    const rules = mix.filter((c) => c.rule).map((c) => c.rule);
+    assert.equal(rules.length, 2);
+    assert.notEqual(rules[0], rules[1]);
+    assert.equal(mix[5].tier, 3);
+    assert.ok(!mix[5].rule);
+    assert.equal(pickGolfCourses(rnd, new Set(), "", "sprint").length, 4);
+    assert.ok(pickGolfCourses(rnd, new Set(), "", "classic").every((c) => !c.rule));
+  }
+  for (const [mode, coins] of [["classic", 0], ["mix", 3], ["crazy", 6]] as const) {
+    process.env.GOLF_HOLES = "warmup";
+    const f = classic(["А", "Б"], mode);
+    const game = new GolfGame(f.ctx);
+    game.start();
+    delete process.env.GOLF_HOLES;
+    f.until("holeIntro");
+    assert.ok(coins ? f.pub.coins.length > coins / 2 && f.pub.coins.length <= coins : !f.pub.coins.length, `${mode}: ${f.pub.coins.length}`);
+    f.until("aim");
+    assert.equal(!!f.pub.twist, mode === "crazy");
+    assert.equal(new Set(f.pub.tricksLeft.p0).size, GOLF_HAND);
+    game.dispose();
+  }
+});
+
+test("підлянки: лунка переїжджає на вільне місце, перетасовка міняє м'ячі", () => {
+  const { f, game } = play(["А", "Б", "В"], "warmup", "mix", { GOLF_TWISTS: "moved,shuffle" });
+  const shoot = () => f.pub.balls.forEach((b, i) => game.onAction(b.id, { t: "shoot", dx: 0, dy: i - 1 || 0.5, power: 0.06 + i * 0.05 }));
+  shoot();
+  f.until("twist");
+  assert.equal(f.pub.twist!.kind, "moved");
+  const c = golfCourse(f.pub.hole!.course);
+  assert.ok(f.pub.pin && freeSpot(c, ...f.pub.pin) && Math.hypot(f.pub.pin[0] - c.hole[0], f.pub.pin[1] - c.hole[1]) > 150);
+  f.until("aim");
+  shoot();
+  f.until("result");
+  const before = f.pub.balls.map((b) => `${b.x},${b.y}`);
+  f.until("twist");
+  assert.equal(f.pub.twist!.kind, "shuffle");
+  const after = f.pub.balls.map((b) => `${b.x},${b.y}`);
+  assert.deepEqual([...after].sort(), [...before].sort());
+  assert.ok(after.every((x, i) => x !== before[i]));
+  assert.ok(f.pub.pin, "лунка лишається на новому місці");
+  game.dispose();
+});
+
+test("боти: удар рахується швидко й має сенс на кожному полі", () => {
+  let seed = 3;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let slow = 0;
+  for (const c of GOLF_COURSES) {
+    const { f, game } = play(["А", "Б", "В"], c.id);
+    const t0 = performance.now();
+    const s = golfBotShot(f.pub, "p0", rnd)!;
+    slow = Math.max(slow, performance.now() - t0);
+    assert.ok(Math.abs(Math.hypot(s.dx, s.dy) - 1) < 1e-6 && s.power >= 0.1 && s.power <= 1, c.id);
+    game.dispose();
+  }
+  console.log(`найдовший удар бота: ${Math.round(slow)} мс`);
 });

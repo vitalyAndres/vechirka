@@ -19,6 +19,8 @@ import {
   HOCKEY_BONUSES,
   TANKS_MODES,
   PB_MISSIONS,
+  GOLF_RULES,
+  GOLF_THEMES,
   GOLF_TWISTS,
   type GolfPublic,
   golfCourse,
@@ -407,10 +409,14 @@ export function golfLine(g: GolfPublic, byId: Names): Line | null {
   const h = g.hole;
   switch (g.phase) {
     case "intro":
-      return { key: "intro", text: "Міні-гольф! Телефон — це пульт: тягніть назад, як рогатку, і тисніть «Удар». Б'ємо всі одночасно. Менше ударів — більше балів." };
+      return { key: "intro", text: "Міні-гольф! Телефон — це пульт: тягніть назад, як рогатку, і тисніть «Удар». Б'ємо всі одночасно. На полях трапляються гармати, бочки з порохом і вівці. Вівці — найнебезпечніші." };
     case "holeIntro": {
       if (!h) return null;
       const c = golfCourse(h.course);
+      if (c.rule) {
+        const q = GOLF_RULES[c.rule];
+        return { key: `hole-${h.number}`, text: `Особливий раунд! ${c.name === q.title ? "" : `${c.name}. `}${q.title}. ${q.text}` };
+      }
       return { key: `hole-${h.number}`, text: `${h.final ? "Фінальна лунка, бали подвоєно!" : `Лунка ${h.number}.`} ${c.name}. Пар ${c.par}.${c.hint ? ` ${c.hint}.` : ""}` };
     }
     case "twist": {
@@ -430,14 +436,20 @@ export function golfLine(g: GolfPublic, byId: Names): Line | null {
       if (l.aces.length) parts.push(`З першого удару! ${list(byId, l.aces)}!`);
       const holed = l.holed.filter((id) => !l.aces.includes(id));
       if (holed.length) parts.push(`${pick(["У лунці", "Є", "Влучно"])}: ${list(byId, holed)}.`);
-      if (l.water.length) parts.push(pick(["Хлюп!", "Буль-буль!"]) + ` У воді: ${list(byId, l.water)}.`);
+      if (l.fell.length) parts.push(pick(["Бувайте!", "Мінус м'яч!", "А був такий гарний майданчик."]) + ` За краєм: ${list(byId, l.fell)}.`);
+      if (l.water.length) {
+        const wet = GOLF_THEMES[golfCourse(h?.course).theme ?? "meadow"].wet;
+        parts.push(pick(["Хлюп!", "Ну хто ж так цілиться.", "Сміливо. І марно."]) + ` ${wet}: ${list(byId, l.water)}.`);
+      }
+      const rich = Object.keys(l.coins).sort((a, b) => l.coins[b] - l.coins[a])[0];
+      if (rich && l.coins[rich] >= 3) parts.push(`${name(byId, rich)} — монет одразу ${l.coins[rich]}! ${pick(["Податкова вже їде.", "Це вже не гольф, це пограбування."])}`);
       return parts.length ? { key: `res-${g.shotNo}-${g.stroke}`, text: parts.join(" ") } : null;
     }
     case "holeEnd": {
       if (!h || !g.holePoints) return null;
       const best = Math.max(...Object.values(g.holePoints));
       const top = Object.keys(g.holePoints).filter((id) => g.holePoints![id] === best && best > 0);
-      return { key: `end-${h.number}`, text: top.length ? `Лунку пройдено. Найкраще — ${list(byId, top)}.` : "Лунку пройдено. Цього разу без героїв!" };
+      return { key: `end-${h.number}`, text: top.length ? `${pick(["Готово", "Поле пройдено", "Є результат"])}. Найкраще — ${list(byId, top)}.` : pick(["Поле пройдено. Цього разу без героїв!", "Усім по нулях. Поле перемогло."]) };
     }
     default:
       return null;

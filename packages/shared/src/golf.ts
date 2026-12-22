@@ -1,3 +1,6 @@
+import { GOLF_COURSES } from "./golfCourses";
+export { GOLF_COURSES };
+
 /**
  * «Міні-гольф»: усі б'ють одночасно. Кожен цілиться на телефоні (рогатка), а коли удари зроблено —
  * сервер рахує всі м'ячі разом (вони штовхають один одного), ТВ програє траєкторії.
@@ -27,6 +30,20 @@ export const GOLF = {
   spinnerT: 10,
   /** Скільки ударів на лунку; хто не влучив — отримує maxStrokes + 1 */
   maxStrokes: 6,
+  coinR: 22,
+  barrelR: 30,
+  /** Вибух: радіус і поштовх */
+  boomR: 290,
+  boomPush: 1150,
+  /** Ящик розлітається від удару, сильнішого за */
+  crateBreak: 260,
+  buttonR: 34,
+  cannonR: 44,
+  burrowR: 30,
+  boostA: 2600,
+  /** Від якої швидкості трамплін підкидає і скільки с летить м'яч на найбільшій */
+  rampMin: 320,
+  rampAir: 0.62,
 } as const;
 
 /** Кольори м'ячів (порядок гравців) */
@@ -71,6 +88,189 @@ export interface GolfCourse {
   /** Лід: м'яч ковзає значно далі */
   ice?: Pt[][];
   spinners?: GolfSpinner[];
+  /** Оформлення поля (типово — лука) */
+  theme?: GolfThemeId;
+  /** Особливі правила: без цього — звичайна лунка */
+  rule?: GolfRule;
+  /** Поле без бортів: з краю падають */
+  open?: boolean;
+  /** Лунка їздить між hole і holeTo з періодом holePeriod, с */
+  holeTo?: Pt;
+  holePeriod?: number;
+  movers?: GolfMover[];
+  /** Трамплін: хто в'їхав у напрямку (dx, dy) досить швидко — летить над перешкодами */
+  ramps?: { poly: Pt[]; dx: number; dy: number }[];
+  /** Прискорювач: штовхає вздовж (dx, dy) */
+  boosts?: { poly: Pt[]; dx: number; dy: number }[];
+  /** Ящики (центр і розміри): розлітаються від сильного удару */
+  blocks?: { x: number; y: number; w: number; h: number }[];
+  /** Порохові бочки: вибухають від удару й розкидають м'ячі */
+  barrels?: Pt[];
+  /** Планети: тягнуть м'ячі в радіусі R; pit — чорна діра, хто впав — той «у воді» */
+  wells?: { x: number; y: number; r: number; R: number; a: number; pit?: boolean }[];
+  /** Брама зачинена, доки чийсь м'яч не проїде по кнопці */
+  gates?: { button: Pt; wall: [number, number, number, number] }[];
+  cannons?: GolfCannon[];
+  /** Нори: упав в одну — вилетів з іншої (з якої — залежить від годинника) */
+  burrows?: Pt[];
+  /** Монети, розкладені на самому полі; v — вартість у монетах */
+  coins?: GolfCoin[];
+}
+
+/** Рухома перешкода: їздить між a і b; loop — лише від a до b, потім з'являється знову */
+export interface GolfMover {
+  look: "car" | "truck" | "sheep" | "crab" | "cart" | "ufo" | "mouse";
+  r: number;
+  a: Pt;
+  b: Pt;
+  /** с на повний цикл */
+  period: number;
+  /** Зсув, частка циклу */
+  phase?: number;
+  loop?: boolean;
+}
+
+/** Гармата: ловить м'яч і стріляє туди, куди дивиться дуло; дуло хитається з годинником лунки */
+export interface GolfCannon {
+  x: number;
+  y: number;
+  angle: number;
+  /** На скільки дуло відхиляється в кожен бік, рад */
+  sweep: number;
+  period: number;
+  /** Швидкість пострілу й дальність польоту */
+  speed: number;
+  fly: number;
+}
+
+export interface GolfCoin {
+  x: number;
+  y: number;
+  v: number;
+}
+
+export type GolfThemeId = "meadow" | "beach" | "ice" | "space" | "lava" | "kitchen" | "city" | "farm" | "storage" | "dojo" | "raft";
+/** wet — як звемо «воду» цього поля */
+export const GOLF_THEMES: Record<GolfThemeId, { wet: string }> = {
+  meadow: { wet: "У воді" },
+  beach: { wet: "У воді" },
+  ice: { wet: "В ополонці" },
+  space: { wet: "У безодні" },
+  lava: { wet: "У лаві" },
+  kitchen: { wet: "У соусі" },
+  city: { wet: "У каналі" },
+  farm: { wet: "У ставку" },
+  storage: { wet: "У мазуті" },
+  dojo: { wet: "За краєм" },
+  raft: { wet: "У воді" },
+};
+
+/** target — ближче до центру мішені; sumo — втриматися на майданчику; coins — назбирати монет */
+export type GolfRule = "target" | "sumo" | "coins";
+export const GOLF_RULES: Record<GolfRule, { emoji: string; title: string; text: string; strokes: number }> = {
+  target: { emoji: "🎯", title: "Мішень", text: "Лунки немає. Три удари — і бали за те, де м'яч зупинився. Чужі можна вибивати!", strokes: 3 },
+  sumo: { emoji: "🥋", title: "Сумо", text: "Виштовхуйте чужі м'ячі за край: за кожен — 150. Майданчик щоудару менший!", strokes: 4 },
+  coins: { emoji: "🪙", title: "Полювання на монети", text: "Лунки немає. Три удари — і скільки монет зачепили, стільки й ваші.", strokes: 3 },
+};
+/** Кільця мішені: радіус → бали */
+export const GOLF_RINGS: [number, number][] = [
+  [70, 400],
+  [160, 250],
+  [270, 150],
+  [400, 75],
+];
+export const golfRingPoints = (d: number) => GOLF_RINGS.find(([r]) => d <= r)?.[1] ?? 0;
+export const GOLF_SUMO = {
+  /** За кожен чужий м'яч, що полетів за край після твого поштовху */
+  push: 150,
+  /** Наскільки слабші удари й цупкіша підлога: інакше майданчик порожніє з першого разу */
+  power: 0.58,
+  friction: 1.7,
+  /** За кожен удар, який м'яч пережив на майданчику */
+  stay: 100,
+  /** Хто лишився до кінця; і ще — якщо лишився один м'яч */
+  last: 300,
+  alone: 200,
+  /** Наскільки меншає майданчик щоудару */
+  shrink: 0.14,
+} as const;
+/** Бали за одну монету */
+export const GOLF_COIN = 50;
+
+/** Де перешкода в момент t годинника лунки */
+export function golfMoverAt(m: GolfMover, t: number): { x: number; y: number; vx: number; vy: number } {
+  const u = t / m.period + (m.phase ?? 0);
+  const dx = m.b[0] - m.a[0];
+  const dy = m.b[1] - m.a[1];
+  if (m.loop) {
+    const k = u - Math.floor(u);
+    return { x: m.a[0] + dx * k, y: m.a[1] + dy * k, vx: dx / m.period, vy: dy / m.period };
+  }
+  const k = 0.5 - 0.5 * Math.cos(u * Math.PI * 2);
+  const dk = (Math.PI / m.period) * Math.sin(u * Math.PI * 2);
+  return { x: m.a[0] + dx * k, y: m.a[1] + dy * k, vx: dx * dk, vy: dy * dk };
+}
+
+/** Де лунка: moved — куди її перенесла підлянка */
+export function golfPinAt(c: GolfCourse, t: number, moved?: Pt | null): Pt {
+  if (moved) return moved;
+  if (!c.holeTo) return c.hole;
+  const k = 0.5 - 0.5 * Math.cos((t / (c.holePeriod ?? 5)) * Math.PI * 2);
+  return [c.hole[0] + (c.holeTo[0] - c.hole[0]) * k, c.hole[1] + (c.holeTo[1] - c.hole[1]) * k];
+}
+
+export const golfCannonAngle = (c: GolfCannon, t: number) => c.angle + c.sweep * Math.sin((t / c.period) * Math.PI * 2);
+
+/** Майданчик, що зменшується: межа поля, стиснута до центру */
+export function golfArena(c: GolfCourse, shrink: number): GolfCourse {
+  if (shrink === 1) return c;
+  const [hx, hy] = c.hole;
+  return { ...c, shape: c.shape.map(([x, y]) => [hx + (x - hx) * shrink, hy + (y - hy) * shrink]) };
+}
+
+/** Те саме поле у дзеркалі: fx — ліворуч-праворуч, fy — догори-донизу. Ознака лишається в id: "maze~x" */
+export function flipGolfCourse(c: GolfCourse, fx: boolean, fy: boolean): GolfCourse {
+  if (!fx && !fy) return c;
+  const p = ([x, y]: Pt): Pt => [fx ? GOLF.width - x : x, fy ? GOLF.height - y : y];
+  const poly = (a: Pt[]) => a.map(p);
+  const wall = ([x1, y1, x2, y2]: [number, number, number, number]): [number, number, number, number] => [...p([x1, y1]), ...p([x2, y2])];
+  const at = <T extends { x: number; y: number }>(o: T): T => {
+    const [x, y] = p([o.x, o.y]);
+    return { ...o, x, y };
+  };
+  const sx = fx ? -1 : 1;
+  const sy = fy ? -1 : 1;
+  const ang = (a: number) => {
+    if (fx) a = Math.PI - a;
+    return fy ? -a : a;
+  };
+  const push = <T extends { poly: Pt[]; dx: number; dy: number }>(o: T): T => ({ ...o, poly: poly(o.poly), dx: o.dx * sx, dy: o.dy * sy });
+  return {
+    ...c,
+    id: `${c.id}~${fx ? "x" : ""}${fy ? "y" : ""}`,
+    tee: p(c.tee),
+    hole: p(c.hole),
+    holeTo: c.holeTo && p(c.holeTo),
+    shape: poly(c.shape),
+    walls: c.walls?.map(wall),
+    bumpers: c.bumpers?.map(at),
+    sand: c.sand?.map(poly),
+    water: c.water?.map(poly),
+    ice: c.ice?.map(poly),
+    slopes: c.slopes?.map((s) => ({ poly: poly(s.poly), ax: s.ax * sx, ay: s.ay * sy })),
+    portals: c.portals?.map((q) => ({ a: p(q.a), b: p(q.b) })),
+    spinners: c.spinners?.map((s) => ({ ...at(s), phase: ang(s.phase ?? 0), speed: s.speed * sx * sy })),
+    movers: c.movers?.map((m) => ({ ...m, a: p(m.a), b: p(m.b) })),
+    ramps: c.ramps?.map(push),
+    boosts: c.boosts?.map(push),
+    blocks: c.blocks?.map(at),
+    barrels: c.barrels?.map(p),
+    wells: c.wells?.map(at),
+    gates: c.gates?.map((g) => ({ button: p(g.button), wall: wall(g.wall) })),
+    cannons: c.cannons?.map((k) => ({ ...at(k), angle: ang(k.angle), sweep: k.sweep * sx * sy })),
+    burrows: c.burrows?.map(p),
+    coins: c.coins?.map(at),
+  };
 }
 
 /** Кути лопатей млина в момент t (с) годинника лунки */
@@ -79,380 +279,19 @@ export function spinnerAngles(s: GolfSpinner, t: number): number[] {
   return Array.from({ length: s.arms }, (_, k) => base + (k * Math.PI * 2) / s.arms);
 }
 
-const rect = (x1: number, y1: number, x2: number, y2: number): Pt[] => [
-  [x1, y1],
-  [x2, y1],
-  [x2, y2],
-  [x1, y2],
-];
-
 /** Скільки лунок за гру: перша — з tier 1, середні — tier 2, остання (фінальна, бали ×2) — tier 3 */
 export const GOLF_HOLES_PER_GAME = 6;
 
-/** Усі лунки. Гра щоразу обирає з них GOLF_HOLES_PER_GAME, віддаючи перевагу ще не зіграним. */
-export const GOLF_COURSES: GolfCourse[] = [
-  // ---------- tier 1: розминочні ----------
-  {
-    id: "warmup",
-    name: "Розминка",
-    par: 2,
-    tier: 1,
-    tee: [260, 500],
-    hole: [1340, 500],
-    shape: rect(100, 240, 1500, 760),
-    bumpers: [
-      { x: 760, y: 380, r: 42 },
-      { x: 760, y: 620, r: 42 },
-      { x: 1060, y: 500, r: 36 },
-    ],
-  },
-  {
-    id: "diamond",
-    name: "Ромб",
-    par: 2,
-    tier: 1,
-    hint: "Косі борти — бийте від стінки",
-    tee: [400, 500],
-    hole: [1200, 500],
-    shape: [
-      [160, 500],
-      [800, 140],
-      [1440, 500],
-      [800, 860],
-    ],
-    bumpers: [
-      { x: 800, y: 500, r: 50 },
-      { x: 800, y: 335, r: 28 },
-      { x: 800, y: 665, r: 28 },
-    ],
-  },
-  {
-    id: "funnel",
-    name: "Воронка",
-    par: 2,
-    tier: 1,
-    hint: "Схили самі підкочують м'яч до лунки",
-    tee: [250, 500],
-    hole: [1250, 500],
-    shape: rect(100, 150, 1500, 850),
-    slopes: [
-      { poly: rect(980, 150, 1500, 470), ax: 0, ay: 260 },
-      { poly: rect(980, 530, 1500, 850), ax: 0, ay: -260 },
-      { poly: rect(1330, 150, 1500, 850), ax: -260, ay: 0 },
-    ],
-    bumpers: [
-      { x: 640, y: 330, r: 36 },
-      { x: 640, y: 670, r: 36 },
-    ],
-  },
-  // ---------- tier 2: основні ----------
-  {
-    id: "corner",
-    name: "Кутик",
-    par: 3,
-    tier: 2,
-    tee: [300, 260],
-    hole: [1340, 730],
-    shape: [
-      [100, 100],
-      [520, 100],
-      [520, 560],
-      [1500, 560],
-      [1500, 900],
-      [100, 900],
-    ],
-    bumpers: [
-      { x: 760, y: 730, r: 40 },
-      { x: 1060, y: 640, r: 32 },
-      { x: 1060, y: 820, r: 32 },
-    ],
-    sand: [
-      [
-        [1220, 840],
-        [1500, 840],
-        [1500, 900],
-        [1220, 900],
-      ],
-    ],
-  },
-  {
-    id: "beach",
-    name: "Пляж",
-    par: 3,
-    tier: 2,
-    tee: [230, 500],
-    hole: [1380, 500],
-    shape: rect(100, 150, 1500, 850),
-    sand: [rect(560, 150, 860, 400), rect(560, 600, 860, 850)],
-    water: [rect(1060, 390, 1220, 610)],
-    bumpers: [{ x: 1300, y: 330, r: 30 }],
-  },
-  {
-    id: "portals",
-    name: "Портали",
-    par: 2,
-    tier: 2,
-    hint: "Стіна посередині — пройти можна лише крізь портал",
-    tee: [260, 500],
-    hole: [1350, 500],
-    shape: rect(100, 150, 1500, 850),
-    walls: [[800, 150, 800, 850]],
-    portals: [
-      { a: [640, 290], b: [960, 710] },
-      { a: [640, 710], b: [960, 290] },
-    ],
-    bumpers: [{ x: 1150, y: 500, r: 34 }],
-  },
-  {
-    id: "hills",
-    name: "Пагорби",
-    par: 3,
-    tier: 2,
-    tee: [230, 500],
-    hole: [1380, 330],
-    shape: rect(100, 180, 1500, 820),
-    slopes: [
-      { poly: rect(440, 180, 740, 820), ax: 0, ay: 330 },
-      { poly: rect(900, 180, 1200, 820), ax: 0, ay: -330 },
-    ],
-    walls: [[1260, 520, 1500, 520]],
-    bumpers: [{ x: 820, y: 500, r: 36 }],
-  },
-  {
-    id: "zigzag",
-    name: "Змійка",
-    par: 3,
-    tier: 2,
-    hint: "Дві стінки — доведеться петляти",
-    tee: [290, 560],
-    hole: [1290, 260],
-    shape: rect(100, 120, 1500, 880),
-    walls: [
-      [580, 120, 580, 620],
-      [1020, 380, 1020, 880],
-    ],
-    bumpers: [{ x: 800, y: 760, r: 30 }],
-  },
-  {
-    id: "windmill",
-    name: "Млин",
-    par: 2,
-    tier: 2,
-    hint: "Млин крутиться, лише поки котяться м'ячі — ловіть момент",
-    tee: [260, 500],
-    hole: [1340, 500],
-    shape: rect(100, 200, 1500, 800),
-    walls: [
-      [800, 200, 800, 385],
-      [800, 615, 800, 800],
-    ],
-    spinners: [{ x: 800, y: 500, len: 120, arms: 2, speed: 1.6 }],
-  },
-  {
-    id: "rink",
-    name: "Каток",
-    par: 3,
-    tier: 2,
-    hint: "На льоду м'яч ковзає втричі далі, а за лункою — ополонка",
-    tee: [240, 500],
-    hole: [1260, 500],
-    shape: rect(100, 150, 1500, 850),
-    ice: [rect(420, 150, 1180, 850)],
-    water: [rect(1400, 150, 1500, 850)],
-    bumpers: [
-      { x: 800, y: 330, r: 36 },
-      { x: 800, y: 670, r: 36 },
-    ],
-  },
-  {
-    id: "pinball",
-    name: "Пінбол",
-    par: 2,
-    tier: 2,
-    hint: "Бампери пружать сильніше за борти",
-    tee: [250, 500],
-    hole: [1330, 500],
-    shape: rect(100, 120, 1500, 880),
-    bumpers: [
-      { x: 560, y: 320, r: 40 },
-      { x: 560, y: 680, r: 40 },
-      { x: 800, y: 500, r: 44 },
-      { x: 1050, y: 320, r: 40 },
-      { x: 1050, y: 680, r: 40 },
-      { x: 800, y: 220, r: 28 },
-      { x: 800, y: 780, r: 28 },
-    ],
-  },
-  {
-    id: "horseshoe",
-    name: "Підкова",
-    par: 3,
-    tier: 2,
-    hint: "Лунка зовсім поруч — але навпростець не дістати",
-    tee: [300, 240],
-    hole: [300, 760],
-    shape: [
-      [100, 100],
-      [1500, 100],
-      [1500, 900],
-      [100, 900],
-      [100, 620],
-      [1100, 620],
-      [1100, 380],
-      [100, 380],
-    ],
-    bumpers: [{ x: 1300, y: 500, r: 50 }],
-  },
-  {
-    id: "conveyor",
-    name: "Конвеєр",
-    par: 3,
-    tier: 2,
-    hint: "Стрічки зносять м'яч — цільтеся з поправкою",
-    tee: [250, 500],
-    hole: [1340, 500],
-    shape: rect(100, 120, 1500, 880),
-    slopes: [
-      { poly: rect(480, 120, 680, 880), ax: 0, ay: -420 },
-      { poly: rect(820, 120, 1020, 880), ax: 0, ay: 420 },
-    ],
-    bumpers: [{ x: 1180, y: 500, r: 30 }],
-  },
-  {
-    id: "gates",
-    name: "Ворота",
-    par: 3,
-    tier: 2,
-    hint: "Два ряди воріт, і щілини в них не навпроти",
-    tee: [250, 500],
-    hole: [1320, 500],
-    shape: rect(100, 100, 1500, 900),
-    walls: [
-      [600, 100, 600, 300],
-      [600, 400, 600, 600],
-      [600, 700, 600, 900],
-      [1000, 100, 1000, 200],
-      [1000, 300, 1000, 700],
-      [1000, 800, 1000, 900],
-    ],
-  },
-  {
-    id: "desert",
-    name: "Пустеля",
-    par: 3,
-    tier: 2,
-    hint: "Пісок гальмує, а кактуси відбивають",
-    tee: [250, 500],
-    hole: [1320, 500],
-    shape: rect(100, 150, 1500, 850),
-    sand: [rect(450, 150, 1150, 420), rect(450, 580, 1150, 850), rect(700, 420, 900, 580)],
-    bumpers: [
-      { x: 620, y: 300, r: 30 },
-      { x: 980, y: 700, r: 30 },
-      { x: 1250, y: 300, r: 26 },
-    ],
-  },
-  // ---------- tier 3: фінальні ----------
-  {
-    id: "island",
-    name: "Острів",
-    par: 3,
-    tier: 3,
-    hint: "Лунка на острові посеред води",
-    tee: [250, 500],
-    hole: [1200, 500],
-    shape: rect(100, 100, 1500, 900),
-    water: [rect(860, 100, 960, 395), rect(860, 605, 960, 900), rect(960, 100, 1500, 220), rect(960, 780, 1500, 900)],
-    bumpers: [
-      { x: 600, y: 500, r: 46 },
-      { x: 1340, y: 420, r: 28 },
-      { x: 1340, y: 580, r: 28 },
-    ],
-  },
-  {
-    id: "carousel",
-    name: "Карусель",
-    par: 3,
-    tier: 3,
-    hint: "Хрестовина крутиться, поки котяться м'ячі",
-    tee: [260, 500],
-    hole: [1340, 500],
-    shape: rect(100, 100, 1500, 900),
-    walls: [
-      [800, 100, 800, 290],
-      [800, 710, 800, 900],
-    ],
-    spinners: [{ x: 800, y: 500, len: 190, arms: 4, speed: 1.1, phase: Math.PI / 4 }],
-    bumpers: [
-      { x: 1150, y: 340, r: 34 },
-      { x: 1150, y: 660, r: 34 },
-    ],
-  },
-  {
-    id: "frozen",
-    name: "Замерзле озеро",
-    par: 3,
-    tier: 3,
-    hint: "Лід, ополонки, а перед лункою — смуга піску",
-    tee: [250, 500],
-    hole: [1320, 500],
-    shape: rect(100, 100, 1500, 900),
-    ice: [rect(480, 100, 1120, 900)],
-    water: [rect(700, 100, 900, 340), rect(700, 660, 900, 900)],
-    sand: [rect(1140, 360, 1210, 640)],
-    bumpers: [{ x: 1440, y: 500, r: 30 }],
-  },
-  {
-    id: "maze",
-    name: "Лабіринт",
-    par: 4,
-    tier: 3,
-    hint: "Петляйте — або шукайте таємний портал",
-    tee: [250, 300],
-    hole: [1300, 250],
-    shape: rect(100, 100, 1500, 900),
-    walls: [
-      [420, 100, 420, 640],
-      [740, 360, 740, 900],
-      [1060, 100, 1060, 640],
-    ],
-    portals: [{ a: [260, 790], b: [1180, 790] }],
-  },
-  {
-    id: "volcano",
-    name: "Вулкан",
-    par: 3,
-    tier: 3,
-    hint: "Лунка на вершині — схили скочують м'яч униз",
-    tee: [250, 500],
-    hole: [1000, 500],
-    shape: rect(100, 100, 1500, 900),
-    slopes: [
-      { poly: rect(760, 260, 1240, 420), ax: 0, ay: -300 },
-      { poly: rect(760, 580, 1240, 740), ax: 0, ay: 300 },
-      { poly: rect(760, 420, 920, 580), ax: -300, ay: 0 },
-      { poly: rect(1080, 420, 1240, 580), ax: 300, ay: 0 },
-    ],
-    bumpers: [
-      { x: 520, y: 260, r: 30 },
-      { x: 520, y: 740, r: 30 },
-    ],
-  },
-  {
-    id: "bridge",
-    name: "Міст",
-    par: 3,
-    tier: 3,
-    hint: "Вузький міст над водою",
-    tee: [250, 500],
-    hole: [1300, 500],
-    shape: rect(100, 150, 1500, 850),
-    water: [rect(550, 150, 1050, 440), rect(550, 560, 1050, 850)],
-    bumpers: [{ x: 1420, y: 500, r: 30 }],
-  },
-];
-
-export const golfCourse = (id: string | undefined): GolfCourse => GOLF_COURSES.find((c) => c.id === id) ?? GOLF_COURSES[0];
+const flipped = new Map<string, GolfCourse>();
+/** Поле за id; "maze~xy" — віддзеркалене */
+export function golfCourse(id: string | undefined): GolfCourse {
+  const [base, flip = ""] = (id ?? "").split("~");
+  const c = GOLF_COURSES.find((x) => x.id === base) ?? GOLF_COURSES[0];
+  if (!flip) return c;
+  let f = flipped.get(id!);
+  if (!f) flipped.set(id!, (f = flipGolfCourse(c, flip.includes("x"), flip.includes("y"))));
+  return f;
+}
 
 export type GolfPhase = "intro" | "holeIntro" | "twist" | "aim" | "rolling" | "result" | "holeEnd" | "final";
 
@@ -469,6 +308,8 @@ export interface GolfBall {
   done: boolean;
   /** Удар у цьому раунді зроблено */
   shot: boolean;
+  /** Впав з майданчика («Сумо») — на полі його немає */
+  out?: boolean;
 }
 
 export interface GolfAim {
@@ -486,22 +327,32 @@ export interface GolfStrokeResult {
   skipped: string[];
   /** Вичерпали удари */
   out: string[];
+  /** Впали з майданчика («Сумо») */
+  fell: string[];
+  /** Хто скількох виштовхнув цим ударом */
+  pushes: Record<string, number>;
+  /** Монети за цей удар */
+  coins: Record<string, number>;
 }
 
-/** Прийоми: у кожного по одному на гру, вмикаються перед своїм ударом */
-export type GolfTrick = "turbo" | "magnet" | "heavy" | "ghost";
+/** Прийоми: кожному на гру випадає GOLF_HAND різних, вмикаються перед своїм ударом */
+export type GolfTrick = "turbo" | "magnet" | "heavy" | "ghost" | "jump" | "bomb" | "ring";
+export const GOLF_HAND = 4;
 export const GOLF_TRICKS: Record<GolfTrick, { emoji: string; title: string; text: string }> = {
   turbo: { emoji: "🚀", title: "Турбо", text: "Удар у півтора раза сильніший" },
   magnet: { emoji: "🧲", title: "Магніт", text: "Лунка тягне твій м'яч здалеку" },
-  heavy: { emoji: "🎳", title: "Чавун", text: "Важкий м'яч: розкидає чужі й не збивається з курсу" },
-  ghost: { emoji: "👻", title: "Привид", text: "Крізь стінки, бампери, млини й чужі м'ячі" },
+  heavy: { emoji: "🎳", title: "Чавун", text: "Важкий м'яч: розкидає чужі" },
+  ghost: { emoji: "👻", title: "Привид", text: "Крізь стінки, млини й чужі м'ячі" },
+  jump: { emoji: "🦘", title: "Стрибок", text: "М'яч одразу злітає над перешкодами" },
+  bomb: { emoji: "💣", title: "Бомба", text: "Вибухне від першого чужого м'яча" },
+  ring: { emoji: "🛟", title: "Рятівник", text: "Котиться по воді, доки не зупиниться" },
 };
 export const GOLF_TRICK_LIST = Object.keys(GOLF_TRICKS) as GolfTrick[];
 export const GOLF_TRICK_FX = { turbo: 1.5, heavyMass: 7, magnetR: 460, magnetA: 900 } as const;
 /** Ставка тих, хто вже в лунці: хто влучить цим ударом */
 export const GOLF_BET_POINTS = 75;
 
-export type GolfTwistKind = "ice" | "wind" | "bigHole" | "tinyHole" | "magnet" | "mirror" | "weak" | "swap";
+export type GolfTwistKind = "ice" | "wind" | "bigHole" | "tinyHole" | "magnet" | "mirror" | "weak" | "swap" | "bouncy" | "dark" | "shuffle" | "moved";
 
 export const GOLF_TWISTS: Record<GolfTwistKind, { emoji: string; title: string; text: string; sneaky: boolean; personal: boolean }> = {
   ice: { emoji: "🧊", title: "Ожеледиця", text: "Поле замерзло: м'ячі ковзають утричі далі. Бийте легенько!", sneaky: true, personal: false },
@@ -512,7 +363,13 @@ export const GOLF_TWISTS: Record<GolfTwistKind, { emoji: string; title: string; 
   mirror: { emoji: "🙃", title: "Задом наперед", text: "М'яч лідера полетить у протилежний бік: тягни до цілі, а не від неї!", sneaky: true, personal: true },
   weak: { emoji: "🐌", title: "Ватні руки", text: "Лідер б'є не сильніше ніж на половину.", sneaky: true, personal: true },
   swap: { emoji: "🔄", title: "Рокіровка", text: "М'ячі лідера й відстаючого помінялися місцями!", sneaky: true, personal: true },
+  bouncy: { emoji: "🏀", title: "Гумові борти", text: "Стінки відбивають м'яч ще сильніше, ніж він прилетів.", sneaky: false, personal: false },
+  dark: { emoji: "🔦", title: "Світло згасло", text: "Видно лише м'ячі. Цільтеся з пам'яті!", sneaky: true, personal: false },
+  shuffle: { emoji: "🎰", title: "Перетасовка", text: "Усі м'ячі помінялися місцями. Шукайте свій!", sneaky: true, personal: false },
+  moved: { emoji: "🚚", title: "Лунка переїхала", text: "Була там, а тепер тут. Без попередження.", sneaky: true, personal: false },
 };
+/** Фішечки, що мають сенс і без лунки (особливі раунди) */
+export const GOLF_TWISTS_ANYWHERE: GolfTwistKind[] = ["ice", "wind", "mirror", "weak", "bouncy", "dark", "shuffle"];
 
 /** Параметри фішечок */
 export const GOLF_TWIST_FX = {
@@ -524,6 +381,8 @@ export const GOLF_TWIST_FX = {
   magnetR: 320,
   magnetA: 900,
   weak: 0.5,
+  /** «Гумові борти»: пружність стін */
+  bouncy: 1.08,
 } as const;
 
 export interface GolfTwist {
@@ -548,7 +407,7 @@ export interface GolfPublic {
   phase: GolfPhase;
   serverNow: number;
   timer: { endsAt: number; duration: number } | null;
-  hole: { index: number; number: number; total: number; course: string; final: boolean } | null;
+  hole: { index: number; number: number; total: number; course: string; final: boolean; rule: GolfRule | null; /** Ударів на це поле */ limit: number } | null;
   /** Номер удару на лунці */
   stroke: number;
   balls: GolfBall[];
@@ -568,7 +427,20 @@ export interface GolfPublic {
   awards: GolfAward[];
   /** Годинник лунки (с): скільки котились м'ячі на цій лунці — від нього залежить кут млинів */
   clock: number;
+  mode: GolfMode;
+  /** Монети поля */
+  coins: GolfCoin[];
+  /** Чого на полі вже немає: "k0" — ящик, "b1" — бочка, "g0" — брама (відчинена), "c3" — монета */
+  gone: string[];
+  /** Куди переїхала лунка (null — на своєму місці) */
+  pin: Pt | null;
+  /** «Сумо»: який майданчик зараз, частка від повного */
+  shrink: number;
+  /** Монет зібрано на цьому полі */
+  purse: Record<string, number>;
 }
+
+export type GolfMode = "mix" | "classic" | "crazy" | "sprint";
 
 export type GolfAction = { t: "aim"; dx: number; dy: number; power: number } | { t: "shoot"; dx: number; dy: number; power: number; trick?: GolfTrick };
 
@@ -586,6 +458,21 @@ export interface GolfTrack {
   /** Годинник лунки (с) на початку удару і скільки секунд симуляції між кадрами — для млинів */
   clock: number;
   frameT: number;
+  /** Події поля за кадрами */
+  fx: GolfFx[];
+}
+
+/**
+ * gone — id зникає з поля (b — хто); boom — вибух у (x, y); fire — постріл гармати; air — м'яч b летить до кадру to.
+ */
+export interface GolfFx {
+  f: number;
+  k: "gone" | "boom" | "fire" | "air";
+  id?: string;
+  b?: number;
+  x?: number;
+  y?: number;
+  to?: number;
 }
 
 export const GOLF_POINTS = {
@@ -614,6 +501,12 @@ export function pointInPoly(x: number, y: number, poly: Pt[]): boolean {
 /** Стартові місця біля ті: до 8 м'ячів сіткою 2×4 */
 export function teeSpots(course: GolfCourse, n: number): Pt[] {
   const out: Pt[] = [];
+  // «Сумо»: по колу навколо центру
+  if (course.rule === "sumo")
+    return Array.from({ length: n }, (_, i) => {
+      const a = (i / n) * Math.PI * 2 - Math.PI / 2;
+      return [Math.round(course.hole[0] + Math.cos(a) * 225), Math.round(course.hole[1] + Math.sin(a) * 225)];
+    });
   for (let i = 0; i < n; i++) {
     const col = i % 2;
     const row = Math.floor(i / 2);

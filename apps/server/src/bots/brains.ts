@@ -7,8 +7,8 @@ import {
   AD_VOICES,
   ALIAS_MODE_ORDER,
   EMOJI_PALETTE,
-  GOLF,
-  GOLF_COURSES,
+  golfCourse,
+  golfPinAt,
   NIGHT_CANDLE_TARGET,
   NIGHT_DIRS,
   NIGHT_KEYS,
@@ -29,6 +29,7 @@ import {
 import { commonWords } from "../games/words/dictionary.ts";
 import { NIGHT_FINAL_CATEGORIES } from "../games/night/content.ts";
 import { NIGHT_DOUBLE_WORDS } from "../games/night/scenes.ts";
+import { golfBotShot } from "../games/golf/bot.ts";
 import { maskTitle } from "../games/emoji/EmojiGame.ts";
 import { PP_QUESTIONS } from "../games/powerpointer/content.ts";
 import { EMOJI_TITLES, EMOJI_TITLES_ADULT } from "../games/emoji/content.ts";
@@ -739,16 +740,15 @@ export const BRAINS: Record<string, Brain> = {
     if (pub.phase !== "aim" || !pub.hole) return null;
     const b = (pub.balls as { id: string; x: number; y: number; shot: boolean; done: boolean }[]).find((b) => b.id === v.me);
     if (!b || b.shot || b.done || !ready(v, 0.1, 0.45)) return null;
-    const course = GOLF_COURSES.find((c) => c.id === pub.hole.course);
-    const [hx, hy] = course?.hole ?? [GOLF.width / 2, GOLF.height / 2];
-    const dist = Math.hypot(hx - b.x, hy - b.y);
-    const angle = Math.atan2(hy - b.y, hx - b.x) + (v.rnd() - 0.5) * 0.25;
-    // Швидкість, з якою м'яч докотиться до лунки на траві: v² = 2·тертя·відстань
-    const speed = Math.sqrt(2 * GOLF.friction * dist) * (0.95 + v.rnd() * 0.3);
+    const shot = golfBotShot(pub, v.me, v.rnd);
+    if (!shot) return null;
     const left = (pub.tricksLeft?.[v.me] ?? []) as string[];
-    // Далеко — турбо, близько — магніт, решта — під настрій
-    const trick = v.rnd() < 0.25 ? (dist > 900 && left.includes("turbo") ? "turbo" : dist < 420 && left.includes("magnet") ? "magnet" : pick(v, left.filter((t) => t === "ghost" || t === "heavy"))) : undefined;
-    return { t: "shoot", dx: Math.cos(angle), dy: Math.sin(angle), power: Math.min(1, Math.max(0.2, speed / GOLF.maxSpeed)), trick };
+    const [hx, hy] = golfPinAt(golfCourse(pub.hole.course), pub.clock ?? 0, pub.pin);
+    const dist = Math.hypot(hx - b.x, hy - b.y);
+    // Близько — магніт, у «Сумо» — чавун чи бомба, решта — під настрій. «Турбо» й «Стрибок» збивають приціл, їх — зрідка
+    const want = pub.hole.rule === "sumo" ? ["heavy", "bomb"] : dist < 420 && !pub.hole.rule ? ["magnet"] : v.rnd() < 0.3 ? ["ghost", "ring", "jump", "bomb", "turbo"] : [];
+    const trick = v.rnd() < 0.35 ? pick(v, left.filter((t) => want.includes(t))) : undefined;
+    return { t: "shoot", ...shot, trick };
   },
 
   chapaev(v) {

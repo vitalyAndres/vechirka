@@ -27,6 +27,8 @@ interface Props {
   /** «Задом наперед»: полетить навпаки */
   flip?: boolean;
   minPower?: number;
+  /** Під кнопкою є ще щось: пульт трохи менший, щоб усе вмістилося без прокрутки */
+  compact?: boolean;
   /** Емодзі в центрі (аватарка) */
   label?: string;
 }
@@ -34,7 +36,7 @@ interface Props {
 const R = 88;
 const ROT = (4 * Math.PI) / 180;
 
-export function AimPad({ color, initial, resetKey, enabled, onAim, onShoot, maxPower = 1, flip = false, minPower = 0.06, label }: Props) {
+export function AimPad({ color, initial, resetKey, enabled, onAim, onShoot, maxPower = 1, flip = false, minPower = 0.06, label, compact = false }: Props) {
   const [aim, setAim] = useState<PadAim>(initial);
   const [finger, setFinger] = useState<{ x: number; y: number } | null>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -119,7 +121,7 @@ export function AimPad({ color, initial, resetKey, enabled, onAim, onShoot, maxP
       <svg
         ref={svg}
         viewBox="-100 -100 200 200"
-        className="aspect-square w-full max-w-[min(340px,38dvh)] touch-none select-none"
+        className={`aspect-square w-full touch-none select-none ${compact ? "max-w-[min(340px,34dvh)]" : "max-w-[min(340px,38dvh)]"}`}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}

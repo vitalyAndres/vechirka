@@ -190,7 +190,9 @@ test("гольф: «Привид» пролітає крізь стінки, «�
 test("гольф: прийом — один раз на гру, видно його лише в польоті", () => {
   const f = fakeContext<GolfPublic, never>(["Оля", "Петро"]);
   const game = new GolfGame(f.ctx);
+  process.env.GOLF_HAND = GOLF_TRICK_LIST.join(",");
   game.start();
+  delete process.env.GOLF_HAND;
   f.until("aim");
   const [a, b] = f.pub.balls.map((x) => x.id);
   assert.deepEqual(f.pub.tricksLeft[a], GOLF_TRICK_LIST);
