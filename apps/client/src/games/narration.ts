@@ -18,7 +18,6 @@ import {
   CHAPAEV_TWISTS,
   HOCKEY_BONUSES,
   TANKS_MODES,
-  PB_MISSIONS,
   GOLF_RULES,
   GOLF_THEMES,
   GOLF_TWISTS,
@@ -41,10 +40,11 @@ import {
   type PPPublic,
   type TelPublic,
   type TanksPublic,
+  PB_BOSSES,
+  PB_RULES,
+  PB_TWISTS,
   type PbPublic,
-  PB_ARENAS,
-  PB_MODES,
-  PB_POWERS,
+  type PbRule,
   EMOJI_KINDS,
   WISDOM_MOODS,
   duelRule,
@@ -965,72 +965,81 @@ export function iceLine(g: IcePublic, byId: Names): Line | null {
   }
 }
 
-// ---------- «Пінбол на двох-чотирьох» ----------
+// ---------- «Пінбол по колу» ----------
+
+const PB_MODE_TALK: Record<PbPublic["mode"], string> = {
+  mix: "П'ять раундів, і щоразу інше правило.",
+  battle: "Голи, бомби й облога. Дружбу залиште в коридорі.",
+  coop: "Сьогодні ви команда: три боси й спільні серця.",
+  sprint: "Коротка партія на три раунди.",
+};
 
 export function pinballLine(g: PbPublic, byId: Names): Line | null {
+  const r = g.round;
+  if (!r) return null;
   switch (g.phase) {
     case "intro":
-      return { key: "intro", text: "Пінбол! Внизу поля в кожного свій сектор із двома фліперами. Тримайте кульку в грі й засвічуйте вогники." };
-    case "vote":
-      return { key: "vote", text: "Обирайте режим на телефонах: разом чи кожен за себе?" };
+      return { key: "intro", text: `Пінбол по колу! ${PB_MODE_TALK[g.mode]} Стіл — це пагорб, кульки котяться до ваших луз. Дві кнопки на телефоні — ваші фліпери. Відбивайте кульки до сусідів і ловіть фішки.` };
+    case "roundIntro": {
+      const twist = r.twist ? ` І сюрприз: ${PB_TWISTS[r.twist].title.toLowerCase()}, ${PB_TWISTS[r.twist].text}.` : "";
+      const what = r.rule === "boss" ? `${PB_BOSSES[r.boss].name}! Бийте його своїми кульками.` : `${PB_RULES[r.rule].title}. ${PB_RULE_TALK[r.rule]}`;
+      return { key: `round-${r.number}`, text: `${r.final ? "Останній раунд, бали подвійні! " : ""}${what}${twist}` };
+    }
     case "play": {
-      if (!g.live)
-        return g.mode
-          ? {
-              key: "mode",
-              text: `Режим: ${PB_MODES[g.mode].title.toLowerCase()}! ${g.arena ? `Арена: ${PB_ARENAS[g.arena].title.toLowerCase()}. ${PB_ARENAS[g.arena].text} ` : ""}Три, два, один…`,
-            }
-          : null;
-      const n = g.notes[g.notes.length - 1];
+      // Подій багато — озвучуємо лише помітні; голи — кожен третій
+      const n = [...g.notes].reverse().find((x) => !["used", "item", "own", "leader", "bossSpit", "heart", "goal"].includes(x.kind) || (x.kind === "goal" && x.id % 3 === 0) || (x.kind === "own" && x.id % 2 === 0) || (x.kind === "heart" && (g.hearts?.left ?? 9) <= 3) || (x.kind === "used" && ["freeze", "swap", "sniper"].includes(x.item ?? "")));
       if (!n) return null;
-      const key = `note-${n.id}`;
+      const key = `note-${r.number}-${n.id}`;
       const who = name(byId, n.who);
+      const whom = name(byId, n.whom ?? null);
       switch (n.kind) {
-        case "drain":
-          return g.mode === "coop"
-            ? { key, text: g.balls > 0 ? pick([`Ой! Кулька пропала в секторі: ${who}.`, "Мінус кулька! Множник згорів."]) : "Остання кулька…" }
-            : { key, text: pick([`${who} втрачає життя!`, `Діра в секторі: ${who}!`]) };
-        case "multiball":
-          return { key, text: "Мультибол!" };
-        case "out":
-          return { key, text: `${who} вибуває! У сектор вселяється Злий дух.` };
-        case "ghost":
-          return { key, text: pick(["Злий дух ковтає кульку!", "Хе-хе-хе… Кулька зникає в секторі Злого духа."]) };
-        case "save":
-          return { key, text: pick(["Страховка!", "Пощастило — кулька повертається."]) };
-        case "power": {
-          const p = n.power ? PB_POWERS[n.power] : null;
-          if (!p) return null;
-          return {
-            key,
-            text: n.who
-              ? pick([`${p.title}! Ловить ${who}.`, `${who} хапає бустер: ${p.title.toLowerCase()}.`, `${p.title}! Нарешті ${who} хоч у щось влучає.`])
-              : pick([`${p.title}!`, `Бустер: ${p.title.toLowerCase()}!`]),
-          };
-        }
+        case "goal":
+          return { key, text: pick([`${who} забиває! ${whom}, фліпери — це ті дві штуки.`, `Гол! ${whom} проводжає кульку поглядом.`, `${who} — є! ${whom}, твоя луза працює як прохідний двір.`, `Кулька від гравця ${who} вдома. Дім — це ${whom}.`]) };
+        case "own":
+          return { key, text: pick([`${who} забиває собі. Сміливе рішення.`, `Автогол! ${who} грає проти всіх, зокрема проти себе.`, `${who}, інша луза. Будь-яка інша.`]) };
+        case "streak":
+          return { key, text: pick([`${who} не спиняється! Може, хтось уже щось зробить?`, `Знову ${who}! Решта, ви ще тут?`]) };
+        case "boom":
+          return { key, text: n.who ? pick([`Бабах! ${who} передає вітання, ${whom} приймає.`, `Подарунок доставлено. ${whom}, розпишіться.`]) : pick([`Бабах! ${whom} обіймає бомбу до останнього.`, `${whom} і бомба: коротка історія кохання.`]) };
         case "wall":
-          return { key, text: n.who ? pick([`Стіну знесено! ${who} — справжній таран.`, `Бабах! ${who} розносить замок по цеглині.`]) : "Стіну знесено!" };
-        case "hole":
-          return { key, text: pick(["Чорна діра ковтає кульку…", "Кульку засмоктало! Зараз виплюне.", "Ням. Космос голодний."]) };
-        case "mission":
-          return n.mission ? { key, text: `Місія! ${PB_MISSIONS[n.mission].title}.` } : null;
-        case "missionDone":
-          return { key, text: n.who ? pick([`Місію виконано! ${who} забирає приз.`, `Є! Приз отримує ${who}.`]) : "Місію виконано! Так тримати." };
-        case "frenzy":
-          return { key, text: "Шалений фінал! Усі очки подвоєно!" };
+          return { key, text: pick([`Мур упав! ${whom} тепер живе у відкритому плануванні.`, `${who} зносить останню цеглину. ${whom}, ремонт?`]) };
+        case "used":
+          return { key, text: n.item === "freeze" ? pick([`${whom} у льоду! Попереду бути холодно.`, `Лід для лідера! ${whom}, грійся.`]) : n.item === "swap" ? pick(["Плутанина! Ліва тепер права, вибачайте.", `${who} міняє всім кнопки. Ось і вся дружба.`]) : `${who} цілиться. Комусь зараз буде гол.` };
         case "tilt":
-          return { key, text: pick([`TILT! ${who} трусить стіл, як автомат із застряглим батончиком.`, `${who} — тілт! Руки геть від столу.`, `Тілт! Хтось тут забагато нервує — ${who}.`]) };
+          return { key, text: pick([`TILT! ${who} трусить стіл, як автомат із застряглим батончиком.`, `Тілт! Хтось тут забагато нервує: ${who}.`]) };
+        case "heart":
+          return { key, text: g.hearts!.left > 0 ? pick([`Лишилось сердець: ${g.hearts!.left}. Зберіться!`, `Ще трохи — і все. Сердець: ${g.hearts!.left}.`]) : "Серця скінчились…" };
+        case "frenzy":
+          return { key, text: "Гарячий фініш! Ще кульок на стіл!" };
+        case "bossDown":
+          return { key, text: `${PB_BOSSES[r.boss].name} переможено! Останній удар: ${who}.` };
         default:
           return null;
       }
     }
-    case "over":
-      if (g.mode === "coop") return { key: "over", text: `Гру завершено! Командний рахунок: ${g.team}.` };
-      return { key: "over", text: g.result?.winner ? `Перемога: ${name(byId, g.result.winner)}!` : "Гру завершено!" };
+    case "roundEnd": {
+      const res = g.result;
+      if (!res) return null;
+      const key = `end-${r.number}`;
+      if (g.mode === "coop") return { key, text: res.won ? pick(["Боса здолано! Іноді ви таки команда.", "Є! Хто б міг подумати, разом виходить."]) : g.hearts!.left > 0 ? "Бос тікає живий і задоволений." : "Серця скінчились. Боси святкують, ви — ні." };
+      const top = res.rows.filter((x) => x.place === 1);
+      const last = res.rows[res.rows.length - 1];
+      if (top.length > 1) return { key, text: "Нічия на вершині! Ніхто не хоче поступатись." };
+      return { key, text: pick([`Раунд забирає ${name(byId, top[0].id)}! А ${name(byId, last.id)} тримає стіл знизу, щоб не впав.`, `Перше місце: ${name(byId, top[0].id)}. ${name(byId, last.id)}, головне — участь. Так кажуть ті, хто програє.`, `${name(byId, top[0].id)} — на вершині пагорба!`]) };
+    }
     default:
       return null;
   }
 }
+
+const PB_RULE_TALK: Record<PbRule, string> = {
+  goals: "Забивайте свої кульки в чужі лузи й не пропускайте у своїй.",
+  paint: "Ваша кулька фарбує стіл. У кого більше фарби, той і виграє.",
+  coins: "Збирайте монети своєю кулькою. А гол краде монети в сусіда.",
+  bomb: "Бомба ось-ось вибухне. Відбийте її до когось іншого.",
+  siege: "Ламайте чужі мури й бережіть свій.",
+  boss: "",
+};
 
 // ---------- «Руки-гаки» ----------
 

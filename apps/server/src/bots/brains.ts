@@ -729,12 +729,6 @@ export const BRAINS: Record<string, Brain> = {
     return null;
   },
 
-  pinball(v) {
-    const { pub, priv } = v;
-    if (!priv || (pub.phase !== "intro" && pub.phase !== "vote") || priv.vote || !ready(v, 0.1, 0.5)) return null;
-    return { t: "vote", mode: pick(v, ["coop", "versus"]) };
-  },
-
   golf(v) {
     const { pub } = v;
     if (pub.phase !== "aim" || !pub.hole) return null;

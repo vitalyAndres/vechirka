@@ -10,8 +10,6 @@ import {
   HOCKEY_BET_POINTS,
   HOCKEY_BONUS_POINTS,
   HOCKEY_EVENT,
-  PB_COOP_BALLS,
-  PB_POINTS,
   RINK,
   SEA_DIRS,
   SEA_MOVES,
@@ -23,8 +21,6 @@ import {
   type GolfPublic,
   type HockeyPrivate,
   type HockeyPublic,
-  type PbPrivate,
-  type PbPublic,
   type SeaPrivate,
   type SeaPublic,
   type TanksPrivate,
@@ -36,7 +32,6 @@ import { GolfGame } from "../src/games/golf/GolfGame.ts";
 import { simulateStroke } from "../src/games/golf/physics.ts";
 import { HockeyGame } from "../src/games/hockey/HockeyGame.ts";
 import { Rink } from "../src/games/hockey/physics.ts";
-import { PinballGame } from "../src/games/pinball/PinballGame.ts";
 import { SeaGame } from "../src/games/sea/SeaGame.ts";
 import { Arena } from "../src/games/tanks/arena.ts";
 import { TanksGame, TANKS_TIMING } from "../src/games/tanks/TanksGame.ts";
@@ -325,36 +320,5 @@ test("морський бій: маневр виводить корабель з
     assert.equal(s.streak, streak);
     assert.equal(s.points, SEA_POINTS.hit + (streak ? SEA_POINTS.streak : 0));
   }
-  game.dispose();
-});
-
-// ---------- Пінбол ----------
-
-test("пінбол: виконана місія дає бали й повертає втрачену кульку", () => {
-  const f = fakeContext<PbPublic, PbPrivate>(["Оля", "Петро"]);
-  const game = new PinballGame(f.ctx);
-  game.start();
-  for (const id of ["p0", "p1", ...Object.keys(f.priv)]) game.onAction(id, { t: "vote", mode: "coop" });
-  f.until("play");
-  const g = game as unknown as {
-    balls: number;
-    mission: PbPublic["mission"];
-    nextMission: number;
-    driveMissions(now: number): void;
-    advance(kind: string, toucher: number | null): void;
-    frenzy: boolean;
-    team: number;
-  };
-  f.advance(3500);
-  g.nextMission = 0;
-  if (!g.mission) g.driveMissions(f.ctx.now());
-  assert.ok(g.mission, "місію оголошено");
-  g.balls = PB_COOP_BALLS - 1;
-  const { kind, goal } = g.mission!;
-  const before = g.team;
-  for (let i = 0; i < goal; i++) g.advance(kind, 0);
-  assert.equal(g.mission, null);
-  assert.equal(g.balls, PB_COOP_BALLS);
-  assert.ok(g.team >= before + PB_POINTS.mission);
   game.dispose();
 });

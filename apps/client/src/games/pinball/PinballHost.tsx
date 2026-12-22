@@ -2,183 +2,70 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { AnimatePresence, motion } from "framer-motion";
 import {
   PB_ARENAS,
+  PB_BOSSES,
+  PB_BOSS_HP,
   PB_COLORS,
-  PB_COOP_BALLS,
-  PB_GHOST,
-  PB_LIVES,
-  PB_MISSIONS,
-  PB_MODES,
-  PB_POINTS,
-  PB_POWERS,
+  PB_COOP,
+  PB_ITEMS,
+  PB_RULES,
+  PB_TWISTS,
   PINBALL,
+  pbTable,
+  pbWorld,
+  type PbFrame,
   type PbMode,
   type PbNote,
   type PbPublic,
+  type PbRule,
 } from "@vechirka/shared";
-import { useGamePublic } from "../../lib/useGame";
+import { useCountdown, useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
+import { phaseIn } from "../../lib/phase";
 import { pinballLine } from "../narration";
 import type { PlayerView } from "../../lib/types";
 import { Avatar } from "../../components/Avatar";
-import { Timer } from "../../components/Timer";
+import { Timer, TimerBar } from "../../components/Timer";
 import { sfx } from "../../lib/sfx";
 import { burst, celebrate } from "../../lib/confetti";
 import { FinalHost } from "../Final";
 import { Chip } from "../common";
 import type { HostGameProps } from "../types";
-import { PB_PAD, PlayfieldCanvas } from "./Playfield";
+import { PlayfieldCanvas } from "./Playfield";
 
-/** Під полем: смуга секторів і нижній відступ, px */
-const BELOW = 118;
-const RATIO = (PINBALL.w + PB_PAD * 2) / (PINBALL.h + PB_PAD * 2);
+type Names = Map<string, PlayerView>;
 
 export function PinballHost({ room, state, players }: HostGameProps) {
   const g = useGamePublic<PbPublic>(state);
   const byId = new Map(players.map((p) => [p.id, p]));
   useNarration(g ? pinballLine(g, byId) : null);
   useHostSounds(g);
-  if (!g) return null;
+  if (!g?.round) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
-  const countdown = g.phase === "play" && !g.live;
-
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <TopBar g={g} />
-      <FitBox
-        footer={(w) => (
-          <div className="flex" style={{ width: w }}>
-            {g.sectors.map((id, i) => (
-              <SectorCard key={id} g={g} i={i} p={byId.get(id)} />
-            ))}
-          </div>
-        )}
-      >
-        <PlayfieldCanvas room={room} geo={g} dim={g.phase !== "play" || countdown} />
-        {g.phase === "play" && <Toasts notes={g.notes} byId={byId} />}
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={`${g.phase}-${countdown}`}
-            initial={{ opacity: 0, scale: 0.92 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0 }}
-            className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
-          >
-            {g.phase === "intro" && <Intro />}
-            {g.phase === "vote" && <Vote g={g} byId={byId} />}
-            {countdown && <Countdown g={g} />}
-            {g.phase === "over" && <Over g={g} byId={byId} />}
-          </motion.div>
-        </AnimatePresence>
-      </FitBox>
+    <div className="flex min-h-0 flex-1 gap-6">
+      {g.phase === "intro" && <Intro g={g} />}
+      <FitField>
+        <PlayfieldCanvas room={room} g={g} />
+        <Plates g={g} byId={byId} />
+        {g.phase === "roundIntro" && <RoundCard key={g.round.number} g={g} />}
+        {g.phase === "roundEnd" && <RoundEnd key={`e${g.round.number}`} g={g} byId={byId} />}
+      </FitField>
+      {g.phase !== "intro" && <SidePanel g={g} byId={byId} />}
     </div>
   );
 }
 
-function TopBar({ g }: { g: PbPublic }) {
-  const m = g.mode ? PB_MODES[g.mode] : null;
-  return (
-    <div className="flex items-center gap-4">
-      <h1 className="font-display text-outline text-4xl font-black text-sun">🕹️ Пінбол</h1>
-      {m && !(g.phase === "play" && g.live) && (
-        <Chip>
-          {m.emoji} {m.title}
-        </Chip>
-      )}
-      {g.phase === "play" && g.live && <MissionCard g={g} />}
-      {g.arena && !(g.phase === "play" && g.live) && g.phase !== "intro" && g.phase !== "vote" && (
-        <Chip>
-          {PB_ARENAS[g.arena].emoji} {PB_ARENAS[g.arena].title}
-        </Chip>
-      )}
-      {g.phase === "play" && g.live && <Effects g={g} />}
-      {g.mode === "coop" && g.phase === "play" && (
-        <>
-          <Chip className="bg-sun text-ink">🏆 {g.team.toLocaleString("uk")}</Chip>
-          <motion.span key={g.mult} initial={{ scale: 1.8 }} animate={{ scale: 1 }}>
-            <Chip className={g.mult > 1 ? "bg-buoy text-white" : "bg-night-2 text-cream"}>×{g.mult}</Chip>
-          </motion.span>
-          <Chip>
-            {"⚪".repeat(Math.max(0, g.balls))}
-            {"·".repeat(Math.max(0, PB_COOP_BALLS - g.balls))} кульки
-          </Chip>
-        </>
-      )}
-      <div className="ml-auto">{g.phase === "play" && g.live && <Timer timer={g.timer} serverNow={g.serverNow} size={68} sound />}</div>
-    </div>
-  );
-}
-
-/** Місія, що триває: що робити, скільки зроблено (командою) і скільки лишилось часу */
-function MissionCard({ g }: { g: PbPublic }) {
-  const now = useServerNow(g);
-  const m = g.mission;
-  if (!m && !g.frenzy) return null;
-  const left = m ? Math.max(0, Math.ceil((m.until - now) / 1000)) : 0;
-  const done = m?.progress.team ?? 0;
-  return (
-    <div className="flex items-center gap-2">
-      {g.frenzy && <Chip className="animate-pulse bg-buoy text-white">🔥 Фінал: очки ×2</Chip>}
-      {m && (
-        <motion.div key={m.id} initial={{ y: -30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="sticker-sm relative overflow-hidden bg-grape px-4 py-1.5 font-black text-cream" data-testid="pb-mission">
-          {g.mode === "coop" && <span className="absolute inset-y-0 left-0 bg-mint/50 transition-all" style={{ width: `${Math.min(100, (done / m.goal) * 100)}%` }} />}
-          <span className="relative">
-            {PB_MISSIONS[m.kind].emoji} {PB_MISSIONS[m.kind].title}: {g.mode === "coop" ? `${done}/${m.goal}` : `хто перший ×${m.goal}`} · {left} с
-          </span>
-        </motion.div>
-      )}
-    </div>
-  );
-}
-
-/** Активні бустери з таймерами */
-function Effects({ g }: { g: PbPublic }) {
-  const now = useServerNow(g);
-  const list = (g.effects ?? []).filter((e) => e.until > now);
-  return (
-    <div className="flex flex-wrap gap-2">
-      <AnimatePresence>
-        {list.map((e) => {
-          const p = PB_POWERS[e.kind];
-          const left = Math.ceil((e.until - now) / 1000);
-          const color = e.sector === null ? undefined : PB_COLORS[e.sector];
-          return (
-            <motion.span key={`${e.kind}-${e.sector}`} initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }}>
-              <Chip className={left <= 3 ? "animate-pulse bg-buoy text-white" : "bg-mint text-ink"}>
-                <span style={color ? { borderBottom: `4px solid ${color}` } : undefined}>
-                  {p.emoji} {p.title} {left}с
-                </span>
-              </Chip>
-            </motion.span>
-          );
-        })}
-      </AnimatePresence>
-    </div>
-  );
-}
-
-function useServerNow(g: PbPublic) {
-  const [, tick] = useState(0);
-  const offset = useRef(0);
-  useEffect(() => {
-    offset.current = g.serverNow - Date.now();
-  }, [g.serverNow]);
-  useEffect(() => {
-    const id = setInterval(() => tick((n) => n + 1), 250);
-    return () => clearInterval(id);
-  }, []);
-  return Date.now() + offset.current;
-}
-
-function FitBox({ children, footer }: { children: ReactNode; footer: (w: number) => ReactNode }) {
+/** Стіл найбільшого розміру, що вміщається по висоті й ширині */
+function FitField({ children }: { children: ReactNode }) {
   const outer = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
     const el = outer.current!;
     const measure = () => {
       const r = el.getBoundingClientRect();
-      const height = Math.max(300, window.innerHeight - r.top - BELOW);
-      const w = Math.min(r.width, height * RATIO);
-      setSize({ w, h: w / RATIO });
+      const ratio = PINBALL.w / PINBALL.h;
+      const w = Math.max(300, Math.min(r.width, (window.innerHeight - r.top - 18) * ratio));
+      setSize({ w, h: w / ratio });
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -190,97 +77,314 @@ function FitBox({ children, footer }: { children: ReactNode; footer: (w: number)
     };
   }, []);
   return (
-    <div ref={outer} className="flex flex-col items-center gap-2">
+    <div ref={outer} className="flex min-w-0 flex-[3] items-start justify-center">
       <div className="relative" style={{ width: size.w, height: size.h }}>
         {children}
       </div>
-      {footer(size.w)}
     </div>
   );
 }
 
-function SectorCard({ g, i, p }: { g: PbPublic; i: number; p?: PlayerView }) {
-  const color = PB_COLORS[i];
-  const lives = g.lives[p?.id ?? ""] ?? 0;
-  const out = g.mode === "versus" && lives <= 0 && g.phase !== "vote" && g.phase !== "intro";
-  const ghost = !!g.ghosts?.[i] && g.phase === "play";
-  const voted = g.votes[p?.id ?? ""];
+/** Таблички гравців біля їхніх луз */
+function Plates({ g, byId }: { g: PbPublic; byId: Names }) {
+  const t = pbTable(g.seats.length);
   return (
-    <div className="flex flex-1 justify-center px-1">
-      <motion.div
-        animate={{ opacity: out || !p?.connected ? 0.5 : 1 }}
-        className="sticker-sm flex items-center gap-2 bg-night-2 py-1 pr-3 pl-1"
-        style={{ borderBottom: `6px solid ${color}` }}
-      >
-        {p && <Avatar avatar={p.avatar} size={40} offline={!p.connected} />}
-        <div className="leading-tight">
-          <div className="font-display text-xl font-black" style={{ color }}>
-            {p?.name ?? "?"}
+    <>
+      {g.seats.map((id, i) => {
+        const p = byId.get(id);
+        const s = t.sides[t.seats[i]];
+        // Збоку табличка стоїть стовпчиком, угорі й унизу — рядком
+        const tall = Math.abs(s.d[0]) > 0.5;
+        const [x, y] = pbWorld(s, 0, tall ? 64 : 38);
+        const item = g.items[id];
+        return (
+          <div
+            key={id}
+            className={`absolute flex max-w-[24%] items-center ${tall ? "w-[9%] flex-col" : "gap-1.5"} ${g.closed[i] ? "opacity-45" : ""}`}
+            style={{ left: `${(x / PINBALL.w) * 100}%`, top: `${(y / PINBALL.h) * 100}%`, transform: `translate(${tall ? -50 : -50 + s.d[0] * 90}%, -50%)` }}
+          >
+            <span className="relative rounded-full" style={{ boxShadow: `0 0 0 4px ${PB_COLORS[i]}` }}>
+              {p && <Avatar avatar={p.avatar} size={30} offline={g.closed[i]} />}
+              {item && <span className="absolute -top-3 -right-4 text-xl drop-shadow-[0_2px_0_#15121c]">{PB_ITEMS[item].emoji}</span>}
+            </span>
+            <span className="max-w-full truncate text-base leading-tight font-black">{p?.name ?? "?"}</span>
           </div>
-          <div className="text-sm font-bold text-cream/80">
-            {(g.phase === "intro" || g.phase === "vote") && (voted ? `голос: ${PB_MODES[voted].emoji}` : "обирає режим…")}
-            {g.mode === "versus" && g.phase !== "vote" && g.phase !== "intro" && (out ? (ghost ? `${PB_GHOST.emoji} грає ${PB_GHOST.name}` : "🔒 вибуває") : "❤️".repeat(lives) + "🖤".repeat(PB_LIVES - lives))}
-            {g.mode === "versus" && g.phase !== "vote" && g.phase !== "intro" && <span className="ml-2 font-display text-sun">{(g.points[p?.id ?? ""] ?? 0).toLocaleString("uk")}</span>}
-            {g.mission && g.mode === "versus" && !out && (
-              <span className="ml-2">
-                {PB_MISSIONS[g.mission.kind].emoji} {g.mission.progress[p?.id ?? ""] ?? 0}/{g.mission.goal}
-              </span>
+        );
+      })}
+    </>
+  );
+}
+
+// ---------- Бічна панель ----------
+
+const fmt = (rule: PbRule, n: number) => (rule === "paint" ? `${n.toLocaleString("uk")}%` : String(n).replace("-", "−"));
+
+function SidePanel({ g, byId }: { g: PbPublic; byId: Names }) {
+  const r = g.round!;
+  const rule = PB_RULES[r.rule];
+  const twist = r.twist ? PB_TWISTS[r.twist] : null;
+  const rows = g.seats.map((id, seat) => ({ id, seat, score: g.scores[id] ?? 0 })).sort((a, b) => b.score - a.score);
+  const tight = rows.length > 5;
+  return (
+    <div className="flex max-w-[380px] min-w-[270px] flex-1 flex-col gap-3">
+      <div>
+        <div className="flex min-h-[76px] items-center gap-2">
+          <div className="flex flex-1 flex-wrap items-center gap-2">
+            <Chip>
+              {g.mode === "coop" ? "Бос" : "Раунд"} {r.number} з {r.total}
+            </Chip>
+            {r.final && <Chip className="bg-buoy text-white">бали ×2</Chip>}
+            {twist && tight && (
+              <Chip className="bg-grape text-cream">
+                {twist.emoji} {twist.title}
+              </Chip>
             )}
-            {g.mode === "coop" && g.phase !== "vote" && "🤝 команда"}
           </div>
+          {g.phase === "play" && <Timer timer={g.timer} serverNow={g.serverNow} size={76} sound />}
+        </div>
+        <h2 className="mt-1 font-display text-3xl leading-tight font-black" data-testid="pb-rule">
+          {r.rule === "boss" ? PB_BOSSES[r.boss].name : rule.title}
+        </h2>
+      </div>
+      {g.phase !== "roundEnd" && !tight && <p className="text-lg leading-snug font-bold text-cream/80">{rule.text}</p>}
+      {r.rule === "boss" && <BossBar g={g} />}
+      {g.hearts && <Hearts g={g} />}
+      {twist && !tight && (
+        <div className="sticker-sm flex items-center gap-3 bg-grape px-4 py-2 text-cream">
+          <span className="text-3xl">{twist.emoji}</span>
+          <span className="leading-tight">
+            <span className="block font-display text-xl font-black">{twist.title}</span>
+            <span className="text-sm font-bold opacity-85">{twist.text}</span>
+          </span>
+        </div>
+      )}
+      <div className="flex flex-col gap-1.5" data-testid="pb-rank">
+        {rows.map(({ id, seat, score }) => {
+          const p = byId.get(id);
+          return (
+            <motion.div layout transition={{ duration: 0.25 }} key={id} className={`sticker-sm flex items-center gap-2.5 bg-night-2 pr-3 pl-1.5 ${tight ? "py-0.5" : "py-1"}`} style={{ borderColor: PB_COLORS[seat] }}>
+              {p && <Avatar avatar={p.avatar} size={tight ? 28 : 36} offline={g.closed[seat]} />}
+              <span className={`min-w-0 flex-1 truncate font-black ${tight ? "text-base" : "text-lg"}`}>{p?.name}</span>
+              <span className={`font-display font-black tabular-nums ${tight ? "text-xl" : "text-2xl"}`}>{fmt(r.rule, score)}</span>
+            </motion.div>
+          );
+        })}
+      </div>
+      {g.frenzy && (
+        <motion.div {...phaseIn} className="sticker-sm bg-buoy px-4 py-1.5 text-center font-display text-xl font-black text-white">
+          Гарячий фініш: більше кульок!
+        </motion.div>
+      )}
+      {g.phase === "play" && <Toasts notes={g.notes} byId={byId} />}
+    </div>
+  );
+}
+
+/** Здоров'я боса: беремо з кадрів, щоб смуга не відставала від удару */
+function BossBar({ g }: { g: PbPublic }) {
+  const max = PB_BOSS_HP(g.seats.length, g.mode === "coop" ? g.round!.boss : 0);
+  const [hp, setHp] = useState(max);
+  useEffect(() => {
+    const id = setInterval(() => {
+      const f = (window as unknown as { __pinball?: PbFrame }).__pinball;
+      if (f?.z) setHp(f.z[2]);
+    }, 120);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <div className="sticker-sm relative h-10 overflow-hidden bg-night-3" data-testid="pb-boss">
+      <div className="absolute inset-y-0 left-0 bg-buoy transition-[width] duration-150" style={{ width: `${(hp / max) * 100}%` }} />
+      <div className="absolute inset-0 grid place-items-center font-display text-xl font-black text-white [text-shadow:0_2px_0_#15121c]">
+        {hp} / {max}
+      </div>
+    </div>
+  );
+}
+
+function Hearts({ g }: { g: PbPublic }) {
+  const { left, max } = g.hearts!;
+  return (
+    <motion.div key={left} initial={{ scale: 1.06 }} animate={{ scale: 1 }} className="sticker-sm flex items-center gap-3 bg-night-2 px-4 py-1.5" data-testid="pb-hearts">
+      <span className="text-3xl">{left > max / 4 ? "❤️" : "💔"}</span>
+      <span className="font-display text-3xl font-black tabular-nums">{left}</span>
+      <span className="text-base leading-tight font-bold text-cream/70">спільні серця: пропуск — мінус одне</span>
+    </motion.div>
+  );
+}
+
+// ---------- Вступ і картки ----------
+
+const MODE_NOTE: Record<PbMode, string> = {
+  mix: "П'ять раундів, і щоразу інше правило.",
+  battle: "П'ять раундів голів, бомб і облоги. Без милосердя.",
+  coop: "Три боси один за одним. Серця й рахунок спільні.",
+  sprint: "Три раунди з різними правилами.",
+};
+const STEPS = [
+  "Стіл — це пагорб. З вершини кульки котяться на всі боки, просто до ваших луз",
+  "Дві кнопки на телефоні — ваші фліпери. Відбита кулька стає вашого кольору",
+  "Кулька перелітає пагорб і падає до когось іншого. Туди їй і дорога",
+  "Зачепіть своєю кулькою фішку на столі й застосуйте, коли захочете",
+  "Кулька провалюється? Штовхніть стіл! Але не часто: заблокує",
+];
+
+function Intro({ g }: { g: PbPublic }) {
+  return (
+    <motion.div {...phaseIn} className="flex min-w-0 flex-[2.1] flex-col justify-center gap-5" data-testid="pb-intro">
+      <h1 className="font-display text-6xl leading-none font-black">Пінбол по колу</h1>
+      <p className="text-2xl leading-snug font-bold text-cream/80">{MODE_NOTE[g.mode]}</p>
+      <ol className="flex flex-col gap-3">
+        {STEPS.map((s, i) => (
+          <li key={s} className="flex items-start gap-3 text-xl leading-snug font-bold">
+            <span className="sticker-sm grid h-9 w-9 shrink-0 place-items-center bg-sun font-display text-lg font-black text-ink">{i + 1}</span>
+            {s}
+          </li>
+        ))}
+      </ol>
+      <TimerBar timer={g.timer} serverNow={g.serverNow} />
+    </motion.div>
+  );
+}
+
+function RoundCard({ g }: { g: PbPublic }) {
+  const r = g.round!;
+  const rule = PB_RULES[r.rule];
+  const { seconds } = useCountdown(g.timer, g.serverNow);
+  const prev = useRef(0);
+  useEffect(() => {
+    if (seconds !== prev.current && seconds > 0 && seconds <= 3) sfx.tickUrgent(seconds);
+    prev.current = seconds;
+  }, [seconds]);
+  if (seconds <= 3 && seconds > 0)
+    return (
+      <Centered>
+        <motion.div key={seconds} initial={{ scale: 1.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.2 }} className="font-display text-outline text-[11rem] leading-none font-black">
+          {seconds}
+        </motion.div>
+      </Centered>
+    );
+  return (
+    <Centered>
+      <motion.div {...phaseIn} className="card flex max-w-[78%] flex-col items-center gap-2 px-9 py-6 text-center" data-testid="pb-round">
+        <div className="text-7xl leading-none">{rule.emoji}</div>
+        <h2 className="font-display text-5xl leading-tight font-black">{r.rule === "boss" ? PB_BOSSES[r.boss].name : rule.title}</h2>
+        <p className="text-2xl leading-snug font-bold text-balance">{g.mode === "coop" ? "Бийте боса своїми кульками й бережіть лузи" : rule.text}</p>
+        <p className="mt-1 text-xl leading-snug font-bold text-cream/75">
+          {PB_ARENAS[r.arena].title}. {PB_ARENAS[r.arena].text}
+        </p>
+        {r.twist && (
+          <p className="sticker-sm mt-1 bg-grape px-4 py-1.5 text-xl font-black text-cream">
+            {PB_TWISTS[r.twist].emoji} {PB_TWISTS[r.twist].title}: {PB_TWISTS[r.twist].text}
+          </p>
+        )}
+      </motion.div>
+    </Centered>
+  );
+}
+
+function RoundEnd({ g, byId }: { g: PbPublic; byId: Names }) {
+  const res = g.result;
+  if (!res) return null;
+  const r = g.round!;
+  const coop = g.mode === "coop";
+  const boss = PB_BOSSES[r.boss].name;
+  const best = res.rows.filter((x) => x.place === 1).map((x) => byId.get(x.id)?.name);
+  const title = coop
+    ? res.won
+      ? `${boss}: є!`
+      : g.hearts!.left > 0
+        ? `${boss} тікає`
+        : "Серця скінчились"
+    : best.length > 2
+      ? "Нічия!"
+      : best.length === 2
+        ? `Порівну: ${best.join(" і ")}`
+        : `Раунд забирає ${best[0]}`;
+  const rows = coop ? res.rows : res.rows.slice(0, 8);
+  return (
+    <Centered>
+      <motion.div {...phaseIn} className="card flex min-w-[46%] flex-col items-center gap-3 px-8 py-5" data-testid="pb-round-end">
+        <h2 className="text-center font-display text-4xl leading-tight font-black">{title}</h2>
+        {r.rule === "boss" && !coop && <p className="text-xl font-bold text-cream/75">{res.won ? `${boss} — усе!` : `${boss} тікає неподоланим`}</p>}
+        {coop && (
+          <p className="text-2xl font-bold">
+            {res.rows[0].points ? `Кожному +${res.rows[0].points}` : "Цього разу без балів"}
+            {g.hearts!.left > 0 && r.number === r.total ? ` (по ${PB_COOP.heart} за серце)` : ""}
+          </p>
+        )}
+        <div className={`grid w-full gap-x-6 gap-y-1.5 ${rows.length > 4 ? "grid-cols-2" : ""}`}>
+          {rows.map((row) => {
+            const p = byId.get(row.id);
+            return (
+              <div key={row.id} className="flex items-center gap-3 text-xl font-black">
+                {!coop && <span className="w-6 text-right font-display text-cream/60">{row.place}</span>}
+                <span className="rounded-full" style={{ boxShadow: `0 0 0 3px ${PB_COLORS[g.seats.indexOf(row.id)]}` }}>
+                  {p && <Avatar avatar={p.avatar} size={32} />}
+                </span>
+                <span className="max-w-44 min-w-0 flex-1 truncate">{p?.name}</span>
+                <span className="font-bold text-cream/70 tabular-nums">{fmt(r.rule, row.score)}</span>
+                {!coop && <span className="w-16 text-right font-display text-sun tabular-nums">+{row.points}</span>}
+              </div>
+            );
+          })}
         </div>
       </motion.div>
-    </div>
+    </Centered>
   );
 }
 
-const NOTE_TEXT: Record<PbNote["kind"], (who: string, n: PbNote) => { text: string; className: string } | null> = {
-  drain: (who) => ({ text: `🕳️ Кулька пропала в секторі: ${who}`, className: "bg-buoy text-white" }),
-  save: () => ({ text: "🛟 Страховка! Кулька повертається", className: "bg-mint text-ink" }),
-  bank: (who) => ({ text: `🎆 Усі вогники!${who ? ` Ряд зібрано — ${who}` : ""} +${PB_POINTS.bank}`, className: "bg-sun text-ink" }),
-  multiball: () => ({ text: "⚪⚪ МУЛЬТИБОЛ!", className: "bg-grape text-white" }),
-  out: (who) => ({ text: `${PB_GHOST.emoji} ${who} вибуває — у сектор вселяється ${PB_GHOST.name}!`, className: "bg-night-3 text-cream" }),
-  ghost: () => ({ text: `${PB_GHOST.emoji} ${PB_GHOST.name} ковтає кульку. Хе-хе-хе!`, className: "bg-grape text-white" }),
-  launch: () => null,
-  power: (who, n) => {
-    const p = n.power ? PB_POWERS[n.power] : null;
-    if (!p) return null;
-    return { text: `${p.emoji} ${p.title}!${who ? ` Ловить: ${who}` : ""}`, className: "bg-mint text-ink" };
-  },
-  wall: (who) => ({ text: `🧱 Стіну зруйновано!${who ? ` Таран: ${who}` : ""} +${PB_POINTS.wall}`, className: "bg-sun text-ink" }),
-  hole: (who) => ({ text: `🕳️ Чорна діра ковтає кульку…${who ? ` (${who})` : ""} і випльовує!`, className: "bg-grape text-white" }),
-  mission: (_, n) => (n.mission ? { text: `🎯 Місія! ${PB_MISSIONS[n.mission].emoji} ${PB_MISSIONS[n.mission].title}`, className: "bg-grape text-cream" } : null),
-  missionDone: (who, n) => ({ text: `🏅 Місію виконано!${who ? ` ${who}:` : ""} +${PB_POINTS.mission}${n.extra ? " і ще один шанс" : ""}`, className: "bg-sun text-ink" }),
-  frenzy: () => ({ text: "🔥 ШАЛЕНИЙ ФІНАЛ! Усі очки ×2", className: "bg-buoy text-white" }),
-  tilt: (who) => ({ text: `⚠️ TILT! ${who} трусить надто часто — фліпери заблоковано`, className: "bg-buoy text-white" }),
-};
+function Centered({ children }: { children: ReactNode }) {
+  return <div className="pointer-events-none absolute inset-0 flex items-center justify-center">{children}</div>;
+}
 
-/** Остання подія — великою плашкою зверху поля */
-function Toasts({ notes, byId }: { notes: PbNote[]; byId: Map<string, PlayerView> }) {
-  const [shown, setShown] = useState<PbNote | null>(null);
-  const last = notes[notes.length - 1];
+// ---------- Плашки подій ----------
+
+function noteText(n: PbNote, who: string, whom: string): [string, string] | null {
+  const item = n.item ? PB_ITEMS[n.item] : null;
+  switch (n.kind) {
+    case "streak":
+      return [`${who} забиває втретє поспіль!`, "bg-sun text-ink"];
+    case "boom":
+      return [who ? `Бомба від ${genitiveSafe(who)} — ${whom}: −2` : `Бабах! ${whom}: −2`, "bg-buoy text-white"];
+    case "wall":
+      return [`Мур зруйновано: ${whom} без захисту`, "bg-buoy text-white"];
+    case "used":
+      return item ? [`${item.emoji} ${item.title}: ${who}${whom ? ` → ${whom}` : ""}`, "bg-night-2 text-cream"] : null;
+    case "tilt":
+      return [`TILT! Стіл не любить, коли його трусять: ${who}`, "bg-buoy text-white"];
+    case "leader":
+      return [`Попереду ${who}`, "bg-sun text-ink"];
+    case "heart":
+      return [`Мінус серце: ${who}`, "bg-buoy text-white"];
+    case "own":
+      return [`Автогол: ${who}`, "bg-night-2 text-cream"];
+    default:
+      return null;
+  }
+}
+/** Ім'я лишаємо в називному відмінку */
+const genitiveSafe = (name: string) => `«${name}»`;
+
+function Toasts({ notes, byId }: { notes: PbNote[]; byId: Names }) {
+  const name = (id?: string | null) => byId.get(id ?? "")?.name ?? "";
+  const [shown, setShown] = useState<{ id: number; text: string; cls: string } | null>(null);
+  const last = [...notes].reverse().find((n) => noteText(n, name(n.who), name(n.whom)));
   useEffect(() => {
-    if (last && NOTE_TEXT[last.kind](byId.get(last.who ?? "")?.name ?? "", last)) setShown(last);
+    if (!last) return;
+    const [text, cls] = noteText(last, name(last.who), name(last.whom))!;
+    setShown({ id: last.id, text, cls });
   }, [last?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Таймер прив'язаний до показаної плашки: подія без напису його не скасує, і плашка завжди зникне
   useEffect(() => {
     if (!shown) return;
-    const t = setTimeout(() => setShown(null), 2200);
+    const t = setTimeout(() => setShown(null), 1800);
     return () => clearTimeout(t);
-  }, [shown?.id]);
-  const view = shown ? NOTE_TEXT[shown.kind](byId.get(shown.who ?? "")?.name ?? "", shown) : null;
+  }, [shown?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-[22%] flex justify-center">
+    <div className="relative min-h-14">
       <AnimatePresence>
-        {view && (
-          <motion.div
-            key={shown!.id}
-            initial={{ y: -20, scale: 0.6, opacity: 0 }}
-            animate={{ y: 0, scale: 1, opacity: 1 }}
-            exit={{ opacity: 0, scale: 1.1 }}
-            className={`sticker px-6 py-3 font-display text-3xl font-black ${view.className}`}
-          >
-            {view.text}
+        {shown && (
+          <motion.div key={shown.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={{ duration: 0.12 }} className={`sticker-sm absolute inset-x-0 top-0 px-4 py-2 text-lg leading-snug font-black ${shown.cls}`}>
+            {shown.text}
           </motion.div>
         )}
       </AnimatePresence>
@@ -288,145 +392,26 @@ function Toasts({ notes, byId }: { notes: PbNote[]; byId: Map<string, PlayerView
   );
 }
 
-function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`card max-w-4xl p-7 text-center ${className}`}>{children}</div>;
-}
-
-function Intro() {
-  return (
-    <Card>
-      <div className="mb-1 text-6xl">🕹️</div>
-      <h2 className="font-display text-outline mb-4 text-5xl font-black text-sun">Пінбол на двох-чотирьох</h2>
-      <ul className="flex flex-col gap-2.5 text-left text-xl font-bold">
-        <li>📱 Внизу поля — твій сектор із двома фліперами. Ліва й права кнопки на телефоні їх піднімають.</li>
-        <li>🔟 Бампери дають очки, ⭐ вогники-цілі — більше. Засвітиш усі вогники — бонус і ще одна кулька!</li>
-        <li>🎁 На полі з'являються бустери: мультибол, щит, великі фліпери, вогняна кулька, подвійні очки… Влуч кулькою — і він твій.</li>
-        <li>🫨 Кнопка «Трусонути стіл» підкидає кульку у твоєму секторі. Але трусиш надто часто — TILT!</li>
-        <li>🗺️ Арена щоразу інша: цирк, космос із чорною дірою, замок зі стіною чи лабіринт порталів.</li>
-        <li>🎯 Місії: виконай завдання вчасно — +{PB_POINTS.mission} і втрачена кулька чи життя повертається. Останні 30 секунд — очки ×2.</li>
-        <li>🛟 Перші секунди після запуску кулька застрахована.</li>
-        <li>🗳️ Зараз оберете режим: разом чи кожен за себе.</li>
-      </ul>
-    </Card>
-  );
-}
-
-function Vote({ g, byId }: { g: PbPublic; byId: Map<string, PlayerView> }) {
-  return (
-    <div className="flex flex-col items-center gap-4">
-      <div className="sticker bg-sun px-6 py-2 font-display text-4xl font-black text-ink">🗳️ Голосуйте з телефонів!</div>
-      <div className="grid max-w-5xl grid-cols-2 gap-5">
-        {(Object.keys(PB_MODES) as PbMode[]).map((m) => {
-          const voters = Object.entries(g.votes)
-            .filter(([, v]) => v === m)
-            .map(([id]) => byId.get(id));
-          return (
-            <div key={m} className="card flex flex-col items-center gap-2 p-6 text-center">
-              <div className="text-6xl">{PB_MODES[m].emoji}</div>
-              <div className="font-display text-4xl font-black text-sun">{PB_MODES[m].title}</div>
-              <p className="text-lg font-bold text-cream/80">{PB_MODES[m].text}</p>
-              <div className="flex min-h-12 gap-2">
-                {voters.map((p) => p && <Avatar key={p.id} avatar={p.avatar} size={48} bob />)}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function useSecondsTo(g: PbPublic, at: number | null) {
-  const [, tick] = useState(0);
-  const offset = useRef(0);
-  useEffect(() => {
-    offset.current = g.serverNow - Date.now();
-  }, [g.serverNow]);
-  useEffect(() => {
-    const id = setInterval(() => tick((n) => n + 1), 100);
-    return () => clearInterval(id);
-  }, []);
-  return at === null ? 0 : Math.ceil((at - (Date.now() + offset.current)) / 1000);
-}
-
-function Countdown({ g }: { g: PbPublic }) {
-  const s = useSecondsTo(g, g.timer ? g.timer.endsAt - g.timer.duration : null);
-  const prev = useRef(s);
-  useEffect(() => {
-    if (s !== prev.current && s > 0 && s <= 3) sfx.tickUrgent();
-    prev.current = s;
-  }, [s]);
-  const m = g.mode ? PB_MODES[g.mode] : null;
-  return (
-    <div className="flex flex-col items-center gap-4">
-      {m && (
-        <div className="sticker bg-sun px-6 py-2 font-display text-4xl font-black text-ink">
-          {m.emoji} {m.title}
-        </div>
-      )}
-      <motion.div key={s} initial={{ scale: 2.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="font-display text-outline text-[10rem] leading-none font-black">
-        {s > 0 ? s : "Старт!"}
-      </motion.div>
-      {g.arena && (
-        <div className="card max-w-2xl px-5 py-3 text-center">
-          <div className="font-display text-3xl font-black text-sun">
-            {PB_ARENAS[g.arena].emoji} {PB_ARENAS[g.arena].title}
-          </div>
-          <div className="text-lg font-bold text-cream/80">{PB_ARENAS[g.arena].text}</div>
-        </div>
-      )}
-      {m && <div className="card max-w-2xl px-5 py-3 text-xl font-bold">{m.text}</div>}
-    </div>
-  );
-}
-
-function Over({ g, byId }: { g: PbPublic; byId: Map<string, PlayerView> }) {
-  if (g.mode === "coop")
-    return (
-      <Card className="flex flex-col items-center gap-3">
-        <div className="text-6xl">🤝</div>
-        <h2 className="font-display text-outline text-5xl font-black text-sun">Командний рахунок</h2>
-        <div className="font-display text-8xl font-black">{g.team.toLocaleString("uk")}</div>
-        <p className="text-xl font-bold text-cream/70">Кожен отримує ці бали — бо разом!</p>
-      </Card>
-    );
-  const ranked = [...g.sectors].sort((a, b) => (g.points[b] ?? 0) - (g.points[a] ?? 0));
-  const w = byId.get(g.result?.winner ?? "");
-  return (
-    <Card className="flex flex-col items-center gap-4">
-      <div className="text-6xl">🏆</div>
-      {w && <h2 className="font-display text-outline text-5xl font-black text-sun">Перемога: {w.name}!</h2>}
-      <div className="flex flex-col gap-2">
-        {ranked.map((id, i) => {
-          const p = byId.get(id);
-          return (
-            <div key={id} className={`sticker-sm flex items-center gap-3 px-4 py-2 ${i === 0 ? "bg-sun text-ink" : "bg-night-2"}`}>
-              <span className="font-display w-8 text-2xl font-black opacity-60">{i + 1}</span>
-              {p && <Avatar avatar={p.avatar} size={40} />}
-              <span className="font-display w-48 text-left text-2xl font-black">{p?.name}</span>
-              <span>{(g.lives[id] ?? 0) > 0 ? `❤️×${g.lives[id]}` : "🔒"}</span>
-              <span className="font-display w-28 text-right text-2xl font-black">{(g.points[id] ?? 0).toLocaleString("uk")}</span>
-            </div>
-          );
-        })}
-      </div>
-      <p className="text-lg font-bold text-cream/70">Бонус за життя, що лишились до кінця: +{PB_POINTS.survivor}</p>
-    </Card>
-  );
-}
-
 function useHostSounds(g: PbPublic | null) {
   const prev = useRef("");
   useEffect(() => {
     if (!g) return;
-    const key = `${g.phase}-${g.live}`;
-    if (key === prev.current) return;
-    prev.current = key;
-    if (g.phase === "vote") sfx.gong();
-    if (g.phase === "over") {
-      sfx.fanfare();
-      burst({ x: 0.5, y: 0.3, power: 1.2 });
-      setTimeout(() => celebrate(1500), 500);
+    const key = `${g.phase}-${g.round?.number}`;
+    if (key !== prev.current) {
+      prev.current = key;
+      if (g.phase === "roundIntro") sfx.gong();
+      if (g.phase === "roundEnd") {
+        if (g.result?.won === false) sfx.wrong();
+        else {
+          sfx.fanfare();
+          burst({ x: 0.36, y: 0.4, power: 1 });
+          if (g.result?.won) celebrate(1200);
+        }
+      }
     }
   }, [g]);
+  const frenzy = !!g?.frenzy;
+  useEffect(() => {
+    if (frenzy) sfx.horn();
+  }, [frenzy]);
 }

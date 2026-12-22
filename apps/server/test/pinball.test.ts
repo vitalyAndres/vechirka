@@ -1,491 +1,445 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PB_COOP_BALLS, PB_EVENT, PB_LIVES, PB_NUDGE, PB_POINTS, PINBALL, type PbFrame, type PbPowerId, type PbPrivate, type PbPublic } from "@vechirka/shared";
-import { makeTable, Table } from "../src/games/pinball/table.ts";
+import {
+  GAMES,
+  PB_ARENAS,
+  PB_BOSS_ARENAS,
+  PB_BRICKS,
+  PB_ITEM_LIST,
+  PB_NUDGE,
+  PB_PLACE,
+  PB_ROUNDS,
+  PB_RULES,
+  PINBALL,
+  pbArena,
+  pbBricks,
+  pbButtons,
+  pbCells,
+  pbFace,
+  pbLocal,
+  pbTable,
+  pbWhere,
+  pbWorld,
+  type PbArenaId,
+  type PbFrame,
+  type PbItem,
+  type PbPrivate,
+  type PbPublic,
+  type PbRule,
+} from "@vechirka/shared";
+import { Field, type Ball, type FieldHit } from "../src/games/pinball/field.ts";
 import { PB_TIMING, PinballGame } from "../src/games/pinball/PinballGame.ts";
 import { fakeContext } from "./fakeContext.ts";
+
+const COUNTS = [2, 3, 4, 5, 6, 7, 8];
+const ARENAS = Object.keys(PB_ARENAS) as PbArenaId[];
 
 function rng(seed: number) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 }
 
-function table(n: number, seed = 1) {
-  const g = makeTable(n);
-  return new Table(g.walls, g.bumpers, g.targets, g.flippers, rng(seed));
+/** Порожній стіл: без бамперів, лише лузи */
+function bare(n: number, seed = 5) {
+  const f = new Field(n, "ring", rng(seed));
+  f.arena.bumpers.length = 0;
+  return f;
 }
 
-function run(t: Table, seconds: number) {
-  const hits = [];
-  for (let i = 0; i < seconds * 60; i++) hits.push(...t.step(1 / 60));
+function run(f: Field, seconds: number) {
+  const hits: FieldHit[] = [];
+  for (let i = 0; i < seconds * 60; i++) hits.push(...f.step(1 / 60));
   return hits;
 }
 
-function ball(t: Table, x: number, y: number, vx = 0, vy = 0) {
-  const b = t.launch(false);
-  Object.assign(b, { x, y, vx, vy });
+/** Кулька в координатах місця: x — уздовж краю, y — назовні */
+function put(f: Field, seat: number, lx: number, ly: number, vx = 0, vy = 0, owner: number | null = null): Ball {
+  const s = f.side(seat);
+  const b = f.spawn(seat, { owner });
+  [b.x, b.y] = pbWorld(s, lx, ly);
+  b.vx = s.u[0] * vx + s.d[0] * vy;
+  b.vy = s.u[1] * vx + s.d[1] * vy;
   return b;
 }
 
-test("стіл: у кожного сектора пара фліперів, кулька проходить між опущеними фліперами", () => {
-  for (const n of [2, 3, 4]) {
-    const t = table(n);
-    assert.equal(t.flippers.length, n * 2);
-    assert.equal(t.sectors, n);
-    for (let s = 0; s < n; s++) {
-      const cx = ((s + 0.5) * PINBALL.w) / n;
-      t.balls = [];
-      ball(t, cx, 760);
-      const hits = run(t, 3);
-      const drain = hits.find((h) => h.kind === "drain");
-      assert.ok(drain, `кулька впала в сектор ${s} з ${n}`);
-      assert.equal(drain.kind === "drain" && drain.sector, s);
-    }
-  }
-});
-
-test("піднятий фліпер відбиває кульку вгору; бампер підкидає сильніше", () => {
-  const t = table(2);
-  const f = t.flippers[0];
-  // Кулька лежить на лівому фліпері ближче до кінця
-  const b = ball(t, f.x + 55, f.y + 6, 0, 0);
-  run(t, 0.2);
-  t.setFlipper(0, "l", true);
-  run(t, 0.1);
-  assert.ok(b.vy < -500, `кулька летить угору: vy=${b.vy.toFixed(0)}`);
-  assert.equal(b.toucher, 0);
-
-  const t2 = table(2);
-  const [bx, by, br] = t2.bumpers[0];
-  const c = ball(t2, bx, by - br - 40, 0, 200);
-  const hits = run(t2, 0.3);
-  assert.ok(hits.some((h) => h.kind === "bumper"));
-  assert.ok(Math.hypot(c.vx, c.vy) > 300);
-});
-
-test("цілі засвічуються, повний ряд дає бонус і гасне; закритий сектор підкидає кульку", () => {
-  const t = table(2);
-  t.lit = t.lit.map((_, i) => i > 0);
-  const [x, y, r] = t.targets[0];
-  ball(t, x, y + r + 30, 0, -400);
-  const hits = run(t, 0.3);
-  const hit = hits.find((h) => h.kind === "target");
-  assert.ok(hit && hit.kind === "target" && hit.bank, "ряд зібрано");
-  assert.ok(t.lit.every((l) => !l), "вогники згасли");
-
-  const g = table(2);
-  g.gates[0] = true;
-  ball(g, PINBALL.w / 4, 760);
-  assert.ok(!run(g, 4).some((h) => h.kind === "drain"), "з закритого сектора кулька не падає");
-});
-
-test("«Разом»: голосування, спільний множник, три кульки й кінець гри", () => {
-  const f = fakeContext<PbPublic, PbPrivate>(["Оля", "Петро", "Марта"]);
-  const game = new PinballGame(f.ctx);
-  game.start();
-  assert.equal(f.priv.p0.sector, 0);
-  f.until("vote");
-  for (const p of f.players) game.onAction(p.id, { t: "vote", mode: "coop" });
-  assert.equal(f.pub.phase, "play");
-  assert.equal(f.pub.mode, "coop");
-  f.advance(PB_TIMING.ready + 100);
-  assert.equal(f.pub.live, true);
-  const t = game.table!;
-  assert.equal(t.balls.length, 1);
-  // Влучаємо в ціль — множник росте, бали отримують усі
-  const [x, y, r] = t.targets[2];
-  Object.assign(t.balls[0], { x, y: y + r + 30, vx: 0, vy: -400 });
-  f.advance(300);
-  assert.equal(f.pub.mult, 2);
-  assert.ok(f.pub.team >= PB_POINTS.target);
-  assert.equal(f.scores.p0, f.scores.p2);
-  // Три кульки падають (страховку вимикаємо)
-  for (let k = 0; k < PB_COOP_BALLS; k++) {
-    for (let i = 0; i < 40 && !t.balls.length; i++) f.advance(100);
-    const b = t.balls[0];
-    Object.assign(b, { saveUntil: 0, x: PINBALL.w / 6, y: PINBALL.h + 50, vy: 100 });
-    f.advance(50);
-    if (k < PB_COOP_BALLS - 1) {
-      assert.equal(f.pub.balls, PB_COOP_BALLS - k - 1);
-      assert.equal(f.pub.mult, 1);
-    }
-  }
-  assert.equal(f.pub.phase, "over");
-  assert.equal(f.pub.result?.winner, null);
-  f.until("final");
-  assert.ok(f.pub.awards.some((a) => a.id === "drains" && a.playerId === "p0"));
-  game.dispose();
-});
-
-test("«Кожен за себе»: очки тому, хто відбив; кулька в секторі забирає життя; у вибулий сектор вселяється Злий дух", () => {
-  const f = fakeContext<PbPublic, PbPrivate>(["Оля", "Петро"]);
-  const game = new PinballGame(f.ctx);
-  game.start();
-  f.until("vote");
-  game.onAction("p0", { t: "vote", mode: "versus" });
-  game.onAction("p1", { t: "vote", mode: "versus" });
-  assert.equal(f.pub.mode, "versus");
-  f.advance(PB_TIMING.ready + 100);
-  const t = game.table!;
-  // Кульку останнім відбив сектор 0 — бали Олі
-  const [bx, by, br] = t.bumpers[0];
-  Object.assign(t.balls[0], { x: bx, y: by - br - 30, vx: 0, vy: 200, toucher: 0 });
-  f.advance(200);
-  assert.ok(f.pub.points.p0 >= PB_POINTS.bumper);
-  assert.equal(f.pub.points.p1, 0);
-  // Петро пропускає всі кульки
-  for (let k = 0; k < PB_LIVES; k++) {
-    for (let i = 0; i < 40 && !t.balls.length; i++) f.advance(100);
-    Object.assign(t.balls[0], { saveUntil: 0, x: PINBALL.w * 0.75, y: PINBALL.h + 50, vy: 100 });
-    f.advance(50);
-    assert.equal(f.pub.lives.p1, PB_LIVES - k - 1);
-  }
-  assert.equal(f.priv.p1.out, true);
-  assert.deepEqual(f.pub.gates, [false, false]);
-  assert.deepEqual(f.pub.ghosts, [false, true]);
-  assert.equal(f.pub.phase, "over");
-  assert.equal(f.pub.result?.winner, "p0");
-  assert.equal(f.scores.p0, f.pub.points.p0);
-  assert.ok(f.pub.points.p0 >= PB_POINTS.survivor);
-  game.dispose();
-});
-
-test("страховка: кулька, що впала одразу після запуску, повертається без втрат; офлайн-сектор закрито", () => {
-  const f = fakeContext<PbPublic, PbPrivate>(["Оля", "Петро"]);
-  const game = new PinballGame(f.ctx);
-  game.start();
-  f.until("vote");
-  f.advance(PB_TIMING.vote + 100);
-  assert.equal(f.pub.phase, "play");
-  f.advance(PB_TIMING.ready + 100);
-  const t = game.table!;
-  Object.assign(t.balls[0], { x: PINBALL.w / 4, y: PINBALL.h + 50, vy: 100 });
-  f.advance(50);
-  assert.equal(t.balls.length, 1, "нова кулька одразу");
-  assert.equal(f.pub.balls, PB_COOP_BALLS);
-  assert.equal(f.pub.lives.p0, PB_LIVES);
-  assert.ok(f.pub.notes.some((n) => n.kind === "save"));
-  f.players[1].connected = false;
-  game.onConnectionChange("p1");
-  assert.deepEqual(f.pub.gates, [false, true]);
-  game.dispose();
-});
-
-test("Злий дух грає за гравця, що вибув: сам відбиває кульки, а його бали й стоки нічиї", () => {
-  const f = fakeContext<PbPublic, PbPrivate>(["Оля", "Петро", "Іра"]);
-  const game = new PinballGame(f.ctx);
-  game.start();
-  f.until("vote");
-  for (const id of ["p0", "p1", "p2"]) game.onAction(id, { t: "vote", mode: "versus" });
-  f.advance(PB_TIMING.ready + 100);
-  const t = game.table!;
-  const geo = makeTable(3);
-  const [fx, fy] = geo.flippers.find((x) => x[3] === 2 && x[2] === 1)!;
-  // Іра пропускає всі кульки й вибуває, гра триває
-  for (let k = 0; k < PB_LIVES; k++) {
-    for (let i = 0; i < 40 && !t.balls.length; i++) f.advance(100);
-    Object.assign(t.balls[0], { saveUntil: 0, x: fx + 40, y: PINBALL.h + 50, vy: 100 });
-    f.advance(50);
-  }
-  assert.equal(f.pub.lives.p2, 0);
-  assert.equal(f.pub.phase, "play");
-  assert.deepEqual(f.pub.ghosts, [false, false, true]);
-  assert.deepEqual(f.pub.gates, [false, false, false]);
-  assert.ok(f.pub.notes.some((n) => n.kind === "out" && n.who === "p2"));
-  // Кнопки гравця, що вибув, більше нічого не роблять
-  game.onAction("p2", { t: "flip", side: "l", on: true });
-  assert.equal(t.flippers.find((x) => x.sector === 2 && x.dir === 1)!.on, false);
-
-  // Кулька падає на лівий фліпер Злого духа — він її відбиває
-  for (let i = 0; i < 40 && !t.balls.length; i++) f.advance(100);
-  let saved = 0;
-  for (let k = 0; k < 10; k++) {
-    for (let i = 0; i < 40 && t.balls.length !== 1; i++) f.advance(100);
-    const b = t.balls[0];
-    Object.assign(b, { saveUntil: 0, x: fx + 55, y: fy - 140, vx: 0, vy: 250, toucher: null });
-    let up = false;
-    for (let i = 0; i < 40 && t.balls.includes(b); i++) {
-      f.advance(20);
-      if (b.vy < -300) up = true;
-    }
-    if (up) saved++;
-  }
-  assert.ok(saved >= 6, `Злий дух відбив ${saved} з 10`);
-  // Нікому не нараховано ні балів за відбивання, ні стоків у секторі Злого духа
-  assert.equal(f.pub.points.p2, 0);
-  assert.equal(f.pub.lives.p0, PB_LIVES);
-  assert.equal(f.pub.lives.p1, PB_LIVES);
-  game.dispose();
-});
-
-test("кулька в секторі Злого духа не забирає життів і не застрягає", () => {
-  const f = fakeContext<PbPublic, PbPrivate>(["Оля", "Петро", "Іра"]);
-  const game = new PinballGame(f.ctx);
-  game.start();
-  f.until("vote");
-  for (const id of ["p0", "p1", "p2"]) game.onAction(id, { t: "vote", mode: "versus" });
-  f.advance(PB_TIMING.ready + 100);
-  const t = game.table!;
-  for (let k = 0; k < PB_LIVES; k++) {
-    for (let i = 0; i < 40 && !t.balls.length; i++) f.advance(100);
-    Object.assign(t.balls[0], { saveUntil: 0, x: PINBALL.w - 300, y: PINBALL.h + 50, vy: 100 });
-    f.advance(50);
-  }
-  assert.deepEqual(f.pub.ghosts, [false, false, true]);
-  for (let i = 0; i < 40 && !t.balls.length; i++) f.advance(100);
-  Object.assign(t.balls[0], { saveUntil: 0, x: PINBALL.w - 300, y: PINBALL.h + 50, vy: 100 });
-  f.advance(50);
-  assert.ok(f.pub.notes.some((n) => n.kind === "ghost" && n.who === "p2"));
-  assert.equal(f.pub.lives.p2, 0);
-  // Нова кулька з'являється після паузи
-  f.advance(PB_TIMING.relaunch + 100);
-  assert.equal(t.balls.length, 1);
-  // Довга гра: кульки весь час рухаються, а не висять у полі
-  // Кулька може полежати на опущеному фліпері до 2 с (далі її штовхає), тож «застрягла» — це 3 с поспіль на місці.
-  // Кульку, яку навмисно тримає чорна діра, не рахуємо
-  let stuck = 0;
-  const still = new Map<number, number>();
-  for (let s = 0; s < 60; s++) {
-    const before = new Map(t.balls.map((b) => [b.id, [b.x, b.y]]));
-    f.advance(1000);
-    t.balls.forEach((b) => {
-      const p = before.get(b.id);
-      const n = p && b.held === undefined && Math.hypot(b.x - p[0], b.y - p[1]) < 1 ? (still.get(b.id) ?? 0) + 1 : 0;
-      still.set(b.id, n);
-      if (n >= 3) stuck++;
-    });
-    if (f.pub.phase !== "play") break;
-  }
-  assert.equal(stuck, 0);
-  game.dispose();
-});
-
-test("кулька в «кишені» біля осі фліпера не застрягає: удар фліпером її викидає, а тремтіння на місці лікує поштовх", () => {
-  const t = table(2);
-  const f = t.flippers.find((x) => x.sector === 0 && x.dir === 1)!;
-  // Фліпер піднято, кулька лежить на самій осі
-  t.setFlipper(0, "l", true);
-  run(t, 0.3);
-  ball(t, f.x, f.y - PINBALL.ballR - PINBALL.flipperR);
-  run(t, 0.5);
-  // Відпустили й ударили знову — кулька має відлетіти вгору
-  t.setFlipper(0, "l", false);
-  run(t, 0.08);
-  t.setFlipper(0, "l", true);
-  let top = Infinity;
-  for (let i = 0; i < 60; i++) {
-    run(t, 1 / 60);
-    if (t.balls[0]) top = Math.min(top, t.balls[0].y);
-  }
-  assert.ok(top < f.y - 60, `кулька злетіла: ${Math.round(top)}`);
-
-  // Гравець безладно клацає, а кулька тремтить у кишені — за кілька секунд її виштовхує
-  const t2 = table(2, 5);
-  const f2 = t2.flippers.find((x) => x.sector === 0 && x.dir === 1)!;
-  t2.setFlipper(0, "l", true);
-  run(t2, 0.3);
-  ball(t2, f2.x, f2.y - PINBALL.ballR - PINBALL.flipperR);
-  let away = false;
-  for (let i = 0; i < 60 * 4 && !away; i++) {
-    if (i % 6 === 0) t2.setFlipper(0, "l", i % 12 === 0);
-    run(t2, 1 / 60);
-    const b = t2.balls[0];
-    if (!b || Math.hypot(b.x - f2.x, b.y - f2.y) > 80) away = true;
-  }
-  assert.ok(away, "кулька покинула кишеню");
-});
-
-test("альбатрос тримає кульку, а потім підкидає вгору", () => {
-  const t = table(3, 5);
-  const b = t.launch();
-  run(t, 0.5);
-  t.hold(b, 1);
-  const x = b.x;
-  const y = b.y;
-  run(t, 0.9);
-  assert.equal(b.x, x);
-  assert.equal(b.y, y, "у дзьобі не рухається");
-  run(t, 0.2);
-  assert.ok(b.vy < -500 || b.y < y - 20, "злетіла вгору");
-});
-
-// ---------- Арени, бустери, поштовх ----------
-
-function arenaTable(n: number, arena: "circus" | "space" | "castle" | "portals", seed = 1) {
-  return Table.from(makeTable(n, arena), rng(seed));
-}
-
-test("арени: у кожної свої елементи, і всі вони в межах поля", () => {
-  for (const n of [2, 3, 4]) {
-    const c = makeTable(n, "circus").extras;
-    assert.equal(c.kickers.length, 2);
-    assert.equal(c.hole, null);
-    const s = makeTable(n, "space").extras;
-    assert.ok(s.hole && s.movers.length === 3 && s.gravity < PINBALL.gravity);
-    const k = makeTable(n, "castle").extras;
-    assert.equal(k.bricks.length, 19);
-    assert.equal(k.portals.length, 1);
-    const p = makeTable(n, "portals").extras;
-    assert.equal(p.portals.length, 2);
-    assert.equal(p.movers.length, n + 1);
-    for (const a of ["circus", "space", "castle", "portals"] as const) {
-      const g = makeTable(n, a);
-      const pts = [
-        ...g.bumpers.map(([x, y]) => [x, y]),
-        ...g.extras.bricks.map(([x, y, w, h]) => [x + w, y + h]),
-        ...g.extras.portals.flatMap(([a1, b1, a2, b2]) => [
-          [a1, b1],
-          [a2, b2],
-        ]),
-        ...g.extras.movers.flatMap(([x, y, , ax, ay]) => [
-          [x - ax, y - ay],
-          [x + ax, y + ay],
-        ]),
-      ];
-      for (const [x, y] of pts) assert.ok(x > 0 && x < PINBALL.w && y > 0 && y < PINBALL.flipperY, `${a}: ${x},${y}`);
-    }
-  }
-});
-
-test("портал перекидає кульку на вихід, а рогатка відкидає сильніше за стіну", () => {
-  const t = arenaTable(2, "portals");
-  const [x1, y1, x2, y2] = t.extras.portals[0];
-  const b = ball(t, x1, y1 - 30, 0, 500);
-  const hits = run(t, 0.15);
-  assert.ok(hits.some((h) => h.kind === "portal"));
-  assert.ok(Math.hypot(b.x - x2, b.y - y2) < 120, `кулька біля виходу: ${b.x.toFixed(0)},${b.y.toFixed(0)}`);
-
-  const t2 = arenaTable(2, "circus");
-  const [kx1, ky1, kx2, ky2] = t2.extras.kickers[0];
-  const c = ball(t2, (kx1 + kx2) / 2 + 40, (ky1 + ky2) / 2, -500, 0);
-  const kh = run(t2, 0.2);
-  assert.ok(kh.some((h) => h.kind === "kicker"));
-  assert.ok(Math.hypot(c.vx, c.vy) > 600, `рогатка додає швидкості: ${Math.hypot(c.vx, c.vy).toFixed(0)}`);
-});
-
-test("чорна діра ковтає повільну кульку й випльовує її вгору", () => {
-  const t = arenaTable(2, "space");
-  t.extras.movers.length = 0; // планети не заважають
-  const [hx, hy] = t.extras.hole!;
-  const b = ball(t, hx + 10, hy, 0, 0);
-  let hits = run(t, 0.3);
-  assert.ok(hits.some((h) => h.kind === "hole"));
-  assert.notEqual(b.held, undefined);
-  for (let i = 0; i < 120 && b.held !== undefined; i++) t.step(1 / 60);
-  assert.equal(b.held, undefined, "кульку відпустило");
-  assert.ok(b.vy < -300, `кулька летить угору: vy=${b.vy.toFixed(0)}`);
-  assert.ok(t.events.some((e) => e[0] === PB_EVENT.spit));
-});
-
-test("цеглини: удар руйнує цеглину, остання дає «всю стіну»", () => {
-  const t = arenaTable(2, "castle");
-  // Нижній ряд (цеглини 10–18) — знизу до нього кулька долітає першою
-  const [x, y, w, h] = t.extras.bricks[10];
-  const b = ball(t, x + w / 2, y + h + 30, 0, -600);
-  const hits = run(t, 0.15);
-  const br = hits.find((hh) => hh.kind === "brick");
-  assert.ok(br && br.kind === "brick" && br.idx === 10 && !br.all);
-  assert.equal(t.bricksUp[10], false);
-  assert.ok(b.vy > 0, "кулька відскочила");
-  t.bricksUp = t.bricksUp.map((_, i) => i === 1);
-  const [x1, y1, w1, h1] = t.extras.bricks[1];
-  t.balls = [];
-  ball(t, x1 + w1 / 2, y1 - 30, 0, 600);
-  const last = run(t, 0.15).find((hh) => hh.kind === "brick");
-  assert.ok(last && last.kind === "brick" && last.all);
-  t.resetBricks();
-  assert.ok(t.bricksUp.every(Boolean));
-});
-
-function versus(names: string[], arena = "circus") {
+function open(names = 3, rule: PbRule = "goals", mode = "mix", arena: PbArenaId = "ring") {
+  process.env.PINBALL_RULE = rule;
   process.env.PINBALL_ARENA = arena;
-  const f = fakeContext<PbPublic, PbPrivate>(names);
-  const game = new PinballGame(f.ctx);
-  game.start();
+  process.env.PINBALL_TWIST = "none";
+  const t = fakeContext<PbPublic, PbPrivate>(Array.from({ length: names }, (_, i) => `Г${i}`));
+  t.ctx.mode = mode;
+  const g = new PinballGame(t.ctx);
+  g.start();
+  delete process.env.PINBALL_RULE;
   delete process.env.PINBALL_ARENA;
-  f.until("vote");
-  for (const p of f.players) game.onAction(p.id, { t: "vote", mode: "versus" });
-  f.advance(PB_TIMING.ready + 100);
-  return { f, game, t: game.table! };
+  delete process.env.PINBALL_TWIST;
+  t.until("play");
+  g.field!.balls = [];
+  g.field!.arena.bumpers.length = 0;
+  return { t, g, f: g.field! };
 }
 
-/** Кулька, яку відбив сектор toucher, влучає в бустер */
-function grab(t: Table, kind: PbPowerId, toucher: number) {
-  const p = t.spawnPickup(kind)!;
-  t.balls = [];
-  ball(t, p.x, p.y - 40, 0, 300).toucher = toucher;
-}
+/** Кулька гравця by падає просто в лузу місця seat */
+const score = (f: Field, seat: number, by: number | null) => put(f, seat, 0, -30, 0, 300, by);
 
-test("PINBALL_ARENA задає арену; бустер дістається тому, хто влучив", () => {
-  const { f, game, t } = versus(["Оля", "Петро"], "castle");
-  assert.equal(f.pub.arena, "castle");
-  assert.equal(t.extras.bricks.length, 19);
-  // Щит Олі: кулька в її сектор не забирає життя
-  grab(t, "shield", 0);
-  f.advance(200);
-  assert.ok(f.pub.effects.some((e) => e.kind === "shield" && e.sector === 0));
-  assert.ok(f.pub.notes.some((n) => n.kind === "power" && n.power === "shield" && n.who === "p0"));
-  assert.deepEqual(t.shields, [true, false]);
-  // Великі фліпери — довші у кадрі
-  grab(t, "big", 1);
-  f.advance(200);
-  assert.deepEqual(t.big, [false, true]);
-  assert.ok(t.flipLen(t.flippers[2]) > PINBALL.flipperLen);
-  // Плутанина від Олі: у Петра кнопки навпаки
-  grab(t, "swap", 0);
-  f.advance(200);
-  game.onAction("p1", { t: "flip", side: "l", on: true });
-  const right = t.flippers.find((x) => x.sector === 1 && x.dir === -1)!;
-  const left = t.flippers.find((x) => x.sector === 1 && x.dir === 1)!;
-  assert.ok(right.on && !left.on, "ліва кнопка підняла правий фліпер");
-  game.onAction("p1", { t: "flip", side: "l", on: false });
-  // Ефекти минають
-  f.advance(16_000);
-  assert.ok(!f.pub.effects.some((e) => e.kind === "shield" || e.kind === "swap" || e.kind === "big"));
-  game.dispose();
+test("стіл: лузи однакові, на екрані вміщаються, кожна грань котить кульку у свою лузу", () => {
+  for (const n of COUNTS) {
+    const t = pbTable(n);
+    assert.equal(t.seats.length, n);
+    for (const s of t.sides) {
+      assert.ok(s.m[0] >= 0 && s.m[0] <= PINBALL.w && s.m[1] >= 0 && s.m[1] <= PINBALL.h);
+      assert.ok(Math.abs(Math.hypot(...s.d) - 1) < 1e-9);
+    }
+    t.seats.forEach((k, seat) => {
+      assert.equal(t.sides[k].seat, seat);
+      assert.ok(t.sides[k].half > t.gap + 40, `${n} гравців: є місце для напрямних`);
+      // Опущені фліпери лишають щілину, у яку кулька пролазить, але не вдвічі ширшу за потрібну
+      const slot = 2 * (t.gap - t.flipLen * Math.cos(PINBALL.rest)) - 2 * PINBALL.flipperR;
+      assert.ok(slot > PINBALL.ballR * 2 && slot < PINBALL.ballR * 5, `щілина ${slot}`);
+      const f = bare(n);
+      put(f, seat, 0, -t.sides[k].depth * 0.5);
+      const goal = run(f, 4).find((h) => h.kind === "goal");
+      assert.ok(goal && goal.kind === "goal" && goal.seat === seat, `${n}: місце ${seat}`);
+    });
+  }
 });
 
-test("подвійні очки й вогняна кулька множать бали; мультибол додає кульки", () => {
-  const { f, game, t } = versus(["Оля", "Петро"]);
-  grab(t, "double", 0);
-  f.advance(200);
-  const before = f.pub.points.p0;
-  const [bx, by, br] = t.bumpers[0];
-  t.balls = [];
-  ball(t, bx, by - br - 30, 0, 200).toucher = 0;
-  f.advance(200);
-  assert.equal(f.pub.points.p0 - before, PB_POINTS.bumper * 2);
-  grab(t, "fire", 1);
-  f.advance(200);
-  assert.ok(f.frames.length && (f.frames[f.frames.length - 1] as PbFrame).b.every((x) => x[2] === 1), "вогняна кулька в кадрі");
-  const b1 = f.pub.points.p0;
-  t.balls = [];
-  ball(t, bx, by - br - 30, 0, 200).toucher = 0;
-  f.advance(200);
-  assert.equal(f.pub.points.p0 - b1, PB_POINTS.bumper * 6);
-  grab(t, "multi", 0);
-  f.advance(200);
-  assert.ok(t.balls.length >= 3, `кульок: ${t.balls.length}`);
-  game.dispose();
+test("кнопки на телефоні стоять так, як фліпери на ТВ", () => {
+  for (const n of COUNTS) {
+    const t = pbTable(n);
+    const f = bare(n);
+    t.seats.forEach((k, seat) => {
+      const { axis, first } = pbButtons(t.sides[k]);
+      const [l, r] = [1, -1].map((dir) => f.flippers.find((q) => q.seat === seat && q.dir === dir)!);
+      const [a, b] = first === "l" ? [l, r] : [r, l];
+      assert.ok(axis === "x" ? a.x < b.x : a.y < b.y, `${n} гравців, місце ${seat}: перша кнопка — ${axis === "x" ? "лівіша" : "вища"}`);
+      assert.ok(pbWhere(t.sides[k]).length > 0);
+    });
+  }
+  assert.equal(pbWhere(pbTable(2).sides[0]), "внизу");
 });
 
-test("трусонути стіл: кулька внизу підстрибує; удруге до перезарядки — TILT і фліпери вниз", () => {
-  const { f, game, t } = versus(["Оля", "Петро"]);
-  t.balls = [];
-  const b = ball(t, PINBALL.w * 0.25, PINBALL.flipperY - 100, 0, 300);
-  game.onAction("p0", { t: "nudge" });
-  assert.ok(b.vy < -500, `vy=${b.vy.toFixed(0)}`);
-  assert.ok(f.priv.p0.nudgeAt > 0);
-  f.advance(1000);
-  game.onAction("p0", { t: "nudge" });
-  assert.ok(f.priv.p0.tiltUntil > 0);
-  f.advance(50);
-  assert.ok(f.pub.notes.some((n) => n.kind === "tilt" && n.who === "p0"));
-  game.onAction("p0", { t: "flip", side: "l", on: true });
-  f.advance(300);
-  const left = t.flippers.find((x) => x.sector === 0 && x.dir === 1)!;
-  assert.ok(Math.abs(left.th - PINBALL.flipperRest) < 0.05, "фліпер лежить під час TILT");
-  game.onAction("p0", { t: "flip", side: "l", on: false });
-  f.advance(PB_NUDGE.tilt);
-  assert.equal(t.tilt[0], false);
-  game.dispose();
+test("фліпер відбиває кульку вгору пагорбом, і вона стає кольору гравця; просто прокотитись фліпером — не дотик", () => {
+  for (const n of [2, 5, 8])
+    for (const dir of [1, -1] as const) {
+      const f = bare(n);
+      const x = -dir * (f.table.gap - f.table.flipLen * 0.7);
+      const b = put(f, 1, x, -PINBALL.inset - 60, 0, 250, 0);
+      let hits = run(f, 0.12);
+      assert.equal(b.owner, 0, "ще чужа");
+      f.press(1, dir, true);
+      hits = run(f, 0.2);
+      assert.ok(hits.some((h) => h.kind === "touch" && h.seat === 1), `${n}/${dir}: удар`);
+      assert.equal(b.owner, 1);
+      const out = b.vx * f.side(1).d[0] + b.vy * f.side(1).d[1];
+      assert.ok(out < -400, `летить від лузи: ${out.toFixed(0)}`);
+    }
+  // Без удару кулька суперника падає в лузу його голом
+  const f = bare(4);
+  put(f, 0, 30, -PINBALL.inset - 40, 0, 100, 2);
+  const goal = run(f, 3).find((h) => h.kind === "goal");
+  assert.ok(goal && goal.kind === "goal" && goal.seat === 0 && goal.ball.owner === 2);
+});
+
+test("арени: усе в межах столу, однакове для кожного, біля фліперів вільно; для боса вершина чиста", () => {
+  for (const n of COUNTS)
+    for (const id of ARENAS)
+      for (const boss of PB_BOSS_ARENAS.includes(id) ? [false, true] : [false]) {
+        const t = pbTable(n);
+        const a = pbArena(n, id, boss ? "boss" : "goals");
+        const all: [number, number, number][] = [...a.bumpers, ...a.pegs, ...a.portals.flatMap(([x1, y1, x2, y2]): [number, number, number][] => [[x1, y1, 28], [x2, y2, 28]])];
+        assert.ok(all.length + a.movers.length > 0);
+        for (const [x, y, r] of all) {
+          const [k, q] = pbFace(t, x, y);
+          assert.ok(q < 0.8, `${id}/${n}: ${x},${y} на ${q.toFixed(2)}`);
+          assert.ok(-pbLocal(t.sides[k], x, y)[1] > PINBALL.inset + r + PINBALL.ballR * 2, `${id}/${n}: проїзд до фліперів`);
+          if (boss) assert.ok(Math.hypot(x - t.c[0], y - t.c[1]) > PINBALL.bossR + r + 60, `${id}/${n}: місце для боса`);
+        }
+      }
+});
+
+test("кулька ніде не застрягає: без жодного удару кожна доходить до лузи", { timeout: 60_000 }, () => {
+  for (const n of [2, 4, 6, 7, 8])
+    for (const id of ARENAS) {
+      const f = new Field(n, id, rng(n * 31 + 1));
+      let goals = 0;
+      for (let i = 0; i < 60 * 40; i++) {
+        while (f.balls.length < 4) f.spawn(goals % n);
+        goals += f.step(1 / 60).filter((h) => h.kind === "goal").length;
+        for (const b of f.balls) assert.ok(Number.isFinite(b.x) && pbFace(f.table, b.x, b.y)[1] < 1.2, `${id}/${n}: кулька за столом`);
+      }
+      assert.ok(goals >= 6, `${id}/${n}: за 40 с голів ${goals}`);
+    }
+});
+
+test("щит і зачинена луза відбивають, велика кулька пролазить між фліперами", () => {
+  const f = bare(4);
+  f.shut[2] = true;
+  put(f, 2, 0, -200, 0, 200);
+  assert.ok(!run(f, 1).some((h) => h.kind === "goal"), "крізь щит не пройшла");
+  const g = bare(8);
+  g.scale = 1.65;
+  put(g, 0, 0, -200, 0, 100);
+  assert.ok(run(g, 4).some((h) => h.kind === "goal"));
+});
+
+test("мури: чужа кулька ламає, своя й нічия пролітають", () => {
+  for (const [owner, broken] of [[1, 1], [0, 0], [null, 0]] as const) {
+    const f = bare(4);
+    f.raiseBricks();
+    assert.equal(f.bricks.length, 4 * PB_BRICKS);
+    const s = f.side(0);
+    const [x1, y1, x2, y2] = pbBricks(4)[2];
+    const [lx, ly] = pbLocal(s, (x1 + x2) / 2, (y1 + y2) / 2);
+    put(f, 0, lx, ly - 60, 0, 300, owner);
+    const hits = run(f, 0.3).filter((h) => h.kind === "brick");
+    assert.equal(hits.length, broken, `власник ${owner}`);
+    assert.equal(f.bricksLeft(0), PB_BRICKS - broken);
+  }
+});
+
+test("нора перекидає кульку на інший бік, вир ковтає й випльовує", () => {
+  const f = new Field(4, "tunnels", rng(3));
+  const [x1, y1, x2, y2] = f.arena.portals[0];
+  const b = f.spawn(0);
+  Object.assign(b, { x: x1, y: y1 - 5, vx: 0, vy: 0, cool: 0 });
+  run(f, 0.05);
+  assert.ok(Math.hypot(b.x - x2, b.y - y2) < 80);
+  const v = new Field(4, "vortex", rng(3));
+  const c = v.spawn(0);
+  Object.assign(c, { x: v.arena.hole![0] + 60, y: v.arena.hole![1], vx: 0, vy: 0, cool: 0 });
+  run(v, 0.8);
+  assert.ok(c.held !== null, "вир тримає кульку");
+  run(v, 1);
+  assert.equal(c.held, null);
+});
+
+test("голи: +2 тому, хто забив, −1 тому, хто пропустив; автогол лише знімає", () => {
+  const { t, g, f } = open(4);
+  const [a, b, c] = g.seats;
+  score(f, 1, 0);
+  t.advance(600);
+  assert.equal(t.pub.scores[a], 2);
+  assert.equal(t.pub.scores[b], -1);
+  score(f, 2, 2);
+  t.advance(600);
+  assert.equal(t.pub.scores[c], -1);
+  assert.equal(t.priv[b].missed, 1);
+  assert.equal(t.priv[a].scored, 1);
+  assert.ok(t.pub.notes.some((n) => n.kind === "goal" && n.who === a && n.whom === b));
+  assert.ok(t.pub.notes.some((n) => n.kind === "own" && n.who === c));
+  g.dispose();
+});
+
+test("монети: кулька збирає для власника, гол краде дві", () => {
+  const { t, g, f } = open(3, "coins");
+  const [a, b] = g.seats;
+  f.coins = [];
+  const ball = put(f, 0, 0, -250, 0, 0, 0);
+  f.coins = [{ x: Math.round(ball.x), y: Math.round(ball.y), v: 3 }];
+  t.advance(200);
+  assert.equal(t.pub.scores[a], 3);
+  f.balls = [];
+  f.coins = [];
+  score(f, 0, 1);
+  t.advance(400);
+  assert.equal(t.pub.scores[a], 1);
+  assert.equal(t.pub.scores[b], 2);
+  g.dispose();
+});
+
+test("фарба: слід кульки й ляпка за гол, рахунок — у відсотках столу", () => {
+  const { t, g, f } = open(4, "paint");
+  const [a, b, c] = g.seats;
+  put(f, 1, 0, -260, 0, 0, 0);
+  t.advance(1500);
+  const trail = t.pub.scores[a];
+  assert.ok(trail > 0.5, `слід ${trail}%`);
+  f.balls = [];
+  score(f, 1, 2);
+  t.advance(400);
+  assert.ok(t.pub.scores[c] > 3, `ляпка ${t.pub.scores[c]}%`);
+  assert.equal(t.pub.scores[b], 0);
+  const p = (t.frames as PbFrame[]).filter((x) => x.p).at(-1)?.p;
+  assert.equal(p?.length, pbCells(4).length);
+  g.dispose();
+});
+
+test("бомба: вибух у лузі чи на чужій частині столу — мінус два господарю і плюс два тому, хто підкинув", () => {
+  const { t, g, f } = open(4, "bomb");
+  const [a, b] = g.seats;
+  const bomb = f.spawn(1, { fuse: 0.2, owner: 0 });
+  [bomb.x, bomb.y] = pbWorld(f.side(1), 0, -200);
+  t.advance(500);
+  assert.equal(t.pub.scores[a], 2);
+  assert.equal(t.pub.scores[b], -2);
+  assert.ok(t.pub.notes.some((n) => n.kind === "boom" && n.whom === b));
+  g.dispose();
+});
+
+test("облога: цеглина +1, гол +2, уцілілий мур додається в кінці", () => {
+  const { t, g, f } = open(4, "siege");
+  const [a] = g.seats;
+  score(f, 1, 0);
+  t.advance(400);
+  assert.equal(t.pub.scores[a], 2);
+  f.balls = [];
+  (g as unknown as { pending: unknown[] }).pending = [];
+  f.up.fill(false, PB_BRICKS, PB_BRICKS * 2);
+  const [, b] = g.seats;
+  const before = t.pub.scores[b];
+  (g as unknown as { endRound(): void }).endRound();
+  const row = (id: string) => t.pub.result!.rows.find((r) => r.id === id)!;
+  assert.equal(row(b).score, before, "мур зруйновано — нічого не додалось");
+  assert.equal(row(a).score, 2 + PB_BRICKS);
+  assert.equal(row(a).place, 1);
+  assert.equal(t.scores[a], PB_PLACE[0]);
+  g.dispose();
+});
+
+test("бос: б'є лише кулька з власником, останній удар +5 і кінець раунду", () => {
+  const { t, g, f } = open(3, "boss");
+  const [a] = g.seats;
+  f.boss!.hp = 1;
+  const b = f.spawn(0, { owner: 0 });
+  Object.assign(b, { x: f.boss!.x + PINBALL.bossR + 20, y: f.boss!.y, vx: -400, vy: 0, cool: 0 });
+  t.advance(200);
+  assert.equal(t.pub.phase, "roundEnd");
+  assert.equal(t.pub.result!.won, true);
+  assert.equal(t.pub.result!.rows.find((r) => r.id === a)!.score, 6);
+  g.dispose();
+});
+
+test("«Разом»: пропущена кулька забирає спільне серце (свіжа — ні), без сердець гра закінчується", () => {
+  const { t, g, f } = open(2, "boss", "coop");
+  const max = t.pub.hearts!.max;
+  score(f, 0, null);
+  t.advance(300);
+  assert.equal(t.pub.hearts!.left, max, "щойно викинута кулька — без втрат");
+  f.balls = [];
+  score(f, 0, 1);
+  t.advance(300);
+  assert.equal(t.pub.hearts!.left, max - 1);
+  (g as unknown as { hearts: { left: number } }).hearts.left = 1;
+  f.balls = [];
+  score(f, 1, 1);
+  t.advance(300);
+  assert.equal(t.pub.phase, "roundEnd");
+  t.until("final");
+  g.dispose();
+});
+
+test("фішки: кожна спрацьовує й витрачається", () => {
+  for (const kind of PB_ITEM_LIST) {
+    const { t, g, f } = open(3);
+    const [a, b, c] = g.seats;
+    const inner = g as unknown as { items: Map<string, PbItem | null>; add(id: string, n: number): void };
+    inner.items.set(a, kind);
+    inner.add(b, 3);
+    const ball = put(f, 0, 0, -220, 0, 0, 1);
+    g.onAction(a, { t: "use" });
+    t.advance(60);
+    assert.equal(inner.items.get(a), null, kind);
+    if (kind === "shield") assert.ok(f.shut[0]);
+    if (kind === "big") assert.ok(f.flipLen(0) > f.flipLen(1));
+    if (kind === "fire") assert.ok(f.fire[0]);
+    if (kind === "freeze") assert.ok(f.stuck[1] && !f.stuck[2], "лід дістається лідерові");
+    if (kind === "sniper") assert.equal(f.sniper[0], 1, "ціль — лідер");
+    if (kind === "triple") assert.equal(f.balls.filter((x) => x.owner === 0).length, 3);
+    if (kind === "blast") assert.ok(ball.vx * f.side(0).d[0] + ball.vy * f.side(0).d[1] < -500);
+    if (kind === "swap") {
+      g.onAction(c, { t: "flip", side: "l", on: true });
+      assert.ok(f.flippers.find((q) => q.seat === 2 && q.dir === -1)!.on, "ліва кнопка рухає правий фліпер");
+      g.onAction(c, { t: "flip", side: "l", on: false });
+      assert.ok(f.flippers.every((q) => !q.on));
+    }
+    g.dispose();
+  }
+});
+
+test("снайпер: кулька з-під фліпера летить у лузу лідера крізь перешкоди", () => {
+  const f = new Field(4, "pegs", rng(9));
+  f.sniper[0] = 2;
+  put(f, 0, -(f.table.gap - f.table.flipLen * 0.6), -PINBALL.inset - 45, 0, 150);
+  run(f, 0.12);
+  f.press(0, 1, true);
+  const goal = run(f, 1.6).find((h) => h.kind === "goal");
+  assert.ok(goal && goal.kind === "goal" && goal.seat === 2 && goal.ball.owner === 0);
+});
+
+test("штовхнути стіл: кулька відлітає від лузи; удруге до перезарядки — TILT", () => {
+  const { t, g, f } = open(3);
+  const [a] = g.seats;
+  const b = put(f, 0, 0, -80, 0, 50);
+  g.onAction(a, { t: "nudge" });
+  assert.ok(b.vx * f.side(0).d[0] + b.vy * f.side(0).d[1] < -400);
+  g.onAction(a, { t: "nudge" });
+  t.advance(50);
+  assert.ok(f.stuck[0]);
+  assert.ok(t.priv[a].tiltUntil > t.ctx.now());
+  t.advance(PB_NUDGE.tilt + 100);
+  assert.ok(!f.stuck[0]);
+  g.dispose();
+});
+
+test("телефон не на зв'язку: луза зачинена; повернувся — відчиняється", () => {
+  const { t, g, f } = open(3);
+  const [a] = g.seats;
+  const p = t.players.find((q) => q.id === a)!;
+  p.connected = false;
+  g.onConnectionChange(a);
+  t.advance(50);
+  assert.ok(f.shut[0]);
+  assert.equal(t.pub.closed[0], true);
+  p.connected = true;
+  g.onConnectionChange(a);
+  t.advance(50);
+  assert.ok(!f.shut[0]);
+  g.dispose();
+});
+
+test("альбатрос тримає кульку й відпускає", () => {
+  const { t, g, f } = open(3);
+  put(f, 0, 0, -250);
+  const plan = g.albatross();
+  assert.ok(plan && plan.kind === "grab" && plan.at![0] > 0 && plan.at![0] < 1);
+  const b = f.balls[0];
+  const at = [b.x, b.y];
+  t.advance(1500);
+  assert.deepEqual([b.x, b.y], at);
+  t.advance(1500);
+  assert.ok(!f.balls.includes(b) || b.x !== at[0]);
+  g.dispose();
+});
+
+test("режими з лобі: кількість раундів, правила й бали; боти дограють до фіналу", () => {
+  const info = GAMES.find((x) => x.id === "pinball")!;
+  assert.equal(info.maxPlayers, 8);
+  for (const { id } of info.modes!) {
+    const mode = id as keyof typeof PB_ROUNDS;
+    const n = mode === "mix" ? 8 : 3;
+    const t = fakeContext<PbPublic, PbPrivate>(Array.from({ length: n }, (_, i) => `Бот${i}`));
+    t.players.forEach((p) => (p.bot = true));
+    t.ctx.mode = mode;
+    const g = new PinballGame(t.ctx);
+    g.start();
+    const rules: string[] = [];
+    for (let i = 0; i < 3000 && t.pub.phase !== "final"; i++) {
+      t.advance(250);
+      if (t.pub.phase === "roundEnd" && rules.length < t.pub.round!.number) {
+        rules.push(t.pub.round!.rule);
+        const rows = t.pub.result!.rows;
+        assert.equal(rows.length, n);
+        if (mode !== "coop") assert.equal(rows[0].points, PB_PLACE[0] * (t.pub.round!.final ? 2 : 1));
+      }
+    }
+    assert.equal(t.pub.phase, "final", mode);
+    if (mode !== "coop") assert.equal(rules.length, PB_ROUNDS[mode]);
+    if (mode === "mix") assert.equal(new Set(rules).size, PB_ROUNDS.mix, "правила не повторюються");
+    if (mode === "battle") assert.ok(rules.every((r) => ["goals", "bomb", "siege"].includes(r)));
+    if (mode === "coop") assert.equal(new Set(Object.values(t.scores)).size, 1, "рахунок спільний");
+    assert.ok(t.pub.awards.length > 0);
+    g.dispose();
+  }
+  assert.equal(Object.keys(PB_RULES).length, 6);
+  assert.ok(PB_TIMING.play > 30_000);
 });

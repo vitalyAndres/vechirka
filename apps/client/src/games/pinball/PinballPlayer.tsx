@@ -3,14 +3,18 @@ import { motion } from "framer-motion";
 import type { Room } from "@colyseus/sdk";
 import {
   GameMsg,
+  PB_BOSSES,
   PB_COLORS,
-  PB_COOP_BALLS,
-  PB_GHOST,
-  PB_LIVES,
-  PB_MISSIONS, PB_MODES,
+  PB_COLOR_NAMES,
+  PB_ITEMS,
   PB_NUDGE,
-  PB_POWERS,
-  type PbMode,
+  PB_RULES,
+  PINBALL,
+  pbButtons,
+  pbTable,
+  pbWhere,
+  pbWorld,
+  type PbItem,
   type PbPrivate,
   type PbPublic,
 } from "@vechirka/shared";
@@ -21,144 +25,127 @@ import { FinalPlayer } from "../Final";
 import { Watch } from "../common";
 import type { PlayerGameProps } from "../types";
 
-const SECTOR_NAMES = ["червоний", "синій", "зелений", "жовтий"];
-const POSITION = (i: number, n: number) => (n === 2 ? ["лівий", "правий"][i] : `${i + 1}-й зліва`);
-
 export function PinballPlayer({ room, state, players, me, priv }: PlayerGameProps<PbPrivate>) {
   const g = useGamePublic<PbPublic>(state);
-  if (!g) return null;
+  useWakeLock();
+  if (!g?.round) return null;
   if (g.phase === "final") return <FinalPlayer players={players} me={me} room={room} awards={g.awards} />;
-  if (!priv) return <Watch room={room} emoji="👀" title="Дивись на екран" text="Поле на чотирьох максимум — наступна гра твоя!" />;
-  const color = PB_COLORS[priv.sector];
-  const where = `Твій сектор — ${SECTOR_NAMES[priv.sector]}, ${POSITION(priv.sector, g.sectors.length)}`;
-
-  if (g.phase === "intro" || g.phase === "vote") return <VoteScreen room={room} g={g} priv={priv} where={where} color={color} />;
-
-  if (g.phase === "over") {
-    const won = g.result?.winner === me.id;
-    return (
-      <Watch
-        room={room}
-        emoji={g.mode === "coop" ? "🤝" : won ? "🏆" : "🕹️"}
-        title={g.mode === "coop" ? `Команда: ${g.team.toLocaleString("uk")}` : won ? "Перемога!" : "Гру завершено"}
-        text={g.mode === "versus" ? `Твої очки: ${(g.points[me.id] ?? 0).toLocaleString("uk")}` : "Кожен отримує командні бали"}
-      />
-    );
-  }
-
-  if (priv.out) return <Watch room={room} emoji={PB_GHOST.emoji} title="Життя скінчились" text={`Тепер у твоєму секторі грає ${PB_GHOST.name}: кульки не застрягнуть, але й очок нікому не дасть. Вболівай і дивись на екран!`} />;
-
-  return <Flippers room={room} g={g} priv={priv} where={where} color={color} meId={me.id} />;
+  if (!priv || priv.seat < 0) return <Watch room={room} emoji="👀" title="Дивись на екран" text="За столом вісім місць, і всі зайняті. Наступна гра — твоя!" />;
+  if (g.phase === "intro" || g.phase === "roundIntro") return <Place g={g} priv={priv} />;
+  if (g.phase === "roundEnd") return <Result room={room} g={g} meId={me.id} />;
+  return <Pult room={room} g={g} priv={priv} meId={me.id} />;
 }
 
-function VoteScreen({ room, g, priv, where, color }: { room: Room; g: PbPublic; priv: PbPrivate; where: string; color: string }) {
-  const vote = (m: PbMode) => {
-    buzz(15);
-    room.send(GameMsg.Action, { t: "vote", mode: m });
-  };
+/** Де моя луза: малюнок столу, кольорове — моє */
+function MiniTable({ n, seat, size }: { n: number; seat: number; size: string }) {
+  const t = pbTable(n);
+  const poly = t.sides.map((s) => s.b.join(",")).join(" ");
   return (
-    <div className="flex flex-1 flex-col gap-4">
-      <div className="sticker-sm flex items-center gap-3 bg-night-2 px-3 py-2">
-        <span className="h-6 w-6 shrink-0 rounded-full border-[3px] border-ink" style={{ background: color }} />
-        <span className="font-bold">{where}</span>
+    <svg viewBox={`60 20 ${PINBALL.w - 120} ${PINBALL.h - 40}`} className={size} role="img" aria-label={`Твоє місце ${pbWhere(t.sides[t.seats[seat]])}`}>
+      <polygon points={poly} fill="var(--color-night-3)" stroke="var(--color-ink)" strokeWidth={26} strokeLinejoin="round" />
+      {t.seats.map((k, i) => {
+        const s = t.sides[k];
+        const mine = i === seat;
+        return <polygon key={i} points={[s.a, s.b, mine ? t.c : pbWorld(s, 0, -s.depth * 0.18)].map((p) => p.join(",")).join(" ")} fill={PB_COLORS[i]} opacity={mine ? 1 : 0.4} />;
+      })}
+      <circle cx={t.c[0]} cy={t.c[1]} r={26} fill="var(--color-cream)" stroke="var(--color-ink)" strokeWidth={10} />
+    </svg>
+  );
+}
+
+function Place({ g, priv }: { g: PbPublic; priv: PbPrivate }) {
+  const t = pbTable(g.seats.length);
+  const s = t.sides[t.seats[priv.seat]];
+  const r = g.round!;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 text-center" data-testid="pb-place" data-seat={priv.seat}>
+      <MiniTable n={g.seats.length} seat={priv.seat} size="w-full max-w-[320px]" />
+      <div>
+        <div className="font-display text-3xl leading-tight font-black">Твоя луза {pbWhere(s)}</div>
+        <div className="text-lg font-bold text-cream/75">Колір — {PB_COLOR_NAMES[priv.seat]}</div>
       </div>
-      <div className="font-display text-outline text-center text-3xl font-black">Як граємо?</div>
-      <div className="flex flex-col gap-3">
-        {(Object.keys(PB_MODES) as PbMode[]).map((m) => (
-          <button
-            key={m}
-            onClick={() => vote(m)}
-            className={`sticker flex items-center gap-3 px-4 py-4 text-left transition ${priv.vote === m ? "bg-sun text-ink" : "bg-night-2"}`}
-          >
-            <span className="text-5xl">{PB_MODES[m].emoji}</span>
-            <span>
-              <span className="font-display block text-2xl font-black">
-                {PB_MODES[m].title} {priv.vote === m && "✔"}
-              </span>
-              <span className="text-sm font-bold opacity-80">{PB_MODES[m].text}</span>
-            </span>
-          </button>
-        ))}
-      </div>
-      {g.phase === "intro" && <p className="text-center text-sm font-bold text-cream/60">Голосування вже відкрите — можна обрати заздалегідь.</p>}
+      {g.phase === "roundIntro" ? (
+        <div className="sticker w-full max-w-sm bg-sun px-4 py-3 text-ink">
+          <div className="font-display text-2xl leading-tight font-black">
+            {PB_RULES[r.rule].emoji} {r.rule === "boss" ? PB_BOSSES[r.boss].name : PB_RULES[r.rule].title}
+          </div>
+          <div className="text-base leading-snug font-bold">{PB_RULES[r.rule].text}</div>
+        </div>
+      ) : (
+        <p className="max-w-sm text-lg font-bold text-cream/80">Дві великі кнопки — два фліпери. Стрілки на кнопках такі самі, як на столі.</p>
+      )}
     </div>
   );
 }
 
-function Flippers({ room, g, priv, where, color, meId }: { room: Room; g: PbPublic; priv: PbPrivate; where: string; color: string; meId: string }) {
-  useWakeLock();
-  // Вібрація: кулька пропала в моєму секторі
-  const last = g.notes[g.notes.length - 1];
-  const seen = useRef(last?.id ?? 0);
-  useEffect(() => {
-    if (!last || last.id <= seen.current) return;
-    seen.current = last.id;
-    if (last.kind === "drain" && last.who === meId) buzz([200, 80, 200]);
-    if (last.kind === "multiball" || last.kind === "bank" || last.kind === "wall" || last.kind === "missionDone" || last.kind === "frenzy") buzz([30, 40, 30]);
-    if (last.kind === "power") buzz(last.who === meId ? [40, 30, 40, 30, 80] : 30);
-    if (last.kind === "tilt" && last.who === meId) buzz([300, 100, 300]);
-  }, [last, meId]);
-  const now = useServerNow(g);
-  const mine = (g.effects ?? []).filter((e) => e.until > now && (e.sector === null || e.sector === priv.sector) && e.kind !== "swap");
-  const swapped = (g.effects ?? []).some((e) => e.kind === "swap" && e.until > now && e.sector !== null && e.sector !== priv.sector);
-  const tilt = priv.tiltUntil > now;
+function Result({ room, g, meId }: { room: Room; g: PbPublic; meId: string }) {
+  const row = g.result?.rows.find((r) => r.id === meId);
+  if (!row) return null;
+  if (g.mode === "coop")
+    return <Watch room={room} emoji={g.result!.won ? "🎉" : "💔"} title={g.result!.won ? "Боса здолано!" : "Бос сильніший"} text={row.points ? `Кожному +${row.points}` : "Цього разу без балів"} />;
+  return <Watch room={room} emoji={row.place === 1 ? "🏆" : row.place <= 3 ? "👏" : "🕹️"} title={row.place === 1 ? "Раунд твій!" : `${row.place}-е місце`} text={`+${row.points} балів`} />;
+}
 
+function Pult({ room, g, priv, meId }: { room: Room; g: PbPublic; priv: PbPrivate; meId: string }) {
+  const now = useServerNow(g);
+  const t = pbTable(g.seats.length);
+  const { axis, first } = pbButtons(t.sides[t.seats[priv.seat]]);
+  const second = first === "l" ? "r" : "l";
+  const color = PB_COLORS[priv.seat];
+  // Вібрація: удар, пропущена, забита
+  const seen = useRef(priv);
+  useEffect(() => {
+    const p = seen.current;
+    seen.current = priv;
+    if (priv.missed > p.missed) buzz([180, 60, 180]);
+    else if (priv.scored > p.scored) buzz([30, 40, 30, 40, 90]);
+    else if (priv.item && priv.item !== p.item) buzz([40, 30, 40]);
+    else if (priv.touches > p.touches) buzz(22);
+  }, [priv]);
+  const on = (k: "freeze" | "swap" | "sniper") => (priv.effects[k] ?? 0) > now;
+  const tilt = priv.tiltUntil > now;
+  const score = g.scores[meId] ?? 0;
+  const place = 1 + Object.values(g.scores).filter((s) => s > score).length;
+  const status = tilt
+    ? "TILT! Фліпери заблоковано"
+    : on("freeze")
+      ? "🧊 Фліпери замерзли!"
+      : on("swap")
+        ? "🙃 Кнопки навпаки!"
+        : on("sniper")
+          ? "🎯 Удар полетить точно в ціль"
+          : "";
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 select-none">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 select-none" data-testid="pb-pult" data-seat={priv.seat}>
       <div className="flex items-center gap-3">
-        <span className="h-6 w-6 shrink-0 rounded-full border-[3px] border-ink" style={{ background: color }} />
-        <span className="flex-1 text-sm font-bold text-cream/80">{where}</span>
-        {g.mode === "versus" ? (
-          <span className="text-lg">
-            {"❤️".repeat(priv.lives)}
-            {"🖤".repeat(Math.max(0, PB_LIVES - priv.lives))}
-          </span>
-        ) : (
-          <span className="font-display text-lg font-black">
-            ×{g.mult} · {"⚪".repeat(Math.max(0, g.balls))}
-            {"·".repeat(Math.max(0, PB_COOP_BALLS - g.balls))}
-          </span>
-        )}
-      </div>
-      {g.mode === "versus" ? (
-        <div className="text-center font-display text-2xl font-black text-sun">{(g.points[meId] ?? 0).toLocaleString("uk")} очок</div>
-      ) : (
-        <div className="text-center font-display text-2xl font-black text-sun">Команда: {g.team.toLocaleString("uk")}</div>
-      )}
-      {g.mission && g.live && (
-        <div className="sticker-sm bg-grape px-3 py-1.5 text-center font-black text-cream" data-testid="pb-mission">
-          🎯 {PB_MISSIONS[g.mission.kind].title}: {g.mission.progress[g.mode === "coop" ? "team" : meId] ?? 0}/{g.mission.goal} · {Math.max(0, Math.ceil((g.mission.until - now) / 1000))} с
+        <MiniTable n={g.seats.length} seat={priv.seat} size="w-20 shrink-0" />
+        <div className="min-w-0 flex-1 leading-tight">
+          <div className="truncate font-display text-xl font-black">{g.round!.rule === "boss" ? PB_BOSSES[g.round!.boss].name : PB_RULES[g.round!.rule].title}</div>
+          <div className="text-sm font-bold text-cream/70">{g.hearts ? `Спільних сердець: ${g.hearts.left}` : `${place}-е місце`}</div>
         </div>
-      )}
-      {!g.live && <div className="sticker bg-cream px-4 py-2 text-center font-display text-xl font-black text-ink">Приготуйся… кулька вже летить!</div>}
-      {mine.length > 0 && (
-        <div className="flex flex-wrap justify-center gap-2">
-          {mine.map((e) => (
-            <span key={`${e.kind}-${e.sector}`} className="sticker-sm bg-mint px-2 py-1 text-sm font-black text-ink">
-              {PB_POWERS[e.kind].emoji} {PB_POWERS[e.kind].title} {Math.ceil((e.until - now) / 1000)}с
-            </span>
-          ))}
+        <div className="font-display text-4xl font-black tabular-nums" data-testid="pb-score">
+          {String(score).replace("-", "−").replace(".", ",")}
+          {g.round!.rule === "paint" && <span className="text-2xl">%</span>}
         </div>
-      )}
-      {swapped && (
-        <motion.div animate={{ rotate: [-2, 2, -2] }} transition={{ repeat: Infinity, duration: 0.4 }} className="sticker bg-grape px-4 py-2 text-center font-display text-xl font-black text-white">
-          🙃 Кнопки переплутані! Ліва керує правим
-        </motion.div>
-      )}
-      {tilt && <div className="sticker bg-buoy px-4 py-2 text-center font-display text-2xl font-black text-white">⚠️ TILT! Фліпери заблоковано</div>}
-      <div className="grid min-h-0 flex-1 grid-cols-2 gap-3">
-        <FlipButton room={room} side="l" color={color} />
-        <FlipButton room={room} side="r" color={color} />
       </div>
-      <NudgeButton room={room} priv={priv} now={now} disabled={!g.live || tilt} />
-      <p className="text-center text-xs font-bold text-cream/50">Тримай кнопку — фліпер лишається піднятим</p>
+      <div className="grid grid-cols-2 gap-3">
+        <ItemButton room={room} priv={priv} />
+        <NudgeButton room={room} priv={priv} now={now} disabled={tilt} />
+      </div>
+      <div className={`grid h-9 place-items-center rounded-lg text-center font-display text-lg font-black ${status ? (on("sniper") && !tilt ? "bg-sun text-ink" : "bg-buoy text-white") : "text-cream/50"}`}>
+        {status || <span className="text-sm font-bold">Бий, коли кулька на фліпері</span>}
+      </div>
+      <div className={`grid min-h-0 flex-1 gap-3 ${axis === "x" ? "grid-cols-2" : "grid-rows-2"}`}>
+        <FlipButton room={room} side={first} at={axis === "x" ? "left" : "up"} color={color} dead={tilt || on("freeze")} />
+        <FlipButton room={room} side={second} at={axis === "x" ? "right" : "down"} color={color} dead={tilt || on("freeze")} />
+      </div>
     </div>
   );
 }
 
 function useServerNow(g: PbPublic) {
   const [, tick] = useState(0);
-  const offset = useRef(0);
+  const offset = useRef(g.serverNow - Date.now());
   useEffect(() => {
     offset.current = g.serverNow - Date.now();
   }, [g.serverNow]);
@@ -169,28 +156,65 @@ function useServerNow(g: PbPublic) {
   return Date.now() + offset.current;
 }
 
-/** Трусонути стіл: підкидає кульки у своєму секторі. Натиснув до кінця перезарядки — TILT */
-function NudgeButton({ room, priv, now, disabled }: { room: Room; priv: PbPrivate; now: number; disabled: boolean }) {
-  const wait = Math.max(0, priv.nudgeAt - now);
-  const ready = wait === 0;
-  const fill = ready ? 1 : 1 - wait / PB_NUDGE.cooldown;
+/** Що станеться, коли натиснеш: двома-трьома словами */
+const SHORT: Record<PbItem, string> = {
+  shield: "зачинити лузу",
+  triple: "три кульки замість однієї",
+  fire: "твої кульки ×2",
+  freeze: "заморозити лідера",
+  swap: "усім кнопки навпаки",
+  sniper: "удар точно в ціль",
+  big: "майже без щілини",
+  blast: "здути кульки геть",
+};
+
+function ItemButton({ room, priv }: { room: Room; priv: PbPrivate }) {
+  const item = priv.item ? PB_ITEMS[priv.item] : null;
   return (
     <button
-      data-testid="nudge"
-      disabled={disabled}
-      onClick={() => {
-        buzz(ready ? [60, 30, 60] : 20);
-        room.send(GameMsg.Action, { t: "nudge" });
+      data-testid="pb-item"
+      disabled={!item}
+      onPointerDown={() => {
+        if (!item) return;
+        buzz([20, 30, 60]);
+        room.send(GameMsg.Action, { t: "use" });
       }}
-      className={`sticker relative overflow-hidden px-4 py-3 font-display text-2xl font-black transition ${ready ? "bg-sun text-ink" : "bg-night-2 text-cream/70"} disabled:opacity-40`}
+      className={`sticker flex h-[80px] touch-none items-center gap-2 px-2.5 text-left ${item ? "bg-sun text-ink" : "bg-night-2 text-cream/50"}`}
     >
-      {!ready && <span className="absolute inset-y-0 left-0 bg-sun/25" style={{ width: `${Math.max(0, Math.min(1, fill)) * 100}%` }} />}
-      <span className="relative">{ready ? "🫨 Трусонути стіл!" : <span className="text-lg">⏳ Трусонути через {Math.ceil(wait / 1000)} с</span>}</span>
+      <span className="text-3xl">{item?.emoji ?? "🎁"}</span>
+      <span className="min-w-0 leading-tight">
+        <span className="block text-sm leading-tight font-black">{item ? item.title : "Фішки нема"}</span>
+        <span className="block text-[11px] leading-tight font-bold">{item ? SHORT[priv.item!] : "зачепи кулькою"}</span>
+      </span>
     </button>
   );
 }
 
-function FlipButton({ room, side, color }: { room: Room; side: "l" | "r"; color: string }) {
+/** Штовхнути стіл: відкидає кульки від своєї лузи. До кінця перезарядки — TILT */
+function NudgeButton({ room, priv, now, disabled }: { room: Room; priv: PbPrivate; now: number; disabled: boolean }) {
+  const wait = Math.max(0, priv.nudgeAt - now);
+  const ready = wait === 0;
+  return (
+    <button
+      data-testid="nudge"
+      disabled={disabled}
+      onPointerDown={() => {
+        if (disabled) return;
+        buzz(ready ? [60, 30, 60] : 20);
+        room.send(GameMsg.Action, { t: "nudge" });
+      }}
+      className={`sticker relative h-[80px] touch-none overflow-hidden px-3 font-display font-black ${ready ? "bg-cream text-ink" : "bg-night-2 text-cream/70"} disabled:opacity-40`}
+    >
+      {!ready && <span className="absolute inset-y-0 left-0 bg-cream/20" style={{ width: `${Math.max(0, 1 - wait / PB_NUDGE.cooldown) * 100}%` }} />}
+      <span className="relative text-lg leading-tight">{ready ? "Штовхнути стіл" : `Зачекай ${Math.ceil(wait / 1000)} с`}</span>
+    </button>
+  );
+}
+
+const TURN = { left: 180, right: 0, up: -90, down: 90 };
+const NAME = { left: "Лівий фліпер", right: "Правий фліпер", up: "Верхній фліпер", down: "Нижній фліпер" };
+
+function FlipButton({ room, side, at, color, dead }: { room: Room; side: "l" | "r"; at: keyof typeof TURN; color: string; dead: boolean }) {
   const [down, setDown] = useState(false);
   const pointers = useRef(new Set<number>());
   const send = (on: boolean) => room.send(GameMsg.Action, { t: "flip", side, on });
@@ -198,33 +222,33 @@ function FlipButton({ room, side, color }: { room: Room; side: "l" | "r"; color:
   const press = (e: PointerEvent<HTMLButtonElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     pointers.current.add(e.pointerId);
-    if (!down) {
-      setDown(true);
-      send(true);
-      buzz(10);
-    }
+    if (down) return;
+    setDown(true);
+    send(true);
+    buzz(8);
   };
   const release = (e: PointerEvent<HTMLButtonElement>) => {
     pointers.current.delete(e.pointerId);
-    if (pointers.current.size === 0) {
-      setDown(false);
-      send(false);
-    }
+    if (pointers.current.size) return;
+    setDown(false);
+    send(false);
   };
   return (
     <motion.button
       data-testid={`flip-${side}`}
+      aria-label={NAME[at]}
       onPointerDown={press}
       onPointerUp={release}
       onPointerCancel={release}
       onContextMenu={(e) => e.preventDefault()}
-      animate={{ scale: down ? 0.96 : 1, y: down ? 4 : 0 }}
-      transition={{ duration: 0.05 }}
-      className="sticker flex touch-none flex-col items-center justify-center gap-2 font-display text-3xl font-black text-ink"
-      style={{ background: down ? "#fff8ec" : color }}
+      animate={{ y: down ? 5 : 0 }}
+      transition={{ duration: 0.04 }}
+      className={`sticker grid min-h-0 touch-none place-items-center ${dead ? "opacity-50 grayscale" : ""}`}
+      style={{ background: down ? "#fff" : color }}
     >
-      <span className="text-6xl">{side === "l" ? "◀" : "▶"}</span>
-      {side === "l" ? "Лівий" : "Правий"}
+      <svg viewBox="-50 -50 100 100" className="h-24 max-h-[70%] w-24" aria-hidden>
+        <path d="M34 0L-22 -34V34Z" transform={`rotate(${TURN[at]})`} fill={down ? color : "#fff"} stroke="#15121c" strokeWidth={7} strokeLinejoin="round" />
+      </svg>
     </motion.button>
   );
 }
