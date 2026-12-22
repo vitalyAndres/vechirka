@@ -9,7 +9,7 @@ function setup(phase = "intro", people = ["a", "b", "c"]) {
   mock.timers.reset();
   mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1000 });
   const clock = new GameClock();
-  const log = { view: null as ExplainView | null, phase };
+  const log: { view: ExplainView | null; phase: string } = { view: null, phase };
   const explain: Explain = new Explain({
     clock,
     people: () => people,
@@ -67,7 +67,7 @@ test("ведучий говорить довше за таймер — чека�
 
 test("перед раундом чекаємо лише пояснення, кнопка — тільки коли гра справді стоїть", () => {
   const { log, tick, explain } = setup("roundIntro");
-  assert.equal(log.view, null);
+  assert.ok(!log.view);
   explain.setVoice(2);
   tick(12_000);
   assert.equal(log.view?.held, true);
