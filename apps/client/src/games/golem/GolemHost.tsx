@@ -14,7 +14,7 @@ import { Chip, DoneRow, FitColumn } from "../common";
 import { golemLine } from "../narration";
 import type { HostGameProps } from "../types";
 import { Puppet, dance, type Direct } from "./Puppet";
-import type { PartShift, Sprite } from "./puppet";
+import type { PartShift, Sprite } from "./sprites";
 
 export function GolemHost({ room, state, players }: HostGameProps) {
   const g = useGamePublic<GolemPublic>(state);

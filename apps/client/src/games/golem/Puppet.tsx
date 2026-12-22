@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { GolemBeast } from "@vechirka/shared";
-import { FINE, MOVES, SMALL, drawBeast, sprite, stand, type Pose, type Sprite } from "./puppet";
+import { FINE, MOVES, SMALL, drawBeast, sprite, stand, type Pose, type Sprite } from "./sprites";
 import { useSheets } from "./sheets";
 
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
