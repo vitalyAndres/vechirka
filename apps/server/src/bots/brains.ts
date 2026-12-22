@@ -6,6 +6,8 @@ import {
   AD_MUSIC,
   AD_VOICES,
   ALIAS_MODE_ORDER,
+  CUS,
+  CUS_DOG_TREAT,
   EMOJI_PALETTE,
   GOLF,
   GOLF_COURSES,
@@ -18,6 +20,7 @@ import {
   TEL_H,
   TEL_W,
   WHEEL_ALPHABET,
+  cusBanned,
   duelRule,
   nightDistances,
   nightFree,
@@ -186,6 +189,89 @@ export function hallBrain(v: BotView): unknown {
 }
 
 /** «Пиріг із сюрпризом»: їдок зважує ризик і вирішує, грати карту чи кусати */
+/** «Контрабанда»: пакує валізу зі своєю мірою нахабства, торгується й стукає */
+function customsTraveller(v: BotView): unknown {
+  const { pub, priv } = v;
+  const laws = pub.laws;
+  const bad = (i: string) => cusBanned(i, laws);
+  if (pub.phase === "pack" && !priv.packed && ready(v, 0.12, 0.45)) {
+    const hot: string[] = priv.hand.filter(bad);
+    const cold: string[] = priv.hand.filter((i: string) => !bad(i));
+    const nerve = v.rnd();
+    const count = nerve < 0.35 ? 0 : nerve < 0.55 ? 1 : nerve < 0.85 ? 2 : 3;
+    const items = [...hot.slice(0, count), ...cold].slice(0, CUS.cap);
+    // Ковбаса заспокоює пса: з нахабною валізою вона не зайва
+    if (count && count < 3 && cold.includes(CUS_DOG_TREAT) && !items.includes(CUS_DOG_TREAT)) items[CUS.cap - 1] = CUS_DOG_TREAT;
+    const left = hot.filter((i) => !items.includes(i));
+    const secret = priv.hasBottom && left.length && v.rnd() < 0.3 ? left[0] : null;
+    return { type: "pack", items, secret, note: pick(v, priv.excuses as string[]) ?? "", done: true };
+  }
+  if (pub.phase !== "desk") return null;
+  const mine = pub.cases.find((c: any) => c.owner === v.me);
+  if (priv.replies.length && ready(v, 0, 0.05) && once(v, `reply-${pub.round}`)) {
+    v.mem.wait = 1500;
+    return { type: "reply", index: Math.floor(v.rnd() * priv.replies.length) };
+  }
+  if (mine && !mine.stamp && ready(v, 0.05, 0.4) && once(v, `bribe-${pub.round}`)) {
+    const guilty = [...priv.items, priv.secret].some((i) => i && bad(i));
+    if (v.rnd() < (guilty ? 0.65 : 0.4) && priv.bribeMax > 0) {
+      const sums = CUS.envelopes.filter((e) => e <= Math.min(priv.bribeMax, guilty ? 200 : 150));
+      return { type: "bribe", amount: pick(v, sums) ?? 0, marked: priv.hasMarker && v.rnd() < (guilty ? 0.2 : 0.7) };
+    }
+  }
+  if (!priv.snitchedOn && ready(v, 0.05, 0.4) && once(v, `snitch-${pub.round}`) && v.rnd() < 0.45) {
+    const t = pick(v, pub.cases.filter((c: any) => c.owner !== v.me && !c.stamp && !c.dog)) as any;
+    if (t) return { type: "snitch", target: t.owner };
+  }
+  return null;
+}
+
+/** Митник бачить те саме, що й на ТВ: у розмитих силуетах впізнає лише дещо, решту — нюхом */
+function customsOfficer(v: BotView): unknown {
+  const { pub, priv } = v;
+  if (pub.phase === "law") return ready(v, 0.2, 0.45) ? { type: "law", id: pick(v, priv.lawChoice as string[]) } : null;
+  if (pub.phase === "pack") {
+    v.mem.wait = 3000 + v.rnd() * 5000;
+    return { type: "stare", target: pick(v, pub.line as string[]) };
+  }
+  if (pub.phase !== "desk") return null;
+  const open = pub.cases.filter((c: any) => !c.stamp);
+  if (!open.length) return null;
+  if (v.mem.shift !== pub.round) {
+    v.mem.shift = pub.round;
+    v.mem.gut = Object.fromEntries(pub.cases.map((c: any) => [c.owner, v.rnd() * 0.6]));
+    v.mem.eye = Object.fromEntries(pub.cases.map((c: any) => [c.owner, c.scan.map(() => v.rnd() < 0.2)]));
+  }
+  const doubt = (c: any) =>
+    v.mem.gut[c.owner] +
+    c.scan.reduce((a: number, i: string, k: number) => a + ((c.clear || v.mem.eye[c.owner][k]) && cusBanned(i, pub.laws) ? 0.3 : 0), 0) +
+    c.snitches.length * 0.12 +
+    (c.bribe ? 0.08 : 0) +
+    (c.dog === "bark" ? 0.6 : c.dog === "yawn" ? -0.5 : 0);
+  const silent = open.filter((c: any) => !c.ask);
+  if (silent.length && ready(v, 0.02, 0.08) && once(v, `ask-${pub.round}-${silent[0].owner}`)) {
+    v.mem.wait = 3500;
+    return { type: "ask", target: silent[0].owner, index: Math.floor(v.rnd() * 3) };
+  }
+  // Далі думаємо: торги мають розігратися
+  const t = pub.timer;
+  if (t.endsAt - v.now > t.duration * 0.6) return null;
+  const by = [...open].sort((a: any, b: any) => doubt(b) - doubt(a));
+  if (pub.toolsLeft.length) {
+    const fresh = by.filter((c: any) => !c.dog && !c.clear);
+    if (fresh.length) {
+      v.mem.wait = 2500;
+      return { type: "tool", tool: pick(v, pub.toolsLeft as string[]), target: fresh[0].owner };
+    }
+  }
+  v.mem.wait = 1800 + v.rnd() * 1800;
+  const c = by[0];
+  const d = doubt(c);
+  if (c.bribe >= 100 && d < 0.75 && v.rnd() < 0.6) return { type: "stamp", target: c.owner, stamp: "envelope" };
+  if (d > 0.42 && pub.searchesLeft > 0) return { type: "stamp", target: c.owner, stamp: "search" };
+  return { type: "stamp", target: c.owner, stamp: c.bribe && v.rnd() < 0.5 ? "envelope" : "pass" };
+}
+
 function pieEater(v: BotView): unknown {
   const { pub, priv } = v;
   const can = (c: string) => (priv.playable as string[]).includes(c);
@@ -307,6 +393,11 @@ export const BRAINS: Record<string, Brain> = {
     }
     if (pub.phase === "ask" && priv.role === "guesser" && ready(v, 0.06, 0.22)) return whoGuesser(v);
     return null;
+  },
+
+  customs(v) {
+    if (!v.priv) return null;
+    return v.priv.role === "officer" ? customsOfficer(v) : v.priv.role === "traveller" ? customsTraveller(v) : null;
   },
 
   pie(v) {

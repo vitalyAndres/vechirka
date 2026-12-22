@@ -25,6 +25,9 @@ importers:
       '@fontsource-variable/nunito':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource-variable/oswald':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource-variable/pixelify-sans':
         specifier: ^5.3.1
         version: 5.3.1
@@ -35,6 +38,9 @@ importers:
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource-variable/unbounded':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/pt-mono':
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource/russo-one':
@@ -490,6 +496,9 @@ packages:
   '@fontsource-variable/nunito@5.3.1':
     resolution: {integrity: sha512-u19JtI1Qw2Hn0875WF1a3ggiLj+hy5pgS+/JDuYOh/YpzK9cOa4M+DyIWXveA23BMaPKXzacelgz7RSswOXjPQ==}
 
+  '@fontsource-variable/oswald@5.3.1':
+    resolution: {integrity: sha512-UDeUPQDpMDP9V1PKDAcbP7YOtdy/9Uu3Zardqx9ZOXsqEnlM2zPO0eMyN9M/OTJEGb8M4vkNGyWA63SigYvHhA==}
+
   '@fontsource-variable/pixelify-sans@5.3.1':
     resolution: {integrity: sha512-sg5jnOgspD2IsMOf0U/NTCEcBPK9SYywJNqmiZj03mn1UNdsm5m4vZZ8Mhd4RbpQYXFIB4Z/ELSs4Rdk1aju6A==}
 
@@ -501,6 +510,9 @@ packages:
 
   '@fontsource-variable/unbounded@5.3.1':
     resolution: {integrity: sha512-05+bMKGnxFdMNZwlXijz5sETGkd5/pWTGkNPS9FVLzzFmFA/88J8wMBt+vQTT7Ta6dcnXwm7m0h1cWeSVN0/Pw==}
+
+  '@fontsource/pt-mono@5.3.1':
+    resolution: {integrity: sha512-z1NCY/2NsJGYKCge6xEdtez3GZOhQbxc+ermvVfvGCDkXsUw+c3tpMG1u49cl3FYLaQYhui+ffkhV2mVP+L4Fg==}
 
   '@fontsource/russo-one@5.3.1':
     resolution: {integrity: sha512-+KMKhGlKfnsNmiFoF8gldTDI4PznXH96uWWFwBQ3NeCQNefTkGzKd9OB9Q+Cy23fNaTx5qCJh0UkVv1cV32BIw==}
@@ -1762,6 +1774,8 @@ snapshots:
 
   '@fontsource-variable/nunito@5.3.1': {}
 
+  '@fontsource-variable/oswald@5.3.1': {}
+
   '@fontsource-variable/pixelify-sans@5.3.1': {}
 
   '@fontsource-variable/playfair-display@5.3.1': {}
@@ -1769,6 +1783,8 @@ snapshots:
   '@fontsource-variable/rubik@5.3.1': {}
 
   '@fontsource-variable/unbounded@5.3.1': {}
+
+  '@fontsource/pt-mono@5.3.1': {}
 
   '@fontsource/russo-one@5.3.1': {}
 

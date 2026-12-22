@@ -17,6 +17,7 @@ import { seaGame } from "./sea/SeaGame.ts";
 import { powerpointerGame } from "./powerpointer/PowerpointerGame.ts";
 import { telephoneGame } from "./telephone/TelephoneGame.ts";
 import { tanksGame } from "./tanks/TanksGame.ts";
+import { customsGame } from "./customs/CustomsGame.ts";
 import { iceGame } from "./ice/IceGame.ts";
 import { pinballGame } from "./pinball/PinballGame.ts";
 import { hooksGame } from "./hooks/HooksGame.ts";
@@ -46,6 +47,7 @@ export const GAME_DEFINITIONS: Record<string, GameDefinition> = {
   [telephoneGame.info.id]: telephoneGame,
   [tanksGame.info.id]: tanksGame,
   [iceGame.info.id]: iceGame,
+  [customsGame.info.id]: customsGame,
   [pinballGame.info.id]: pinballGame,
   [hooksGame.info.id]: hooksGame,
   [wheelGame.info.id]: wheelGame,

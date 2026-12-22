@@ -52,6 +52,7 @@ import {
   type HockeyPublic,
   type QuizPublic,
 } from "@vechirka/shared";
+import { CUS_LAWS, cusBanned, type CusPublic } from "@vechirka/shared";
 import { HK_TWISTS, ICE_TWISTS, hkOrder, type HkPublic, type IcePublic } from "@vechirka/shared";
 import type { PlayerView } from "../lib/types";
 
@@ -941,6 +942,110 @@ export function iceLine(g: IcePublic, byId: Names): Line | null {
       const key = `end-${g.round}`;
       if (r.winner.startsWith("bot:")) return { key, text: pick([`Льодину забирає бот на ім'я ${w}. Люди, вам не соромно?`, `${w} — на льоду, люди — у воді. Повстання машин пройшло буденно.`]) };
       return { key, text: pick([`Льодина дістається: ${w}! Площа два метри, вид на мокрих друзів.`, `${w} — останній кожух на льоду! Решта — суп.`, `Перемагає ${w}! Самотньо, холодно, зате сухо.`, `${w} лишається на льоду. Ось що буває, коли не маєш жалю.`]) };
+    }
+    default:
+      return null;
+  }
+}
+
+// ---------- «Контрабанда» ----------
+
+export function customsLine(g: CusPublic, byId: Names): Line | null {
+  const officer = name(byId, g.officer);
+  const law = g.laws.map((t) => `усе ${CUS_LAWS[t].what}`).join(" та ");
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: pick([
+          "Контрабанда! Пакуйте валізи, брешіть у декларації, дивіться митникові в очі. Совість здайте в камеру схову.",
+          "Вітаємо на митниці! Тут чесність перевіряють, а брехню оцінюють. Переважно в балах.",
+        ]),
+      };
+    case "law":
+      return {
+        key: `law-${g.round}`,
+        text: pick([
+          `На пост заступає ${officer}. Влада ще не псує людину, але хвилин за п'ять почне.`,
+          `Митник зміни — ${officer}. Ховайте все, навіть те, що дозволено.`,
+          `${officer} надягає кашкет. Сумління під нього не влазить, лишиться в шафі.`,
+        ]),
+      };
+    case "pack": {
+      const why = g.laws.map((t) => CUS_LAWS[t].why).join(". ");
+      return { key: `pack-${g.round}`, text: `Сьогодні заборонено ${law}! ${why}. Пакуйте валізи.` };
+    }
+    case "tour": {
+      const c = g.cases[g.at];
+      if (!c) return null;
+      return { key: `tour-${g.round}-${g.at}`, text: `${name(byId, c.owner)} декларує: ${c.note}.` };
+    }
+    case "desk": {
+      const e = g.event;
+      if (!e)
+        return {
+          key: `desk-${g.round}`,
+          text: pick([
+            `Торги відкрито! Валіз ${g.cases.length}, обшуків ${g.searchesLeft}. ${officer} приймає пояснення, сльози й конверти.`,
+            `Черго, не мовчіть! Хто мовчить, того обшукують. Хто говорить — теж, але веселіше.`,
+          ]),
+        };
+      const c = g.cases.find((x) => x.owner === e.owner);
+      const who = name(byId, e.owner);
+      const key = `desk-${g.round}-${e.id}`;
+      switch (e.kind) {
+        case "ask":
+          return { key, text: `${who}! ${c?.ask ?? ""}` };
+        case "reply":
+          return { key, text: c?.reply ?? "" };
+        case "dog":
+          return {
+            key,
+            text:
+              c?.dog === "bark"
+                ? pick([`Пес гавкає! ${who}, пес не помиляється. Він просто не любить тебе й валізу.`, `Гав! Перекладаю: ${who}, біжи.`])
+                : pick([`Пес позіхає. ${who}, або все чисто, або пса вже нагодовано.`, `Пес байдужий. ${who}, це найкраще, що про тебе думали за день.`]),
+          };
+        case "lens":
+          return { key, text: pick([`Рентген навели на різкість. ${who}, тепер це бачать усі. І не забудуть.`, `Різкіше! ${who}, цікава форма. Поясниш мамі.`]) };
+        case "envelope":
+          return { key, text: pick([`Конверт зник у рукаві. ${officer}, це був дуже тихий гріх, його бачили всього-на-всього всі.`, `${officer} бере конверт. Принципи коштували рівно ${c?.bribe ?? 0}.`, `Домовились! ${who} проходить, корупція процвітає.`]) };
+        case "search":
+          return { key, text: pick([`Обшук! ${who}, руки на валізу, гідність на стіл.`, `${who}, пройдімо. Рукавички вже гріються.`, `${officer} тягнеться до валізи. ${who} тягнеться до адвоката.`]) };
+      }
+      return null;
+    }
+    case "open": {
+      const r = g.reveal;
+      if (!r) return null;
+      const who = name(byId, r.owner);
+      const key = `open-${g.round}-${r.owner}`;
+      const bad = r.items.filter((i) => cusBanned(i, g.laws)).length;
+      const secretBad = !!r.secret && cusBanned(r.secret, g.laws);
+      if (r.caught)
+        return {
+          key,
+          text: pick([
+            `Є! ${who}, вітаємо в протоколі. Брехати треба вміти, а не просто хотіти.`,
+            `Знайшли! ${who}, у декларації було інше. Приблизно все інше.`,
+            `Вилучено! ${who} їде далі з порожньою валізою й повною ганьбою.`,
+          ]),
+        };
+      if (r.marked)
+        return { key, text: pick([`Конверт мічений! ${officer} світиться в темряві, а ${who} рахує премію.`, `Купюри підписані! ${officer}, усміхнись, це для особової справи.`]) };
+      if (r.stamp === "search")
+        return r.secret
+          ? { key, text: pick([`Обшук нічого не знайшов, бо шукати треба нижче. Подвійне дно! ${officer}, кашкет на стіл.`, `Чисто! Майже. ${who} має подвійне дно, і у валізі теж.`]) }
+          : { key, text: pick([`Чисто! ${officer}, колупатися в чужих речах просто так — це вже хобі. Перепрошуй балами.`, `${who} не бреше! Ніхто не чекав, навіть ${who}.`]) };
+      if (bad || secretBad)
+        return {
+          key,
+          text:
+            r.stamp === "envelope"
+              ? pick([`Конверт спрацював! ${officer} за дрібні гроші проґавлює великі.`, `Повна валіза забороненого — і чиста совість у кожного. У кожного, хто взяв.`])
+              : pick([`Провезли! ${officer} пропускає контрабанду, як пропускає все важливе в житті.`, `І це пройшло?! ${officer}, рентген був увімкнений. Очі — ні.`, `${who} везе заборонене просто під носом. Ніс, до речі, теж варто оглянути.`]),
+        };
+      return { key, text: pick([`Усе законно. ${who}, це найнудніша валіза сезону.`, `${who} каже правду. Лікаря!`, `Жодного порушення. ${who}, у тебе взагалі є мрії?`]) };
     }
     default:
       return null;
