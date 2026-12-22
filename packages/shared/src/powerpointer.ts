@@ -12,10 +12,10 @@ export type PPPhase =
   | "awardsShow"
   | "final";
 
-export type PPSlideKind = "greet" | "title" | "picture" | "text" | "thanks";
+export type PPSlideKind = "greet" | "title" | "picture" | "text" | "question" | "thanks";
 
 /** Порядок слайдів у кожній презентації */
-export const PP_SLIDES: PPSlideKind[] = ["greet", "title", "picture", "text", "picture", "text", "picture", "thanks"];
+export const PP_SLIDES: PPSlideKind[] = ["greet", "title", "picture", "text", "picture", "text", "picture", "question", "thanks"];
 
 /** Фото з бібліотеки картинок (відібрані в адмінці); файл віддає сервер за адресою ppImagePath(id) */
 export type PPPicture = { type: "photo"; id: string; title: string; credit: string };
@@ -90,6 +90,8 @@ export interface PPSlide {
   kind: PPSlideKind;
   /** Текст слайда: заголовок, текстовий слайд */
   text?: string;
+  /** Чиє питання (слайд «question»); без автора — від гри */
+  by?: string;
   picture?: PPPicture;
 }
 
@@ -180,6 +182,9 @@ export interface PPPrivate {
   /** Спікер: коли можна гортати далі (час сервера) */
   nextAt: number | null;
   comment: string | null;
+  /** Моє питання спікеру: його може обрати асистент */
+  question: string | null;
+  canAsk: boolean;
   award: { name: string; to: string } | null;
   /** Кому можна вручити нагороду */
   awardTargets: string[];
@@ -192,11 +197,15 @@ export type PPAction =
   | { type: "choose"; index: number }
   | { type: "next" }
   | { type: "react"; up: boolean }
+  | { type: "ask"; text: string }
   | { type: "comment"; text: string }
   | { type: "award"; name: string; to: string };
 
 export const PP_FILL_MAX = 40;
 export const PP_COMMENT_MAX = 80;
+export const PP_QUESTION_MAX = 80;
+/** Автору питання, на яке спікер відповідав зі сцени */
+export const PP_QUESTION_POINTS = 300;
 export const PP_AWARD_MAX = 40;
 /** Звичайна шкала залу і шкала ажіотажу */
 export const PP_METER_MAX = 100;

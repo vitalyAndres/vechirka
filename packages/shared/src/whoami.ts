@@ -187,6 +187,8 @@ export const WHO_NAME_MAX = 40;
 export const WHO_BASE_POINTS = 1000;
 export const WHO_QUESTION_COST = 70;
 export const WHO_HINT_COST = 150;
+/** Ставка залу: чи вгадає і як швидко */
+export const WHO_BET_POINTS = 100;
 export const WHO_MIN_POINTS = 250;
 /** Вгадав за 3 питання чи швидше */
 export const WHO_TELEPATH_BONUS = 300;

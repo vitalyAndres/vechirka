@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ALIAS_LEVELS, ALIAS_POINTS, aliasSpec, clueGivesAway, judgeGuess, wordPattern, type AliasPrivate, type AliasPublic } from "@vechirka/shared";
+import { ALIAS_LEVELS, aliasPoints, aliasSpec, clueGivesAway, judgeGuess, wordPattern, type AliasPrivate, type AliasPublic } from "@vechirka/shared";
 import { AliasGame, ALIAS_ROUNDS, ALIAS_TIMING, levelFor, tallyVotes } from "../src/games/alias/AliasGame.ts";
 import { ALIAS_WORDS } from "../src/games/alias/content.ts";
 import { fakeContext } from "./fakeContext.ts";
@@ -105,13 +105,17 @@ test("слово: підказки відкриваються з часом, в�
   game.onAction("p1", { t: "guess", text: w.word.toUpperCase() });
   assert.equal(f.priv.p1.guessed, true);
   assert.deepEqual(f.pub.guessed, ["p1"]);
-  assert.equal(f.scores.p1, ALIAS_POINTS.word + ALIAS_POINTS.first);
+  // Відкрито дві підказки: за кожну ще приховану — надбавка
+  const hidden = w.clues.length - 2;
+  const won = aliasPoints({ hidden, first: true, streak: 1, golden: false });
+  assert.equal(f.scores.p1, won);
+  assert.deepEqual(f.pub.misses, [{ id: "p1", text: "щось не те" }], "промах летить на екран");
   // Повторна відгадка нічого не дає
   f.advance(300);
   game.onAction("p1", { t: "guess", text: w.word });
-  assert.equal(f.scores.p1, ALIAS_POINTS.word + ALIAS_POINTS.first);
+  assert.equal(f.scores.p1, won);
   game.onAction("p0", { t: "guess", text: w.word });
-  assert.equal(f.scores.p0, ALIAS_POINTS.word);
+  assert.equal(f.scores.p0, aliasPoints({ hidden, first: false, streak: 1, golden: false }));
   game.onAction("p2", { t: "guess", text: w.word });
   assert.equal(f.pub.phase, "word");
   f.advance(ALIAS_TIMING.allGuessed + 10);

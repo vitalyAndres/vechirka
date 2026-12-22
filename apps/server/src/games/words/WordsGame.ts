@@ -1,5 +1,7 @@
 import {
   WORDS_CELL_POINTS,
+  WORDS_COMBO_MS,
+  WORDS_HUNT_POINTS,
   WORDS_MAX,
   WORDS_MIN,
   WORDS_MULTIPLIERS,
@@ -8,6 +10,7 @@ import {
   getGame,
   wordPoints,
   wordsAdjacent,
+  wordsComboBonus,
   type WordsAction,
   type WordsAward,
   type WordsFound,
@@ -24,6 +27,11 @@ import { commonWords, makeGrid, randomLetter, solveGrid, ukWords, type WordList 
 export const WORDS_TIMING = {
   intro: 12_000,
   play: 90_000,
+  /** Полювання: коли перше, як часто й скільки триває */
+  huntFirst: 18_000,
+  huntEvery: 25_000,
+  hunt: 15_000,
+  comboMs: WORDS_COMBO_MS,
   roundEnd: 11_000,
 };
 
@@ -46,6 +54,9 @@ export class WordsGame implements GameInstance {
   private wordPts: Record<string, number> = {};
   private cellPts: Record<string, number> = {};
   private colors: Record<string, number> = {};
+  private combos = new Map<string, { n: number; at: number }>();
+  private hunt: WordsPublic["hunt"] = null;
+  private cancelHunt: (() => void) | null = null;
   private last = new Map<string, NonNullable<WordsPrivate["last"]>>();
   private seq = 0;
   private stats = new Map<string, { words: number; steals: number; longest: string }>();
@@ -70,6 +81,7 @@ export class WordsGame implements GameInstance {
   }
 
   dispose() {
+    this.cancelHunt?.();
     this.cancelTimer?.();
     this.cancelTimer = null;
   }
@@ -107,7 +119,27 @@ export class WordsGame implements GameInstance {
     this.cellPts = {};
     this.last.clear();
     this.roundStart = this.ctx.now();
+    this.combos.clear();
+    this.hunt = null;
     this.enter("play", WORDS_TIMING.play, () => this.endRound());
+    this.cancelHunt?.();
+    this.cancelHunt = this.ctx.schedule(WORDS_TIMING.huntFirst, () => this.startHunt());
+  }
+
+  /** Полювання: оголошуємо слово, яке точно є в сітці, — хто перший його знайде? */
+  private startHunt() {
+    if (this.phase !== "play" || !this.timer) return;
+    const taken = new Set(this.found.map((f) => f.word.toLowerCase()));
+    const pool = [...this.all].filter((w) => w.length >= 4 && w.length <= 6 && !taken.has(w));
+    const word = pool[Math.floor(this.ctx.random() * pool.length)];
+    if (!word || this.timer.endsAt - this.ctx.now() < WORDS_TIMING.hunt) return;
+    this.hunt = { word: word.toUpperCase(), endsAt: this.ctx.now() + WORDS_TIMING.hunt, duration: WORDS_TIMING.hunt, by: null };
+    this.cancelHunt = this.ctx.schedule(WORDS_TIMING.hunt, () => {
+      this.hunt = null;
+      this.publish();
+      this.cancelHunt = this.ctx.schedule(WORDS_TIMING.huntEvery - WORDS_TIMING.hunt, () => this.startHunt());
+    });
+    this.publish();
   }
 
   /** Альбатрос клює літеру — вона стає іншою. Шукати доводиться заново */
@@ -122,6 +154,8 @@ export class WordsGame implements GameInstance {
       if (this.round !== round || this.phase !== "play") return;
       this.grid = this.grid.map((l, i) => (i === cell ? letter : l));
       this.all = solveGrid(this.grid.map((l) => l.toLowerCase()), this.common);
+      // Здобич склював альбатрос — полювання скасовано
+      if (this.hunt && !this.hunt.by && !this.all.has(this.hunt.word.toLowerCase())) this.hunt = null;
       this.publish();
     });
     return {
@@ -135,6 +169,8 @@ export class WordsGame implements GameInstance {
   }
 
   private endRound() {
+    this.cancelHunt?.();
+    this.hunt = null;
     const m = this.multiplier;
     for (const o of this.owners) if (o) this.cellPts[o] = (this.cellPts[o] ?? 0) + WORDS_CELL_POINTS * m;
     for (const [id, pts] of Object.entries(this.cellPts)) this.ctx.addScore(id, pts);
@@ -180,8 +216,10 @@ export class WordsGame implements GameInstance {
     this.submit(playerId, a.cells);
   }
 
-  private reply(id: string, word: string, verdict: NonNullable<WordsPrivate["last"]>["verdict"], points = 0, by?: string) {
-    this.last.set(id, { seq: ++this.seq, word, verdict, points, by });
+  private reply(id: string, word: string, verdict: NonNullable<WordsPrivate["last"]>["verdict"], points = 0, by?: string, extra: { combo?: number; hunt?: boolean } = {}) {
+    // Вигадане слово рве серію: навмання водити пальцем невигідно
+    if (verdict === "unknown") this.combos.delete(id);
+    this.last.set(id, { seq: ++this.seq, word, verdict, points, by, ...extra });
   }
 
   private submit(playerId: string, rawCells: unknown[]) {
@@ -207,13 +245,19 @@ export class WordsGame implements GameInstance {
 
   private take(playerId: string, word: string, cells: number[]) {
     const gold = cells.includes(this.gold);
-    const points = wordPoints(word.length) * (gold ? 2 : 1) * this.multiplier;
+    const now = this.ctx.now();
+    const prev = this.combos.get(playerId);
+    const combo = prev && now - prev.at <= WORDS_TIMING.comboMs ? prev.n + 1 : 1;
+    this.combos.set(playerId, { n: combo, at: now });
+    const hunt = !!this.hunt && !this.hunt.by && this.hunt.word === word;
+    if (hunt) this.hunt = { ...this.hunt!, by: playerId };
+    const points = (wordPoints(word.length) * (gold ? 2 : 1) + wordsComboBonus(combo) + (hunt ? WORDS_HUNT_POINTS : 0)) * this.multiplier;
     let steals = 0;
     for (const c of cells) {
       if (this.owners[c] && this.owners[c] !== playerId) steals++;
       this.owners[c] = playerId;
     }
-    this.found.push({ word, by: playerId, cells, points, steals, gold, at: this.ctx.now() - this.roundStart });
+    this.found.push({ word, by: playerId, cells, points, steals, gold, combo, hunt, at: now - this.roundStart });
     this.wordPts[playerId] = (this.wordPts[playerId] ?? 0) + points;
     this.ctx.addScore(playerId, points);
     let st = this.stats.get(playerId);
@@ -221,7 +265,7 @@ export class WordsGame implements GameInstance {
     st.words++;
     st.steals += steals;
     if (word.length > st.longest.length) st.longest = word;
-    this.reply(playerId, word, "ok", points);
+    this.reply(playerId, word, "ok", points, undefined, { combo, hunt });
   }
 
   onConnectionChange() {
@@ -241,6 +285,7 @@ export class WordsGame implements GameInstance {
       serverNow: this.ctx.now(),
       grid: inRound ? this.grid : [],
       gold: this.gold,
+      hunt: this.phase === "play" ? this.hunt : null,
       owners: inRound ? this.owners : [],
       found: inRound ? this.found : [],
       // Скільки слів є в сітці: вживані плюс рідкісні, які гравці таки знайшли

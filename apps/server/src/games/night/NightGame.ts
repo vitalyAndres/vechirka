@@ -2,6 +2,7 @@ import { albOptionSteal } from "../albatross.ts";
 import type { AlbPlan } from "@vechirka/shared";
 import {
   NIGHT_ALIVE_START,
+  NIGHT_HAUNT_MS,
   NIGHT_POINTS,
   NIGHT_TRACK,
   NIGHT_TRIALS,
@@ -33,6 +34,7 @@ export const NIGHT_TIMING = {
   finalRound: 15_000,
   finalReveal: 6500,
   allDoneGrace: 700,
+  haunt: NIGHT_HAUNT_MS,
 };
 
 const speed = Number(process.env.GAME_SPEED) || 1;
@@ -68,6 +70,8 @@ export class NightGame implements GameInstance {
   private picks: Record<string, number> = {};
   private gained: Record<string, number> = {};
   private ghosts = new Set<string>();
+  /** Дух → жертва й до якого часу варіанти закриті */
+  private haunts = new Map<string, { target: string; until: number }>();
 
   private trialQueue: NightTrialKind[] = [];
   private trial: Trial | null = null;
@@ -146,6 +150,7 @@ export class NightGame implements GameInstance {
     this.losers = [];
     if (!this.question) return this.startFinal();
     this.answers.clear();
+    this.haunts.clear();
     this.picks = {};
     this.gained = {};
     this.enter("question", NIGHT_TIMING.question, () => this.endQuestion());
@@ -166,6 +171,7 @@ export class NightGame implements GameInstance {
         this.award(p.id, ghost ? NIGHT_POINTS.ghost : NIGHT_POINTS.alive);
       } else if (!ghost && p.connected) wrong.push(p.id);
     }
+    for (const [g, h] of this.haunts) if (wrong.includes(h.target)) this.award(g, NIGHT_POINTS.haunt);
     this.victims = wrong;
     this.enter("reveal", NIGHT_TIMING.reveal, () => (this.victims.length ? this.startTrial() : this.enter("calm", NIGHT_TIMING.calm, () => this.nextQuestion())));
   }
@@ -333,6 +339,7 @@ export class NightGame implements GameInstance {
 
     if (a.type === "answer" && this.phase === "question") {
       const index = Number(a.index);
+      if (this.hauntOf(playerId)) return;
       if (this.answers.has(playerId) || !Number.isInteger(index) || index < 0 || index > 3) return;
       this.answers.set(playerId, index);
       this.refresh();
@@ -341,6 +348,12 @@ export class NightGame implements GameInstance {
         this.answers.size,
         () => this.endQuestion(),
       );
+    }
+
+    if (a.type === "haunt" && typeof a.target === "string") {
+      if (!this.hauntable(playerId).includes(a.target)) return;
+      this.haunts.set(playerId, { target: a.target, until: this.ctx.now() + NIGHT_TIMING.haunt });
+      return this.refresh();
     }
 
     if (a.type === "trial" && this.phase === "trial" && this.trial?.canAct(playerId)) {
@@ -362,6 +375,46 @@ export class NightGame implements GameInstance {
         () => this.endFinalRound(),
       );
     }
+  }
+
+  /** Кого дух ще може налякати: живих, що думають і яких ніхто не лякав. Раз за питання */
+  private hauntable(id: string): string[] {
+    if (this.phase !== "question" || !this.ghosts.has(id) || this.haunts.has(id)) return [];
+    const taken = new Set([...this.haunts.values()].map((h) => h.target));
+    return this.ctx
+      .players()
+      .filter((p) => p.connected && !this.ghosts.has(p.id) && !this.answers.has(p.id) && !taken.has(p.id))
+      .map((p) => p.id);
+  }
+
+  private hauntOf(id: string): { by: string; until: number } | null {
+    for (const [by, h] of this.haunts) if (h.target === id && this.ctx.now() < h.until) return { by, until: h.until };
+    return null;
+  }
+
+  /** Ставка залу: хто переживе випробування (у «Котячому суді» вирішує сам зал — там без ставок) */
+  wager() {
+    const t = this.trial;
+    if (!t || t.kind === "court" || !["trialIntro", "trial", "trialResult"].includes(this.phase)) return null;
+    const bettors = this.ctx.players().map((p) => p.id).filter((id) => !t.players.includes(id));
+    if (!bettors.length) return null;
+    const solo = t.players.length === 1;
+    const lost = (id: string) => this.losers.includes(id);
+    return {
+      key: `night-${this.qIdx}`,
+      title: solo ? `${this.ctx.players().find((p) => p.id === t.players[0])?.name ?? "?"}: виживе чи ні?` : "Хто переживе випробування?",
+      options: solo
+        ? [
+            { id: "live", label: "Виживе", emoji: "💪" },
+            { id: "die", label: "Стане духом", emoji: "👻" },
+          ]
+        : t.players.map((id) => ({ id, label: this.ctx.players().find((p) => p.id === id)?.name ?? "?", playerId: id })),
+      bettors,
+      points: NIGHT_POINTS.bet,
+      open: this.phase === "trialIntro",
+      timer: this.phase === "trialIntro" ? this.timer : null,
+      result: this.phase !== "trialResult" ? null : solo ? [lost(t.players[0]) ? "die" : "live"] : t.players.filter((id) => !lost(id)),
+    };
   }
 
   onConnectionChange() {
@@ -449,6 +502,7 @@ export class NightGame implements GameInstance {
             ...(this.phase === "trialResult" && this.outcome ? { results: this.outcome.results, note: this.outcome.note } : {}),
           }
         : null,
+      haunts: this.phase === "question" || this.phase === "reveal" ? [...this.haunts].map(([g, h]) => [g, h.target]) : [],
       victims: this.victims,
       losers: this.phase === "trialResult" ? this.losers : [],
       pardoned: this.phase === "trialResult" ? this.pardoned : null,
@@ -473,6 +527,8 @@ export class NightGame implements GameInstance {
         answer: this.answers.get(p.id) ?? null,
         trial,
         finalPicks: this.finalPicks.get(p.id) ?? [],
+        canHaunt: this.phase === "question" && this.ghosts.has(p.id) && !this.haunts.has(p.id) ? this.hauntable(p.id) : null,
+        haunted: this.phase === "question" ? this.hauntOf(p.id) : null,
       });
     }
   }

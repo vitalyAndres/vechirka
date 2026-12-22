@@ -179,6 +179,16 @@ function Play({ g, players, byId }: { g: AliasPublic; players: PlayerView[]; byI
             {lv.emoji} {lv.title}
           </Chip>
           {w && <Chip>Слово {w.index}</Chip>}
+          {w?.golden && (
+            <motion.span initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: -2 }} transition={{ type: "spring", damping: 8 }}>
+              <Chip className="bg-sun text-ink">🪙 Золоте слово ×2</Chip>
+            </motion.span>
+          )}
+          {w && (
+            <motion.span key={w.worth} initial={{ scale: 1.5 }} animate={{ scale: 1 }}>
+              <Chip className="bg-mint text-ink">зараз +{w.worth}</Chip>
+            </motion.span>
+          )}
           <div className="ml-auto flex items-center gap-4">
             <RoundClock g={g} />
             {g.phase === "word" && <Timer timer={g.timer} serverNow={g.serverNow} size={84} sound />}
@@ -235,8 +245,22 @@ function Play({ g, players, byId }: { g: AliasPublic; players: PlayerView[]; byI
           ) : null}
         </AnimatePresence>
 
+        {g.phase === "word" && g.misses.length > 0 && (
+          <div className="mt-auto flex flex-wrap gap-2 overflow-hidden" data-testid="misses">
+            {g.misses.map((m, i) => (
+              <motion.span
+                key={`${m.id}-${m.text}-${i}`}
+                initial={{ scale: 0.4, opacity: 0 }}
+                animate={{ scale: 1, opacity: 0.85 }}
+                className="sticker-sm max-w-80 truncate bg-night-2 px-3 py-1 text-xl font-bold"
+              >
+                ❌ {m.text} <span className="text-cream/50">— {byId.get(m.id)?.name}</span>
+              </motion.span>
+            ))}
+          </div>
+        )}
         {g.phase === "word" && (
-          <div className="mt-auto flex flex-wrap items-center gap-4">
+          <div className={`${g.misses.length ? "" : "mt-auto "}flex flex-wrap items-center gap-4`}>
             <span className="font-display text-xl font-black text-cream/60">Вгадали:</span>
             {g.guessed.length === 0 && <span className="text-xl font-bold text-cream/40">поки ніхто… ⌨️</span>}
             {g.guessed.map((id, i) => {
@@ -266,6 +290,7 @@ function Play({ g, players, byId }: { g: AliasPublic; players: PlayerView[]; byI
               <span className="w-5 text-center font-black opacity-50">{i + 1}</span>
               <Avatar avatar={p.avatar} size={36} offline={!p.connected} />
               <span className="flex-1 truncate font-bold">{p.name}</span>
+              {(g.streaks[p.id] ?? 0) >= 2 && <span className="text-sm font-black">🔥{g.streaks[p.id]}</span>}
               <motion.span key={n} initial={{ scale: 1.8 }} animate={{ scale: 1 }} className="font-display text-2xl font-black">
                 {n}
               </motion.span>

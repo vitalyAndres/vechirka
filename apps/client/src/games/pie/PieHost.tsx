@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { PIE_BET_BOOM, PIE_BET_SAFE, PIE_CARDS, PIE_CHERRY_POINTS, PIE_SLICE_POINTS, type PieLogItem, type PiePublic } from "@vechirka/shared";
+import { PIE_BET_BOOM, PIE_BET_SAFE, PIE_CARDS, PIE_CHERRY_POINTS, PIE_MORE_POINTS, PIE_SLICE_POINTS, type PieLogItem, type PiePublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import { crackersWord, pieLine, slicesWord } from "../narration";
@@ -106,6 +106,7 @@ function Intro({ g }: { g: PiePublic }) {
     ["🍴", "По черзі відкушуєш шматок. Усередині карта, вишенька… або петарда", "var(--color-sun)", -3],
     ["🧨", "Петарда без вогнегасника — і ти вибуваєш. З ним ховаєш її назад у пиріг", "var(--color-pink)", 2],
     ["🃏", "Перед шматком грай карти з телефона: підглянь, поцупи, передай тарілку", "var(--color-mint)", -1.5],
+    ["😋", "Пронесло? Можна одразу взяти ще шматочок: до трьох, і кожен дорожчий", "var(--color-tangerine)", -2],
     ["👻", "Хто вибув, той привид: лякає їдоків і ставить, бахне чи пронесе", "var(--color-sky)", 2.5],
   ] as const;
   return (
@@ -115,7 +116,7 @@ function Intro({ g }: { g: PiePublic }) {
         <h1 className="font-display text-outline mt-2 text-8xl font-black text-sun">Пиріг із сюрпризом</h1>
         <div className="mt-2 text-2xl font-black text-cream/70">{PIE_MODE_CHIP[g.mode]}</div>
       </motion.div>
-      <div className="grid max-w-6xl grid-cols-4 gap-6">
+      <div className="grid max-w-7xl grid-cols-5 gap-5">
         {rules.map(([emoji, text, color, tilt], i) => (
           <motion.div
             key={i}
@@ -374,7 +375,15 @@ function Center({ g, byId }: { g: PiePublic; byId: ById }) {
             🃏
           </motion.div>
         )}
-        <div className={`${banner} bg-mint text-ink`}>{b.what === "cherry" ? `Вишенька! +${PIE_CHERRY_POINTS}` : `Карта! +${PIE_SLICE_POINTS}`}</div>
+        <div className={`${banner} bg-mint text-ink`}>
+          {b.what === "cherry" ? `Вишенька! +${PIE_CHERRY_POINTS}` : `Карта! +${PIE_SLICE_POINTS}`}
+          {g.more > 0 && ` · нахабство +${PIE_MORE_POINTS[g.more - 1]}`}
+        </div>
+        {g.offer !== null && (
+          <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.5, type: "spring", damping: 10 }} className="sticker-sm bg-sun px-4 py-1 text-2xl font-black text-ink" data-testid="pie-offer">
+            😋 Ще шматочок? +{g.offer}
+          </motion.div>
+        )}
       </motion.div>
     );
   if (g.phase === "defuse")

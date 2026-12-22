@@ -25,7 +25,7 @@ export function EmojiHost({ room, state, players }: HostGameProps) {
 
   return (
     <div className="flex flex-1 flex-col gap-5">
-      {!["intro", "final", "scores"].includes(g.phase) && (
+      {!["intro", "final", "scores", "compose"].includes(g.phase) && (
         <div className="flex items-center gap-3">
           <Chip>
             Ребус {g.turn}/{g.totalTurns}
@@ -47,7 +47,7 @@ export function EmojiHost({ room, state, players }: HostGameProps) {
           className="flex flex-1 flex-col"
         >
           {g.phase === "intro" && <Intro g={g} />}
-          {g.phase === "compose" && <Compose g={g} byId={byId} />}
+          {g.phase === "compose" && <Compose g={g} players={players} />}
           {(g.phase === "guess" || g.phase === "reveal") && <Guess g={g} byId={byId} players={players} />}
           {g.phase === "scores" && <Scores gained={g.gained} players={players} title="Рахунок 📊" />}
           {g.phase === "final" && <FinalHost players={players} room={room} awards={g.awards} />}
@@ -60,9 +60,9 @@ export function EmojiHost({ room, state, players }: HostGameProps) {
 function Intro({ g }: { g: EmojiPublic }) {
   useEffect(() => once(`emoji-intro-${g.serverNow}`, sfx.gong), [g.serverNow]);
   const rules = [
-    ["🤫", "Автор бачить назву фільму, пісні, казки чи приказку", "var(--color-sun)", -3],
-    ["🧩", "І складає з емодзі ребус — до шести штук", "var(--color-pink)", 2],
-    ["⚡", "Решта вгадує на швидкість. Хто раніше — тому більше", "var(--color-mint)", -1.5],
+    ["🤫", "Кожен отримує секретну назву: фільм, пісню, казку чи приказку", "var(--color-sun)", -3],
+    ["🧩", "Усі разом складають ребуси з емодзі — до шести штук", "var(--color-pink)", 2],
+    ["⚡", "Далі відгадуємо по черзі. Хто швидше — тому більше", "var(--color-mint)", -1.5],
   ] as const;
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-10 text-center">
@@ -97,26 +97,33 @@ function Intro({ g }: { g: EmojiPublic }) {
   );
 }
 
-function Compose({ g, byId }: { g: EmojiPublic; byId: ById }) {
-  const a = g.author ? byId.get(g.author) : null;
-  const kind = g.kind ? EMOJI_KINDS[g.kind] : null;
+function Compose({ g, players }: { g: EmojiPublic; players: PlayerView[] }) {
+  const ready = new Set(g.done);
+  const makers = players.filter((p) => g.actors.includes(p.id));
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-6 text-center">
-      {a && (
-        <motion.div animate={{ rotate: [0, -6, 6, 0] }} transition={{ repeat: Infinity, duration: 1.6 }}>
-          <Avatar avatar={a.avatar} size={150} seed={a.joinedAt} />
-        </motion.div>
-      )}
-      <div className="font-display text-outline text-6xl font-black text-sun">{a?.name}</div>
-      <div className="text-3xl font-bold">складає ребус — {kind?.label.toLowerCase()} {kind?.emoji}</div>
-      <div className="flex gap-3 text-6xl">
-        {["🤔", "🧩", "🎨", "✨"].map((e, i) => (
-          <motion.span key={i} animate={{ y: [0, -18, 0] }} transition={{ repeat: Infinity, duration: 1.2, delay: i * 0.2 }}>
-            {e}
-          </motion.span>
-        ))}
+    <div className="flex flex-1 flex-col items-center justify-center gap-10 text-center">
+      <div>
+        <h2 className="font-display text-outline text-7xl font-black text-sun">Усі складають ребуси!</h2>
+        <p className="mt-3 text-3xl font-bold text-cream/80">У кожного своя секретна назва — на телефоні</p>
       </div>
-      <p className="text-2xl font-bold text-cream/60">Решта — готуйте пальці: вгадувати треба на швидкість!</p>
+      <div className="flex max-w-6xl flex-wrap justify-center gap-6">
+        {makers.map((p, i) => {
+          const ok = ready.has(p.id);
+          return (
+            <motion.div
+              key={p.id}
+              initial={{ y: 60, opacity: 0 }}
+              animate={{ y: 0, opacity: 1, rotate: ok ? 0 : [0, -3, 3, 0] }}
+              transition={{ delay: i * 0.08, rotate: ok ? { duration: 0.2 } : { repeat: Infinity, duration: 1.6, delay: i * 0.2 } }}
+              className={`sticker flex w-44 flex-col items-center gap-2 px-3 py-4 ${ok ? "bg-mint text-ink" : "bg-night-2"}`}
+            >
+              <Avatar avatar={p.avatar} size={84} seed={p.joinedAt} />
+              <span className="w-full truncate text-xl font-black">{p.name}</span>
+              <span className="text-3xl">{ok ? "✅" : ["🤔", "🧩", "🎨", "✨"][i % 4]}</span>
+            </motion.div>
+          );
+        })}
+      </div>
       <Timer timer={g.timer} serverNow={g.serverNow} size={110} sound />
     </div>
   );

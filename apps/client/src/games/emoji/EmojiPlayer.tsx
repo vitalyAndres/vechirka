@@ -14,18 +14,28 @@ export function EmojiPlayer({ room, state, players, me, priv }: PlayerGameProps<
   const g = useGamePublic<EmojiPublic>(state);
   if (!g) return null;
   const send: Send = (action) => room.send(GameMsg.Action, action);
-  const author = players.find((p) => p.id === g.author);
   const mine = g.author === me.id;
 
   switch (g.phase) {
     case "compose":
-      if (mine && priv?.title) return <Compose key={g.turn} g={g} priv={priv} send={send} />;
-      return <Watch room={room} emoji="🧩" title={`Ребус складає ${author?.name ?? ""}`} text="Приготуйся вгадувати — на швидкість!" />;
+      if (!priv?.title) return <Watch room={room} emoji="🧩" title="Усі складають ребуси" text="Приготуйся вгадувати — на швидкість!" />;
+      if (priv.ready)
+        return (
+          <Watch room={room} emoji="🧩" title="Ребус готовий!" text={`Здали ${g.done.length} з ${g.actors.length}`}>
+            <div className="sticker bg-cream px-4 py-3 text-4xl">{priv.draft.join(" ")}</div>
+            <button className="btn-ghost py-2 text-lg" onClick={() => send({ type: "compose", emojis: priv.draft })}>
+              ✏️ Ще подумаю
+            </button>
+          </Watch>
+        );
+      return <Compose key={g.lap} g={g} priv={priv} send={send} />;
     case "guess":
       if (mine)
         return (
           <Watch room={room} emoji="🍿" title="Твій ребус на екрані" text={priv?.title ? `Загадано: «${priv.title}»` : undefined}>
             <div className="font-display text-2xl font-black">Вгадали: {g.solvers.length}</div>
+            {priv?.canBoost && <Boost send={send} />}
+            {g.boosted && <p className="font-bold text-cream/70">Підказку підкинуто ✨</p>}
           </Watch>
         );
       return <Guess key={g.turn} g={g} meId={me.id} priv={priv} send={send} />;
@@ -56,7 +66,6 @@ export function EmojiPlayer({ room, state, players, me, priv }: PlayerGameProps<
 function Compose({ g, priv, send }: { g: EmojiPublic; priv: EmojiPrivate; send: Send }) {
   const [draft, setDraft] = useState<string[]>(priv.draft);
   const [tab, setTab] = useState(0);
-  const [skipped, setSkipped] = useState(false);
   const kind = priv.kind ? EMOJI_KINDS[priv.kind] : null;
   // Нова назва після заміни — починаємо спочатку
   useEffect(() => setDraft(priv.draft), [priv.title]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -142,17 +151,51 @@ function Compose({ g, priv, send }: { g: EmojiPublic; priv: EmojiPrivate; send: 
       <div className="mt-auto flex gap-2">
         <button
           className="btn-secondary px-3 text-base"
-          disabled={skipped}
-          onClick={() => {
-            setSkipped(true);
-            send({ type: "skip" });
-          }}
+          disabled={priv.skipped}
+          onClick={() => send({ type: "skip" })}
         >
           🔄 Інша назва
         </button>
         <button className="btn-primary flex-1 py-3 text-xl" disabled={!draft.length} onClick={() => send({ type: "compose", emojis: draft, done: true })} data-testid="compose-ok">
-          Показати ребус 🎬
+          Готово! 🎬
         </button>
+      </div>
+    </div>
+  );
+}
+
+/** Автор рятує свій ребус: одне додаткове емодзі просто під час відгадування */
+function Boost({ send }: { send: Send }) {
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState(0);
+  if (!open)
+    return (
+      <button className="btn-secondary px-4 py-3 text-lg" data-testid="emoji-boost" onClick={() => setOpen(true)}>
+        ✨ Ніхто не розуміє? Підкинь емодзі
+      </button>
+    );
+  return (
+    <div className="flex w-full flex-col gap-2">
+      <div className="flex gap-1 overflow-x-auto pb-1">
+        {EMOJI_PALETTE.map((grp, i) => (
+          <button key={grp.title} onClick={() => setTab(i)} aria-label={grp.title} className={`sticker-sm shrink-0 px-3 py-1 text-xl ${i === tab ? "bg-pink" : "bg-night-2"}`}>
+            {grp.items[0]}
+          </button>
+        ))}
+      </div>
+      <div className="grid max-h-[32dvh] grid-cols-7 gap-1 overflow-y-auto rounded-2xl bg-night-2 p-2">
+        {EMOJI_PALETTE[tab].items.map((e) => (
+          <button
+            key={e}
+            className="flex aspect-square items-center justify-center rounded-xl text-3xl active:scale-90 active:bg-night-3"
+            onClick={() => {
+              buzz(30);
+              send({ type: "boost", emoji: e });
+            }}
+          >
+            {e}
+          </button>
+        ))}
       </div>
     </div>
   );

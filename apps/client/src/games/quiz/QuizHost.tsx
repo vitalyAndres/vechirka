@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { QUIZ_BETS, QUIZ_OPTION_STYLES, QUIZ_TWISTS, type QuizPublic, type QuizTwist } from "@vechirka/shared";
+import { QUIZ_BETS, QUIZ_JOKERS, QUIZ_OPTION_STYLES, QUIZ_TWISTS, type QuizPublic, type QuizTwist } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import { quizLine } from "../narration";
@@ -112,6 +112,7 @@ function Intro() {
         <p>📺 Питання — на екрані, 📱 відповідь — кнопкою на телефоні.</p>
         <p>⏱️ Що швидша правильна відповідь, то більше балів.</p>
         <p>🪤 Між раундами — пастки на реакцію. Не поспішайте… або поспішайте!</p>
+        <p>🔥 Правильні поспіль — серія й бонус. ✂️ і 👀 на телефоні — по одній підказці на гру.</p>
         <p>🎁 І будьте пильні: іноді трапляються несподівані фішечки.</p>
       </div>
     </Big>
@@ -287,6 +288,8 @@ function RevealLine({ g, byId }: { g: QuizPublic; byId: Map<string, PlayerView> 
           <Chip className={pts > 0 ? "bg-mint text-ink" : "bg-buoy text-white"}>
             {byId.get(id)?.name} {pts > 0 ? "+" : ""}
             {pts}
+            {r.jokers[id] ? ` ${QUIZ_JOKERS[r.jokers[id]].emoji}` : ""}
+            {r.streaks[id] ? ` 🔥×${r.streaks[id]}` : ""}
             {r.bets[id] && r.bets[id] > 1 ? ` 🎰×${QUIZ_BETS[r.bets[id]].win}` : ""}
           </Chip>
         </motion.span>

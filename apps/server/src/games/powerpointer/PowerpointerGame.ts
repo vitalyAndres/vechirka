@@ -9,6 +9,8 @@ import {
   PP_FILL_MAX,
   PP_GRAPH_POINTS,
   PP_METER_MAX,
+  PP_QUESTION_MAX,
+  PP_QUESTION_POINTS,
   PP_SLIDES,
   PP_UP_POINTS,
   getGame,
@@ -31,6 +33,7 @@ import { hasImageFile, toPicture } from "./images.ts";
 import {
   PP_TEMPLATES,
   PP_TEMPLATES_ADULT,
+  PP_QUESTIONS,
   PP_TEXTS,
   PP_TEXTS_ADULT,
   type PPTemplate,
@@ -111,6 +114,9 @@ export class PowerpointerGame implements GameInstance {
   private chosen: number | null = null;
   private cancelSlide: (() => void) | null = null;
   private texts: string[] = [];
+  /** Питання із залу цьому спікеру: хто → що; і запас від гри */
+  private asked = new Map<string, string>();
+  private stock: string[] = [];
   /** Картинки з адмінки (схвалені, з увімкнених наборів); колода без повторів у межах гри */
   private images: { key: string; picture: PPPicture }[] = [];
 
@@ -138,6 +144,7 @@ export class PowerpointerGame implements GameInstance {
     const players = shuffle(this.ctx.players(), this.ctx.random);
     this.order = players.map((p, i) => ({ speaker: p.id, assistant: players[(i + 1) % players.length].id }));
     this.texts = shuffle(withAdult(PP_TEXTS, PP_TEXTS_ADULT, this.ctx.adult, this.ctx.random), this.ctx.random);
+    this.stock = shuffle(PP_QUESTIONS, this.ctx.random);
     // Ті, що вже траплялися в кімнаті, — у кінець колоди
     const all = shuffle(
       this.ctx
@@ -222,6 +229,7 @@ export class PowerpointerGame implements GameInstance {
     this.title = null;
     this.result = null;
     this.comments.clear();
+    this.asked.clear();
     const { speaker } = this.current!;
     // Чужі, ще не використані теми; якщо забракло — будь-які невикористані
     let pool = this.titles.filter((t) => t.author !== speaker && !this.usedTitles.has(t.id));
@@ -271,7 +279,7 @@ export class PowerpointerGame implements GameInstance {
   /** Наступний слайд, який обирає асистент (картинка чи текст), або null */
   private choosable(index: number) {
     const kind = PP_SLIDES[index];
-    return kind === "picture" || kind === "text" ? index : null;
+    return kind === "picture" || kind === "text" || kind === "question" ? index : null;
   }
 
   private showSlide(index: number) {
@@ -294,6 +302,17 @@ export class PowerpointerGame implements GameInstance {
   }
 
   private makeOptions(kind: PPSlide["kind"]): PPSlide[] {
+    if (kind === "question") {
+      const out: PPSlide[] = shuffle([...this.asked], this.ctx.random)
+        .slice(0, PP_OPTIONS)
+        .map(([by, text]) => ({ kind, text, by }));
+      while (out.length < PP_OPTIONS) {
+        const text = this.stock.shift()!;
+        this.stock.push(text);
+        out.push({ kind, text });
+      }
+      return out;
+    }
     if (kind === "text") return Array.from({ length: PP_OPTIONS }, () => ({ kind, text: this.takeText() }));
     // Картинки: випадкові дивні фото з відкритої бібліотеки (або з вбудованого набору)
     // Картинки: лише відібрані в адмінці; беремо з початку колоди й переносимо в кінець
@@ -314,9 +333,12 @@ export class PowerpointerGame implements GameInstance {
     if (nextIdx >= PP_SLIDES.length) return this.endPresent();
     const kind = PP_SLIDES[nextIdx];
     if (kind === "thanks") this.slides[nextIdx] = { kind: "thanks" };
-    else if (kind === "picture" || kind === "text") {
-      const pick = this.chosen ?? Math.floor(this.ctx.random() * this.options.length);
-      this.slides[nextIdx] = this.options[pick] ?? this.makeOptions(kind)[0];
+    else if (kind === "picture" || kind === "text" || kind === "question") {
+      // Асистент промовчав: живе питання із залу краще за запасне
+      const live = this.options.filter((o) => o.by).length;
+      const pick = this.chosen ?? Math.floor(this.ctx.random() * (live || this.options.length));
+      const slide = (this.slides[nextIdx] = this.options[pick] ?? this.makeOptions(kind)[0]);
+      if (slide.by) this.ctx.addScore(slide.by, PP_QUESTION_POINTS);
     }
     this.showSlide(nextIdx);
   }
@@ -458,6 +480,9 @@ export class PowerpointerGame implements GameInstance {
       case "react":
         this.react(playerId, a.up === true);
         break;
+      case "ask":
+        if (typeof a.text === "string") this.ask(playerId, a.text);
+        break;
       case "comment":
         if (typeof a.text === "string") this.comment(playerId, a.text);
         break;
@@ -478,6 +503,28 @@ export class PowerpointerGame implements GameInstance {
     }
     this.publish();
     this.checkAllDone();
+  }
+
+  /** Питання можна надіслати, поки слайд із ним ще не показано */
+  private canAsk(playerId: string) {
+    return (
+      this.phase === "present" &&
+      this.slideIndex < PP_SLIDES.indexOf("question") &&
+      !this.asked.has(playerId) &&
+      this.audience().some((p) => p.id === playerId)
+    );
+  }
+
+  private ask(playerId: string, raw: string) {
+    const text = cleanText(raw, PP_QUESTION_MAX);
+    if (!text || !this.canAsk(playerId)) return;
+    this.asked.set(playerId, text);
+    // Асистент уже обирає — міняємо запасне питання на живе
+    if (this.optionsFor !== null && PP_SLIDES[this.optionsFor] === "question") {
+      const i = this.options.findIndex((o, k) => !o.by && k !== this.chosen);
+      if (i >= 0) this.options = this.options.map((o, k) => (k === i ? { kind: "question", text, by: playerId } : o));
+    }
+    this.publish();
   }
 
   private comment(playerId: string, raw: string) {
@@ -605,6 +652,8 @@ export class PowerpointerGame implements GameInstance {
         chosen: role === "assistant" ? this.chosen : null,
         nextAt: this.phase === "present" && role === "speaker" ? this.slideAt + PP_TIMING.slideMin : null,
         comment: this.comments.get(p.id) ?? null,
+        question: this.asked.get(p.id) ?? null,
+        canAsk: this.canAsk(p.id),
         award: this.awardsIn.get(p.id) ?? null,
         awardTargets: this.phase === "awardsWrite" ? this.ctx.players().filter((x) => x.id !== p.id).map((x) => x.id) : [],
         error: this.errors.get(p.id) ?? null,

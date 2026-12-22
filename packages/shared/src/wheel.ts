@@ -109,6 +109,8 @@ export const WHEEL_POINTS = {
   roundWin: 1000,
   /** Назвав слово: за кожну ще закриту літеру */
   solveLetter: 100,
+  /** Відгадка в кишені: за кожну літеру, закриту в мить, коли її сховали */
+  pocket: 100,
   /** «Ліхтарик»: за кожну відкриту літеру */
   lantern: 100,
   thief: 400,
@@ -184,6 +186,9 @@ export interface WheelPublic {
   roundPts: Record<string, number>;
   task: WheelTaskView | null;
   last: WheelLast | null;
+  /** Хто вже сховав відгадку в кишеню; що там було — видно в кінці раунду */
+  pockets: string[];
+  pocketResults: { id: string; text: string; ok: boolean; gained: number }[];
   /** Кінець раунду: слово й переможець */
   answer: string | null;
   winner: string | null;
@@ -192,12 +197,19 @@ export interface WheelPublic {
   awards: WheelAward[];
 }
 
+export interface WheelPrivate {
+  /** Своя відгадка в кишені й скільки вона дасть, якщо правильна */
+  pocket: { text: string; points: number } | null;
+}
+
 export type WheelAction =
   | { t: "spin"; power?: number }
   | { t: "letter"; letter: string }
   | { t: "lantern"; index: number }
   | { t: "solve" }
   | { t: "word"; text: string }
+  /** Не свій хід: сховати відгадку в кишеню — одна на раунд */
+  | { t: "pocket"; text: string }
   | { t: "done" }
   | { t: "vote"; ok: boolean };
 

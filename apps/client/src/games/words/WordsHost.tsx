@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { WORDS_CELL_POINTS, type WordsFound, type WordsPublic } from "@vechirka/shared";
+import { WORDS_CELL_POINTS, WORDS_HUNT_POINTS, type WordsFound, type WordsPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import { wordsLine } from "../narration";
 import type { PlayerView } from "../../lib/types";
 import { Avatar } from "../../components/Avatar";
-import { Timer } from "../../components/Timer";
+import { Timer, TimerBar } from "../../components/Timer";
 import { sfx } from "../../lib/sfx";
 import { burst } from "../../lib/confetti";
 import { once } from "../../lib/once";
@@ -62,6 +62,8 @@ function Intro({ g }: { g: WordsPublic }) {
     ["🏁", "Хто перший знайшов слово — той його й забирає", "var(--color-pink)", 1.5],
     ["🎨", "Літери слова фарбуються у твій колір — навіть чужі. Наприкінці раунду бали за кожну свою", "var(--color-mint)", -1],
     ["⭐", "Слово через золоту літеру — ×2. Що довше слово — то більше балів", "var(--color-sky)", 2],
+    ["🔥", "Слова одне за одним — серія: кожне наступне дорожче. Вигадане слово серію рве", "var(--color-tangerine)", -1.5],
+    ["🎯", `Полювання: слово спалахує на екрані — перший, хто знайде його в сітці, бере +${WORDS_HUNT_POINTS}`, "var(--color-lime)", 1],
   ] as const;
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-8 text-center">
@@ -118,7 +120,7 @@ function Play({ g, byId, players }: { g: WordsPublic; byId: ById; players: Playe
   const roundPts = (id: string) => g.found.filter((f) => f.by === id).reduce((s, f) => s + f.points, 0);
   const rows = [...players].sort((a, b) => roundPts(b.id) - roundPts(a.id));
   // Стрічка слів — скільки вміщається під списком гравців
-  const feed = [...g.found].reverse().slice(0, Math.max(2, Math.floor(9 - players.length * 1.3)));
+  const feed = [...g.found].reverse().slice(0, Math.max(g.hunt ? 1 : 2, Math.floor(9 - players.length * 1.3) - (g.hunt ? 3 : 0)));
   return (
     <div className="flex min-h-0 flex-1 items-start gap-8">
       <div className="flex min-h-0 flex-1 justify-center">
@@ -134,6 +136,7 @@ function Play({ g, byId, players }: { g: WordsPublic; byId: ById; players: Playe
           </div>
           <Timer timer={g.timer} serverNow={g.serverNow} size={72} sound />
         </div>
+        <Hunt g={g} byId={byId} />
         {rows.map((p) => {
           const color = playerColor(g.colors, p.id)!;
           return (
@@ -163,7 +166,9 @@ function Play({ g, byId, players }: { g: WordsPublic; byId: ById; players: Playe
                 style={{ background: playerColor(g.colors, f.by) ?? "#fff8ec" }}
               >
                 <span className="font-display flex-1 truncate text-2xl font-black tracking-wide">{f.word}</span>
+                {f.hunt && <span className="text-xl">🎯</span>}
                 {f.gold && <span className="text-xl">⭐</span>}
+                {f.combo > 1 && <span className="text-sm font-black">🔥{f.combo}</span>}
                 {f.steals > 0 && <span className="text-sm font-black">🏴‍☠️{f.steals}</span>}
                 <span className="text-sm font-bold opacity-70">{byId.get(f.by)?.name}</span>
                 <span className="font-display text-xl font-black">+{f.points}</span>
@@ -173,6 +178,35 @@ function Play({ g, byId, players }: { g: WordsPublic; byId: ById; players: Playe
         </div>
       </div>
     </div>
+  );
+}
+
+function Hunt({ g, byId }: { g: WordsPublic; byId: ById }) {
+  const h = g.hunt;
+  useEffect(() => {
+    if (h) (h.by ? sfx.fanfare : sfx.whoosh)();
+  }, [h?.word, h?.by]);
+  return (
+    <AnimatePresence>
+      {h && (
+        <motion.div
+          key={h.word}
+          initial={{ scale: 0.4, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          exit={{ scale: 0.4, opacity: 0 }}
+          transition={{ type: "spring", damping: 12 }}
+          className={`sticker flex flex-col gap-2 px-4 py-3 text-ink ${h.by ? "bg-mint" : "bg-sun"}`}
+          data-testid="words-hunt"
+        >
+          <div className="flex items-baseline justify-between gap-2 font-black">
+            <span>🎯 {h.by ? `Є! ${byId.get(h.by)?.name ?? ""}` : "Полювання! Де це слово?"}</span>
+            <span>+{WORDS_HUNT_POINTS * g.multiplier}</span>
+          </div>
+          <div className="font-display text-center text-5xl font-black tracking-widest">{h.word}</div>
+          {!h.by && <TimerBar timer={h} serverNow={g.serverNow} />}
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 

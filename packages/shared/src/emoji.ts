@@ -105,6 +105,11 @@ export interface EmojiPublic {
   solvers: EmojiSolver[];
   /** Останні невдалі здогадки — смішно показати на ТВ */
   misses: { id: string; text: string; n: number }[];
+  /** Коло: усі складають ребуси одночасно, тоді відгадують по черзі */
+  lap: number;
+  laps: number;
+  /** Автор підкинув емодзі-підказку вже під час відгадування */
+  boosted: boolean;
   /** Відповідь (лише в reveal) */
   answer: string | null;
   authorPoints: number;
@@ -124,10 +129,16 @@ export interface EmojiPrivate {
   /** Відповідь «майже»: підказуємо, що близько */
   close: boolean;
   lastGuess: string | null;
+  /** Свій ребус здано — чекаємо на інших */
+  ready: boolean;
+  /** Назву вже міняли */
+  skipped: boolean;
+  /** Автор ще може підкинути одне емодзі під час відгадування */
+  canBoost: boolean;
   error: string | null;
 }
 
-export type EmojiAction = { type: "compose"; emojis: string[]; done?: boolean } | { type: "skip" } | { type: "guess"; text: string };
+export type EmojiAction = { type: "compose"; emojis: string[]; done?: boolean } | { type: "skip" } | { type: "boost"; emoji: string } | { type: "guess"; text: string };
 
 /** Бали тому, хто вгадав: від 1000 на першій секунді до 300 наприкінці */
 export const EMOJI_GUESS_MAX_POINTS = 1000;

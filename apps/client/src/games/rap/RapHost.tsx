@@ -48,8 +48,9 @@ export function VerseLine({ line, active = true, big }: { line: RapLine; active?
     <span className={big ? "leading-[1.5]" : "leading-relaxed"}>
       {line.map((s, i) =>
         s.w ? (
-          <span key={i} className={`mx-0.5 inline-block -rotate-1 rounded-lg px-1.5 font-black ${active ? "bg-sun text-ink" : "bg-sun/40 text-ink/80"}`}>
+          <span key={i} className={`mx-0.5 inline-block -rotate-1 rounded-lg px-1.5 font-black ${s.f ? (active ? "bg-pink text-ink" : "bg-pink/40 text-ink/80") : active ? "bg-sun text-ink" : "bg-sun/40 text-ink/80"}`}>
             {s.t}
+            {s.f && " 🤝"}
           </span>
         ) : s.n ? (
           <span key={i} className="font-black text-pink">
@@ -307,6 +308,11 @@ function Stage({ g, p, byId, nick }: { g: RapPublic; p: RapPerformanceView; byId
         <span className={`sticker-sm px-3 py-1 text-xl font-black ${p.mode === "self" ? "bg-buoy text-white" : "bg-sky text-ink"}`}>
           {p.mode === "self" ? "🎤 Живий звук" : "🤖 Читає гра"}
         </span>
+        {p.feat && (
+          <span className="font-display text-2xl leading-tight font-black">
+            <span className="text-cream/60">{p.rival ? "диверсія —" : "feat."}</span> <span className="text-pink">{nick(p.feat)}</span>
+          </span>
+        )}
         <Equalizer on={performing} />
         <Hype count={p.hype} />
       </div>
@@ -480,7 +486,9 @@ function Results({ g, byId, nick }: { g: RapPublic; byId: ById; nick: (id: strin
               {a && <Avatar avatar={a.avatar} size={56} seed={a.joinedAt} />}
               <div className="min-w-0 flex-1">
                 <div className="font-display truncate text-3xl font-black">{nick(r.author)}</div>
-                <div className="truncate text-lg font-bold opacity-70">«{r.title}»</div>
+                <div className="truncate text-lg font-bold opacity-70">
+                  «{r.title}»{r.feat && ` · 🤝 ${nick(r.feat.by)}${r.feat.points ? ` +${r.feat.points.toLocaleString("uk")}` : ""}`}
+                </div>
               </div>
               <div className="flex -space-x-3">
                 {r.voters.map((v) => {

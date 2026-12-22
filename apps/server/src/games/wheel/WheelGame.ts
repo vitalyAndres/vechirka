@@ -10,6 +10,7 @@ import {
   normalizeWheel,
   type WheelAward,
   type WheelLast,
+  type WheelPrivate,
   type WheelPhase,
   type WheelPublic,
   type WheelTaskView,
@@ -121,10 +122,12 @@ export class WheelGame implements GameInstance {
   /** Режим «Без загадки»: загадку не показуємо, зате на старті раунду відкриваємо одну літеру */
   private blind = false;
   private gift: string | null = null;
+  private pockets = new Map<string, { text: string; points: number }>();
+  private pocketResults: WheelPublic["pocketResults"] = [];
   /** Примусові сектори (для перевірок): WHEEL_SECTORS=bankrupt,sport,… — по черзі на кожне обертання */
   private forced = (process.env.WHEEL_SECTORS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 
-  constructor(private ctx: GameContext<WheelPublic, Record<string, never>>) {}
+  constructor(private ctx: GameContext<WheelPublic, WheelPrivate>) {}
 
   start() {
     this.blind = this.ctx.mode === "blind";
@@ -159,6 +162,7 @@ export class WheelGame implements GameInstance {
       this.maybeEndTask();
       return;
     }
+    if (a.t === "pocket") return this.pocket(playerId, String(a.text ?? ""));
     if (playerId !== this.turn) return;
     if (a.t === "spin" && this.phase === "spin") return this.spin();
     if (a.t === "solve" && this.phase === "spin") return this.enter("solve", WHEEL_TIMING.solve, () => this.solveTimeout());
@@ -192,6 +196,8 @@ export class WheelGame implements GameInstance {
     this.roundNo++;
     this.card = this.draw();
     this.word = [...this.card.data.word.toUpperCase()];
+    this.pockets.clear();
+    this.pocketResults = [];
     this.open = this.word.map((ch) => !isWheelLetter(ch));
     this.used = [];
     this.gift = null;
@@ -421,10 +427,7 @@ export class WheelGame implements GameInstance {
     const text = raw.trim().slice(0, WHEEL_SOLVE_MAX);
     if (!text) return;
     const by = this.turn!;
-    const target = normalizeWheel(this.word.join(""));
-    const guess = normalizeWheel(text);
-    // Одна описка пробачається лише довгим словам
-    const ok = guess === target || (target.length >= 10 && editDistance(guess, target) <= 1);
+    const ok = this.matches(text);
     if (ok) {
       const closed = this.open.filter((o) => !o).length;
       const gained = WHEEL_POINTS.solveLetter * closed * this.mult();
@@ -438,6 +441,23 @@ export class WheelGame implements GameInstance {
     this.roundPts.set(by, 0);
     this.last = { kind: "solve", by, text, ok, gained: -lost };
     this.enter("result", WHEEL_TIMING.result, () => this.passTurn());
+  }
+
+  private matches(text: string) {
+    const target = normalizeWheel(this.word.join(""));
+    const guess = normalizeWheel(text);
+    // Одна описка пробачається лише довгим словам
+    return guess === target || (target.length >= 10 && editDistance(guess, target) <= 1);
+  }
+
+  /** Поки крутить хтось інший — можна таємно сховати відгадку. Що раніше, то дорожча */
+  private pocket(id: string, raw: string) {
+    const text = raw.trim().slice(0, WHEEL_SOLVE_MAX).toUpperCase();
+    if (!text || id === this.turn || this.pockets.has(id)) return;
+    if (!["spin", "spinning", "event", "letter", "lantern", "task", "solve"].includes(this.phase)) return;
+    const closed = this.open.filter((o) => !o).length;
+    if (closed) this.pockets.set(id, { text, points: WHEEL_POINTS.pocket * closed * this.mult() });
+    this.publish();
   }
 
   private solveTimeout() {
@@ -476,6 +496,11 @@ export class WheelGame implements GameInstance {
     this.turn = null;
     this.open = this.open.map(() => true);
     this.roundPts.set(winner, (this.roundPts.get(winner) ?? 0) + WHEEL_POINTS.roundWin * this.mult());
+    this.pocketResults = [...this.pockets].map(([id, p]) => {
+      const ok = this.matches(p.text);
+      if (ok) this.roundPts.set(id, (this.roundPts.get(id) ?? 0) + p.points);
+      return { id, text: p.text, ok, gained: ok ? p.points : 0 };
+    });
     // У загальний рахунок ідуть очки раунду всіх гравців; переможцеві — ще й бонус
     this.gained = new Map();
     for (const [id, p] of this.roundPts) {
@@ -557,10 +582,13 @@ export class WheelGame implements GameInstance {
       task: this.task ? { ...this.task, up: [...this.task.up], down: [...this.task.down] } : null,
       last: this.last,
       answer: this.phase === "roundEnd" || this.phase === "scores" ? this.word.join("") : null,
+      pockets: [...this.pockets.keys()],
+      pocketResults: this.phase === "roundEnd" || this.phase === "scores" ? this.pocketResults : [],
       winner: this.winner,
       gained: Object.fromEntries(this.gained),
       awards: this.awards,
     });
+    for (const id of this.order) this.ctx.setPrivate(id, { pocket: this.pockets.get(id) ?? null });
   }
 }
 

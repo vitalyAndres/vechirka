@@ -38,41 +38,50 @@ const WRONG = ['Титанік', 'Колобок', 'щось про кота', '
   let turns = 0, solved = 0, misses = 0;
   const done = new Set();
   const answers = [];
+  const titles = [];
   const deadline = Date.now() + 420_000;
   while (Date.now() < deadline) {
     if (await host.locator('text=Ще раз!').count()) break;
     const g = await host.evaluate(() => window.__gamePublic).catch(() => null);
-    if (g?.phase === 'compose' && !done.has('c' + g.turn)) {
-      const author = await (async () => {
-        for (const p of phones) if (await p.locator('[data-testid=secret-title]').count()) return p;
-        return null;
-      })();
-      if (author) {
-        done.add('c' + g.turn);
-        turns++;
-        if (turns === 2) {
-          await author.click('text=Інша назва');
-          await author.waitForTimeout(400);
+    if (g?.phase === 'compose' && !done.has('c' + g.lap)) {
+      done.add('c' + g.lap);
+      if (g.lap === 1) await host.screenshot({ path: `${S}/emoji-02-compose.png` }).catch(() => {});
+      // Усі складають одночасно, кожен — свою назву
+      await Promise.all(phones.map(async (p, i) => {
+        await p.waitForSelector('[data-testid=secret-title]', { timeout: 8000 });
+        if (i === 1) {
+          await p.click('text=Інша назва');
+          await p.waitForTimeout(400);
         }
-        const tabs = author.locator('button:has-text("Тварини"), button:has-text("Їжа"), button:has-text("Речі")');
+        const tabs = p.locator('button:has-text("Тварини"), button:has-text("Їжа"), button:has-text("Речі")');
         for (let k = 0; k < 3; k++) {
           await tabs.nth(k % (await tabs.count())).click();
-          await author.locator('[data-testid=palette] button').nth((turns * 5 + k * 3) % 20).click();
+          await p.locator('[data-testid=palette] button').nth(((i + g.lap) * 5 + k * 3) % 20).click();
         }
-        if (turns === 1) await author.screenshot({ path: `${S}/emoji-02-phone-compose.png` });
-        g.title = (await author.locator('[data-testid=secret-title]').innerText()).trim();
-        answers.push(g.title);
-        await host.screenshot({ path: `${S}/emoji-02-compose.png` }).catch(() => {});
-        await author.click('[data-testid=compose-ok]');
-        done.add('title:' + g.title);
-        globalThis.currentTitle = g.title;
-      }
+        if (i === 0 && g.lap === 1) await p.screenshot({ path: `${S}/emoji-02-phone-compose.png` });
+        titles[i] = (await p.locator('[data-testid=secret-title]').innerText()).trim();
+        answers.push(titles[i]);
+        await p.click('[data-testid=compose-ok]');
+      }));
     }
     if (g?.phase === 'guess' && !done.has('g' + g.turn)) {
       done.add('g' + g.turn);
-      const title = globalThis.currentTitle;
+      turns++;
+      await host.waitForTimeout(400);
       const guessers = [];
-      for (const p of phones) if (await p.locator('[data-testid=guess-input]').count()) guessers.push(p);
+      let title = '';
+      for (const [i, p] of phones.entries()) {
+        if (await p.locator('[data-testid=guess-input]').count()) guessers.push(p);
+        else {
+          title = titles[i];
+          // Автор другого ребуса рятує його підказкою
+          if (turns === 2) {
+            await p.click('[data-testid=emoji-boost]', { timeout: 4000 });
+            await p.screenshot({ path: `${S}/emoji-03-phone-boost.png` });
+            await p.locator('.grid button').nth(3).click();
+          }
+        }
+      }
       // Спершу — невдалі версії, щоб на ТВ полетіли наліпки
       for (let i = 0; i < guessers.length; i++) {
         const wrong = WRONG.filter((w) => w !== title)[(i + turns) % (WRONG.length - 1)];

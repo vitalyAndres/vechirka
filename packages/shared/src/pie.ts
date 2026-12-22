@@ -58,6 +58,8 @@ export const PIE_PLACE_POINTS = [1000, 600, 400, 300, 200, 150, 100, 50];
 /** Привид угадав: «бахне» чи «пронесе» */
 export const PIE_BET_BOOM = 120;
 export const PIE_BET_SAFE = 40;
+/** «Ще шматочок!»: добровільні шматки поспіль понад свій хід — що далі, то дорожче */
+export const PIE_MORE_POINTS = [100, 200, 300];
 /** Скільки шматків показує «Підглянути» */
 export const PIE_PEEK = 3;
 
@@ -102,6 +104,10 @@ export interface PiePublic {
   next: string | null;
   /** Скільки шматків ще має з'їсти поточний їдок */
   eatsLeft: number;
+  /** Котрий добровільний шматок зараз на виделці (0 — звичайний хід) */
+  more: number;
+  /** Можна наважитися на ще один: скільки балів він дасть (null — не можна) */
+  offer: number | null;
   /** У кого горить рот (карти у свій хід не грає) */
   pepper: string | null;
   /** Шматків лишилось / було (для малюнка пирога) */
@@ -130,6 +136,8 @@ export interface PiePrivate {
   /** Які карти можна зіграти просто зараз */
   playable: PieCardId[];
   canEat: boolean;
+  /** Щойно з'їдено, а нахабства вистачає на ще шматочок */
+  canMore: boolean;
   /** Можна кинути Відмовку на картку, що лежить на столі */
   canNope: boolean;
   /** Що знаєш про наступні шматки (після «Підглянути»), від найближчого */
@@ -147,6 +155,9 @@ export interface PiePrivate {
 export type PieAction =
   | { type: "play"; card: PieCardId; target?: string }
   | { type: "eat" }
+  | { type: "more" }
+  /** «Досить»: далі не ризикувати */
+  | { type: "enough" }
   | { type: "nope" }
   /** Куди сховати петарду: 0 — наступний шматок, hideMax — найдальший */
   | { type: "hide"; pos: number }

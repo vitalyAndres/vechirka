@@ -35,6 +35,8 @@ export const CLOSER_TIMING = {
   blitz: 10_000,
   /** Усі відповіли — коротка пауза перед розкриттям */
   allDone: 1500,
+  /** Усі відповіді на екрані: на чию ставимо? */
+  bets: 10_000,
   reveal: 10_000,
   scores: 6000,
 };
@@ -262,7 +264,7 @@ export class CloserGame implements GameInstance {
     this.guesses = new Map();
     this.compass = null;
     const ms = this.twist === "blitz" ? CLOSER_TIMING.blitz : CLOSER_TIMING.question;
-    this.enter("question", ms, () => this.endQuestion());
+    this.enter("question", ms, () => this.askBets());
     if (this.twist === "compass") {
       this.cancelCompass = this.ctx.schedule(ms / 2, () => {
         this.cancelCompass = null;
@@ -324,7 +326,38 @@ export class CloserGame implements GameInstance {
     if (this.twist === "spy" || this.twist === "compass") return;
     const online = this.online();
     if (!online.length || !online.every((p) => this.guesses.has(p.id))) return;
-    if (this.timer && this.timer.endsAt - this.ctx.now() > CLOSER_TIMING.allDone) this.enter("question", CLOSER_TIMING.allDone, () => this.endQuestion());
+    if (this.timer && this.timer.endsAt - this.ctx.now() > CLOSER_TIMING.allDone) this.enter("question", CLOSER_TIMING.allDone, () => this.askBets());
+  }
+
+  /** Перш ніж показати правду — ставки: на чию відповідь поставиш? Коли відповіді однакові, нема з чого обирати */
+  private askBets() {
+    if (new Set(this.guesses.values()).size < 2) return this.endQuestion();
+    this.enter("bets", CLOSER_TIMING.bets, () => this.endQuestion());
+  }
+
+  wager() {
+    if (!this.card || (this.phase !== "bets" && this.phase !== "reveal") || new Set(this.guesses.values()).size < 2) return null;
+    // Правда з'являється на екрані не одразу — і ставка теж
+    const shown = this.phase === "reveal" && !!this.timer && this.timer.endsAt - this.ctx.now() <= this.timer.duration * 0.72;
+    const values = [...new Set(this.guesses.values())].sort((a, b) => a - b);
+    const who = (v: number) => [...this.guesses].filter(([, x]) => x === v).map(([id]) => id);
+    const key = (v: number) => `v${v}`;
+    return {
+      key: `closer-${this.index}`,
+      title: "Чия відповідь найближча?",
+      options: values.map((v) => ({ id: key(v), label: `${v.toLocaleString("uk")}${this.card!.data.unit ? ` ${this.card!.data.unit}` : ""}`, playerId: who(v)[0] })),
+      bettors: [...this.score.keys()],
+      points: CLOSER_POINTS.bet,
+      open: this.phase === "bets",
+      timer: this.timer,
+      result: shown && this.reveal ? [...new Set(this.reveal.winners.map((id) => key(this.guesses.get(id)!)))] : null,
+    };
+  }
+
+  /** Поставили всі — не чекаємо */
+  onWager(done: string[]) {
+    if (this.phase !== "bets" || !this.timer || this.timer.endsAt - this.ctx.now() <= CLOSER_TIMING.allDone) return;
+    if (this.online().every((p) => done.includes(p.id))) this.enter("bets", CLOSER_TIMING.allDone, () => this.endQuestion());
   }
 
   private endQuestion() {
@@ -487,7 +520,7 @@ export class CloserGame implements GameInstance {
       total: CLOSER_TOTAL,
       twist: this.twist,
       question:
-        c && (this.phase === "question" || this.phase === "reveal")
+        c && (this.phase === "question" || this.phase === "bets" || this.phase === "reveal")
           ? {
               index: this.index,
               total: CLOSER_TOTAL,
@@ -499,7 +532,7 @@ export class CloserGame implements GameInstance {
             }
           : null,
       done: this.phase === "question" ? [...this.guesses.keys()] : [],
-      live: this.twist === "spy" && this.phase === "question" ? Object.fromEntries(this.guesses) : null,
+      live: this.phase === "bets" || (this.twist === "spy" && this.phase === "question") ? Object.fromEntries(this.guesses) : null,
       saboteur: this.saboteur,
       victim: this.victim,
       reveal: this.phase === "reveal" ? this.reveal : null,
@@ -513,7 +546,7 @@ export class CloserGame implements GameInstance {
     this.ctx.setPrivate(id, {
       vote: this.votes.get(id) ?? null,
       qKey: this.card ? `q${this.index}` : null,
-      myGuess: this.phase === "question" || this.phase === "reveal" ? this.guesses.get(id) ?? null : null,
+      myGuess: this.phase === "question" || this.phase === "bets" || this.phase === "reveal" ? this.guesses.get(id) ?? null : null,
       keypad: id === this.victim && (this.phase === "question" || this.phase === "sabotage") ? this.keypad : null,
       saboteur: id === this.saboteur,
       last: this.last.get(id) ?? null,

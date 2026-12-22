@@ -34,7 +34,7 @@ export function Photo({ picture, credit = true, className = "" }: { picture: PPP
 }
 
 /** Слайд презентації: великий — на ТВ, малий — на телефоні */
-export function Slide({ slide, title, size = "lg", number, total }: { slide: PPSlide; title?: string | null; size?: "lg" | "sm" | "xs"; number?: number; total?: number }) {
+export function Slide({ slide, title, size = "lg", number, total, byName }: { byName?: string; slide: PPSlide; title?: string | null; size?: "lg" | "sm" | "xs"; number?: number; total?: number }) {
   const lg = size === "lg";
   const xs = size === "xs";
   /** Класи тексту за розміром слайда: ТВ / телефон / мініатюра */
@@ -63,11 +63,20 @@ export function Slide({ slide, title, size = "lg", number, total }: { slide: PPS
     case "picture":
       body = slide.picture ? <Photo key={slide.picture.id} picture={slide.picture} credit={lg} className="rounded-lg" /> : null;
       break;
+    case "question":
+      body = (
+        <div className={`flex flex-col items-center text-center ${xs ? "gap-0.5" : "gap-4"}`}>
+          <div className={`font-black text-buoy ${t("text-3xl", "text-sm", "text-[0.5rem]")}`}>🙋 Питання із залу</div>
+          <div className={`font-display font-black text-balance ${t("text-6xl leading-tight", "text-2xl", "text-xs leading-tight")}`}>{slide.text}</div>
+          {byName && <div className={`font-bold text-ink/70 ${t("text-3xl", "text-base", "text-[0.5rem]")}`}>питає {byName}</div>}
+        </div>
+      );
+      break;
     case "thanks":
       body = (
         <div className="flex flex-col items-center gap-2 text-center">
           <div className={`font-display font-black ${t("text-8xl", "text-3xl", "text-sm")}`}>Дякую за увагу! 🙏</div>
-          <div className={`font-bold text-ink/70 ${t("text-4xl", "text-lg", "text-[0.55rem]")}`}>Питання?</div>
+          <div className={`font-bold text-ink/70 ${t("text-4xl", "text-lg", "text-[0.55rem]")}`}>Оплески вітаються</div>
         </div>
       );
       break;
@@ -140,5 +149,6 @@ export const SLIDE_NAMES: Record<PPSlide["kind"], string> = {
   title: "заголовок",
   picture: "картинка",
   text: "текст",
+  question: "питання із залу",
   thanks: "подяка",
 };

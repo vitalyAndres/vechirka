@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   GameMsg,
   QUIZ_BETS,
+  QUIZ_JOKERS,
   QUIZ_OPTION_STYLES,
   QUIZ_TWISTS,
   STROOP_COLORS,
@@ -108,7 +109,7 @@ function Answer({ g, q, priv, send }: { g: QuizPublic; q: QuizQuestionView; priv
   useFrame(memory && now() < (q.hideAt ?? 0));
   const hidden = memory && now() >= (q.hideAt ?? 0);
 
-  if (q.twist === "runaway") return <Runaway q={q} pick={pick} />;
+  if (q.twist === "runaway") return <Runaway q={q} pick={pick} cut={priv?.cut ?? []} below={<Jokers priv={priv} send={send} />} />;
 
   const shuffled = q.twist === "shuffle";
   const handicap = !!priv?.handicap;
@@ -132,6 +133,8 @@ function Answer({ g, q, priv, send }: { g: QuizPublic; q: QuizQuestionView; priv
                 🪶
               </div>
             );
+          if (priv?.cut.includes(i)) return <div key={i} className="grid min-h-32 place-items-center rounded-3xl border-4 border-dashed border-cream/20 text-3xl opacity-50">✂️</div>;
+          const seen = priv?.peek?.[i] ?? 0;
           return (
             <motion.button
               key={i}
@@ -139,21 +142,45 @@ function Answer({ g, q, priv, send }: { g: QuizPublic; q: QuizQuestionView; priv
               initial={{ scale: 0.6, rotate: -8 }}
               animate={{ scale: 1, rotate: 0 }}
               onClick={() => pick(i)}
-              className="sticker flex min-h-32 min-w-0 flex-col items-center justify-center gap-1 p-3 text-center font-black text-ink transition active:scale-95"
+              className="sticker relative flex min-h-32 min-w-0 flex-col items-center justify-center gap-1 p-3 text-center font-black text-ink transition active:scale-95"
               style={{ background: shuffled ? "#e8e1f5" : st.color }}
             >
               {!shuffled && <span className="text-3xl opacity-70">{st.shape}</span>}
               {!hidden && <span className="max-w-full text-lg leading-tight [overflow-wrap:anywhere] hyphens-auto">{q.options[i]}</span>}
+              {seen > 0 && <span className="sticker-sm absolute -top-2 -right-1 bg-cream px-2 text-base text-ink">👀 {seen}</span>}
             </motion.button>
           );
         })}
       </motion.div>
+      <Jokers priv={priv} send={send} />
+    </div>
+  );
+}
+
+/** Підказки: по одній кожного виду на гру */
+function Jokers({ priv, send }: { priv: QuizPrivate | null; send: Send }) {
+  if (!priv?.jokers.length) return null;
+  return (
+    <div className="flex justify-center gap-2" data-testid="quiz-jokers">
+      {priv.jokers.map((j) => (
+        <button
+          key={j}
+          aria-label={QUIZ_JOKERS[j].text}
+          className="sticker-sm flex-1 bg-night-2 px-2 py-2 text-sm font-black active:scale-95"
+          onClick={() => {
+            buzz([15, 25, 15]);
+            send({ t: "joker", joker: j });
+          }}
+        >
+          {QUIZ_JOKERS[j].emoji} {QUIZ_JOKERS[j].title}
+        </button>
+      ))}
     </div>
   );
 }
 
 /** Відповіді-втікачі: кульки, що відбиваються від стінок */
-function Runaway({ q, pick }: { q: QuizQuestionView; pick: (i: number) => void }) {
+function Runaway({ q, pick, cut, below }: { q: QuizQuestionView; pick: (i: number) => void; cut: number[]; below: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const els = useRef<(HTMLButtonElement | null)[]>([]);
   useEffect(() => {
@@ -199,7 +226,7 @@ function Runaway({ q, pick }: { q: QuizQuestionView; pick: (i: number) => void }
   return (
     <div className="flex flex-1 flex-col gap-2">
       <p className="text-center text-sm font-bold text-cream/60">🏃 Лови правильну!</p>
-      <div ref={box} className="relative min-h-[60dvh] flex-1 overflow-hidden rounded-3xl border-4 border-ink bg-night-2" data-testid="runaway">
+      <div ref={box} className="relative min-h-[52dvh] flex-1 overflow-hidden rounded-3xl border-4 border-ink bg-night-2" data-testid="runaway">
         {q.options.map((o, i) => (
           <button
             key={i}
@@ -207,7 +234,7 @@ function Runaway({ q, pick }: { q: QuizQuestionView; pick: (i: number) => void }
               els.current[i] = el;
             }}
             onPointerDown={() => pick(i)}
-            className="sticker absolute top-0 left-0 flex w-[44%] flex-col items-center rounded-full px-2 py-3 text-center font-black text-ink"
+            className={`sticker absolute top-0 left-0 flex w-[44%] flex-col items-center rounded-full px-2 py-3 text-center font-black text-ink ${cut.includes(i) ? "invisible" : ""}`}
             style={{ background: QUIZ_OPTION_STYLES[i].color }}
           >
             <span className="text-xl opacity-70">{QUIZ_OPTION_STYLES[i].shape}</span>
@@ -215,6 +242,7 @@ function Runaway({ q, pick }: { q: QuizQuestionView; pick: (i: number) => void }
           </button>
         ))}
       </div>
+      {below}
     </div>
   );
 }
@@ -340,6 +368,11 @@ function Result({ last, g, meId, trap }: { last: QuizPrivate["last"]; g: QuizPub
         <p className="font-bold text-cream/70">
           Правильно: <b className="text-cream">{correctText}</b>
         </p>
+      )}
+      {!trap && (g.reveal?.streaks[meId] ?? 0) >= 2 && (
+        <motion.p initial={{ scale: 0 }} animate={{ scale: 1, rotate: [0, -4, 4, 0] }} className="sticker-sm bg-buoy px-4 py-1 text-xl font-black text-white">
+          🔥 Серія: {g.reveal!.streaks[meId]} поспіль
+        </motion.p>
       )}
       {theft && theft.to === meId && <p className="font-black text-sun">🦝 Найшвидше! Вкрадено {theft.amount}</p>}
       {theft && theft.from === meId && <p className="font-black text-buoy">🦝 У тебе вкрали {theft.amount}!</p>}

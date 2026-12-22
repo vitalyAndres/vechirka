@@ -16,6 +16,15 @@ export const WORDS_MULTIPLIERS = [1, 1, 2];
 /** Бал за кожну свою клітинку наприкінці раунду */
 export const WORDS_CELL_POINTS = 40;
 
+/** Серія: слова одне за одним (не довше ніж за WORDS_COMBO_MS) — надбавка за кожне, до максимуму */
+export const WORDS_COMBO_STEP = 50;
+export const WORDS_COMBO_MAX = 200;
+export const WORDS_COMBO_MS = 12_000;
+/** Полювання: слово видно всім, бали — першому, хто знайде його в сітці */
+export const WORDS_HUNT_POINTS = 400;
+
+export const wordsComboBonus = (combo: number) => Math.min(WORDS_COMBO_MAX, Math.max(0, combo - 1) * WORDS_COMBO_STEP);
+
 /** Бали за слово за довжиною */
 export function wordPoints(len: number): number {
   const table: Record<number, number> = { 3: 100, 4: 200, 5: 350, 6: 550, 7: 800, 8: 1100, 9: 1500 };
@@ -40,6 +49,10 @@ export interface WordsFound {
   steals: number;
   /** Пройшло через золоту клітинку (бали ×2) */
   gold: boolean;
+  /** Котре слово поспіль у серії (1 — без серії) */
+  combo: number;
+  /** Спіймано на полюванні */
+  hunt: boolean;
   /** Мс від початку раунду */
   at: number;
 }
@@ -63,6 +76,8 @@ export interface WordsPublic {
   grid: string[];
   /** Золота клітинка: слово через неї — ×2 */
   gold: number;
+  /** Полювання: яке слово шукають і хто його вже спіймав */
+  hunt: { word: string; endsAt: number; duration: number; by: string | null } | null;
   /** Чия клітинка (id гравця) */
   owners: (string | null)[];
   /** Знайдені в цьому раунді слова, по черзі */
@@ -83,7 +98,7 @@ export type WordsVerdict = "ok" | "taken" | "mine" | "unknown" | "short" | "path
 
 export interface WordsPrivate {
   /** Відповідь на останнє слово; seq — щоб телефон знав, що прийшла нова */
-  last: { seq: number; word: string; verdict: WordsVerdict; points: number; by?: string } | null;
+  last: { seq: number; word: string; verdict: WordsVerdict; points: number; by?: string; combo?: number; hunt?: boolean } | null;
 }
 
 export type WordsAction = { type: "word"; cells: number[] };

@@ -144,6 +144,26 @@ function Eater({ g, priv, me, players, byId, send }: { g: PiePublic; priv: PiePr
       {selected && <CardSheet key={selected} id={selected} g={g} priv={priv} me={me} players={players} send={send} close={() => setSel(null)} />}
 
       <div className="mt-auto flex flex-col gap-2 pt-2">
+        {priv.canMore && g.offer !== null && (
+          <motion.div initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="sticker flex flex-col gap-2 bg-night-2 p-3" data-testid="pie-more">
+            <TimerBar timer={g.timer} serverNow={g.serverNow} />
+            <p className="text-center text-sm font-bold">Ризик {danger}%. Бахне без вогнегасника — і ти привид</p>
+            <div className="flex gap-2">
+              <button
+                className="btn-primary font-display flex-[2] py-4 text-xl"
+                onClick={() => {
+                  send({ type: "more" });
+                  buzz([30, 30, 60]);
+                }}
+              >
+                😋 Ще шматочок! +{g.offer}
+              </button>
+              <button className="btn-secondary flex-1 py-4 text-lg" onClick={() => send({ type: "enough" })}>
+                Досить
+              </button>
+            </div>
+          </motion.div>
+        )}
         {g.phase === "react" && g.play && (
           <>
             {priv.canNope ? (

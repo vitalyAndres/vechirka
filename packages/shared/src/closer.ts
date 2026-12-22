@@ -4,7 +4,7 @@
  * Іноді трапляються фішечки й підлянки.
  */
 
-export type CloserPhase = "intro" | "vote" | "twist" | "sabotage" | "question" | "reveal" | "scores" | "final";
+export type CloserPhase = "intro" | "vote" | "twist" | "sabotage" | "question" | "bets" | "reveal" | "scores" | "final";
 
 /** Режим гри: «Статист» — лише відсотки від 0 до 100, «Вундеркінд» — усі питання */
 export type CloserMode = "stat" | "wunder";
@@ -45,6 +45,8 @@ export const CLOSER_POINTS = {
   second: 100,
   third: 50,
   theft: 500,
+  /** Ставка залу на найближчу відповідь */
+  bet: 150,
   /** «Пан або пропав»: допустима помилка */
   sniperTolerance: 0.1,
 };
@@ -101,7 +103,7 @@ export interface CloserPublic {
   question: CloserQuestionView | null;
   /** Хто вже відповів */
   done: string[];
-  /** «Шпигуни»: відповіді наживо */
+  /** Відповіді на екрані: «Шпигуни» — наживо, у фазі ставок — усі */
   live: Record<string, number> | null;
   /** «Підлянка»: хто обирає і кого обрали */
   saboteur: string | null;

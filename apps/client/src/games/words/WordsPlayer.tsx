@@ -64,7 +64,7 @@ function Play({ g, me, priv, players, send }: { g: WordsPublic; me: PlayerView; 
     if (!l || l.seq <= seen.current) return;
     seen.current = l.seq;
     if (l.verdict === "ok") {
-      setToast({ seq: l.seq, ok: true, word: l.word, text: `+${l.points}` });
+      setToast({ seq: l.seq, ok: true, word: l.word, text: `+${l.points}${l.hunt ? " 🎯" : ""}${(l.combo ?? 1) > 1 ? ` 🔥×${l.combo}` : ""}` });
       buzz([20, 40, 20]);
     } else {
       const by = l.by ? players.find((p) => p.id === l.by)?.name : null;
@@ -144,6 +144,18 @@ function Play({ g, me, priv, players, send }: { g: WordsPublic; me: PlayerView; 
         </div>
         <Timer timer={g.timer} serverNow={g.serverNow} size={60} />
       </div>
+      {g.hunt && (
+        <motion.div
+          key={g.hunt.word}
+          initial={{ scale: 0.7, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          className={`sticker-sm flex items-center justify-between gap-2 px-3 py-1.5 font-black text-ink ${g.hunt.by ? "bg-mint" : "bg-sun"}`}
+          data-testid="words-hunt"
+        >
+          <span className="text-sm">🎯 {g.hunt.by ? (g.hunt.by === me.id ? "Здобич твоя!" : "Уже спіймано") : "Полювання:"}</span>
+          <span className="font-display text-xl tracking-wider">{g.hunt.word}</span>
+        </motion.div>
+      )}
       <div className="relative flex h-16 items-center justify-center">
         <AnimatePresence mode="wait">
           {word ? (

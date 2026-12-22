@@ -4,11 +4,15 @@ import {
   type AlbPlan,
   FLASH_THEMES,
   QUIZ_BETS,
+  QUIZ_JOKERS,
+  QUIZ_STREAK_MAX,
+  QUIZ_STREAK_STEP,
   QUIZ_TWISTS,
   STROOP_COLORS,
   getGame,
   type QuizAward,
   type QuizBetLevel,
+  type QuizJoker,
   type QuizPhase,
   type QuizPrivate,
   type QuizPublic,
@@ -122,6 +126,11 @@ export class QuizGame implements GameInstance {
   private orders = new Map<string, number[]>();
   private answers = new Map<string, Answer>();
   private bets = new Map<string, QuizBetLevel>();
+  private streaks = new Map<string, number>();
+  private jokersUsed = new Map<string, Set<QuizJoker>>();
+  /** Підказки на поточне питання: ✂️ — прибрані варіанти, 👀 — хто підглядає */
+  private cuts = new Map<string, number[]>();
+  private peeking = new Set<string>();
   private reveal: QuizRevealView | null = null;
 
   private trap: TrapState | null = null;
@@ -253,6 +262,8 @@ export class QuizGame implements GameInstance {
       if (!this.handicapped.length) this.twist = null;
     }
     this.answers.clear();
+    this.cuts.clear();
+    this.peeking.clear();
     this.bets.clear();
     this.reveal = null;
     this.multiplier = this.round.multiplier * (this.twist === "golden" ? 3 : 1);
@@ -329,9 +340,14 @@ export class QuizGame implements GameInstance {
         st.time += a.at - this.questionStart;
         if (this.twist === "bet" && bet === 3) st.allIn = true;
         if (!fastest || a.at < fastest.at) fastest = { id: p.id, at: a.at };
+        const streak = (this.streaks.get(p.id) ?? 0) + 1;
+        this.streaks.set(p.id, streak);
+        // Серія гріє, але не множиться: наздогнати лідера має бути реально
+        pts += Math.min(QUIZ_STREAK_MAX, (streak - 1) * QUIZ_STREAK_STEP);
       } else if (this.twist === "bet") {
         pts = QUIZ_BETS[bet].lose;
       }
+      if (!correct) this.streaks.set(p.id, 0);
       if (pts) gained[p.id] = pts;
       this.last.set(p.id, { points: pts, correct: !!correct });
     }
@@ -355,6 +371,8 @@ export class QuizGame implements GameInstance {
       picks,
       gained,
       fastest: fastest?.id ?? null,
+      streaks: Object.fromEntries([...this.streaks].filter(([, n]) => n >= 2)),
+      jokers: Object.fromEntries([...[...this.peeking].map((id) => [id, "peek"] as const), ...[...this.cuts.keys()].map((id) => [id, "half"] as const)]),
       theft,
       bets: Object.fromEntries(this.bets),
     };
@@ -445,9 +463,24 @@ export class QuizGame implements GameInstance {
       const option = Number(a.option);
       if (this.answers.has(playerId) || !Number.isInteger(option) || option < 0 || option > 3) return;
       // Украденого варіанта на телефоні немає — і натиснути його не можна
-      if (this.stolen.get(playerId) === option) return;
+      if (this.stolen.get(playerId) === option || this.cuts.get(playerId)?.includes(option)) return;
       this.answers.set(playerId, { option, at: now });
       this.afterInput(() => this.endQuestion(), this.answers.size);
+      return;
+    }
+
+    if (a.t === "joker" && this.phase === "question") {
+      const joker = a.joker as QuizJoker;
+      const used = this.jokersUsed.get(playerId) ?? new Set<QuizJoker>();
+      if (!Object.hasOwn(QUIZ_JOKERS, String(joker)) || used.has(joker) || this.answers.has(playerId)) return;
+      used.add(joker);
+      this.jokersUsed.set(playerId, used);
+      if (joker === "peek") this.peeking.add(playerId);
+      else {
+        const wrong = shuffle([0, 1, 2, 3].filter((i) => i !== this.question!.correct), this.ctx.random);
+        this.cuts.set(playerId, wrong.slice(0, 2));
+      }
+      this.sendPrivates();
       return;
     }
 
@@ -591,13 +624,19 @@ export class QuizGame implements GameInstance {
   }
 
   private sendPrivates() {
+    const counts = [0, 1, 2, 3].map((i) => [...this.answers.values()].filter((a) => a.option === i).length);
     for (const p of this.ctx.players()) {
       const press = this.trap?.presses.get(p.id);
+      const used = this.jokersUsed.get(p.id);
       this.ctx.setPrivate(p.id, {
         order: this.orders.get(p.id) ?? [0, 1, 2, 3],
         handicap: this.phase === "question" && this.handicapped.includes(p.id),
         pick: this.answers.get(p.id)?.option ?? null,
         stolen: this.phase === "question" ? (this.stolen.get(p.id) ?? null) : null,
+        jokers: (Object.keys(QUIZ_JOKERS) as QuizJoker[]).filter((j) => !used?.has(j)),
+        cut: this.phase === "question" ? (this.cuts.get(p.id) ?? []) : [],
+        peek: this.phase === "question" && this.peeking.has(p.id) ? counts : null,
+        streak: this.streaks.get(p.id) ?? 0,
         pressed: this.phase === "trap" || this.phase === "trapReveal" ? (press?.result ?? "none") : "none",
         bet: this.bets.get(p.id) ?? null,
         last: this.phase === "reveal" || this.phase === "trapReveal" ? (this.last.get(p.id) ?? null) : null,

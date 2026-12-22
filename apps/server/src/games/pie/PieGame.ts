@@ -17,6 +17,7 @@ import {
   type PiePhase,
   type PiePlay,
   type PiePrivate,
+  PIE_MORE_POINTS,
   type PiePublic,
   type PieSlice,
 } from "@vechirka/shared";
@@ -37,6 +38,8 @@ export const PIE_TIMING = {
   act: 2000,
   eat: 2100,
   slice: 1900,
+  /** Скільки думати, чи брати ще шматочок */
+  offer: 3400,
   defuse: 12_000,
   boom: 4800,
   roundEnd: 8000,
@@ -113,6 +116,8 @@ export class PieGame implements GameInstance {
   private play: PiePlay | null = null;
   private bite: { n: number; by: string; spoon: boolean; what: PieSlice; shown: boolean } | null = null;
   private bites = 0;
+  private more = 0;
+  private full = false;
   private gotCard: { player: string; card: PieCardId } | null = null;
 
   private bets = new Map<string, PieBet>();
@@ -272,6 +277,7 @@ export class PieGame implements GameInstance {
     }
     this.play = null;
     this.bite = null;
+    this.more = 0;
     const away = !this.player(this.current)?.connected;
     const fast = this.mode !== "classic";
     this.enter("turn", away ? PIE_TIMING.turnAway : fast ? PIE_TIMING.turnFast : PIE_TIMING.turn, () => this.takeBite(false));
@@ -408,8 +414,22 @@ export class PieGame implements GameInstance {
       this.gotCard = { player: b.by, card: b.what };
     }
     this.note({ type: "slice", by: b.by, what: b.what === "cherry" ? "cherry" : "card" });
-    this.eatsLeft--;
-    this.enter("slice", PIE_TIMING.slice, () => this.toTurn());
+    this.full = false;
+    if (this.more) this.add(b.by, PIE_MORE_POINTS[this.more - 1]);
+    else this.eatsLeft--;
+    this.enter("slice", this.canOffer() ? PIE_TIMING.offer : PIE_TIMING.slice, () => this.toTurn());
+  }
+
+  /** Своє з'їдено, петарда ще в пирозі — можна наважитися на ще один шматок за бали */
+  private canOffer(): boolean {
+    const b = this.bite;
+    return !!b && !this.full && b.shown && b.what !== "cracker" && this.eatsLeft <= 0 && this.more < PIE_MORE_POINTS.length && this.pie.includes("cracker") && !!this.player(b.by)?.connected && this.isAlive(b.by);
+  }
+
+  private takeMore(id: string) {
+    if (this.phase !== "slice" || this.bite?.by !== id || !this.canOffer()) return;
+    this.more++;
+    this.takeBite(false);
   }
 
   private hide(pos: number) {
@@ -419,7 +439,7 @@ export class PieGame implements GameInstance {
     this.total = Math.max(this.total, this.pie.length);
     // Петарда десь у пирозі — усе підглянуте вже не точне
     this.known.clear();
-    this.eatsLeft--;
+    if (!this.more) this.eatsLeft--;
     this.toTurn();
   }
 
@@ -514,6 +534,12 @@ export class PieGame implements GameInstance {
       case "eat":
         if (this.phase === "turn" && playerId === this.current) this.takeBite(false);
         return;
+      case "enough":
+        if (this.phase !== "slice" || this.bite?.by !== playerId || !this.canOffer()) return;
+        this.full = true;
+        return this.enter("slice", PIE_TIMING.slice / 3, () => this.toTurn());
+      case "more":
+        return this.takeMore(playerId);
       case "nope":
         return this.nope(playerId);
       case "hide":
@@ -551,6 +577,8 @@ export class PieGame implements GameInstance {
       current: table ? this.current : null,
       next: table && this.current ? this.after(this.current) : null,
       eatsLeft: this.eatsLeft,
+      more: this.more,
+      offer: this.phase === "slice" && this.canOffer() ? PIE_MORE_POINTS[this.more] : null,
       pepper: this.pepper,
       left: this.pie.length,
       total: this.total,
@@ -572,6 +600,7 @@ export class PieGame implements GameInstance {
         hand: table ? this.hand(p.id) : [],
         playable: this.playable(p.id),
         canEat: this.phase === "turn" && p.id === this.current,
+        canMore: this.phase === "slice" && p.id === b?.by && this.canOffer(),
         canNope: this.canNope(p.id),
         known: this.known.get(p.id) ?? [],
         gotCard: this.gotCard?.player === p.id ? this.gotCard.card : null,

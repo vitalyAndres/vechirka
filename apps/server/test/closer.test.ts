@@ -110,7 +110,11 @@ test("повна гра: питання, дострокове розкриття
     assert.equal(f.pub.done.length, 2);
     game.onAction("p2", { t: "guess", value: a * 10 + 100 });
     f.advance(CLOSER_TIMING.allDone + 10);
-    assert.equal(f.pub.phase, "reveal", "усі відповіли — одразу розкриття");
+    assert.equal(f.pub.phase, "bets", "усі відповіли — ставки на найближчу відповідь");
+    assert.equal(Object.keys(f.pub.live!).length, 3);
+    assert.equal(game.wager!()!.options.length, 3);
+    f.advance(CLOSER_TIMING.bets + 10);
+    assert.equal(f.pub.phase, "reveal");
     assert.deepEqual(f.pub.reveal!.winners, ["p0"]);
     assert.deepEqual(f.pub.reveal!.exact, ["p0"]);
     assert.equal(f.priv.p0.last!.crown, true);

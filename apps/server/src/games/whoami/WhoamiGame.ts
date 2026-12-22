@@ -1,6 +1,7 @@
 import {
   WHO_AUTHOR_POINTS,
   WHO_BASE_POINTS,
+  WHO_BET_POINTS,
   WHO_CATCH_POINTS,
   WHO_HINT_COST,
   WHO_LIAR_POINTS,
@@ -424,6 +425,35 @@ export class WhoamiGame implements GameInstance {
     if (!opts.skipped) this.history.push({ player: guesser, name: this.reveal.name, emoji: this.reveal.emoji, ok, questions: this.used });
     this.current = null;
     this.enter("reveal", WHO_TIMING.reveal, () => this.startTurn(this.turn + 1));
+  }
+
+  /** Ставка залу, поки не пролунало перше питання: впорається чи ні */
+  wager() {
+    if (!this.guesser || !["turnIntro", "ask", "answer", "answered", "judge", "reveal"].includes(this.phase)) return null;
+    const r = this.phase === "reveal" ? this.reveal : null;
+    if (r?.skipped) return null;
+    const fast = Math.floor(this.maxQuestions / 2);
+    return {
+      key: `who-${this.turn}`,
+      title: `${this.ctx.players().find((p) => p.id === this.guesser)?.name ?? "?"}: чи вгадає?`,
+      options: [
+        { id: "fast", label: `До ${fast} питань`, emoji: "⚡" },
+        { id: "slow", label: "Довго, але вгадає", emoji: "🐌" },
+        { id: "no", label: "Ні за що", emoji: "🙈" },
+      ],
+      bettors: this.answerers(),
+      points: WHO_BET_POINTS,
+      open: this.phase === "turnIntro" || (this.phase === "ask" && this.log.length === 0),
+      timer: null,
+      result: r ? [!r.ok ? "no" : r.questions <= fast ? "fast" : "slow"] : null,
+    };
+  }
+
+  /** Своє питання, не з готових, може насмішити зал */
+  laughable() {
+    const q = this.phase === "answer" ? this.current : null;
+    if (!q || q.deck || !this.guesser) return null;
+    return { key: `who-${this.turn}-${this.used}`, authors: [this.guesser] };
   }
 
   private showScores() {

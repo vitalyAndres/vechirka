@@ -67,6 +67,8 @@ export interface GameInstance {
   hostSkip?(): boolean;
   /** На що зал може поставити просто зараз (null — ні на що) */
   wager?(): HallWager | null;
+  /** Хтось поставив: гра може не чекати таймера, коли поставили всі */
+  onWager?(done: string[]): void;
   /** Що зараз може насмішити: бали за сміх отримають автори (і не можуть сміятися самі) */
   laughable?(): { key: string; authors: string[] } | null;
   dispose(): void;

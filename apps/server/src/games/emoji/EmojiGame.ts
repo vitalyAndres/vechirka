@@ -1,4 +1,4 @@
-import { albHasTime, albWordSteal } from "../albatross.ts";
+import { albHasTime, albVictim, albWordSteal } from "../albatross.ts";
 import type { AlbPlan } from "@vechirka/shared";
 import {
   EMOJI_ALL,
@@ -23,8 +23,8 @@ import { EMOJI_TITLES, EMOJI_TITLES_ADULT, type EmojiTitle } from "./content.ts"
 /** Тривалості фаз, мс */
 export const EMOJI_TIMING = {
   intro: 10_000,
-  compose: 50_000,
-  guess: 60_000,
+  compose: 75_000,
+  guess: 50_000,
   reveal: 7000,
   /** Ребуса не склали — коротко пояснюємо й ідемо далі */
   revealEmpty: 4000,
@@ -64,12 +64,16 @@ export class EmojiGame implements GameInstance {
   private cancelTimer: (() => void) | null = null;
   private cancelHints: (() => void)[] = [];
 
-  private authors: string[] = [];
+  /** Ребуси цього кола: складають усі разом */
+  private works = new Map<string, { title: EmojiTitle; draft: string[]; ready: boolean; skipped: boolean }>();
+  private queue: string[] = [];
+  private author: string | null = null;
+  private lap = 0;
+  private laps = 1;
   private turn = 0;
+  private boosted = false;
   private title: EmojiTitle | null = null;
   private pool: EmojiTitle[] | null = null;
-  private skipped = false;
-  private draft: string[] = [];
   private emojis: string[] = [];
   private hintLevel: 0 | 1 | 2 = 0;
   private guessStart = 0;
@@ -86,10 +90,9 @@ export class EmojiGame implements GameInstance {
   constructor(private ctx: GameContext<EmojiPublic, EmojiPrivate>) {}
 
   start() {
-    const players = shuffle(this.ctx.players(), this.ctx.random).map((p) => p.id);
     // Менша компанія — кожен складає ребус двічі
-    this.authors = players.length >= 5 ? players : [...players, ...players];
-    this.enter("intro", EMOJI_TIMING.intro, () => this.nextTurn());
+    this.laps = this.ctx.players().length >= 5 ? 1 : 2;
+    this.enter("intro", EMOJI_TIMING.intro, () => this.nextLap());
   }
 
   dispose() {
@@ -110,16 +113,13 @@ export class EmojiGame implements GameInstance {
     this.publish();
   }
 
-  private get author() {
-    return this.authors[this.turn - 1] ?? null;
-  }
-
   private takeTitle(): EmojiTitle {
     const all = (this.pool ??= withAdult(EMOJI_TITLES, EMOJI_TITLES_ADULT, this.ctx.adult, this.ctx.random));
-    let fresh = all.filter((t) => !this.ctx.usedContent.has(t.id) && t.id !== this.title?.id);
+    const busy = new Set([...this.works.values()].map((w) => w.title.id));
+    let fresh = all.filter((t) => !this.ctx.usedContent.has(t.id) && !busy.has(t.id));
     if (!fresh.length) {
       for (const t of all) this.ctx.usedContent.delete(t.id);
-      fresh = all.filter((t) => t.id !== this.title?.id);
+      fresh = all.filter((t) => !busy.has(t.id));
     }
     const t = fresh[Math.floor(this.ctx.random() * fresh.length)];
     this.ctx.usedContent.add(t.id);
@@ -128,15 +128,29 @@ export class EmojiGame implements GameInstance {
 
   // ---------- Хід ----------
 
+  /** Нове коло: кожен отримує свою назву, складають усі одночасно */
+  private nextLap() {
+    if (++this.lap > this.laps) return this.finish();
+    this.author = null;
+    this.title = null;
+    this.emojis = [];
+    this.solvers = [];
+    this.works.clear();
+    for (const p of this.ctx.players()) this.works.set(p.id, { title: this.takeTitle(), draft: [], ready: false, skipped: false });
+    this.queue = shuffle([...this.works.keys()], this.ctx.random);
+    this.enter("compose", EMOJI_TIMING.compose, () => this.nextTurn());
+  }
+
   private nextTurn() {
-    // Автор пішов з гри — пропускаємо його хід
+    // Автор пішов з гри — пропускаємо його ребус
     const present = new Set(this.ctx.players().map((p) => p.id));
-    do this.turn++;
-    while (this.turn <= this.authors.length && !present.has(this.authors[this.turn - 1]));
-    if (this.turn > this.authors.length) return this.finish();
-    this.title = this.takeTitle();
-    this.skipped = false;
-    this.draft = [];
+    while (this.queue.length && !present.has(this.queue[0])) this.queue.shift();
+    const author = this.queue.shift();
+    if (!author) return Object.keys(this.gained).length ? this.showScores() : this.nextLap();
+    this.author = author;
+    this.turn++;
+    this.boosted = false;
+    this.title = this.works.get(author)!.title;
     this.emojis = [];
     this.solvers = [];
     this.misses = [];
@@ -145,14 +159,18 @@ export class EmojiGame implements GameInstance {
     this.errors.clear();
     this.authorPoints = 0;
     this.hintLevel = 0;
-    this.enter("compose", EMOJI_TIMING.compose, () => this.startGuess());
+    this.startGuess();
   }
 
   /** Западліст: псує ребус автора, ховає емодзі на ТВ або підміняє відгадку */
   albatross(): AlbPlan | null {
-    const author = this.ctx.players().find((p) => p.id === this.author);
     if (this.phase === "compose") {
-      if (!author?.connected || !this.draft.length || !albHasTime(this.ctx, this.timer, 8000)) return null;
+      if (!albHasTime(this.ctx, this.timer, 8000)) return null;
+      const author = albVictim(this.ctx, (id) => {
+        const w = this.works.get(id);
+        return !!w && !w.ready && w.draft.length > 0;
+      });
+      if (!author) return null;
       return {
         kind: "peck",
         phone: author.id,
@@ -177,7 +195,7 @@ export class EmojiGame implements GameInstance {
   }
 
   private startGuess() {
-    this.emojis = [...this.draft];
+    this.emojis = [...this.works.get(this.author!)!.draft];
     if (!this.emojis.length) return this.reveal();
     this.guessStart = this.ctx.now();
     this.enter("guess", EMOJI_TIMING.guess, () => this.reveal());
@@ -204,11 +222,7 @@ export class EmojiGame implements GameInstance {
       this.addPoints(author, this.authorPoints);
     }
     for (const s of this.solvers) this.addPoints(s.id, s.points);
-    const lapEnd = this.turn % Math.max(1, this.ctx.players().length) === 0 || this.turn === this.authors.length;
-    this.enter("reveal", this.emojis.length ? EMOJI_TIMING.reveal : EMOJI_TIMING.revealEmpty, () => {
-      if (lapEnd && Object.keys(this.gained).length) this.showScores();
-      else this.nextTurn();
-    });
+    this.enter("reveal", this.emojis.length ? EMOJI_TIMING.reveal : EMOJI_TIMING.revealEmpty, () => this.nextTurn());
   }
 
   private addPoints(id: string, pts: number) {
@@ -219,7 +233,7 @@ export class EmojiGame implements GameInstance {
   private showScores() {
     this.enter("scores", EMOJI_TIMING.scores, () => {
       this.gained = {};
-      this.nextTurn();
+      this.nextLap();
     });
   }
 
@@ -258,25 +272,32 @@ export class EmojiGame implements GameInstance {
     if (!a || typeof a !== "object" || !this.ctx.players().some((p) => p.id === playerId)) return;
     if (a.type === "compose" && Array.isArray(a.emojis)) this.compose(playerId, a.emojis, !!a.done);
     else if (a.type === "skip") this.skip(playerId);
+    else if (a.type === "boost" && typeof a.emoji === "string") this.boost(playerId, a.emoji);
     else if (a.type === "guess" && typeof a.text === "string") this.guess(playerId, a.text);
   }
 
   private compose(playerId: string, list: unknown[], done: boolean) {
-    if (this.phase !== "compose" || playerId !== this.author) return;
-    this.draft = list.filter((e): e is string => typeof e === "string" && EMOJI_ALL.has(e)).slice(0, EMOJI_MAX);
-    if (done && this.draft.length) {
-      this.cancelTimer?.();
-      this.cancelTimer = this.ctx.schedule(300, () => this.startGuess());
-    }
+    const w = this.works.get(playerId);
+    if (this.phase !== "compose" || !w) return;
+    w.draft = list.filter((e): e is string => typeof e === "string" && EMOJI_ALL.has(e)).slice(0, EMOJI_MAX);
+    w.ready = done && w.draft.length > 0;
     this.publish();
+    this.checkAllDone();
   }
 
   /** Одна заміна назви за хід — якщо зовсім не знаєш, що це */
   private skip(playerId: string) {
-    if (this.phase !== "compose" || playerId !== this.author || this.skipped) return;
-    this.skipped = true;
-    this.title = this.takeTitle();
-    this.draft = [];
+    const w = this.works.get(playerId);
+    if (this.phase !== "compose" || !w || w.skipped) return;
+    this.works.set(playerId, { title: this.takeTitle(), draft: [], ready: false, skipped: true });
+    this.publish();
+  }
+
+  /** Автор бачить, що ніхто не вгадує, — може підкинути ще одне емодзі */
+  private boost(playerId: string, emoji: string) {
+    if (this.phase !== "guess" || playerId !== this.author || this.boosted || !EMOJI_ALL.has(emoji)) return;
+    this.boosted = true;
+    this.emojis = [...this.emojis, emoji];
     this.publish();
   }
 
@@ -325,18 +346,22 @@ export class EmojiGame implements GameInstance {
       const actors = players.filter((p) => p.id !== this.author).map((p) => p.id);
       return { actors, done: actors.filter((id) => this.solvers.some((s) => s.id === id)) };
     }
-    if (this.phase === "compose") return { actors: this.author ? [this.author] : [], done: [] };
+    if (this.phase === "compose") {
+      const actors = players.filter((p) => this.works.has(p.id)).map((p) => p.id);
+      return { actors, done: actors.filter((id) => this.works.get(id)!.ready) };
+    }
     return { actors: [], done: [] };
   }
 
   private checkAllDone() {
-    if (this.phase !== "guess") return;
+    if (this.phase !== "guess" && this.phase !== "compose") return;
     const { actors, done } = this.actorsAndDone();
     const connected = new Set(this.ctx.players().filter((p) => p.connected).map((p) => p.id));
     const active = actors.filter((id) => connected.has(id));
     if (!active.length || !active.every((id) => done.includes(id))) return;
     this.cancelTimer?.();
-    this.cancelTimer = this.ctx.schedule(EMOJI_TIMING.allDoneGrace, () => this.reveal());
+    const compose = this.phase === "compose";
+    this.cancelTimer = this.ctx.schedule(EMOJI_TIMING.allDoneGrace, () => (compose ? this.nextTurn() : this.reveal()));
   }
 
   // ---------- Стан ----------
@@ -348,10 +373,13 @@ export class EmojiGame implements GameInstance {
     this.ctx.setPublic({
       phase: this.phase,
       turn: this.turn,
-      totalTurns: this.authors.length,
+      totalTurns: this.turn + this.queue.length + (this.laps - Math.max(1, this.lap)) * this.ctx.players().length,
+      lap: this.lap,
+      laps: this.laps,
+      boosted: this.boosted,
       timer: this.timer,
       serverNow: this.ctx.now(),
-      author: this.phase === "intro" || this.phase === "final" ? null : this.author,
+      author: this.phase === "guess" || this.phase === "reveal" ? this.author : null,
       kind: t && this.phase !== "intro" ? t.kind : null,
       mask: t && showEmojis ? maskTitle(t.title, this.hintLevel) : "",
       emojis: showEmojis ? this.emojis : [],
@@ -365,11 +393,14 @@ export class EmojiGame implements GameInstance {
       awards: this.phase === "final" ? this.awards : [],
     });
     for (const p of this.ctx.players()) {
-      const isAuthor = p.id === this.author && (this.phase === "compose" || this.phase === "guess");
+      const mine = this.phase === "compose" || (this.phase === "guess" && p.id === this.author) ? this.works.get(p.id) : undefined;
       this.ctx.setPrivate(p.id, {
-        title: isAuthor && t ? t.title : null,
-        kind: t?.kind ?? null,
-        draft: isAuthor ? this.draft : [],
+        title: mine?.title.title ?? null,
+        kind: (mine?.title ?? t)?.kind ?? null,
+        draft: mine?.draft ?? [],
+        ready: !!mine?.ready,
+        skipped: !!mine?.skipped,
+        canBoost: this.phase === "guess" && p.id === this.author && !this.boosted,
         solved: this.solvers.some((s) => s.id === p.id),
         close: this.close.has(p.id),
         lastGuess: this.lastGuess.get(p.id) ?? null,

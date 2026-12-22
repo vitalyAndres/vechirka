@@ -30,27 +30,47 @@ test("маска: спершу лише довжина, потім перші л
   assert.equal(maskTitle("Кінг-Конг", 1), "К___-К___");
 });
 
-test("хід: автор складає з палітри, решта вгадує на швидкість, автор отримує за кожного", () => {
+type T = ReturnType<typeof setup>;
+/** Усі здають свій ребус */
+const composeAll = (t: T, emojis = ["🚢", "🧊"]) => {
+  const titles: Record<string, string> = {};
+  for (const p of t.players) {
+    titles[p.id] = t.priv[p.id].title!;
+    t.game.onAction(p.id, { type: "compose", emojis, done: true });
+  }
+  return titles;
+};
+
+test("усі складають ребуси разом; далі відгадують по черзі на швидкість, автор отримує за кожного", () => {
   const t = setup();
   t.until("compose");
+  assert.equal(t.pub.author, null);
+  assert.equal(new Set(t.players.map((p) => t.priv[p.id].title)).size, 3, "назви в усіх різні");
+  // Лише емодзі з палітри, не більше 6
+  t.game.onAction("p0", { type: "compose", emojis: ["🚢", "🧊", "hack", "💔", "🌊", "🎻", "🥶", "😭"] });
+  assert.deepEqual(t.priv.p0.draft, ["🚢", "🧊", "💔", "🌊", "🎻", "🥶"]);
+  assert.ok(t.priv.p0.draft.every((e) => EMOJI_ALL.has(e)));
+  assert.equal(t.priv.p0.ready, false);
+  const titles = composeAll(t);
+  t.advance(EMOJI_TIMING.allDoneGrace + 10);
+  assert.equal(t.pub.phase, "guess", "усі здали — не чекаємо");
   const author = t.pub.author!;
   const [g1, g2] = t.players.filter((p) => p.id !== author).map((p) => p.id);
-  assert.ok(t.priv[author].title);
   assert.equal(t.priv[g1].title, null, "інші назви не бачать");
-  // Лише емодзі з палітри, не більше 6
-  t.game.onAction(author, { type: "compose", emojis: ["🚢", "🧊", "hack", "💔", "🌊", "🎻", "🥶", "😭"] });
-  assert.deepEqual(t.priv[author].draft, ["🚢", "🧊", "💔", "🌊", "🎻", "🥶"]);
-  assert.ok(t.priv[author].draft.every((e) => EMOJI_ALL.has(e)));
-  t.game.onAction(author, { type: "compose", emojis: ["🚢", "🧊"], done: true });
-  t.until("guess");
   assert.deepEqual(t.pub.emojis, ["🚢", "🧊"]);
   assert.ok(/^[_ \-,.!'’—]+$/.test(t.pub.mask), t.pub.mask);
-  const answer = t.priv[author].title!;
+  const answer = titles[author];
   t.game.onAction(g1, { type: "guess", text: "якась маячня" });
   assert.equal(t.pub.misses.length, 1);
   t.game.onAction(g1, { type: "guess", text: answer.toLowerCase() });
   assert.equal(t.pub.solvers.length, 1);
   assert.equal(t.pub.solvers[0].points, EMOJI_GUESS_MAX_POINTS + EMOJI_FIRST_BONUS);
+  // Автор рятує ребус однією підказкою — і лише однією
+  t.game.onAction(g2, { type: "boost", emoji: "🌊" });
+  assert.equal(t.pub.emojis.length, 2, "підкидає тільки автор");
+  t.game.onAction(author, { type: "boost", emoji: "🌊" });
+  t.game.onAction(author, { type: "boost", emoji: "💔" });
+  assert.deepEqual(t.pub.emojis, ["🚢", "🧊", "🌊"]);
   t.advance(EMOJI_TIMING.guess / 2);
   t.game.onAction(author, { type: "guess", text: answer });
   assert.equal(t.pub.solvers.length, 1, "автор не вгадує");
@@ -67,39 +87,43 @@ test("хід: автор складає з палітри, решта вгаду
 test("підказки відкриваються з часом; заміна назви — одна; без ребуса хід пропускається", () => {
   const t = setup();
   t.until("compose");
-  const author = t.pub.author!;
-  const first = t.priv[author].title;
-  t.game.onAction(author, { type: "skip" });
-  const second = t.priv[author].title;
+  const first = t.priv.p0.title;
+  t.game.onAction("p0", { type: "skip" });
+  const second = t.priv.p0.title;
   assert.notEqual(first, second);
-  t.game.onAction(author, { type: "skip" });
-  assert.equal(t.priv[author].title, second, "друга заміна не працює");
-  // Нічого не склав — одразу розкриття, наступний автор
-  t.until("reveal");
-  assert.deepEqual(t.pub.emojis, []);
-  t.until("compose");
-  assert.equal(t.pub.turn, 2);
-  const a2 = t.pub.author!;
-  t.game.onAction(a2, { type: "compose", emojis: ["🦁", "👑"], done: true });
-  t.until("guess");
+  t.game.onAction("p0", { type: "skip" });
+  assert.equal(t.priv.p0.title, second, "друга заміна не працює");
+  // Двоє нічого не склали — їхні ребуси пропускаємо
+  t.game.onAction("p0", { type: "compose", emojis: ["🦁", "👑"], done: true });
+  let empty = 0;
+  for (let i = 0; i < 2000 && t.pub.phase !== "guess"; i++) {
+    const was = t.pub.turn;
+    t.advance(100);
+    if (t.pub.phase === "reveal" && t.pub.turn !== was) empty++;
+  }
+  assert.ok(empty <= 2);
+  assert.equal(t.pub.author, "p0");
   const m0 = t.pub.mask;
   t.advance(EMOJI_TIMING.guess * 0.45);
   assert.notEqual(t.pub.mask, m0, "з'явилися перші літери");
   assert.ok(t.pub.mask.replace(/[_ ]/g, "").length > 0);
 });
 
-test("гра: 3 гравці — кожен автор двічі, потім фінал з нагородами", () => {
+test("гра: 3 гравці — два кола, кожен автор двічі, потім фінал з нагородами", () => {
   const t = setup();
   const authors: string[] = [];
-  for (let turn = 1; turn <= 6; turn++) {
+  for (let lap = 1; lap <= 2; lap++) {
     t.until("compose");
-    assert.equal(t.pub.turn, turn);
-    const a = t.pub.author!;
-    authors.push(a);
-    t.game.onAction(a, { type: "compose", emojis: ["🔥"], done: true });
-    t.until("guess");
-    const ans = t.priv[a].title!;
-    for (const p of t.players) if (p.id !== a) t.game.onAction(p.id, { type: "guess", text: ans });
+    assert.equal(t.pub.lap, lap);
+    const titles = composeAll(t, ["🔥"]);
+    for (let k = 0; k < 3; k++) {
+      t.until("guess");
+      const a = t.pub.author!;
+      assert.equal(t.pub.totalTurns, 6);
+      authors.push(a);
+      for (const p of t.players) if (p.id !== a) t.game.onAction(p.id, { type: "guess", text: titles[a] });
+      t.until("reveal");
+    }
   }
   t.until("final");
   for (const p of t.players) assert.equal(authors.filter((a) => a === p.id).length, 2);

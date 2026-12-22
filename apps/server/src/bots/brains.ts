@@ -24,6 +24,7 @@ import {
 } from "@vechirka/shared";
 import { commonWords } from "../games/words/dictionary.ts";
 import { maskTitle } from "../games/emoji/EmojiGame.ts";
+import { PP_QUESTIONS } from "../games/powerpointer/content.ts";
 import { EMOJI_TITLES, EMOJI_TITLES_ADULT } from "../games/emoji/content.ts";
 import { WHO_PEOPLE, WHO_THINGS, deckAnswer, type WhoCard } from "../games/whoami/content.ts";
 import { whoMatches } from "../games/whoami/WhoamiGame.ts";
@@ -325,6 +326,13 @@ export const BRAINS: Record<string, Brain> = {
       const pos = v.rnd() < near ? Math.floor(v.rnd() * 3) : Math.floor(v.rnd() * (priv.hideMax + 1));
       return { type: "hide", pos: Math.max(pub.eatsLeft > 1 ? 2 : 0, pos) };
     }
+    if (pub.phase === "slice" && priv.canMore && ready(v, 0.25, 0.6) && once(v, `more-${pub.bite?.n}`)) {
+      // Знає, що далі безпечно, — бере; інакше ризикує, коли петард мало, а вогнегасник є
+      const next = priv.known[0];
+      const risk = pub.crackers / Math.max(1, pub.left);
+      const want = next ? (next === "cracker" ? 0 : 0.95) : priv.hand.includes("ext") ? 0.35 - risk : 0.12 - risk;
+      return { type: v.rnd() < want ? "more" : "enough" };
+    }
     if (pub.phase === "turn" && priv.canEat && ready(v, 0.08, 0.3)) return pieEater(v);
     return null;
   },
@@ -394,7 +402,8 @@ export const BRAINS: Record<string, Brain> = {
     if (!priv) return null;
     if (pub.phase === "bet" && priv.bet == null && ready(v, 0.1, 0.5)) return { t: "bet", level: 1 + Math.floor(v.rnd() * 3) };
     if (pub.phase === "question" && pub.question && priv.pick == null && ready(v, 0.1, 0.6)) {
-      const opts = (pub.question.options as string[]).map((_, i) => i).filter((i) => i !== priv.stolen);
+      if (priv.jokers.length && once(v, `joker-${pub.round.number}-${pub.question.index}`) && v.rnd() < 0.2) return { t: "joker", joker: pick(v, priv.jokers) };
+      const opts = (pub.question.options as string[]).map((_, i) => i).filter((i) => i !== priv.stolen && !priv.cut.includes(i));
       return { t: "answer", option: pick(v, opts) };
     }
     const t = pub.trap;
@@ -459,7 +468,7 @@ export const BRAINS: Record<string, Brain> = {
   emoji(v) {
     const { pub, priv } = v;
     if (!priv) return null;
-    if (pub.phase === "compose" && pub.author === v.me && priv.title && ready(v, 0.15, 0.4)) {
+    if (pub.phase === "compose" && priv.title && !priv.ready && ready(v, 0.15, 0.4)) {
       const all = EMOJI_PALETTE.flatMap((g) => g.items);
       const n = 3 + Math.floor(v.rnd() * 3);
       return { type: "compose", emojis: Array.from({ length: n }, () => pick(v, all)), done: true };
@@ -485,6 +494,8 @@ export const BRAINS: Record<string, Brain> = {
   night(v) {
     const { pub, priv } = v;
     if (!priv) return null;
+    if (pub.phase === "question" && priv.canHaunt?.length && once(v, `haunt-${pub.question?.number}`) && v.rnd() < 0.5) return { type: "haunt", target: pick(v, priv.canHaunt) };
+    if (priv.haunted && v.now < priv.haunted.until) return null;
     if (pub.phase === "question" && pub.question && priv.answer == null && ready(v, 0.15, 0.6)) {
       return { type: "answer", index: Math.floor(v.rnd() * Math.min(4, pub.question.options.length)) };
     }
@@ -519,6 +530,12 @@ export const BRAINS: Record<string, Brain> = {
     v.mem.wait = 2500 + v.rnd() * 4500;
     const found = new Set((pub.found as { word: string }[]).map((f) => f.word.toLocaleLowerCase("uk")));
     // Боти тяжіють до коротких слів, щоб не забирати в людей усю сітку
+    // Полювання: бот іноді встигає першим
+    if (pub.hunt && !pub.hunt.by && v.mem.hunted !== pub.hunt.word && v.rnd() < 0.3) {
+      v.mem.hunted = pub.hunt.word;
+      const prey = (v.mem.gridWords as { word: string; cells: number[] }[]).find((w) => w.word === pub.hunt.word.toLocaleLowerCase("uk"));
+      if (prey && v.rnd() < 0.4) return { type: "word", cells: prey.cells };
+    }
     const cands = (v.mem.gridWords as { word: string; cells: number[] }[]).filter((w) => !found.has(w.word) && (w.word.length <= 5 || v.rnd() < 0.3));
     const w = pick(v, cands);
     return w && { type: "word", cells: w.cells };
@@ -578,6 +595,7 @@ export const BRAINS: Record<string, Brain> = {
           return v.now >= v.mem.optAt ? { type: "choose", index: Math.floor(v.rnd() * priv.options.length) } : null;
         }
         v.mem.wait = 1500 + v.rnd() * 3000;
+        if (priv.canAsk && pub.slideIndex >= 2 && once(v, `ask-${pub.talk}`) && v.rnd() < 0.7) return { type: "ask", text: pick(v, PP_QUESTIONS) };
         return { type: "react", up: v.rnd() < 0.8 };
       }
       case "comments":
@@ -598,6 +616,7 @@ export const BRAINS: Record<string, Brain> = {
     if (pub.phase === "write" && priv.blanks.length) {
       const filled = (priv.blanks as { value: string | null }[]).every((b) => b.value);
       if (!filled && ready(v, 0.15, 0.4)) return { type: "words", words: priv.blanks.map(() => pick(v, BOT_RAP_WORDS)) };
+      if (filled && priv.feat && !priv.feat.word && once(v, `feat-${pub.round}`)) return { type: "feat", word: pick(v, BOT_RAP_WORDS) };
       if (filled && !priv.mode) return { type: "mode", mode: "tts" };
       return null;
     }
@@ -657,7 +676,12 @@ export const BRAINS: Record<string, Brain> = {
       if (t.by === v.me) return !t.done && ready(v, 0.15, 0.35) ? { t: "done" } : null;
       return !t.up.includes(v.me) && !t.down.includes(v.me) && ready(v, 0.2, 0.5) ? { t: "vote", ok: v.rnd() < 0.8 } : null;
     }
-    if (!mine) return null;
+    if (!mine) {
+      // Слово вже майже видно — ховаємо відгадку в кишеню
+      if (pub.phase !== "letter" || v.priv?.pocket || !once(v, `pocket-${pub.wheel.spin}`)) return null;
+      const cands = wheelCandidates(board, pub.used);
+      return cands.length > 0 && cands.length <= 3 && v.rnd() < 0.5 ? { t: "pocket", text: pick(v, cands) } : null;
+    }
     if (pub.phase === "spin" && ready(v, 0.1, 0.3)) {
       // Слово майже відкрите і словник знає лише один варіант — ризикуємо назвати
       const closed = board.filter((c) => c === null).length;

@@ -124,6 +124,8 @@ export interface RapSeg {
   t: string;
   w?: boolean;
   n?: boolean;
+  /** Слово підмінив гість (фіт) */
+  f?: boolean;
 }
 export type RapLine = RapSeg[];
 
@@ -136,6 +138,8 @@ export interface RapPerformanceView {
   title: string;
   /** Кого дисять (раунд батлу) — id гравця */
   rival: string | null;
+  /** Гість, що підмінив одне слово; null — фіту немає */
+  feat: string | null;
   mode: RapMode;
   lines: RapLine[];
   /** Як вимовляти кожен рядок голосом гри (псевдоніми — у вимові) */
@@ -162,6 +166,8 @@ export interface RapResultItem {
   points: number;
   /** Бонус за сміливість (читав власним голосом) */
   brave: number;
+  /** Гість треку і його бали за голоси */
+  feat: { by: string; points: number } | null;
   winner: boolean;
 }
 
@@ -222,6 +228,8 @@ export interface RapPrivate {
   /** Готовий вірш (коли всі слова вписано) */
   verse: { title: string; lines: RapLine[] } | null;
   mode: RapMode | null;
+  /** «Фіт»: одне слово в чужому треку, яке можна підмінити своїм */
+  feat: { nick: string; q: string; hint: string; word: string | null; diss: boolean } | null;
   /** Суперник у раунді батлу — псевдонім */
   rivalNick: string | null;
   myVotes: string[];
@@ -232,6 +240,7 @@ export type RapAction =
   | { type: "nick"; prefix: string; suffix: string }
   | { type: "reroll" }
   | { type: "words"; words: string[] }
+  | { type: "feat"; word: string }
   | { type: "edit" }
   | { type: "mode"; mode: RapMode }
   | { type: "hype" }
@@ -242,6 +251,8 @@ export const RAP_WORD_MAX = 30;
 export const RAP_VOTE_POINTS = 500;
 /** Бонус найкращому треку раунду × множник */
 export const RAP_WIN_BONUS = 500;
+/** Гостю за кожен голос треку, в якому він підмінив слово, × множник */
+export const RAP_FEAT_POINTS = 200;
 /** Бонус за власний голос × множник */
 export const RAP_BRAVE_BONUS = 200;
 /** Найбільше 🔥 від одного гравця за виступ */

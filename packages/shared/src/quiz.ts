@@ -80,6 +80,16 @@ export interface QuizQuestionView {
   handicapped: string[];
 }
 
+/** Підказки: кожна — раз на гру, лише поки не дано відповідь */
+export type QuizJoker = "half" | "peek";
+export const QUIZ_JOKERS: Record<QuizJoker, { emoji: string; title: string; text: string }> = {
+  half: { emoji: "✂️", title: "Половинка", text: "Прибирає два неправильні варіанти" },
+  peek: { emoji: "👀", title: "Підглянути", text: "Показує, хто що вже натиснув" },
+};
+/** Серія: за кожну правильну відповідь поспіль, починаючи з другої (× номер у серії, до максимуму) */
+export const QUIZ_STREAK_STEP = 100;
+export const QUIZ_STREAK_MAX = 500;
+
 export interface QuizRevealView {
   correct: number;
   /** playerId → індекс вибраного варіанта */
@@ -87,6 +97,10 @@ export interface QuizRevealView {
   /** Здобуте за питання (може бути від'ємним при ставці) */
   gained: Record<string, number>;
   fastest: string | null;
+  /** Серії від двох правильних поспіль: гравець → довжина */
+  streaks: Record<string, number>;
+  /** Хто скористався підказкою на цьому питанні */
+  jokers: Record<string, QuizJoker>;
   theft: { from: string | null; to: string; amount: number } | null;
   bets: Record<string, QuizBetLevel>;
 }
@@ -157,6 +171,14 @@ export interface QuizPrivate {
   pick: number | null;
   /** Варіант, який зараз тримає в дзьобі альбатрос (на телефоні його немає) */
   stolen: number | null;
+  /** Невикористані підказки */
+  jokers: QuizJoker[];
+  /** ✂️: які варіанти прибрано */
+  cut: number[];
+  /** 👀: скільки гравців обрали кожен варіант (null — не підглядаємо) */
+  peek: number[] | null;
+  /** Скільки правильних поспіль */
+  streak: number;
   pressed: "none" | "early" | "ok" | "late" | "wrong";
   bet: QuizBetLevel | null;
   /** Результат останнього питання/пастки */
@@ -165,6 +187,7 @@ export interface QuizPrivate {
 
 export type QuizAction =
   | { t: "answer"; option: number }
+  | { t: "joker"; joker: QuizJoker }
   | { t: "press" }
   | { t: "color"; color: StroopColor }
   | { t: "bet"; level: QuizBetLevel };

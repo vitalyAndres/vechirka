@@ -4,7 +4,7 @@ import {
   ALIAS_GUESS_MAX,
   ALIAS_LEVELS,
   ALIAS_MODE_ORDER,
-  ALIAS_POINTS,
+  aliasPoints,
   getGame,
   judgeGuess,
   wordPattern,
@@ -108,6 +108,11 @@ export class AliasGame implements GameInstance {
   private cluesShown = 0;
   private pattern: string | null = null;
   private guessed: string[] = [];
+  private wordGain = new Map<string, number>();
+  private streaks = new Map<string, number>();
+  private misses: { id: string; text: string }[] = [];
+  /** Номер золотого слова в раунді */
+  private goldenAt = 0;
   private attempts = new Map<string, { text: string; verdict: AliasVerdict }[]>();
   private lastGuessAt = new Map<string, number>();
   private reveal: AliasRevealView | null = null;
@@ -186,6 +191,7 @@ export class AliasGame implements GameInstance {
     this.roundNo++;
     this.level = levelFor(this.mode!, this.roundNo);
     this.wordIndex = 0;
+    this.goldenAt = 2 + Math.floor(this.ctx.random() * 3);
     this.roundWords = new Map([...this.words.keys()].map((id) => [id, 0]));
     this.gained = new Map();
     this.reveal = null;
@@ -216,6 +222,8 @@ export class AliasGame implements GameInstance {
     this.cluesShown = 1;
     this.pattern = lv.lettersAt === 0 ? wordPattern(card.data.word, false) : null;
     this.guessed = [];
+    this.wordGain = new Map();
+    this.misses = [];
     this.attempts = new Map();
     this.reveal = null;
     this.clearStages();
@@ -264,7 +272,10 @@ export class AliasGame implements GameInstance {
     if (verdict === "right") {
       const first = this.guessed.length === 0;
       this.guessed.push(playerId);
-      const pts = ALIAS_POINTS.word + (first ? ALIAS_POINTS.first : 0);
+      const streak = (this.streaks.get(playerId) ?? 0) + 1;
+      this.streaks.set(playerId, streak);
+      const pts = aliasPoints({ hidden: this.hiddenClues(), first, streak, golden: this.golden });
+      this.wordGain.set(playerId, pts);
       this.ctx.addScore(playerId, pts);
       this.gained.set(playerId, (this.gained.get(playerId) ?? 0) + pts);
       this.words.set(playerId, (this.words.get(playerId) ?? 0) + 1);
@@ -275,8 +286,20 @@ export class AliasGame implements GameInstance {
       if (first) this.shortenWord();
       this.publish();
       this.checkAllGuessed();
+    } else if (verdict === "wrong") {
+      // Промахи — на екран: з них і сміються
+      this.misses = [...this.misses, { id: playerId, text }].slice(-8);
+      this.publish();
     }
     this.sendPrivate(playerId);
+  }
+
+  private get golden() {
+    return this.wordIndex === this.goldenAt;
+  }
+
+  private hiddenClues() {
+    return this.card ? this.card.data.clues.length - this.cluesShown : 0;
   }
 
   /** Перший вгадав: решта має обмаль часу, щоб наздогнати */
@@ -297,9 +320,8 @@ export class AliasGame implements GameInstance {
   private endWord() {
     if (!this.card) return;
     this.clearStages();
-    const gained: Record<string, number> = {};
-    this.guessed.forEach((id, i) => (gained[id] = ALIAS_POINTS.word + (i === 0 ? ALIAS_POINTS.first : 0)));
-    this.reveal = { word: this.card.data.word, guessed: [...this.guessed], gained };
+    for (const id of this.stats.keys()) if (!this.guessed.includes(id)) this.streaks.set(id, 0);
+    this.reveal = { word: this.card.data.word, guessed: [...this.guessed], gained: Object.fromEntries(this.wordGain) };
     const roundOver = this.roundLeft() < ALIAS_TIMING.minWordLeft;
     this.enter("reveal", ALIAS_TIMING.reveal, () => (roundOver ? this.endRound() : this.nextWord()));
   }
@@ -405,8 +427,12 @@ export class AliasGame implements GameInstance {
               pattern: this.pattern,
               startedAt: this.wordStartedAt,
               endsAt: this.wordEndsAt,
+              golden: this.golden,
+              worth: aliasPoints({ hidden: this.hiddenClues(), first: this.guessed.length === 0, streak: 0, golden: this.golden }),
             }
           : null,
+      misses: this.phase === "word" ? this.misses : [],
+      streaks: Object.fromEntries(this.streaks),
       guessed: [...this.guessed],
       reveal: this.reveal,
       words: Object.fromEntries(this.words),
@@ -420,6 +446,7 @@ export class AliasGame implements GameInstance {
     this.ctx.setPrivate(id, {
       wordKey: this.card ? `${this.roundNo}-${this.wordIndex}` : null,
       guessed: this.guessed.includes(id),
+      points: this.wordGain.get(id) ?? 0,
       attempts: this.attempts.get(id) ?? [],
       myVote: this.votes.get(id) ?? null,
     });

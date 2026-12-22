@@ -5,6 +5,8 @@ import {
   PP_AWARD_MAX,
   PP_COMMENT_MAX,
   PP_FILL_MAX,
+  PP_QUESTION_MAX,
+  PP_QUESTION_POINTS,
   PP_SLIDES,
   type PPPrivate,
   type PPPublic,
@@ -55,7 +57,7 @@ export function PowerpointerPlayer({ room, state, players, me, priv }: PlayerGam
     case "present":
       if (role === "speaker" && priv) return <Speaker g={g} priv={priv} send={send} />;
       if (role === "assistant" && priv) return <Assistant g={g} priv={priv} send={send} />;
-      return <Audience g={g} send={send} speaker={name(g.speaker)} />;
+      return <Audience priv={priv} g={g} send={send} speaker={name(g.speaker)} />;
     case "comments":
       if (!g.actors.includes(me.id)) return <Watch room={room} emoji="👏" title="Оплески!" text="Глядачі пишуть відгуки" />;
       return <Comment g={g} priv={priv} send={send} speaker={name(g.speaker)} />;
@@ -210,7 +212,7 @@ function Speaker({ g, priv, send }: { g: PPPublic; priv: PPPrivate; send: Send }
       <div className="font-display text-center text-xl font-black">🎤 Ти на сцені!</div>
       {g.slide && <Slide slide={g.slide} title={g.title} size="sm" number={g.slideIndex + 1} total={PP_SLIDES.length} />}
       <p className="text-center text-sm font-bold text-cream/70">
-        {g.slide?.kind === "text" ? "Прочитай уголос і поясни 📝" : g.slide?.kind === "picture" ? "Поясни, що на картинці 🖼️" : "Говори впевнено 😎"}
+        {g.slide?.kind === "text" ? "Прочитай уголос і поясни 📝" : g.slide?.kind === "picture" ? "Поясни, що на картинці 🖼️" : g.slide?.kind === "question" ? "Зал чекає на відповідь. Викручуйся! 🙋" : "Говори впевнено 😎"}
       </p>
       <Meter meter={g.meter} boost={g.boost} vertical={false} />
       <button
@@ -227,7 +229,7 @@ function Speaker({ g, priv, send }: { g: PPPublic; priv: PPPrivate; send: Send }
       {!last && nextKind && (
         <div className="text-center text-sm font-bold text-cream/60">
           Далі: {SLIDE_NAMES[nextKind]}
-          {(nextKind === "picture" || nextKind === "text") && (g.nextReady ? " · асистент обрав ✅" : " · асистент обирає…")}
+          {(nextKind === "picture" || nextKind === "text" || nextKind === "question") && (g.nextReady ? " · асистент обрав ✅" : " · асистент обирає…")}
         </div>
       )}
     </div>
@@ -260,7 +262,11 @@ function Assistant({ g, priv, send }: { g: PPPublic; priv: PPPrivate; send: Send
                 } ${priv.chosen === i ? "ring-4 ring-sun brightness-110" : priv.chosen !== null ? "opacity-60" : ""}`}
               >
                 {o.picture && <Photo picture={o.picture} credit={false} className="rounded-xl" />}
-                {o.kind === "text" && <span className="font-display w-full text-lg leading-tight font-black">▸ {o.text}</span>}
+                {(o.kind === "text" || o.kind === "question") && (
+                  <span className="font-display w-full text-lg leading-tight font-black">
+                    {o.kind === "text" ? "▸" : o.by ? "🙋" : "🤖"} {o.text}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -275,7 +281,39 @@ function Assistant({ g, priv, send }: { g: PPPublic; priv: PPPrivate; send: Send
   );
 }
 
-function Audience({ g, send, speaker }: { g: PPPublic; send: Send; speaker: string }) {
+/** Питання спікеру: найкраще асистент покаже передостаннім слайдом */
+function Ask({ priv, send }: { priv: PPPrivate | null; send: Send }) {
+  const [text, setText] = useState("");
+  if (priv?.question) return <div className="sticker-sm bg-night-2 px-3 py-2 text-center text-sm font-bold text-cream/70">🙋 Питання надіслано: «{priv.question}»</div>;
+  if (!priv?.canAsk) return null;
+  return (
+    <form
+      className="flex gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!text.trim()) return;
+        buzz([20, 40, 20]);
+        send({ type: "ask", text });
+      }}
+    >
+      <input
+        className="input min-w-0 flex-1 !py-2 text-base"
+        maxLength={PP_QUESTION_MAX}
+        placeholder={`🙋 Підступне питання (+${PP_QUESTION_POINTS})`}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        autoComplete="off"
+        enterKeyHint="send"
+        data-testid="pp-ask"
+      />
+      <button className="btn-secondary shrink-0 px-4 text-xl" disabled={!text.trim()} aria-label="Надіслати питання">
+        ➤
+      </button>
+    </form>
+  );
+}
+
+function Audience({ g, send, speaker, priv }: { g: PPPublic; send: Send; speaker: string; priv: PPPrivate | null }) {
   const [flash, setFlash] = useState<"up" | "down" | null>(null);
   const press = (up: boolean) => {
     buzz(up ? 15 : [30, 20, 30]);
@@ -290,6 +328,7 @@ function Audience({ g, send, speaker }: { g: PPPublic; send: Send; speaker: stri
         <div className="font-display text-lg font-black">Як тобі доповідь?</div>
       </div>
       <Meter meter={g.meter} boost={g.boost} vertical={false} />
+      <Ask key={g.talk} priv={priv} send={send} />
       <div className="grid flex-1 grid-rows-2 gap-3">
         <button
           data-testid="react-up"

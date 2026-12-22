@@ -61,6 +61,7 @@ function Intro({ g }: { g: WheelPublic }) {
     ["🔦🦝💣", "Бонуси: подвоєння, бліц, ліхтарик, злодюжка й бомба для суперників"],
     ["💸🏋️", "Підлянки й покарання: банкрут, щедрість, присідання, планка й пісні — інші оцінюють"],
     ["💡", "Знаєш слово — називай цілком! Вгадаєш — раунд твій, помилишся — очки згорять"],
+    ["🤫", "Чужий хід? Сховай відгадку в кишеню: що раніше, то дорожча. Одна на раунд"],
   ] as const;
   return (
     <Big>
@@ -70,15 +71,15 @@ function Intro({ g }: { g: WheelPublic }) {
         </motion.div>
         <h1 className="font-display text-outline mt-2 text-7xl font-black text-sun">Крути-верти</h1>
       </motion.div>
-      <div className="grid max-w-6xl grid-cols-4 gap-5">
+      <div className="grid max-w-7xl grid-cols-5 gap-4">
         {rules.map(([emoji, text], i) => (
           <motion.div
             key={i}
             initial={{ y: 60, opacity: 0 }}
-            animate={{ y: 0, opacity: 1, rotate: [-2, 1.5, -1, 2][i] }}
+            animate={{ y: 0, opacity: 1, rotate: [-2, 1.5, -1, 2, -1.5][i] }}
             transition={{ delay: 0.3 + i * 0.25 }}
             className="sticker p-5 text-xl font-bold text-ink"
-            style={{ background: ["var(--color-sun)", "var(--color-mint)", "var(--color-pink)", "var(--color-sky)"][i] }}
+            style={{ background: ["var(--color-sun)", "var(--color-mint)", "var(--color-pink)", "var(--color-sky)", "var(--color-tangerine)"][i] }}
           >
             <div className="mb-2 text-5xl">{emoji}</div>
             {text}
@@ -189,7 +190,10 @@ function Players({ g, players }: { g: WheelPublic; players: PlayerView[] }) {
           >
             <Avatar avatar={p.avatar} size={38} offline={!p.connected} bob={on} />
             <div className="flex flex-col leading-tight">
-              <span className="max-w-28 truncate text-sm font-bold">{p.name}</span>
+              <span className="max-w-28 truncate text-sm font-bold">
+                {g.pockets.includes(p.id) && "🤫 "}
+                {p.name}
+              </span>
               <motion.span key={pts} initial={{ scale: 1.6 }} animate={{ scale: 1 }} className="font-display text-xl font-black">
                 {pts}
               </motion.span>
@@ -389,6 +393,15 @@ function Status({ g, byId }: { g: WheelPublic; byId: Map<string, PlayerView> }) 
             <div className="flex items-center gap-3 text-3xl font-black">
               <Avatar avatar={byId.get(g.winner)?.avatar ?? 0} size={56} bob />
               {name(g.winner)} виграє раунд!
+            </div>
+          )}
+          {g.pocketResults.length > 0 && (
+            <div className="flex flex-wrap justify-center gap-2" data-testid="pocket-results">
+              {g.pocketResults.map((p) => (
+                <span key={p.id} className={`sticker-sm px-3 py-1 text-lg font-bold text-ink ${p.ok ? "bg-mint" : "bg-pink"}`}>
+                  🤫 {name(p.id)}: {p.text} {p.ok ? `+${p.gained}` : "✖"}
+                </span>
+              ))}
             </div>
           )}
         </Card>

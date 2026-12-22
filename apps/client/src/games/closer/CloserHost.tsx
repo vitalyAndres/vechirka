@@ -267,7 +267,7 @@ function Play({ g, players, byId }: { g: CloserPublic; players: PlayerView[]; by
           </Chip>
         )}
         {q.twist === "sabotage" && g.victim && <Chip className="bg-buoy text-white">😵‍💫 {byId.get(g.victim)?.name}</Chip>}
-        <div className="ml-auto">{g.phase === "question" && <Timer timer={g.timer} serverNow={g.serverNow} size={84} sound />}</div>
+        <div className="ml-auto">{(g.phase === "question" || g.phase === "bets") && <Timer timer={g.timer} serverNow={g.serverNow} size={84} sound />}</div>
       </div>
 
       <motion.p
@@ -278,7 +278,18 @@ function Play({ g, players, byId }: { g: CloserPublic; players: PlayerView[]; by
         {q.text}
       </motion.p>
 
-      {g.phase === "question" ? (
+      {g.phase === "bets" ? (
+        <div className="flex flex-1 flex-col justify-center gap-4">
+          <h2 className="font-display text-outline text-center text-5xl font-black text-sun">🎟️ На чию відповідь ставите?</h2>
+          <NumberLine
+            points={Object.entries(g.live ?? {}).flatMap(([id, value]) => (byId.get(id) ? [{ player: byId.get(id)!, value }] : []))}
+            answer={null}
+            showAnswer={false}
+            unit={q.unit}
+            height={300}
+          />
+        </div>
+      ) : g.phase === "question" ? (
         <Asking g={g} players={players} byId={byId} />
       ) : r ? (
         <Reveal g={g} players={players} byId={byId} />

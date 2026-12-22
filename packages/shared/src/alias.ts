@@ -73,6 +73,10 @@ export interface AliasWordView {
   pattern: string | null;
   startedAt: number;
   endsAt: number;
+  /** Золоте слово раунду: бали ×2 */
+  golden: boolean;
+  /** Скільки зараз дають за відгадку (без серії) */
+  worth: number;
 }
 
 export interface AliasRevealView {
@@ -105,6 +109,10 @@ export interface AliasPublic {
   /** Хто вже вгадав поточне слово (по порядку) */
   guessed: string[];
   reveal: AliasRevealView | null;
+  /** Сміливі версії повз ціль — летять на екран (без «гарячих», щоб не підказувати) */
+  misses: { id: string; text: string }[];
+  /** Скільки слів поспіль вгадано */
+  streaks: Record<string, number>;
   /** Вгадано слів за гру */
   words: Record<string, number>;
   /** Вгадано слів за поточний раунд */
@@ -120,6 +128,8 @@ export interface AliasPrivate {
   /** Ключ поточного слова: щоб телефон знав, що слово змінилось */
   wordKey: string | null;
   guessed: boolean;
+  /** Бали за це слово, коли вгадано */
+  points: number;
   /** Останні спроби на це слово (нові — першими) */
   attempts: { text: string; verdict: AliasVerdict }[];
   myVote: AliasMode | null;
@@ -143,7 +153,18 @@ export const ALIAS_POINTS = {
   word: 100,
   /** Тому, хто вгадав першим (менше за слово: кількість слів важливіша) */
   first: 25,
+  /** За кожну ще не відкриту підказку: ризикнути раніше — вигідніше */
+  hidden: 50,
+  /** Серія: за кожне слово поспіль, починаючи з другого, до максимуму */
+  streak: 25,
+  streakMax: 100,
 } as const;
+
+/** Бали за відгадане слово */
+export function aliasPoints(o: { hidden: number; first: boolean; streak: number; golden: boolean }): number {
+  const base = ALIAS_POINTS.word + o.hidden * ALIAS_POINTS.hidden + (o.first ? ALIAS_POINTS.first : 0);
+  return base * (o.golden ? 2 : 1) + Math.min(ALIAS_POINTS.streakMax, Math.max(0, o.streak - 1) * ALIAS_POINTS.streak);
+}
 
 // ---------- Перевірка відгадки ----------
 

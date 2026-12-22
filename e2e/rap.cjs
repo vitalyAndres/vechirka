@@ -78,6 +78,13 @@ const WORDS = ['холодцем', 'бегемот', 'шпаклівку', 'ги
         for (let k = 0; k < n; k++) await blanks.nth(k).fill(WORDS[(k + i * 2 + round) % WORDS.length]);
         if (i === 0 && round === 1) await p.screenshot({ path: `${S}/rap-03-phone-words.png` });
         await p.click('[data-testid=words-ok]');
+        // Фіт: перші двоє підміняють слово в чужому треку, решта відмовляється
+        await p.waitForSelector('[data-testid=feat-input]');
+        if (i < 2) {
+          await p.fill('[data-testid=feat-input]', WORDS[(i + 5) % WORDS.length]);
+          if (i === 0) await p.screenshot({ path: `${S}/rap-03-phone-feat-${round}.png` });
+          await p.click('[data-testid=feat-ok]');
+        } else await p.click('[data-testid=feat-skip]');
         await p.waitForSelector('[data-testid=verse]');
         const mode = (i + round) % 2 === 0 ? 'self' : 'tts';
         modes.push(mode);

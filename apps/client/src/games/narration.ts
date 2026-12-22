@@ -246,14 +246,14 @@ export function aliasLine(g: AliasPublic, byId: Names): Line | null {
   const r = g.round;
   switch (g.phase) {
     case "intro":
-      return { key: "intro", text: "Австралійський еліас! Читайте підказки на екрані й пишіть відгадку на телефоні. Голосуйте за складність!" };
+      return { key: "intro", text: "Австралійський еліас! Читайте підказки на екрані й пишіть відгадку на телефоні. Що раніше вгадаєте, то більше балів. Голосуйте за складність!" };
     case "roundIntro":
       return r ? { key: `round-${r.number}`, text: `Раунд ${r.number}. Рівень — ${ALIAS_LEVELS[r.level].title.toLowerCase()}.` } : null;
     case "word": {
       const w = g.word;
       if (!w || !r) return null;
       // Читаємо кожну нову підказку
-      return { key: `w-${r.number}-${w.index}-${w.clues.length}`, text: w.clues[w.clues.length - 1] };
+      return { key: `w-${r.number}-${w.index}-${w.clues.length}`, text: (w.golden && w.clues.length === 1 ? "Золоте слово! " : "") + w.clues[w.clues.length - 1] };
     }
     case "reveal": {
       const rv = g.reveal;
@@ -327,6 +327,8 @@ export function closerLine(g: CloserPublic, byId: Names): Line | null {
       if (!g.question) return null;
       // Перше питання — ще й оголошуємо обраний режим
       return { key: `q-${g.index}`, text: g.index === 1 && g.mode ? `Режим: ${CLOSER_MODES[g.mode].title}! ${g.question.text}` : g.question.text };
+    case "bets":
+      return { key: `bets-${g.index}`, text: pick(["Робіть ставки: хто найближче?", "Відповіді на екрані. Кому віримо?", "Хто з них правий? Ставте на телефонах!"]) };
     case "reveal": {
       const r = g.reveal;
       if (!r) return null;
@@ -445,12 +447,13 @@ export function rapLine(g: RapPublic, byId: Names): Line | null {
           }
         : null;
     case "write":
-      return { key: `write-${g.round}`, text: pick(["Пишемо! Вірша не видно — лише питання.", "Вписуйте слова. Що з них вийде — дізнаємось на сцені."]) };
+      return { key: `write-${g.round}`, text: pick(["Пишемо! Вірша не видно — лише питання.", "Вписуйте слова. Що з них вийде — дізнаємось на сцені."]) + (g.round > 1 ? " І не забудьте про диверсію: у дисі на себе можна підмінити слово!" : " А потім — фіт: підмініть слово в чужому треку!") };
     case "stage": {
       const p = g.performance;
       if (!p) return null;
       const rival = p.rival ? ` З дисом на ${nick(p.rival)}!` : "";
-      return { key: `stage-${g.round}-${p.index}`, text: `${pick(["На сцені", "Зустрічайте", "Мікрофон передається"])} — ${nick(p.author)}!${rival}` };
+      const feat = p.feat ? (p.rival ? " Обережно, у тексті диверсія!" : ` Фіт — ${nick(p.feat)}.`) : "";
+      return { key: `stage-${g.round}-${p.index}`, text: `${pick(["На сцені", "Зустрічайте", "Мікрофон передається"])} — ${nick(p.author)}!${rival}${feat}` };
     }
     case "vote":
       return { key: `vote-${g.round}`, text: "Голосуйте за найсмішніший трек!" };
@@ -473,11 +476,14 @@ export function rapLine(g: RapPublic, byId: Names): Line | null {
 export function emojiLine(g: EmojiPublic, byId: Names): Line | null {
   switch (g.phase) {
     case "intro":
-      return { key: "intro", text: "Емодзі-кіно! Автор отримує назву фільму, пісні, казки чи приказку і складає з емодзі ребус. Решта вгадує: хто швидше — тому більше балів." };
+      return { key: "intro", text: "Емодзі-кіно! Кожен отримує секретну назву фільму, пісні, казки чи приказки й складає з емодзі ребус. А тоді вгадуємо всі ребуси по черзі: хто швидше — тому більше балів." };
     case "compose":
-      return g.kind ? { key: `compose-${g.turn}-${g.kind}`, text: `Ребус складає ${name(byId, g.author)}. ${EMOJI_KINDS[g.kind].label}.` } : null;
+      return { key: `compose-${g.lap}`, text: g.lap > 1 ? "Друге коло! Нові назви — нові ребуси." : "Назви на телефонах. Складайте ребуси, всі одразу!" };
     case "guess":
-      return { key: `guess-${g.turn}`, text: pick(["Вгадуйте!", "Що б це могло бути?", "Пальці на клавіатуру!"]) };
+      return {
+        key: `guess-${g.turn}`,
+        text: `${g.kind ? `${EMOJI_KINDS[g.kind].label}! ` : ""}Ребус складає ${name(byId, g.author)}. ${pick(["Вгадуйте!", "Що б це могло бути?", "Пальці на клавіатуру!"])}`,
+      };
     case "reveal":
       if (!g.answer) return null;
       if (!g.emojis.length) return { key: `reveal-${g.turn}`, text: `Ребус не склався. Це було: ${g.answer}.` };
@@ -592,9 +598,13 @@ export function wordsLine(g: WordsPublic, byId: Names): Line | null {
     case "intro":
       return {
         key: "intro",
-        text: "Перегони слів! Складайте слова з сусідніх літер на телефоні. Хто перший знайшов слово — той його й забирає, а літери фарбуються в його колір. Золота літера подвоює бали.",
+        text: "Перегони слів! Складайте слова з сусідніх літер на телефоні. Хто перший знайшов слово — той його й забирає, а літери фарбуються в його колір. Золота літера подвоює бали. А коли почнеться полювання, шукайте слово з екрана!",
       };
     case "play": {
+      if (g.hunt)
+        return g.hunt.by
+          ? { key: `hunt-${g.round}-${g.hunt.word}-by`, text: `Спіймано! ${name(byId, g.hunt.by)}.` }
+          : { key: `hunt-${g.round}-${g.hunt.word}`, text: `Полювання! Знайдіть слово ${g.hunt.word.toLowerCase()}!` };
       // Довге слово — вигукуємо; інакше — старт раунду
       let idx = g.found.length - 1;
       while (idx >= 0 && g.found[idx].word.length < 6) idx--;
@@ -962,7 +972,7 @@ export function wheelLine(g: WheelPublic, byId: Names): Line | null {
     case "intro":
       return {
         key: "intro",
-        text: "Крути-верти! Крутіть барабан з телефона, називайте літери й розгадуйте слово. На барабані — бонуси, підлянки й покарання. Слова складні!",
+        text: "Крути-верти! Крутіть барабан з телефона, називайте літери й розгадуйте слово. На барабані — бонуси, підлянки й покарання. А поки крутять інші, можна сховати відгадку в кишеню!",
       };
     case "roundIntro":
       if (!r) return null;
@@ -1005,7 +1015,7 @@ export function wheelLine(g: WheelPublic, byId: Names): Line | null {
       return null;
     }
     case "roundEnd":
-      return g.answer ? { key: `rend-${r?.number}`, text: `Слово — ${g.answer.toLowerCase()}! Раунд виграє ${name(byId, g.winner)}.` } : null;
+      return g.answer ? { key: `rend-${r?.number}`, text: `Слово — ${g.answer.toLowerCase()}! Раунд виграє ${name(byId, g.winner)}.${g.pocketResults.some((p) => p.ok) ? ` А в кишені правильне слово ховали: ${list(byId, g.pocketResults.filter((p) => p.ok).map((p) => p.id))}!` : ""}` } : null;
     case "scores":
       return { key: `scores-${r?.number}`, text: "Рахунок після раунду." };
     default:
@@ -1147,6 +1157,12 @@ const PIE_DEFUSE = [
   "Петарда не бахнула. {n}, підклади її комусь, кого любиш.",
   "Врятувала піна, а не розум. {n}, ховай петарду.",
 ];
+const PIE_MORE = [
+  "{n} бере добавку! Нахабство, друге щастя.",
+  "Ще шматочок — і знову пронесло. {n}, зупинись, поки живий пиріг.",
+  "{n} їсть, наче петард не існує. Поважаю.",
+  "Добавка зайшла! Шлунок каже дякую, здоровий глузд мовчить.",
+];
 const PIE_PASS = [
   "{n} передає тарілку. {t}, приємного апетиту за двох.",
   "Боягузтво, загорнуте в чемність. {t}, їж за двох.",
@@ -1209,6 +1225,7 @@ export function pieLine(g: PiePublic, byId: Names): Line | null {
       return lines && { key, text: fill(fresh(lines), n, t) };
     }
     case "slice":
+      if (g.more > 0 && b) return { key: `more-${b.n}`, text: fill(fresh(PIE_MORE), name(byId, b.by)) };
       return b?.what === "cherry" ? { key: `cherry-${b.n}`, text: fresh(PIE_CHERRY) } : null;
     case "defuse":
       return b && { key: `defuse-${b.n}`, text: fill(fresh(PIE_DEFUSE), name(byId, b.by)) };

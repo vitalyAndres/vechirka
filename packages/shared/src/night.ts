@@ -61,12 +61,19 @@ export const NIGHT_POINTS = {
   /** Правильна відповідь живого / духа */
   alive: 200,
   ghost: 100,
+  /** Налякана духом жертва помилилась */
+  haunt: 100,
+  /** Ставка залу на випробування */
+  bet: 150,
   /** Пережили випробування */
   survive: 300,
   /** Фінал: перше місце й крок для решти */
   winner: 3000,
   perStep: 100,
 };
+
+/** «Бу!»: на скільки дух закриває живому варіанти, мс */
+export const NIGHT_HAUNT_MS = 4000;
 
 /** Фінальна стежка: стільки кроків до млина; старт живих і духів */
 export const NIGHT_TRACK = 12;
@@ -145,6 +152,8 @@ export interface NightPublic {
   done: string[];
   picks: Record<string, number>;
   gained: Record<string, number>;
+  /** Хто кого лякав на цьому питанні: [дух, жертва] */
+  haunts: [string, string][];
   /** Випробування: хто його проходить і хто програв */
   trial: NightTrialPublic | null;
   victims: string[];
@@ -171,10 +180,15 @@ export interface NightPrivate {
   answer: number | null;
   trial: NightTrialPrivate | null;
   finalPicks: number[];
+  /** Дух: кого ще можна налякати (null — не дух або вже лякав) */
+  canHaunt: string[] | null;
+  /** Живий: дух закрив варіанти до цього часу (сервера) */
+  haunted: { by: string; until: number } | null;
 }
 
 export type NightAction =
   | { type: "answer"; index: number }
+  | { type: "haunt"; target: string }
   | { type: "trial"; value: unknown }
   | { type: "final"; picks: number[]; done?: boolean };
 

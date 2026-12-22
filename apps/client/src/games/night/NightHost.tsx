@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { NIGHT_ALIVE_START, NIGHT_TRACK, NIGHT_TRIALS, QUIZ_OPTION_STYLES, type NightPublic } from "@vechirka/shared";
+import { NIGHT_ALIVE_START, NIGHT_TRACK, NIGHT_POINTS, NIGHT_TRIALS, QUIZ_OPTION_STYLES, type NightPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import { nightLine } from "../narration";
@@ -152,6 +152,16 @@ function Question({ g, byId }: { g: NightPublic; byId: ById }) {
           );
         })}
       </div>
+      {g.haunts.length > 0 && (
+        <div className="flex flex-wrap justify-center gap-3" data-testid="haunts">
+          {g.haunts.map(([ghost, prey]) => (
+            <motion.span key={ghost} initial={{ scale: 0, rotate: -12 }} animate={{ scale: 1, rotate: -1 }} className="sticker-sm bg-grape px-4 py-1 text-2xl font-black text-white">
+              👻 {byId.get(ghost)?.name} → Бу! → {byId.get(prey)?.name}
+              {reveal && g.victims.includes(prey) && ` · +${NIGHT_POINTS.haunt}`}
+            </motion.span>
+          ))}
+        </div>
+      )}
       {reveal && g.victims.length > 0 && (
         <motion.p initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.8 }} className="font-display text-outline text-center text-4xl font-black text-buoy">
           🕯️ На випробування: {g.victims.map((id) => byId.get(id)?.name).join(", ")}

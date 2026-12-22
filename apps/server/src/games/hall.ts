@@ -212,6 +212,7 @@ export class Hall {
       if (!bet || bet.spec.key !== a.key || !this.privateOf(id).canBet) return true;
       if (!bet.spec.options.some((o) => o.id === a.option) || bet.picks.get(id) === a.option) return true;
       bet.picks.set(id, a.option);
+      this.game?.onWager?.([...bet.picks.keys()]);
       this.refresh();
       return true;
     }

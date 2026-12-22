@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import {
   GameMsg,
@@ -6,6 +6,7 @@ import {
   NIGHT_KEY_EMOJI,
   NIGHT_MIRROR_SYMBOLS,
   NIGHT_PATHS,
+  NIGHT_POINTS,
   NIGHT_SPIDER_GRID,
   NIGHT_TRIALS,
   QUIZ_OPTION_STYLES,
@@ -37,10 +38,35 @@ export function NightPlayer({ room, state, players, me, priv }: PlayerGameProps<
     case "intro":
       return <Watch room={room} emoji="🏚️" title="Хата Гапки" text="Дивіться на екран: Гапка пояснює правила ночі" />;
     case "question":
-      return priv?.answer != null ? (
-        <Watch room={room} emoji={ghost ? "👻" : "🕯️"} title="Відповідь прийнято" text="Чекаємо на решту…" />
-      ) : (
-        <Answer g={g} ghost={ghost} send={send} />
+      return (
+        <div className="flex flex-1 flex-col gap-3">
+          {priv?.answer != null ? (
+            <Watch room={room} emoji={ghost ? "👻" : "🕯️"} title="Відповідь прийнято" text="Чекаємо на решту…" />
+          ) : priv?.haunted ? (
+            <Haunted g={g} until={priv.haunted.until} by={byId.get(priv.haunted.by)?.name ?? "Дух"} fallback={<Answer g={g} ghost={ghost} send={send} />} />
+          ) : (
+            <Answer g={g} ghost={ghost} send={send} />
+          )}
+          {!!priv?.canHaunt?.length && (
+            <div className="sticker flex shrink-0 flex-col gap-2 bg-night-2 p-3" data-testid="haunt">
+              <span className="text-sm font-black">👻 Налякай живого: на 4 секунди варіанти зникнуть. Помилиться — тобі +{NIGHT_POINTS.haunt}</span>
+              <div className="flex flex-wrap gap-2">
+                {priv.canHaunt.map((id) => (
+                  <button
+                    key={id}
+                    className="sticker-sm min-h-11 bg-grape px-3 py-1 font-black text-white active:scale-95"
+                    onClick={() => {
+                      buzz([30, 40, 80]);
+                      send({ type: "haunt", target: id });
+                    }}
+                  >
+                    Бу! {byId.get(id)?.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       );
     case "reveal": {
       const ok = priv?.answer === g.question?.correct;
@@ -98,6 +124,27 @@ export function NightPlayer({ room, state, players, me, priv }: PlayerGameProps<
       );
     }
   }
+}
+
+/** Дух закрив собою варіанти: минуть секунди — і вони повернуться */
+function Haunted({ g, until, by, fallback }: { g: NightPublic; until: number; by: string; fallback: ReactNode }) {
+  const now = useServerClock(g.serverNow);
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    buzz([80, 40, 120]);
+    const id = setTimeout(() => setOver(true), Math.max(0, until - now()));
+    return () => clearTimeout(id);
+  }, [until]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (over) return <>{fallback}</>;
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center" data-testid="haunted">
+      <motion.span initial={{ scale: 0.2 }} animate={{ scale: [0.2, 1.5, 1.2], rotate: [0, -8, 8, 0] }} transition={{ duration: 0.6 }} className="text-[9rem] leading-none">
+        👻
+      </motion.span>
+      <span className="font-display text-outline text-5xl font-black text-sun">Бу-у-у!</span>
+      <span className="font-bold text-cream/70">{by} лякає. Зараз минеться…</span>
+    </div>
+  );
 }
 
 function Answer({ g, ghost, send }: { g: NightPublic; ghost: boolean; send: Send }) {

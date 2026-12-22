@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { motion } from "framer-motion";
-import { GameMsg, RAP_BRAVE_BONUS, RAP_WORD_MAX, type RapPrivate, type RapPublic } from "@vechirka/shared";
+import { GameMsg, RAP_BRAVE_BONUS, RAP_FEAT_POINTS, RAP_WORD_MAX, type RapPrivate, type RapPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { Timer } from "../../components/Timer";
 import { buzz } from "../../lib/sfx";
@@ -145,6 +145,8 @@ function Pill({ on, onClick, children, testid }: { on: boolean; onClick: () => v
 function Write({ g, priv, send }: { g: RapPublic; priv: RapPrivate; send: Send }) {
   const [words, setWords] = useState<string[]>(() => priv.blanks.map((b) => b.value ?? ""));
   const editing = !priv.verse;
+  const [guest, setGuest] = useState("");
+  const [noFeat, setNoFeat] = useState(false);
   useEffect(() => {
     if (priv.error) buzz([60, 40, 60]);
   }, [priv.error]);
@@ -170,6 +172,58 @@ function Write({ g, priv, send }: { g: RapPublic; priv: RapPrivate; send: Send }
       <Timer timer={g.timer} serverNow={g.serverNow} size={56} />
     </div>
   );
+
+  if (!editing && priv.feat && !priv.feat.word && !noFeat && !priv.mode)
+    return (
+      <form
+        className="flex flex-1 flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (guest.trim()) send({ type: "feat", word: guest });
+        }}
+      >
+        {header}
+        <div className="sticker -rotate-1 bg-pink p-4 text-ink">
+          <div className="font-display text-2xl font-black">{priv.feat.diss ? "Диверсія! 😈" : "Тебе кличуть на фіт! 🤝"}</div>
+          <p className="mt-1 font-bold">
+            {priv.feat.diss ? (
+              <>
+                <b>{priv.feat.nick}</b> пише дис на тебе. Підміни там одне слово!
+              </>
+            ) : (
+              <>
+                Підміни одне слово в треку <b>{priv.feat.nick}</b>. Автор дізнається лише на сцені.
+              </>
+            )}
+          </p>
+        </div>
+        <label className="sticker-sm flex flex-col gap-1 bg-night-2 p-3">
+          <span className="flex items-baseline justify-between gap-2">
+            <span className="font-display text-2xl font-black text-sun">{priv.feat.q}</span>
+            <span className="text-sm font-bold text-cream/60">{priv.feat.hint}</span>
+          </span>
+          <input
+            data-alb="text"
+            className="input"
+            value={guest}
+            maxLength={RAP_WORD_MAX}
+            autoComplete="off"
+            enterKeyHint="done"
+            data-testid="feat-input"
+            onChange={(e) => setGuest(e.target.value)}
+          />
+        </label>
+        <p className="text-center text-sm font-bold text-cream/60">+{RAP_FEAT_POINTS * g.multiplier} тобі за кожен голос залу за цей трек</p>
+        <div className="mt-auto flex gap-2">
+          <button type="button" className="btn-ghost px-4 py-3" data-testid="feat-skip" onClick={() => setNoFeat(true)}>
+            Без мене
+          </button>
+          <button className="btn-primary flex-1 py-3 text-xl" disabled={!guest.trim()} data-testid="feat-ok">
+            Підмінити 🎤
+          </button>
+        </div>
+      </form>
+    );
 
   if (editing)
     return (

@@ -2,6 +2,7 @@ import { albOptionSteal, albWordSteal } from "../albatross.ts";
 import type { AlbPlan } from "@vechirka/shared";
 import {
   RAP_BRAVE_BONUS,
+  RAP_FEAT_POINTS,
   RAP_HYPE_MAX,
   RAP_PREFIXES,
   RAP_PREFIX_CHOICES,
@@ -63,6 +64,8 @@ interface Verse {
   template: RapTemplate;
   rival: string | null;
   words: string[] | null;
+  /** Гість, що може підмінити одне слово */
+  feat: { by: string; index: number; word: string | null } | null;
   /** Слова, які гра підставила сама (гравець не встиг) */
   auto: boolean;
   mode: RapMode | null;
@@ -207,7 +210,10 @@ export class RapGame implements GameInstance {
     players.forEach((p, i) => {
       const rival = info.kind === "diss" && players.length > 1 ? players[(i + 1) % players.length].id : null;
       if (rival) this.rivals.set(p.id, rival);
-      this.verses.set(p.id, { author: p.id, template: templates[i], rival, words: null, auto: false, mode: null, hype: 0 });
+      // Гість — наступний по колу: у батлі це сам суперник, тож у нього є шанс зіпсувати дис на себе
+      const guest = players.length > 1 ? players[(i + 1) % players.length].id : null;
+      const feat = guest ? { by: guest, index: Math.floor(this.ctx.random() * templates[i].blanks.length), word: null } : null;
+      this.verses.set(p.id, { author: p.id, template: templates[i], rival, words: null, feat, auto: false, mode: null, hype: 0 });
     });
     this.enter("write", RAP_TIMING.write, () => this.startShow());
   }
@@ -221,6 +227,11 @@ export class RapGame implements GameInstance {
       }
       v.mode ??= "tts";
     }
+  }
+
+  /** Слова, що прозвучать на сцені: з підміною гостя */
+  private sung(v: Verse) {
+    return v.words!.map((w, i) => (v.feat?.word && v.feat.index === i ? v.feat.word : w));
   }
 
   private nick(id: string | null) {
@@ -245,8 +256,10 @@ export class RapGame implements GameInstance {
           line.push({ t: rival?.text ?? "суперник", n: true });
           spoken += rival?.say ?? "суперник";
         } else if (/^\{\d+\}$/.test(part)) {
-          const w = words[Number(part.slice(1, -1)) - 1] ?? "…";
-          line.push({ t: w ?? "…", w: true });
+          const k = Number(part.slice(1, -1)) - 1;
+          const w = words[k] ?? "…";
+          const guest = !!v.feat?.word && v.feat.index === k && words !== v.words;
+          line.push({ t: w ?? "…", w: true, ...(guest ? { f: true } : {}) });
           spoken += w ?? "";
         } else {
           line.push({ t: part });
@@ -275,7 +288,7 @@ export class RapGame implements GameInstance {
     const id = this.order[this.pIndex];
     if (!id) return this.startVote();
     const v = this.verses.get(id)!;
-    const { title, lines, say } = this.render(v, v.words!);
+    const { title, lines, say } = this.render(v, this.sung(v));
     const lineAt: number[] = [];
     let t = RAP_TIMING.performLead;
     for (const s of say) {
@@ -292,6 +305,7 @@ export class RapGame implements GameInstance {
       author: id,
       title,
       rival: v.rival,
+      feat: v.feat?.word ? v.feat.by : null,
       mode: v.mode!,
       lines,
       say,
@@ -368,7 +382,10 @@ export class RapGame implements GameInstance {
       st.votes += vs.length;
       if (brave) st.brave++;
       if (points) this.gained[v.author] = (this.gained[v.author] ?? 0) + points;
-      return { author: v.author, title: this.render(v, v.words!).title, voters: vs, points, brave, winner };
+      // Гість заробляє на голосах за трек (власний голос не рахується)
+      const feat = v.feat?.word ? { by: v.feat.by, points: vs.filter((x) => x !== v.feat!.by).length * RAP_FEAT_POINTS * mult } : null;
+      if (feat?.points) this.gained[feat.by] = (this.gained[feat.by] ?? 0) + feat.points;
+      return { author: v.author, title: this.render(v, v.words!).title, voters: vs, points, brave, feat, winner };
     });
     this.results.sort((a, b) => b.points - a.points || b.voters.length - a.voters.length);
     this.enter("result", RAP_TIMING.result, () => this.showScores());
@@ -428,6 +445,9 @@ export class RapGame implements GameInstance {
       case "words":
         if (Array.isArray(action.words)) this.submitWords(playerId, action.words);
         break;
+      case "feat":
+        if (typeof action.word === "string") this.submitFeat(playerId, action.word);
+        break;
       case "edit":
         this.editWords(playerId);
         break;
@@ -468,6 +488,18 @@ export class RapGame implements GameInstance {
       v.words = words;
       v.mode = null;
     }
+    this.publish();
+  }
+
+  private featOf(playerId: string) {
+    return [...this.verses.values()].find((v) => v.feat?.by === playerId) ?? null;
+  }
+
+  private submitFeat(playerId: string, raw: string) {
+    const v = this.featOf(playerId);
+    const word = cleanText(raw, RAP_WORD_MAX);
+    if (this.phase !== "write" || !v || !word) return;
+    v.feat!.word = word;
     this.publish();
   }
 
@@ -537,6 +569,13 @@ export class RapGame implements GameInstance {
     this.cancelTimer = this.ctx.schedule(RAP_TIMING.allDoneGrace, go);
   }
 
+  private featView(playerId: string): RapPrivate["feat"] {
+    const v = this.featOf(playerId);
+    if (!v) return null;
+    const b = v.template.blanks[v.feat!.index];
+    return { nick: this.nick(v.author)!.text, q: b.q, hint: b.hint, word: v.feat!.word, diss: v.template.kind === "diss" };
+  }
+
   // ---------- Публікація стану ----------
 
   private publish() {
@@ -567,7 +606,7 @@ export class RapGame implements GameInstance {
         ? this.order
             .map((id) => this.verses.get(id)!)
             .map((v) => {
-              const r = this.render(v, v.words!);
+              const r = this.render(v, this.sung(v));
               return { author: v.author, title: r.title, preview: r.lines[0], mode: v.mode! };
             })
         : [],
@@ -593,6 +632,7 @@ export class RapGame implements GameInstance {
         blanks: writing ? v.template.blanks.map((b, i) => ({ q: b.q, hint: b.hint, value: v.words?.[i] ?? null })) : [],
         verse: writing && v.words ? (({ title, lines }) => ({ title, lines }))(this.render(v, v.words)) : null,
         mode: v?.mode ?? null,
+        feat: writing ? this.featView(p.id) : null,
         rivalNick: v?.rival ? (this.nicks.get(v.rival)?.text ?? null) : null,
         myVotes: this.votes.get(p.id) ?? [],
         error: this.errors.get(p.id) ?? null,

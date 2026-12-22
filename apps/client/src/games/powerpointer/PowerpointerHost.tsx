@@ -235,7 +235,7 @@ function Present({ g, byId }: { g: PPPublic; byId: ById }) {
               transition={{ duration: 0.35 }}
             >
               <CrookedByAlbatross>
-                {g.slide && <Slide slide={g.slide} title={g.title} number={g.slideIndex + 1} total={PP_SLIDES.length} />}
+                {g.slide && <Slide slide={g.slide} byName={g.slide.by && byId.get(g.slide.by)?.name} title={g.title} number={g.slideIndex + 1} total={PP_SLIDES.length} />}
               </CrookedByAlbatross>
             </motion.div>
           </AnimatePresence>

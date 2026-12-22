@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { motion } from "framer-motion";
-import { GameMsg, WHEEL_ALPHABET, WHEEL_SECTORS, WHEEL_SOLVE_MAX, type WheelPublic } from "@vechirka/shared";
+import { GameMsg, WHEEL_ALPHABET, WHEEL_SECTORS, WHEEL_POINTS, WHEEL_SOLVE_MAX, type WheelPrivate, type WheelPublic } from "@vechirka/shared";
 import type { Room } from "@colyseus/sdk";
 import { useCountdown, useGamePublic } from "../../lib/useGame";
 import type { PlayerView } from "../../lib/types";
@@ -12,7 +12,7 @@ import { Board } from "./WheelView";
 
 const send = (room: Room, action: object) => room.send(GameMsg.Action, action);
 
-export function WheelPlayer({ room, state, players, me }: PlayerGameProps) {
+export function WheelPlayer({ room, state, players, me, priv }: PlayerGameProps<WheelPrivate>) {
   const g = useGamePublic<WheelPublic>(state);
   if (!g) return null;
   if (g.phase === "final") return <FinalPlayer players={players} me={me} room={room} awards={g.awards} />;
@@ -20,8 +20,10 @@ export function WheelPlayer({ room, state, players, me }: PlayerGameProps) {
     return <Watch room={room} emoji="🎡" title="Крути-верти!" text="Коли твій хід — крути барабан звідси. Літери й слово теж називаєш тут." />;
   if (g.phase === "scores" || g.phase === "roundEnd") {
     const n = g.gained[me.id] ?? 0;
+    const pocket = g.pocketResults.find((p) => p.id === me.id);
+    const about = pocket ? (pocket.ok ? ` · 🤫 Кишеня спрацювала: +${pocket.gained}!` : " · 🤫 У кишені було не те слово") : "";
     return (
-      <Watch room={room} emoji={g.winner === me.id ? "🏆" : n ? "💰" : "🙈"} title={g.winner === me.id ? "Раунд твій!" : `За раунд: +${n}`} text={g.answer ? `Слово: ${g.answer}` : undefined} />
+      <Watch room={room} emoji={g.winner === me.id ? "🏆" : n ? "💰" : "🙈"} title={g.winner === me.id ? "Раунд твій!" : `За раунд: +${n}`} text={g.answer ? `Слово: ${g.answer}${about}` : undefined} />
     );
   }
   const mine = g.turn === me.id;
@@ -41,6 +43,7 @@ export function WheelPlayer({ room, state, players, me }: PlayerGameProps) {
         </div>
       )}
       <Action g={g} room={room} me={me} mine={mine} byId={byId} />
+      {!mine && g.phase !== "roundIntro" && g.phase !== "result" && <Pocket key={g.round?.number} g={g} room={room} mine={priv?.pocket ?? null} />}
     </div>
   );
 }
@@ -150,6 +153,50 @@ function Action({ g, room, me, mine, byId }: { g: WheelPublic; room: Room; me: P
       <div className="text-6xl">{g.phase === "spinning" ? "🎡" : "📺"}</div>
       <div className="font-display text-2xl font-black">{g.phase === "spinning" ? "Крутиться… дивись на екран!" : "Дивись на екран"}</div>
     </div>
+  );
+}
+
+/** Чужий хід: відгадку можна сховати в кишеню — одну на раунд */
+function Pocket({ g, room, mine }: { g: WheelPublic; room: Room; mine: WheelPrivate["pocket"] }) {
+  const [text, setText] = useState("");
+  const worth = WHEEL_POINTS.pocket * g.board.filter((c) => c === null).length * (g.round?.mult ?? 1);
+  if (mine)
+    return (
+      <p className="sticker-sm bg-night-2 px-3 py-2 text-center text-sm font-bold" data-testid="pocketed">
+        🤫 У кишені: <b className="text-sun">{mine.text}</b> · якщо правильно, +{mine.points}
+      </p>
+    );
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!text.trim()) return;
+        buzz([20, 40]);
+        send(room, { t: "pocket", text: text.trim() });
+      }}
+      className="sticker flex flex-col gap-2 bg-night-2 p-3"
+      data-testid="pocket"
+    >
+      <span className="text-sm font-bold">
+        🤫 Знаєш слово? Сховай відгадку в кишеню: одна на раунд, зараз <b className="text-sun">+{worth}</b>
+      </span>
+      <div className="flex gap-2">
+        <input
+          className="input min-w-0 flex-1 py-2 text-lg"
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="send"
+          maxLength={WHEEL_SOLVE_MAX}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Слово цілком"
+        />
+        <button className="btn-primary px-4 py-2 text-lg" disabled={!text.trim()}>
+          Сховати
+        </button>
+      </div>
+    </form>
   );
 }
 

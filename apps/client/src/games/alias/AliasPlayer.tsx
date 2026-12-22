@@ -104,7 +104,10 @@ function Guess({ room, g, me, priv }: { room: Room; g: AliasPublic; me: PlayerVi
         <span>
           📺 Підказки — на екрані {g.word && `· слово ${g.word.index}`}
         </span>
-        <span className="sticker-sm bg-night-2 px-3 py-1 font-black text-sun">🦘 {n}</span>
+        <span className="flex gap-2">
+          {(g.streaks[me.id] ?? 0) >= 2 && <span className="sticker-sm bg-buoy px-3 py-1 font-black text-white">🔥 {g.streaks[me.id]} поспіль</span>}
+          <span className="sticker-sm bg-night-2 px-3 py-1 font-black text-sun">🦘 {n}</span>
+        </span>
       </div>
 
       <AnimatePresence mode="wait">
@@ -119,12 +122,14 @@ function Guess({ room, g, me, priv }: { room: Room; g: AliasPublic; me: PlayerVi
             <div className="text-5xl">🎉</div>
             <div className="font-display text-3xl font-black">Вгадано!</div>
             <div className="font-bold">
-              {g.guessed[0] === me.id ? "Найшвидше! +125" : "+100"} · чекай наступне слово
+              {g.guessed[0] === me.id ? "Найшвидше! " : ""}+{priv?.points ?? 0} · чекай наступне слово
             </div>
           </motion.div>
         ) : (
           <motion.div key="hint" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex items-center justify-between">
-            <span className="text-lg font-black">Що це за слово?</span>
+            <span className="text-lg font-black">
+              {g.word?.golden ? "🪙 Золоте слово!" : "Що це за слово?"} {g.word && <span className="text-sun">+{g.word.worth}</span>}
+            </span>
             {g.phase === "word" && <span className={`font-display text-2xl font-black tabular-nums ${seconds <= 5 ? "text-buoy" : ""}`}>{seconds} с</span>}
           </motion.div>
         )}
@@ -171,7 +176,7 @@ function Guess({ room, g, me, priv }: { room: Room; g: AliasPublic; me: PlayerVi
         </AnimatePresence>
       </div>
       {g.phase === "word" && !guessed && attempts.length === 0 && (
-        <p className="text-center text-sm text-cream/50">Спроб скільки завгодно. Дрібні описки й інші форми слова зараховуються.</p>
+        <p className="text-center text-sm text-cream/50">Спроб скільки завгодно. Що менше підказок відкрито, то більше балів. Дрібні описки й інші форми слова зараховуються.</p>
       )}
     </div>
   );

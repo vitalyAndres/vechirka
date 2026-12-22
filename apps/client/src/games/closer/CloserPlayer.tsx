@@ -35,6 +35,8 @@ export function CloserPlayer({ room, state, players, me, priv }: PlayerGameProps
   if (g.phase === "scores")
     return <Watch room={room} emoji="👑" title={`Корон: ${g.crowns[me.id] ?? 0}`} text="Дивись рахунок на екрані" />;
   if (g.phase === "reveal") return <Result g={g} me={me} priv={priv} />;
+  if (g.phase === "bets")
+    return <Watch room={room} emoji="🎟️" title="Ставки!" text={priv?.myGuess == null ? "Обери, чия відповідь найближча до правди" : "Віриш у свою відповідь чи в чужу? Обирай"} />;
   if (g.phase === "question") return <Entry room={room} g={g} priv={priv} />;
   return null;
 }
