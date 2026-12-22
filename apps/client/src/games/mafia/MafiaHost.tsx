@@ -534,7 +534,7 @@ function Exile({ g, byId, passed, side }: { g: MafiaPublic; byId: ById; passed: 
       title="Потяг в один бік"
       note={
         <span className="mf-stamp" style={{ fontSize: u(5.6), background: "#f1e7d2", color: team === "mafia" ? "#b32432" : team === "self" ? "#5c2d6b" : "#1c3a4c" }}>
-          {team === "mafia" ? "Це мафія!" : team === "self" ? "Цього й хотілось!" : "Не мафія. Ой"}
+          {team === "mafia" ? "Мафія!" : team === "self" ? "Цього й хотілось!" : "Не мафія. Ой"}
         </span>
       }
     />

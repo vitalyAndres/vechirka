@@ -112,7 +112,7 @@ export function Scene({ g, houses, byId, clock, children }: { g: MafiaPublic; ho
     <>
       <canvas ref={canvas} className="mf-canvas" aria-hidden />
       <div ref={layer} className="mf-layer">
-        {houses.map((h) => (
+        {g.phase !== "truth" && houses.map((h) => (
           <Resident key={h.id} g={g} h={h} p={byId.get(h.id)} room={Math.min(290, 1720 / houses.length)} />
         ))}
         {children}
