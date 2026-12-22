@@ -337,7 +337,7 @@ function SidePanel({ g, byId }: { g: GolfPublic; byId: Map<string, PlayerView> }
           </motion.div>
         )}
       </AnimatePresence>
-      <div className="flex flex-col gap-2">
+      <div className={rows.length > 4 ? "grid grid-cols-2 gap-1.5" : "flex flex-col gap-1.5"}>
         {rows.map((b) => (
           <BallRow key={b.id} b={b} p={byId.get(b.id)} total={total(b)} aiming={g.phase === "aim"} />
         ))}
@@ -350,14 +350,14 @@ function BallRow({ b, p, total, aiming }: { b: GolfBall; p?: PlayerView; total: 
   if (!p) return null;
   const status = b.holed ? "⛳" : b.done ? "✖" : aiming ? (b.shot ? "✅" : p.connected ? "⏳" : "📵") : "";
   return (
-    <motion.div layout className={`sticker-sm flex items-center gap-3 bg-night-2 py-1.5 pr-3 pl-2 ${b.done ? "opacity-60" : ""}`} style={{ borderColor: ballColor(b.color) }}>
-      <Avatar avatar={p.avatar} size={38} offline={!p.connected} />
-      <div className="min-w-0 flex-1">
+    <motion.div layout className={`sticker-sm flex items-center gap-2 bg-night-2 py-1 pr-2 pl-1.5 ${b.done ? "opacity-60" : ""}`} style={{ borderColor: ballColor(b.color) }}>
+      <Avatar avatar={p.avatar} size={34} offline={!p.connected} />
+      <div className="min-w-0 flex-1 leading-tight">
         <div className="truncate font-black" style={{ color: ballColor(b.color) }}>
           {p.name}
         </div>
-        <div className="text-xs font-bold text-cream/60">
-          ударів на лунці: {b.strokes} · за гру: {total}
+        <div className="truncate text-xs font-bold text-cream/60">
+          лунка: {b.strokes} · гра: {total}
         </div>
       </div>
       <span className="text-2xl">{status}</span>

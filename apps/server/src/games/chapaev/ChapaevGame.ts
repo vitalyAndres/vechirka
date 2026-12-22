@@ -84,6 +84,7 @@ export function planChapaevTwists(shots: number, players: number, random: () => 
 const MIN_POWER = 0.06;
 
 export class ChapaevGame implements GameInstance {
+  readonly publicOnly = true;
   private phase: ChapaevPhase = "intro";
   private timer: { endsAt: number; duration: number } | null = null;
   private cancelTimer: (() => void) | null = null;

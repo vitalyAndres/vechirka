@@ -69,12 +69,14 @@ function Controller({ room, g, me, priv, byId }: { room: Room; g: TanksPublic; m
     prev.current = priv;
   }, [priv]);
 
+  const last = [...g.kills].reverse().find((x) => x.victim === me.id);
+  const by = last && !last.self ? byId.get(last.killer ?? "")?.name : null;
   if (!priv.alive && priv.drone)
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-3 select-none" data-testid="drone">
         <div className="sticker-sm bg-grape px-4 py-2 text-center text-cream">
-          <div className="font-display text-xl font-black">🛸 Танк підбито — тепер у тебе дрон!</div>
-          <div className="text-sm font-bold">Наведи приціл на ТВ і скинь бомбу. Вона одна на раунд.</div>
+          <div className="font-display text-lg leading-tight font-black">🛸 {last?.self ? "Власний рикошет!" : by ? `Влучання — ${by}!` : "Танк підбито!"} Тепер у тебе дрон</div>
+          <div className="text-xs font-bold">Приціл — на ТВ. Бомба одна на раунд.</div>
         </div>
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4">
           <Joystick room={room} color={color} label="🛸" />
@@ -83,8 +85,8 @@ function Controller({ room, g, me, priv, byId }: { room: Room; g: TanksPublic; m
       </div>
     );
   if (!priv.alive) {
-    const k = [...g.kills].reverse().find((x) => x.victim === me.id);
-    const killer = k && !k.self ? byId.get(k.killer ?? "")?.name : null;
+    const k = last;
+    const killer = by;
     return (
       <Watch
         room={room}
@@ -194,7 +196,7 @@ function Joystick({ room, color, label = "🪖" }: { room: Room; color: string; 
       onPointerMove={(e) => active.current && move(e)}
       onPointerUp={release}
       onPointerCancel={release}
-      className="relative aspect-square w-full max-w-[19rem] shrink touch-none rounded-full border-[5px] border-ink bg-night-2"
+      className="relative aspect-square w-full max-w-[min(19rem,42dvh)] shrink touch-none rounded-full border-[5px] border-ink bg-night-2"
       style={{ maxHeight: "48vh" }}
     >
       <div className="absolute inset-[22%] rounded-full border-2 border-dashed border-cream/20" />

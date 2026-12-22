@@ -111,6 +111,13 @@ function Aim({ g, priv, send, color, players, meId }: { g: SeaPublic; priv: SeaP
   const [moving, setMoving] = useState(false);
   const intact = priv.ships.filter((s) => !s.hits.length);
   const ship = moving && cell !== null ? intact.find((s) => s.cells.includes(cell)) : undefined;
+  const toggleMove = () => {
+    buzz(10);
+    setMoving(!moving);
+    setCard(null);
+    setCell(null);
+    setCell2(null);
+  };
   const info = card && !moving ? SEA_CARDS[card] : null;
   const nasty = info?.target === "player";
   const blind = priv.inked;
@@ -174,19 +181,9 @@ function Aim({ g, priv, send, color, players, meId }: { g: SeaPublic; priv: SeaP
               ? "✔ Ціль обрано. Можна змінити, поки йде час"
               : "Торкнись клітинки моря"}
       </p>
-      {(priv.moves > 0 || moving) && (
-        <button
-          data-testid="sea-move"
-          onClick={() => {
-            buzz(10);
-            setMoving(!moving);
-            setCard(null);
-            setCell(null);
-            setCell2(null);
-          }}
-          className={`sticker-sm px-3 py-1.5 text-sm font-black ${moving ? "bg-sun text-ink" : "bg-night-3"}`}
-        >
-          {moving ? "🔥 Повернутись до стрільби" : `⛵ Маневр замість пострілу (${priv.moves})`}
+      {moving && (
+        <button data-testid="sea-shoot" onClick={toggleMove} className="sticker-sm bg-sun px-3 py-1.5 text-sm font-black text-ink">
+          🔥 Повернутись до стрільби
         </button>
       )}
       {ship && (
@@ -212,8 +209,14 @@ function Aim({ g, priv, send, color, players, meId }: { g: SeaPublic; priv: SeaP
           <p className="text-center text-xs font-bold text-cream/70">До {SEA_MOVE_STEPS} клітинок. Скарб дорогою — твій, а міна — теж твоя.</p>
         </>
       )}
-      {!moving && priv.hand.length > 0 && (
+      {!moving && (priv.hand.length > 0 || priv.moves > 0) && (
         <div className="flex gap-2">
+          {priv.moves > 0 && (
+            <button data-testid="sea-move" onClick={toggleMove} className="sticker-sm flex flex-1 flex-col items-center bg-sky px-1 py-1 text-ink">
+              <span className="text-2xl">⛵</span>
+              <span className="text-xs font-black">Маневр ×{priv.moves}</span>
+            </button>
+          )}
           {priv.hand.map((k, i) => (
             <button
               key={`${k}-${i}`}

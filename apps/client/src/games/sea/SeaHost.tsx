@@ -130,12 +130,12 @@ function Intro({ g }: { g: SeaPublic }) {
     <>🗳️ Режим обираєте на телефонах: ⏱️ 12 раундів або 🔥 «До талого» — поки на плаву не лишиться один флот.</>,
   ];
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-6 text-center">
-      <motion.div animate={{ y: [0, -14, 0], rotate: [0, -5, 5, 0] }} transition={{ repeat: Infinity, duration: 2.6 }} className="text-[9rem]">
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+      <motion.div animate={{ y: [0, -14, 0], rotate: [0, -5, 5, 0] }} transition={{ repeat: Infinity, duration: 2.6 }} className="text-8xl leading-none">
         🚢
       </motion.div>
-      <h1 className="font-display text-outline text-7xl font-black text-sky">Морський бій: спільне море</h1>
-      <div className="card flex max-w-5xl flex-col gap-3 p-8 text-left text-2xl font-bold">
+      <h1 className="font-display text-outline text-6xl font-black text-sky">Морський бій: спільне море</h1>
+      <div className="card flex max-w-6xl flex-col gap-2 p-6 text-left text-xl font-bold">
         {rows.map((r, i) => (
           <motion.p key={i} initial={{ x: -40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 0.3 + i * 0.25 }}>
             {r}

@@ -94,15 +94,28 @@ function Intro({ g }: { g: WheelPublic }) {
   );
 }
 
+/** Барабан — за розміром екрана: на 1280×720 повний не вміщається поруч зі словом */
+function useWheelSize() {
+  const measure = () => Math.round(Math.max(300, Math.min(540, window.innerWidth * 0.38, window.innerHeight - 250)));
+  const [size, setSize] = useState(measure);
+  useEffect(() => {
+    const on = () => setSize(measure());
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  return size;
+}
+
 function Play({ g, players, byId }: { g: WheelPublic; players: PlayerView[]; byId: Map<string, PlayerView> }) {
   const r = g.round;
   const spinMs = g.phase === "spinning" && g.timer ? g.timer.duration : 4000;
+  const size = useWheelSize();
   const landed = g.phase !== "spinning" && g.phase !== "spin" && g.wheel.sector !== null ? g.wheel.sector : null;
   const flash = g.phase === "result" && (g.last?.kind === "letter" || g.last?.kind === "lantern") ? g.last.letter : null;
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,560px)_1fr] gap-8">
-      <div className="flex flex-col items-center justify-center gap-4">
-        <Wheel angle={g.wheel.angle} spin={g.wheel.spin} duration={spinMs} size={540} highlight={landed} />
+    <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] gap-8">
+      <div className="flex flex-col items-center justify-center gap-4" style={{ width: size + 20 }}>
+        <Wheel angle={g.wheel.angle} spin={g.wheel.spin} duration={spinMs} size={size} highlight={landed} />
         <Players g={g} players={players} />
       </div>
       <div className="flex min-h-0 flex-col gap-4">

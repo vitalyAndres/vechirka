@@ -108,7 +108,7 @@ export function NightPlayer({ room, state, players, me, priv }: PlayerGameProps<
         </Watch>
       );
     case "finalIntro":
-      return <Watch room={room} emoji="🐓" title="Світає!" text={ghost ? "Ви — дух: стартуєте з початку, але можете хапати живих!" : `Ви живі: стартуєте на ${NIGHT_ALIVE_START} кроки попереду`} />;
+      return <Watch room={room} emoji="🐓" title="Світає!" text={ghost ? "Ти — дух: старт із самого початку, зате можна хапати живих!" : `Ти серед живих: старт на ${NIGHT_ALIVE_START} кроки попереду`} />;
     case "finalRound":
       return <FinalPicks key={g.final!.round} g={g} priv={priv} send={send} meId={me.id} />;
     case "finalReveal": {
@@ -151,7 +151,7 @@ function Answer({ g, ghost, send }: { g: NightPublic; ghost: boolean; send: Send
   const q = g.question!;
   return (
     <div className="flex flex-1 flex-col gap-3">
-      <p className="text-center text-sm font-bold text-cream/60">{ghost ? "👻 Ви дух — правильна відповідь дає пів ціни" : "Помилка — і на вас чекає випробування!"}</p>
+      <p className="text-center text-sm font-bold text-cream/60">{ghost ? "👻 Ти дух — правильна відповідь дає пів ціни" : "Помилка — і на тебе чекає випробування!"}</p>
       <div className="grid flex-1 grid-cols-1 gap-3">
         {q.options.map((o, i) => {
           const st = QUIZ_OPTION_STYLES[i];
@@ -168,7 +168,7 @@ function Answer({ g, ghost, send }: { g: NightPublic; ghost: boolean; send: Send
               style={{ background: st.color }}
             >
               <span className="text-2xl text-ink/70">{st.shape}</span>
-              <span className="font-display text-2xl font-black text-ink">{o}</span>
+              <span className={`font-display min-w-0 font-black text-ink ${o.length > 11 ? "text-lg leading-tight" : "text-2xl"}`}>{o}</span>
             </button>
           );
         })}
@@ -252,7 +252,7 @@ function TrialInput({ g, t, send, byId }: { g: NightPublic; t: NightTrialPrivate
     case "spiders":
       return <SpiderInput onDone={(cells) => trial({ cells })} />;
     case "fortune":
-      return <NumberInput title={t.question?.text ?? "Ваше число"} unit={t.question?.unit ?? ""} decimal onDone={(n) => trial({ n })} />;
+      return <NumberInput title={t.question?.text ?? "Твоє число"} unit={t.question?.unit ?? ""} decimal onDone={(n) => trial({ n })} />;
     case "cats":
       return <NumberInput title="Скільки було чорних котів?" unit="🐈‍⬛" onDone={(n) => trial({ n })} />;
     case "backwards":

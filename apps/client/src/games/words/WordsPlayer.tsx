@@ -131,31 +131,33 @@ function Play({ g, me, priv, players, send }: { g: WordsPublic; me: PlayerView; 
   const pts = mine.reduce((s, f) => s + f.points, 0);
 
   return (
-    <div className="flex flex-1 flex-col gap-3">
+    <div className="flex flex-1 flex-col gap-3 select-none">
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
-          <div className="text-sm font-bold text-cream/60">
-            Раунд {g.round}/{g.totalRounds}
-            {g.multiplier > 1 ? ` · ×${g.multiplier}` : ""} · ⭐ — слово ×2
-          </div>
+          {/* Полювання — на місці рядка раунду, щоб сітка не стрибала під пальцем */}
+          {g.hunt ? (
+            <motion.div
+              key={g.hunt.word}
+              initial={{ scale: 0.8, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              className={`inline-flex max-w-full items-center gap-2 rounded-lg px-2 text-sm leading-5 font-black text-ink ${g.hunt.by ? "bg-mint" : "bg-sun"}`}
+              data-testid="words-hunt"
+            >
+              🎯 {g.hunt.by ? (g.hunt.by === me.id ? "Здобич твоя!" : "Уже спіймано") : "Полювання:"}
+              <span className="font-display truncate tracking-wider">{g.hunt.word}</span>
+            </motion.div>
+          ) : (
+            <div className="text-sm font-bold text-cream/60">
+              Раунд {g.round}/{g.totalRounds}
+              {g.multiplier > 1 ? ` · ×${g.multiplier}` : ""} · ⭐ — слово ×2
+            </div>
+          )}
           <div className="font-display text-2xl font-black">
             <span style={{ color }}>●</span> слів: {mine.length} · +{pts}
           </div>
         </div>
         <Timer timer={g.timer} serverNow={g.serverNow} size={60} />
       </div>
-      {g.hunt && (
-        <motion.div
-          key={g.hunt.word}
-          initial={{ scale: 0.7, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          className={`sticker-sm flex items-center justify-between gap-2 px-3 py-1.5 font-black text-ink ${g.hunt.by ? "bg-mint" : "bg-sun"}`}
-          data-testid="words-hunt"
-        >
-          <span className="text-sm">🎯 {g.hunt.by ? (g.hunt.by === me.id ? "Здобич твоя!" : "Уже спіймано") : "Полювання:"}</span>
-          <span className="font-display text-xl tracking-wider">{g.hunt.word}</span>
-        </motion.div>
-      )}
       <div className="relative flex h-16 items-center justify-center">
         <AnimatePresence mode="wait">
           {word ? (
@@ -173,6 +175,10 @@ function Play({ g, me, priv, players, send }: { g: WordsPublic; me: PlayerView; 
             >
               {toast.ok ? "✅ " : "✖ "}
               {toast.word} {toast.text}
+            </motion.div>
+          ) : g.hunt && !g.hunt.by ? (
+            <motion.div key="hunt" initial={{ scale: 0.7 }} animate={{ scale: 1 }} className="sticker-sm bg-sun px-4 py-1.5 text-center font-black text-ink">
+              <span className="font-display text-2xl tracking-wider">{g.hunt.word}</span> <span className="text-sm">— хто перший?</span>
             </motion.div>
           ) : (
             <motion.div key="hint" className="text-center text-lg font-bold text-cream/60">

@@ -82,6 +82,7 @@ export function pickGolfCourses(random: () => number, used: Set<string> = new Se
 }
 
 export class GolfGame implements GameInstance {
+  readonly publicOnly = true;
   private phase: GolfPhase = "intro";
   private timer: { endsAt: number; duration: number } | null = null;
   private cancelTimer: (() => void) | null = null;

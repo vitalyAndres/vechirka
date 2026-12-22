@@ -119,7 +119,7 @@ export function AimPad({ color, initial, resetKey, enabled, onAim, onShoot, maxP
       <svg
         ref={svg}
         viewBox="-100 -100 200 200"
-        className="aspect-square w-full max-w-[min(340px,44dvh)] touch-none select-none"
+        className="aspect-square w-full max-w-[min(340px,38dvh)] touch-none select-none"
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}

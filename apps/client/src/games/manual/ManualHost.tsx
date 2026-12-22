@@ -173,13 +173,15 @@ function Write({ g, players }: { g: ManualPublic; players: PlayerView[] }) {
 
 /** Картка-інструкція: кроки з номерами */
 function Sheet({ g, steps, visible, current, extra }: { g: ManualPublic; steps: ManualStepView[]; visible: number; current: number; extra?: (s: ManualStepView) => React.ReactNode }) {
+  // Довга інструкція — щільніше, щоб разом із рядком «Проголосували» влізла на екран
+  const dense = steps.length > 6;
   return (
-    <div className="sticker relative bg-cream px-10 py-7 text-ink" data-testid="sheet">
+    <div className={`sticker relative bg-cream px-10 text-ink ${dense ? "py-4" : "py-7"}`} data-testid="sheet">
       <div className="mb-1 text-sm font-black tracking-[0.3em] text-ink/50 uppercase">Інструкція з використання</div>
-      <div className="font-display mb-4 text-4xl font-black">
+      <div className={`font-display text-4xl font-black ${dense ? "mb-2" : "mb-4"}`}>
         {g.topic?.emoji} {g.topic?.title}
       </div>
-      <ol className={`flex flex-col ${steps.length > 6 ? "gap-1.5 text-2xl" : "gap-3 text-3xl"} font-bold`}>
+      <ol className={`flex flex-col ${dense ? "gap-1.5 text-2xl" : "gap-3 text-3xl"} font-bold`}>
         {steps.slice(0, visible).map((s, i) => (
           <motion.li
             key={s.index}
@@ -187,7 +189,7 @@ function Sheet({ g, steps, visible, current, extra }: { g: ManualPublic; steps: 
             animate={{ x: 0, opacity: current < 0 || i === current ? 1 : 0.55 }}
             className="flex items-start gap-4"
           >
-            <span className={`sticker-sm font-display flex h-10 w-10 shrink-0 items-center justify-center text-xl font-black ${i === current ? "bg-sun" : "bg-ink text-cream"}`}>
+            <span className={`sticker-sm font-display flex shrink-0 items-center justify-center font-black ${dense ? "h-8 w-8 text-lg" : "h-10 w-10 text-xl"} ${i === current ? "bg-sun" : "bg-ink text-cream"}`}>
               {i + 1}
             </span>
             <span className="flex-1">{s.text}</span>

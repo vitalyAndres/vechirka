@@ -90,6 +90,7 @@ export class Hall {
   }
 
   private emitPrivate() {
+    if (this.game?.publicOnly) for (const p of this.base.players()) this.base.setPrivate(p.id, { hall: this.privateOf(p.id) });
     for (const [id, view] of this.priv) this.base.setPrivate(id, { ...view, hall: this.privateOf(id) });
   }
 

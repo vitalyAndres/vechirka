@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { HALL_LAUGH_POINTS, WISDOM_MOODS, wisdomMoodError, type HallPrivate, type HallPublic, type WisdomPrivate, type WisdomPublic } from "@vechirka/shared";
 import { Hall } from "../src/games/hall.ts";
 import type { GameInstance, HallWager } from "../src/games/types.ts";
+import { ChapaevGame } from "../src/games/chapaev/ChapaevGame.ts";
+import { GolfGame } from "../src/games/golf/GolfGame.ts";
 import { WisdomGame } from "../src/games/wisdom/WisdomGame.ts";
 import { fakeContext } from "./fakeContext.ts";
 
@@ -122,4 +124,17 @@ test("мудреці: настрій перевіряється, ставка н
   game.onAction("p0", { t: "answer", text: "тепер рівно три" });
   assert.equal(f.priv.p0.error, null);
   assert.equal(f.priv.p0.myAnswer, "тепер рівно три");
+});
+
+test("ігри без приватного стану: кнопки ставок усе одно доходять до телефонів", () => {
+  for (const Game of [ChapaevGame, GolfGame]) {
+    const f = fakeContext<Pub, Priv>(["Оля", "Петро", "Марта"]);
+    const hall = new Hall(f.ctx as never);
+    const game = hall.wrap(new Game(hall.ctx as never));
+    game.start();
+    f.until("aim");
+    for (const p of f.players) assert.equal(typeof f.priv[p.id]?.hall.canBet, "boolean", Game.name);
+    if (Game === ChapaevGame) assert.equal(f.players.filter((p) => f.priv[p.id].hall.canBet).length, 2, "ставлять усі, крім того, хто б'є");
+    game.dispose();
+  }
 });
