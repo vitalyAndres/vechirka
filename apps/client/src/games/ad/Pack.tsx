@@ -40,7 +40,7 @@ export function wrapName(name: string, max: number, rows = 4): string[] {
 function Label({ name, x, y, w, h, fill, ink }: { name: string; x: number; y: number; w: number; h: number; fill: string; ink: string }) {
   const lines = wrapName(name, 11);
   const longest = Math.max(...lines.map((l) => l.length), 4);
-  const size = Math.min(40, (w - 14) / (longest * 0.8), (h - 14) / (lines.length * 1.08));
+  const size = Math.min(40, (w - 14) / (longest * 0.88), (h - 14) / (lines.length * 1.08));
   return (
     <g>
       <rect x={x} y={y} width={w} height={h} rx={9} fill={fill} {...S} strokeWidth={5} />

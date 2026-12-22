@@ -480,6 +480,8 @@ function Pay({ g, priv, send }: { g: AdPublic; priv: AdPrivate; send: Send }) {
 
 function Sale({ g, priv, me, send }: { g: AdPublic; priv: AdPrivate; me: PlayerView; send: Send }) {
   const done = g.done.includes(me.id);
+  /** Багато роликів — рядки нижчі, щоб менше гортати */
+  const many = g.ads.length > 4;
   return (
     <div className="flex flex-1 flex-col gap-2.5">
       <Head g={g} title={done ? "Гаманець закрито" : "Розпродаж!"} />
@@ -499,10 +501,10 @@ function Sale({ g, priv, me, send }: { g: AdPublic; priv: AdPrivate; me: PlayerV
             }}
             className="sticker-sm flex items-center gap-3 bg-night-2 px-3 py-2 text-left disabled:opacity-60"
           >
-            <PackIcon name={a.product} size={54} />
+            <PackIcon name={a.product} size={many ? 38 : 54} />
             <span className="min-w-0 flex-1">
-              <span className="block leading-tight font-black">{a.product}</span>
-              <span className="line-clamp-2 text-sm leading-tight font-bold text-cream/75">«{a.slogan}»</span>
+              <span className={`block leading-tight font-black ${many ? "truncate" : ""}`}>{a.product}</span>
+              <span className={`text-sm leading-tight font-bold text-cream/75 ${many ? "block truncate" : "line-clamp-2"}`}>«{a.slogan}»</span>
             </span>
             <span className="shrink-0 text-right font-black text-mint">{own ? "твій" : spent ? `✓ ${money(spent)}` : `+${AD_BILL} ₴`}</span>
           </button>

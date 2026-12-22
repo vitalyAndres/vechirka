@@ -57,6 +57,7 @@ test("сценарій ролика, розклад кадрів і склади
   const p = adShowPlan(ad);
   assert.ok(p.speechAt < p.productAt && p.productAt < p.sloganAt && p.sloganAt < p.outroAt && p.outroAt < p.end);
   assert.ok(adShowPlan({ ...ad, fine: "Не їсти. Взагалі." }).end > p.end, "дрібний шрифт подовжує ролик");
+  assert.ok(adShowPlan({ ...ad, short: true }).end < p.end, "для великої компанії ролик коротший");
   // Жанр підміняє початок і кінець
   const horror = adScript({ ...ad, audience: "", genre: "horror" });
   assert.equal(horror.problem, AD_GENRES[0].before);

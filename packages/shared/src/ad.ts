@@ -147,6 +147,8 @@ export interface AdView {
   music: AdMusicId;
   actor: AdActorId;
   genre: string | null;
+  /** Стислий монтаж для великої компанії: без фірмової прикінцівки диктора */
+  short?: boolean;
   /** Скільки купюр у касі ролика */
   cash: number;
   /** Хто це зробив — лише в результатах, доти порожньо */
@@ -286,6 +288,9 @@ export const AD_HIT_BILLS = 3;
 /** Кешбек глядачам: за кожну купюру, кинуту в хіт */
 export const AD_CASHBACK = 50;
 
+/** Від скількох роликів у паузі монтаж стислий */
+export const AD_SHORT_FROM = 6;
+
 /** Розклад показу: однаковий на сервері (таймер) і клієнті (озвучка, анімації) */
 export const AD_SHOW = {
   /** Вступ джингла до першого слова */
@@ -302,7 +307,7 @@ export const AD_SHOW = {
   slack: 1200,
 };
 
-type Script = Pick<AdView, "product" | "audience" | "problem" | "slogan" | "fine" | "voice" | "genre">;
+type Script = Pick<AdView, "product" | "audience" | "problem" | "slogan" | "fine" | "voice" | "genre" | "short">;
 
 const dot = (t: string) => (/[.!?…:,—]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`);
 
@@ -313,7 +318,7 @@ export function adScript(ad: Script) {
   return {
     problem: g ? g.before : dot(ad.problem),
     product: `${g ? "" : `${v.lead} `}${ad.product}${ad.audience ? ` ${ad.audience}` : ""}!`,
-    slogan: `${dot(ad.slogan)} ${g ? g.after : v.after}`,
+    slogan: `${dot(ad.slogan)}${g ? ` ${g.after}` : ad.short ? "" : ` ${v.after}`}`,
     fine: ad.fine.trim() ? dot(ad.fine) : "",
   };
 }

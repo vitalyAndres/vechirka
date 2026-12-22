@@ -12,6 +12,7 @@ import {
   AD_PROBLEM_MAX,
   AD_PRODUCT_MAX,
   AD_RATE,
+  AD_SHORT_FROM,
   AD_SLOGAN_MAX,
   AD_VOICES,
   AD_WALLET,
@@ -68,6 +69,7 @@ export const AD_TIMING = {
   allDoneGrace: 800,
   /** Пауза після ролика: ще можна кинути купюру */
   showGap: 1800,
+  showGapShort: 900,
 };
 if (speed !== 1) for (const k of Object.keys(AD_TIMING) as (keyof typeof AD_TIMING)[]) AD_TIMING[k] /= speed;
 
@@ -325,6 +327,7 @@ export class AdGame implements GameInstance {
         fine: j.fine,
         ...j.cast!,
         genre: j.genre,
+        short: this.jobs.length >= AD_SHORT_FROM,
         cash: 0,
         credits,
       }));
@@ -339,7 +342,7 @@ export class AdGame implements GameInstance {
   private showAd(index: number) {
     this.showIndex = index;
     this.plan = adShowPlan(this.ads[index], speed);
-    this.enter("show", this.plan.end + AD_TIMING.showGap, () => (index + 1 < this.ads.length ? this.showAd(index + 1) : this.startSale()));
+    this.enter("show", this.plan.end + (this.ads[index].short ? AD_TIMING.showGapShort : AD_TIMING.showGap), () => (index + 1 < this.ads.length ? this.showAd(index + 1) : this.startSale()));
   }
 
   /** За власний ролик платити не можна; учасникам естафети — можна, але собі з того нічого не капне */

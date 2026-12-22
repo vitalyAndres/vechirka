@@ -18,10 +18,12 @@ export function shotAt(plan: AdShowPlan, t: number): Shot {
   return "title";
 }
 
-/** Розмір напису від ширини кадру: довшому — менший */
-const cq = (text: string, big: number, small: number, from = 12, to = 60): CSSProperties => {
+/** Розмір напису від ширини кадру: довшому — менший, а найдовше слово має влізти в рядок завширшки width */
+const cq = (text: string, big: number, small: number, from = 12, to = 60, width = 0): CSSProperties => {
   const k = Math.min(1, Math.max(0, (text.length - from) / (to - from)));
-  return { fontSize: `${(big + (small - big) * k).toFixed(2)}cqw`, lineHeight: 1.08 };
+  const longest = Math.max(1, ...text.split(/\s+/).map((w) => w.length));
+  const size = Math.min(big + (small - big) * k, width ? width / (longest * 0.86) : 99);
+  return { fontSize: `${size.toFixed(2)}cqw`, lineHeight: 1.08 };
 };
 const outline = { WebkitTextStroke: "0.55cqw #20141a", paintOrder: "stroke fill" } as CSSProperties;
 const price = (s: string) => `${[99, 199, 333, 777, 999, 555][hashOf(s) % 6]} ₴`;
@@ -125,7 +127,7 @@ export function Film({ ad, plan, t, still }: { ad: AdView; plan: AdShowPlan; t: 
       )}
       {shot === "product" && (
         <div className="absolute top-[6%] left-[4%] w-[52%]">
-          <div className="font-display font-black text-[#ffd34d]" style={{ ...cq(ad.product, 7.6, 4.8, 10, 40), ...outline }}>
+          <div className="font-display font-black text-[#ffd34d]" style={{ ...cq(ad.product, 7.6, 4.8, 10, 40, 52), ...outline }}>
             {ad.product}
           </div>
           {ad.audience && (
@@ -136,7 +138,7 @@ export function Film({ ad, plan, t, still }: { ad: AdView; plan: AdShowPlan; t: 
         </div>
       )}
       {shot === "slogan" && (
-        <div className="font-display absolute top-[7%] left-[5%] w-[66%] font-black text-white" style={{ ...cq(ad.slogan, 7.4, 4, 14, 84), ...outline }}>
+        <div className="font-display absolute top-[7%] left-[5%] w-[66%] font-black text-white" style={{ ...cq(ad.slogan, 7.4, 4, 14, 84, 66), ...outline }}>
           {words.slice(0, Math.max(0, shown)).map((w, i) => (
             <motion.span key={i} initial={still ? false : { opacity: 0, y: "0.5em" }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.16 }} className="mr-[0.26em] inline-block align-bottom">
               {ad.edit?.word === i ? <Edited from={ad.edit.from} to={w} /> : w}
@@ -146,7 +148,7 @@ export function Film({ ad, plan, t, still }: { ad: AdView; plan: AdShowPlan; t: 
       )}
       {shot === "outro" && (
         <div className="absolute inset-y-0 right-[4%] flex w-[56%] flex-col justify-center gap-[2cqw]">
-          <div className="font-display flex flex-wrap gap-x-[0.3em] font-black" style={{ ...cq(ad.product, 8.4, 5.2, 10, 40), ...outline }} data-testid="ad-syllables">
+          <div className="font-display flex flex-wrap gap-x-[0.3em] font-black" style={{ ...cq(ad.product, 8.4, 5.2, 10, 40, 56), ...outline }} data-testid="ad-syllables">
             {sung.map((w, wi) => (
               <span key={wi} className="inline-flex">
                 {w.map(({ part, i }) => (

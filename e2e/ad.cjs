@@ -11,7 +11,7 @@ const N = Number(process.env.PLAYERS ?? 4);
 const [VW, VH] = (process.env.VIEW ?? '1440x900').split('x').map(Number);
 const PHONE = process.env.PHONE?.split('x').map(Number);
 const phoneCtx = PHONE ? { ...devices['iPhone 13'], viewport: { width: PHONE[0], height: PHONE[1] } } : devices['iPhone 13'];
-const PRODUCTS = ['Парасолька для риб', 'Дистанційний борщ', 'Кактус для обіймів', 'Вуса напрокат', 'Тиша в банці', 'Капці з навігатором', 'Самовар на батарейках', 'Невидимий паркан'];
+const PRODUCTS = ['Подушка-будильник із перфоратором', 'Дистанційний борщ', 'Кактус для обіймів', 'Вуса напрокат', 'Тиша в банці', 'Капці з навігатором', 'Самовар на батарейках', 'Невидимий паркан'];
 const PROBLEMS = ['Риба знову промокла до нитки?', 'Сусід співає о третій ночі, а ви не знаєте слів?', 'Теща приїхала на вихідні. У 2019-му', 'Ваш холодильник вас осуджує?'];
 const SLOGANS = ['Зуби — це вчорашній день!', 'Бо мама не дізнається, а бабуся не розкаже', 'Смак, від якого плачуть навіть сусіди з третього поверху', 'Купуй, поки податкова спить', 'Відчуй себе бегемотом уже сьогодні', 'Нарешті щось, чого ніхто не просив'];
 const FINE = ['Не їсти. Взагалі.', 'Може містити бетон і сліди совісті', 'Виробник не відповідає за наслідки', 'Повернення лише разом із тещею'];
@@ -164,7 +164,9 @@ const FINE = ['Не їсти. Взагалі.', 'Може містити бет�
         phones.map(async (p, i) => {
           const pay = p.locator('[data-testid=ad-pay]:not([disabled])');
           if (i === 0 && g.showIndex === 0) await shot(`10-phone-pay-${g.round}`, p);
-          for (let k = 0; k < (i + g.showIndex) % 3; k++) if (await attempt(() => pay.click({ timeout: 300 }))) stats.pays++;
+          // У великій компанії платять рідше — щоб дійшло до розпродажу
+          const bills = N > 5 ? +((i + g.showIndex) % 4 === 0) : (i + g.showIndex) % 3;
+          for (let k = 0; k < bills; k++) if (await attempt(() => pay.click({ timeout: 300 }))) stats.pays++;
         }),
       );
       if (pics) {

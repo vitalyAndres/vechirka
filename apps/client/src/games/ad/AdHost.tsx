@@ -357,17 +357,17 @@ function Sale({ g, players, byId }: { g: AdPublic; players: PlayerView[]; byId: 
   );
 }
 
-function Credits({ list, byId, big }: { list: AdCredit[]; byId: ById; big?: boolean }) {
+function Credits({ list, byId, big, tiny }: { list: AdCredit[]; byId: ById; big?: boolean; tiny?: boolean }) {
   return (
     <div className={`flex flex-wrap ${big ? "gap-x-5 gap-y-2" : "gap-x-3 gap-y-1"}`}>
       {list.map((c) => {
         const p = byId.get(c.id);
         return p ? (
           <span key={c.role} className="flex items-center gap-2">
-            <Avatar avatar={p.avatar} size={big ? 44 : 30} seed={p.joinedAt} />
+            <Avatar avatar={p.avatar} size={big ? 44 : tiny ? 22 : 30} seed={p.joinedAt} />
             <span className="leading-tight">
               <span className={`font-display block font-black ${big ? "text-xl" : "text-base"}`}>{p.name}</span>
-              <span className={`block font-bold text-cream/70 ${big ? "text-base" : "text-sm"}`}>{ROLE[c.role]}</span>
+              {!tiny && <span className={`block font-bold text-cream/70 ${big ? "text-base" : "text-sm"}`}>{ROLE[c.role]}</span>}
             </span>
           </span>
         ) : null;
@@ -408,12 +408,12 @@ function Result({ g, byId }: { g: AdPublic; byId: ById }) {
         <div className="flex min-w-0 max-w-2xl flex-1 flex-col gap-2">
           {rest.map((r, i) => (
             <motion.div key={r.index} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5 + i * 0.25 }} className={`card flex items-center gap-3 bg-night-2 px-3 ${rest.length > 5 ? "py-1" : "py-2"}`}>
-              <PackIcon name={r.product} size={rest.length > 5 ? 56 : 74} />
+              <PackIcon name={r.product} size={rest.length > 5 ? 48 : 74} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-lg font-bold">«{r.slogan}»</p>
-                <Credits list={r.credits} byId={byId} />
+                <Credits list={r.credits} byId={byId} tiny={rest.length > 5} />
               </div>
-              <span className="font-display shrink-0 text-2xl font-black text-mint tabular-nums">{money(r.cash)}</span>
+              <span className={`font-display shrink-0 text-2xl font-black tabular-nums ${r.hit ? "text-sun" : "text-mint"}`}>{money(r.cash)}</span>
             </motion.div>
           ))}
         </div>
