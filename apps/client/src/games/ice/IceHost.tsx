@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AVATARS, ICE_COLORS, ICE_FLAG, ICE_POINTS, ICE_POWERS, ICE_TWISTS, type IcePublic } from "@vechirka/shared";
 import { motion } from "framer-motion";
 import { useGamePublic } from "../../lib/useGame";
@@ -10,12 +10,9 @@ import { Timer } from "../../components/Timer";
 import { sfx } from "../../lib/sfx";
 import { burst, celebrate } from "../../lib/confetti";
 import { FinalHost } from "../Final";
-import { Chip } from "../common";
+import { Chip, FitColumn } from "../common";
 import type { HostGameProps } from "../types";
 import { IceArena, IceDoll } from "./Arena";
-
-/** Нижній відступ сторінки під грою, px */
-const BELOW = 34;
 
 /** Гравці й боти разом — щоб за id знайти будь-чиє ім'я */
 export function withIceBots(players: PlayerView[], g: IcePublic | null): Map<string, PlayerView> {
@@ -55,24 +52,6 @@ export function IceHost({ room, state, players }: HostGameProps) {
       </div>
       <Roster g={g} byId={byId} />
     </FitColumn>
-  );
-}
-
-/** Колонка рівно на висоту екрана: гра не прокручується */
-function FitColumn({ children }: { children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [h, setH] = useState<number>();
-  useLayoutEffect(() => {
-    const el = ref.current!;
-    const measure = () => setH(Math.max(420, window.innerHeight - el.getBoundingClientRect().top - window.scrollY - BELOW));
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, []);
-  return (
-    <div ref={ref} className="flex w-full flex-col gap-3" style={{ height: h }}>
-      {children}
-    </div>
   );
 }
 

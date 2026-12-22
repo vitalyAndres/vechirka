@@ -249,6 +249,11 @@ export const sfx = {
     noise(0.55, 0.24, 0.05, 620);
     noise(0.35, 0.1, 0.16, 1900);
   },
+  /** Пищалка в животі іграшки */
+  squeak: () => {
+    tone({ freq: 1250, to: 2300, dur: 0.09, type: "triangle", vol: 0.24 });
+    tone({ freq: 2200, to: 1300, dur: 0.12, type: "triangle", vol: 0.2, delay: 0.09 });
+  },
   /** Сніжка розбилась */
   puff: () => {
     noise(0.12, 0.26, 0, 900);

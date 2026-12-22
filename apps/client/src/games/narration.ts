@@ -52,7 +52,7 @@ import {
   type HockeyPublic,
   type QuizPublic,
 } from "@vechirka/shared";
-import { HK_TWISTS, ICE_TWISTS, hkOrder, type HkPublic, type IcePublic } from "@vechirka/shared";
+import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPublic, type HkPublic, type IcePublic } from "@vechirka/shared";
 import type { PlayerView } from "../lib/types";
 
 export interface Line {
@@ -1359,3 +1359,82 @@ export function pieLine(g: PiePublic, byId: Names): Line | null {
       return null;
   }
 }
+
+// ---------- «Кран-машина» ----------
+
+export function clawLine(g: ClawPublic, byId: Names): Line | null {
+  const op = name(byId, g.op);
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: pick([
+          "Кран-машина! Ви — плюшеві, клешня — ні. Не ворушіться, крадіть гвинтики й пам'ятайте: друг — це той, хто стоїть ближче до клешні.",
+          "Кран-машина! Нарешті гра, де від вас вимагають бути м'якою іграшкою без жодної думки. Дехто готувався все життя.",
+        ]),
+      };
+    case "hide": {
+      const t = g.twist && CLAW_TWISTS[g.twist];
+      const who = pick([`За клешнею — ${op}.`, `Жетони отримує ${op}. Руки з кишень, очі від екрана.`, `${op} бере клешню. Тримайтеся за синтепон.`]);
+      return { key: `hide-${g.round}`, text: t ? `${who} ${t.title}! ${t.text}.` : `${who} Решта — ховайтеся!` };
+    }
+    case "round": {
+      const e = g.log[g.log.length - 1];
+      if (!e) return null;
+      const key = `claw-${g.round}-${e.id}`;
+      const who = name(byId, e.who);
+      const look = e.look === undefined ? "" : CLAW_LOOKS[e.look].name;
+      switch (e.kind) {
+        case "catch": {
+          const by = name(byId, e.by);
+          if (by) return { key, text: pick([`У лотку ${who}! Палець показує ${by}. Дружба — це святе, але не сьогодні.`, `${who} їде в лоток. Дякуємо інформатору: ${by}.`]) };
+          return {
+            key,
+            text: pick([
+              `Це не просто ${look}, це ${who}! У лоток.`,
+              `${who} — тепер чийсь приз. Утішний.`,
+              `Спіймано: ${who}. Акторська гра — на два з мінусом.`,
+              `${who} у лотку. Синтепон не допоміг.`,
+              `Є! ${who}. Хто так ховається, той так і живе.`,
+            ]),
+          };
+        }
+        case "decoy":
+          if ((e.n ?? 0) >= 3) return { key, text: pick([`Невдач поспіль: ${e.n}. ${op}, автомат уже вважає тебе спонсором.`, `Знову мимо живих. ${op}, у магазині ця іграшка коштує дешевше.`]) };
+          return { key, text: pick([`Вітаємо, це звичайна іграшка: ${look}. На полицю, до решти помилок.`, `Плюшевий доказ, що ${op} нікого не бачить.`, `Ні, це справді просто ${look}. Живі сміються.`]) };
+        case "empty":
+          if ((e.n ?? 0) < 2) return null;
+          return { key, text: pick(["Клешня хапає повітря. Воно теж нічого не підозрює.", `Порожньо. ${op}, жетони не гумові.`, "Мимо! Так виглядає більшість інвестицій."]) };
+        case "bear":
+          return { key, text: pick(["Ведмідь заважкий! Але шов уже тріщить.", "Підняли ведмедя — а там чиїсь перелякані очі.", "Ведмідь падає назад. Синтепон усюди, гідності ніде."]) };
+        case "bearGone":
+          return { key, text: pick(["Ведмедя винесено! Хтось щойно втратив житло.", "Мінус ведмідь. Мінус схованка. Плюс паніка."]) };
+        case "free":
+          return { key, text: pick([`Вислизає! ${capital(look)} знову в грі.`, "Клешня розтискається! Борсання — це теж спорт.", `Не втримали! ${op}, усі ці автомати однакові, правда?`]) };
+        case "door":
+          return { key, text: pick(["Дверцята відпали! Місць менше, ніж друзів. Біжіть!", "Є вихід! Пролізе лише половина. Лікті дозволено."]) };
+        case "shut":
+          return { key, text: pick(["Дверцята заклинило. Хто не проліз — той експонат.", "Усе, вихід закрито. Решті — далі вдавати синтепон."]) };
+        case "escape":
+          return { key, text: pick([`${who} на волі! Ні мемо, ні дякую.`, `Утеча! ${who} вже по той бік скла й гидко всміхається.`]) };
+        case "bang":
+          return { key, text: e.n ? pick([`Гуп! І хтось пискнув. Чуєш, ${op}?`, "Гуп! Пищалка в животі — найгірший друг.", "Удар — і чийсь писк. Нерви не плюшеві."]) : pick(["Гуп! Тиша. Тут сидять професіонали.", `Гуп! Нікого. ${op}, тепер ще й рука болить.`]) };
+        case "coins":
+          return { key, text: pick([`Жетони скінчилися! ${op}, далі лише кредит.`, "Нема жетонів — нема клешні. Іграшки видихають."]) };
+      }
+      return null;
+    }
+    case "roundEnd": {
+      const r = g.result;
+      if (!r) return null;
+      const key = `claw-end-${g.round}`;
+      if (!r.caught.length) return { key, text: pick([`Нуль живих іграшок. ${op}, у клешні й то більше чуття.`, `Нікого! ${op} щойно годує автомат задарма.`]) };
+      if (!r.stayed.length && !r.escaped.length) return { key, text: pick([`Автомат порожній! ${op} — жах усіх плюшевих.`, `Усіх до одного! ${op}, таким людям не дають тримати хом'яків.`]) };
+      if (r.stayed.length) return { key, text: pick([`А ось хто весь час стояв під носом: ${list(byId, r.stayed)}.`, `Сюрприз! Весь цей час тут стоять: ${list(byId, r.stayed)}.`]) };
+      return { key, text: pick([`Раунд скінчено. На волі: ${list(byId, r.escaped)}.`, `Решта вже на вулиці: ${list(byId, r.escaped)}. Доганяти нічим.`]) };
+    }
+    default:
+      return null;
+  }
+}
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

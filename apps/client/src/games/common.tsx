@@ -1,5 +1,5 @@
 /** Спільні елементи ігрових екранів (ТВ і телефон) */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { AVATARS } from "@vechirka/shared";
 import type { Room } from "@colyseus/sdk";
@@ -174,6 +174,27 @@ export function Watch({ room, emoji, title, text, children }: { room: Room; emoj
         {children}
       </div>
       <ReactionBar room={room} />
+    </div>
+  );
+}
+
+/** Нижній відступ сторінки під грою, px */
+const BELOW = 34;
+
+/** Колонка рівно на висоту екрана: гра не прокручується */
+export function FitColumn({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [h, setH] = useState<number>();
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const measure = () => setH(Math.max(420, window.innerHeight - el.getBoundingClientRect().top - window.scrollY - BELOW));
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+  return (
+    <div ref={ref} className="flex w-full flex-col gap-3" style={{ height: h }}>
+      {children}
     </div>
   );
 }

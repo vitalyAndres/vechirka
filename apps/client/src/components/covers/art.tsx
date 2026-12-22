@@ -616,6 +616,64 @@ export const COVERS: Record<string, CoverArt> = {
   },
 
   // Останній на льодині — двоє в кожухах, третій уже у воді
+  claw: {
+    bg: "#2c6d70",
+    bg2: "#347b7d",
+    deep: "#12302f",
+    pattern: "plain",
+    art: (
+      <O>
+        <path d="M-20 214H420V320H-20Z" fill="#e7d9b8" />
+        <path d="M20 262q22-12 44 0M120 290q22-12 44 0M300 254q22-12 44 0M330 296q22-12 44 0" fill="none" stroke="#cdbb8f" strokeWidth={7} />
+        <path d="M-20 26H420" strokeWidth={18} />
+        <path d="M-20 26H420" stroke="#8b979d" strokeWidth={8} />
+        {/* Ведмідь, за яким хтось ховається */}
+        <g transform="translate(92 286)">
+          <path d="M58-104l-2-34 24 18 26-20-1 36c10 34-14 48-28 50-14-4-26-20-19-50z" fill="#ea7030" />
+          <path d="M64-84c10 0 14 10 18 20 4-10 10-18 21-20 2 20-12 34-21 34-12-2-20-14-18-34z" fill="#fff3df" strokeWidth={0} />
+          <circle cx="71" cy="-94" r="3.5" fill="#14222b" />
+          <circle cx="94" cy="-94" r="3.5" fill="#14222b" />
+          <circle cx="83" cy="-64" r="3" fill="#14222b" />
+          <circle cx="-44" cy="-150" r="20" fill="#a8713f" />
+          <circle cx="44" cy="-150" r="20" fill="#a8713f" />
+          <ellipse cx="0" cy="-48" rx="70" ry="58" fill="#a8713f" />
+          <ellipse cx="0" cy="-40" rx="42" ry="38" fill="#d9b98f" strokeWidth={0} />
+          <ellipse cx="0" cy="-116" rx="58" ry="50" fill="#a8713f" />
+          <ellipse cx="0" cy="-98" rx="27" ry="20" fill="#d9b98f" strokeWidth={5} />
+          <path d="M-9-106h18l-9 10z" fill="#14222b" strokeWidth={3} />
+          <circle cx="-23" cy="-122" r="4" fill="#14222b" />
+          <circle cx="23" cy="-122" r="4" fill="#14222b" />
+          <path d="M-4-68l-30-14 2 30zM4-68l30-14-2 30z" fill="#e5484d" strokeWidth={5} />
+        </g>
+        {/* Клешня з кроликом */}
+        <g className="cv-float">
+          <path d="M248 30v28" strokeWidth={9} />
+          <path d="M230 54h36v20h-36z" fill="#b23a2e" />
+          <path d="M218 74h60l-9 22h-42z" fill="#e8b13a" />
+          <ellipse cx="234" cy="118" rx="9" ry="26" fill="#f29ab8" transform="rotate(-8 234 118)" />
+          <path d="M254 142c2-26 12-38 22-28 4 10 14 12 12 20-10 4-18 0-22 14z" fill="#f29ab8" />
+          <path d="M226 226q-10 26-2 32M270 226q12 20 4 32" fill="none" strokeWidth={20} />
+          <path d="M226 226q-10 26-2 32M270 226q12 20 4 32" fill="none" stroke="#d97f9f" strokeWidth={8} />
+          <ellipse cx="248" cy="208" rx="32" ry="30" fill="#f29ab8" />
+          <ellipse cx="248" cy="212" rx="18" ry="18" fill="#fbd9e4" strokeWidth={0} />
+          <ellipse cx="248" cy="160" rx="32" ry="28" fill="#f29ab8" />
+          <circle cx="235" cy="154" r="4" fill="#14222b" />
+          <circle cx="261" cy="154" r="4" fill="#14222b" />
+          <circle cx="248" cy="174" r="6" fill="#7a2136" strokeWidth={4} />
+          <path d="M222 92C178 104 184 154 214 174M274 92c44 12 38 62 8 82" fill="none" strokeWidth={17} />
+          <path d="M222 92C178 104 184 154 214 174M274 92c44 12 38 62 8 82" fill="none" stroke="#c3ccd0" strokeWidth={7} />
+        </g>
+        {/* Качка, яка вдає, що вона тут ні до чого */}
+        <g transform="translate(346 288)">
+          <ellipse cx="0" cy="-26" rx="32" ry="27" fill="#f5bd2e" />
+          <circle cx="0" cy="-66" r="25" fill="#f5bd2e" />
+          <ellipse cx="-8" cy="-57" rx="18" ry="8" fill="#ea7a2a" strokeWidth={5} />
+          <circle cx="-14" cy="-73" r="3.5" fill="#14222b" />
+          <circle cx="6" cy="-73" r="3.5" fill="#14222b" />
+        </g>
+      </O>
+    ),
+  },
   ice: {
     bg: "#1f6f86",
     bg2: "#2b8199",
