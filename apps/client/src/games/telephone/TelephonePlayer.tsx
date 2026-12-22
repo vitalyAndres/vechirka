@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { GameMsg, TEL_TEXT_MAX, type TelAction, type TelDrawing, type TelPrivate, type TelPublic } from "@vechirka/shared";
+import { GameMsg, TEL_CHALLENGES, TEL_POINTS, TEL_TEXT_MAX, type TelAction, type TelDrawing, type TelPrivate, type TelPublic } from "@vechirka/shared";
 import type { Room } from "@colyseus/sdk";
 import { useCountdown, useGamePublic } from "../../lib/useGame";
 import type { PlayerView } from "../../lib/types";
@@ -62,6 +62,10 @@ function Draw({ room, g, priv }: { room: Room; g: TelPublic; priv: TelPrivate })
   const drawing = useRef<TelDrawing>([]);
   const lastDraft = useRef(0);
   const prev = priv.task!.prev;
+  const offer = priv.task!.challenge;
+  const challenge = TEL_CHALLENGES.find((c) => c.id === offer?.id);
+  const accepted = !!offer?.accepted;
+  const [started, setStarted] = useState(false);
   const submit = () => send(room, { t: "submit", drawing: drawing.current });
   useAutoSubmit(g, submit);
   return (
@@ -73,9 +77,36 @@ function Draw({ room, g, priv }: { room: Room; g: TelPublic; priv: TelPrivate })
       <div className="sticker bg-cream px-3 py-1.5 text-ink" data-testid="tel-prompt">
         <div className="text-xl leading-tight font-black">«{prev?.text}»</div>
       </div>
+      {challenge && (accepted || !started) && (
+        <div className={`sticker-sm flex items-center gap-2 px-2.5 py-1.5 ${accepted ? "bg-mint text-ink" : "bg-night-2"}`} data-testid="tel-challenge">
+          <span className="text-2xl">{challenge.emoji}</span>
+          <span className="min-w-0 flex-1 text-sm leading-tight font-bold">
+            <b className="font-display block font-black">
+              {accepted ? "Виклик" : "Виклик?"} {challenge.title}
+            </b>
+            {challenge.hint}
+          </span>
+          {!accepted && (
+            <button
+              type="button"
+              className="sticker-sm font-display shrink-0 bg-sun px-3 py-2 font-black text-ink active:scale-95"
+              onClick={() => {
+                buzz([20, 30, 20]);
+                send(room, { t: "accept" });
+              }}
+            >
+              Беру! +{TEL_POINTS.challenge}
+            </button>
+          )}
+        </div>
+      )}
       <Sketchpad
+        key={accepted ? "challenge" : "free"}
+        challenge={accepted ? offer!.id : null}
+        color={offer?.color}
         onChange={(d) => {
           drawing.current = d;
+          setStarted(d.length > 0);
           // Чернетка на сервер — не частіше ніж раз на секунду
           const now = Date.now();
           if (now - lastDraft.current > 1000) {

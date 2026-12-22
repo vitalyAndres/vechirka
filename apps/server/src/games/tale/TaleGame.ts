@@ -2,6 +2,8 @@ import { albOptionSteal, albWordSteal } from "../albatross.ts";
 import type { AlbPlan } from "@vechirka/shared";
 import {
   TALE_BEST_BONUS,
+  TALE_ITEM_MAX,
+  TALE_ITEM_POINTS,
   TALE_LINE_MAX,
   TALE_LINE_POINTS,
   TALE_VOTE_POINTS,
@@ -14,10 +16,13 @@ import {
   type TalePrivate,
   type TalePublic,
   type TaleStart,
+  type TaleToss,
 } from "@vechirka/shared";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { cleanText, shuffle, withAdult } from "../util.ts";
 import { TALE_FILLERS, TALE_FILLERS_ADULT, TALE_FIRST, TALE_LAST, TALE_STARTS, TALE_STARTS_ADULT, TALE_TWISTS } from "./content.ts";
+import { MANUAL_WORDS, MANUAL_WORDS_ADULT } from "../manual/content.ts";
+import { usesWord } from "../manual/ManualGame.ts";
 
 /** Тривалості фаз, мс */
 export const TALE_TIMING = {
@@ -29,6 +34,7 @@ export const TALE_TIMING = {
   result: 12_000,
   scores: 6000,
   allDoneGrace: 800,
+  tossGrace: 6000,
   /** Читання: ~70 мс на літеру, пауза між реченнями */
   readLead: 1200,
   readGap: 900,
@@ -65,6 +71,7 @@ interface Line {
   prompt: string;
   text: string | null;
   auto: boolean;
+  item: { word: string; giver: string } | null;
 }
 
 interface Story {
@@ -86,6 +93,8 @@ export class TaleGame implements GameInstance {
   private votes = new Map<string, number[]>();
   private results: TaleLineResult[] = [];
   private gained: Record<string, number> = {};
+  /** Річ, яку гравець підкидає цього ходу: у яку казку і з яких варіантів */
+  private tosses = new Map<string, { story: number; options: string[]; picked: string | null }>();
   private errors = new Map<string, string>();
   private stats = new Map<string, { votes: number; best: number; chars: number }>();
   private awards: TaleAward[] = [];
@@ -161,6 +170,7 @@ export class TaleGame implements GameInstance {
               : twists[tw++ % twists.length],
         text: null,
         auto: false,
+        item: null,
       })),
     }));
     this.enter("roundIntro", TALE_TIMING.roundIntro, () => this.startTurn(0));
@@ -169,6 +179,7 @@ export class TaleGame implements GameInstance {
   private startTurn(turn: number) {
     this.turn = turn;
     this.errors.clear();
+    this.dealTosses();
     this.enter("write", TALE_TIMING.write, () => this.endTurn());
   }
 
@@ -184,6 +195,44 @@ export class TaleGame implements GameInstance {
     }
     if (this.turn + 1 < TALE_TURNS) this.startTurn(this.turn + 1);
     else this.startRead(0);
+  }
+
+  /** На кожне наступне речення — одна річ; підкидає хтось інший, спершу ті, хто цього ходу не пише */
+  private dealTosses() {
+    this.tosses.clear();
+    if (this.turn + 1 >= TALE_TURNS) return;
+    const busy = new Set(this.current().map((l) => l.author));
+    const givers = shuffle(this.ctx.players().map((p) => p.id), this.ctx.random).sort((a, b) => Number(busy.has(a)) - Number(busy.has(b)));
+    const words = shuffle(withAdult(MANUAL_WORDS, MANUAL_WORDS_ADULT, this.ctx.adult, this.ctx.random), this.ctx.random);
+    this.stories.forEach((s, story) => {
+      const i = givers.findIndex((id) => id !== s.lines[this.turn + 1].author);
+      if (i < 0) return;
+      const [giver] = givers.splice(i, 1);
+      this.tosses.set(giver, { story, options: words.splice(0, 3), picked: null });
+    });
+  }
+
+  private toss(playerId: string, raw: string) {
+    const t = this.tosses.get(playerId);
+    // Спершу своє речення, потім — чужий клопіт
+    if (this.phase !== "write" || !t || this.current().some((l) => l.author === playerId && !l.text)) return;
+    const word = cleanText(raw, TALE_ITEM_MAX).toLocaleLowerCase("uk");
+    if (!/^\p{L}[\p{L}'’ʼ-]{2,}$/u.test(word)) this.errors.set(playerId, "Одне слово, від трьох літер");
+    else {
+      this.errors.delete(playerId);
+      t.picked = word;
+      this.stories[t.story].lines[this.turn + 1].item = { word, giver: playerId };
+    }
+    this.publish();
+    this.checkAllDone();
+  }
+
+  /** Під час читання: речення, яке звучить зараз */
+  laughable() {
+    if (this.phase !== "read" || !this.timer) return null;
+    const elapsed = this.ctx.now() - (this.timer.endsAt - this.timer.duration);
+    const line = this.stories[this.readIndex].lines[this.lineAt.filter((t) => elapsed >= t).length - 2];
+    return line && !line.auto ? { key: `tale-${this.round}-${line.id}`, authors: [line.author] } : null;
   }
 
   /** Поточні рядки: ті, що пишуться на цьому ході */
@@ -241,7 +290,9 @@ export class TaleGame implements GameInstance {
     this.results = lines.map((l) => {
       const vs = voters.get(l.id) ?? [];
       const best = max > 0 && vs.length === max;
-      const points = l.auto ? 0 : (TALE_LINE_POINTS + vs.length * TALE_VOTE_POINTS + (best ? TALE_BEST_BONUS : 0)) * mult;
+      const item = this.itemOf(l);
+      const points = l.auto ? 0 : (TALE_LINE_POINTS + vs.length * TALE_VOTE_POINTS + (best ? TALE_BEST_BONUS : 0) + (item?.used ? TALE_ITEM_POINTS : 0)) * mult;
+      if (item?.used) this.gained[item.giver] = (this.gained[item.giver] ?? 0) + TALE_ITEM_POINTS * mult;
       if (!l.auto) {
         const st = this.statsOf(l.author);
         st.votes += vs.length;
@@ -293,6 +344,7 @@ export class TaleGame implements GameInstance {
     const a = raw as TaleAction;
     if (!a || typeof a !== "object" || !this.ctx.players().some((p) => p.id === playerId)) return;
     if (a.type === "line" && typeof a.text === "string") this.write(playerId, a.text);
+    else if (a.type === "toss" && typeof a.word === "string") this.toss(playerId, a.word);
     else if (a.type === "vote" && typeof a.id === "number") this.vote(playerId, a.id);
   }
 
@@ -367,14 +419,27 @@ export class TaleGame implements GameInstance {
     const connected = new Set(this.ctx.players().filter((p) => p.connected).map((p) => p.id));
     const active = actors.filter((id) => connected.has(id));
     if (!active.length || !active.every((id) => done.includes(id))) return;
+    // Хтось іще обирає річ для наступного речення — трохи зачекаємо
+    const tossing = this.phase === "write" && [...this.tosses].some(([id, t]) => !t.picked && connected.has(id));
     this.cancelTimer?.();
-    this.cancelTimer = this.ctx.schedule(TALE_TIMING.allDoneGrace, go);
+    this.cancelTimer = this.ctx.schedule(Math.min(tossing ? TALE_TIMING.tossGrace : TALE_TIMING.allDoneGrace, Math.max(0, this.timer!.endsAt - this.ctx.now())), go);
   }
 
   // ---------- Стан ----------
 
+  private itemOf(l: Line) {
+    return l.item && { ...l.item, used: !l.auto && !!l.text && usesWord(l.text, l.item.word) };
+  }
+
   private view(l: Line, withAuthor: boolean): TaleLineView {
-    return { id: l.id, story: l.story, text: l.text ?? "", author: withAuthor && !l.auto ? l.author : null, auto: l.auto };
+    return { id: l.id, story: l.story, text: l.text ?? "", author: withAuthor && !l.auto ? l.author : null, auto: l.auto, item: withAuthor ? this.itemOf(l) : null };
+  }
+
+  private tossView(id: string): TaleToss | null {
+    const t = this.phase === "write" ? this.tosses.get(id) : undefined;
+    if (!t) return null;
+    const { emoji, title } = this.stories[t.story].start;
+    return { emoji, title, options: t.options, picked: t.picked };
   }
 
   private publish() {
@@ -426,12 +491,14 @@ export class TaleGame implements GameInstance {
                 prompt: l.prompt,
                 last: l.turn === TALE_TURNS - 1,
                 text: l.text,
+                item: l.item?.word ?? null,
               }
             : null,
         mine: this.allLines()
           .filter((x) => x.author === p.id)
           .map((x) => x.id),
         myVotes: this.votes.get(p.id) ?? [],
+        toss: this.tossView(p.id),
         error: this.errors.get(p.id) ?? null,
       });
     }

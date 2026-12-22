@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import type { DuelMatchupView, DuelPublic, DuelShowdownStep } from "@vechirka/shared";
+import { duelRule, type DuelMatchupView, type DuelPublic, type DuelShowdownStep } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import { duelLine } from "../narration";
@@ -140,7 +140,7 @@ function RoundIntro({ g }: { g: DuelPublic }) {
         {last ? "Усі проти всіх ⚔️" : `Очки ×${g.multiplier} 🔥`}
       </motion.div>
       <p className="text-2xl text-cream/70">
-        {last ? "Одне питання для всіх. Кожен голос — +600, переможцю ще +1000!" : "Нові питання, нові суперники!"}
+        {last ? "Одне питання для всіх. Кожен голос — +600, переможцю ще +1000!" : "Нові суперники — і в кожної дуелі своя умова!"}
       </p>
     </div>
   );
@@ -160,7 +160,7 @@ function Write({ g, actors }: { g: DuelPublic; actors: PlayerView[] }) {
           <span className="animate-wiggle text-8xl">📱</span>
           <div>
             <div className="font-display text-5xl font-black">Відповідайте на телефонах!</div>
-            <div className="mt-2 text-2xl font-bold opacity-70">Кожен має два питання — і суперника на кожне 🤫</div>
+            <div className="mt-2 text-2xl font-bold opacity-70">{g.round >= 2 ? "Цього разу — з умовами. Телефон не прийме відповідь, що їх порушує 🚨" : "Кожен має два питання — і суперника на кожне 🤫"}</div>
           </div>
         </motion.div>
         <Timer timer={g.timer} serverNow={g.serverNow} size={140} sound />
@@ -171,11 +171,22 @@ function Write({ g, actors }: { g: DuelPublic; actors: PlayerView[] }) {
   );
 }
 
-function PromptCard({ text, timer, serverNow, small }: { text: string; timer?: DuelPublic["timer"]; serverNow: number; small?: boolean }) {
+function PromptCard({ text, timer, serverNow, small, rule }: { text: string; timer?: DuelPublic["timer"]; serverNow: number; small?: boolean; rule?: string | null }) {
+  const r = duelRule(rule);
   return (
     <div className="flex items-start gap-8">
-      <motion.div initial={{ rotate: -4, scale: 0.9 }} animate={{ rotate: -0.8, scale: 1 }} className="sticker flex-1 bg-cream px-8 py-7 text-ink">
+      <motion.div initial={{ rotate: -4, scale: 0.9 }} animate={{ rotate: -0.8, scale: 1 }} className="sticker relative flex-1 bg-cream px-8 py-7 text-ink">
         <div className={`font-display font-black ${small ? "text-3xl" : "text-5xl"}`}>{text}</div>
+        {r && (
+          <motion.div
+            initial={{ scale: 0, rotate: 20 }}
+            animate={{ scale: 1, rotate: 2 }}
+            transition={{ delay: 0.4, type: "spring", damping: 9 }}
+            className="sticker-sm font-display absolute right-6 -bottom-5 bg-pink px-4 py-1 text-2xl font-black"
+          >
+            {r.emoji} {r.title}
+          </motion.div>
+        )}
       </motion.div>
       {timer && <Timer timer={timer} serverNow={serverNow} size={small ? 110 : 140} sound />}
     </div>
@@ -217,7 +228,7 @@ function Matchup({ g, m, byId, actors }: { g: DuelPublic; m: DuelMatchupView; by
 
   return (
     <div className="flex flex-1 flex-col gap-6">
-      <PromptCard text={m.prompt} timer={g.phase === "vote" ? g.timer : null} serverNow={g.serverNow} small={!!r} />
+      <PromptCard text={m.prompt} timer={g.phase === "vote" ? g.timer : null} serverNow={g.serverNow} small={!!r} rule={m.rule} />
       <div className="relative grid grid-cols-2 items-start gap-16 pt-4">
         {([0, 1] as const).map((side) => (
           <AnswerCard key={side} side={side} text={m.answers[side]} result={r} byId={byId} />
@@ -317,7 +328,14 @@ function AnswerCard({
                 transition={{ delay: 0.3 + i * 0.15, type: "spring", damping: 10 }}
                 className="flex flex-col items-center"
               >
-                <Avatar avatar={p.avatar} size={56} />
+                <span className="relative">
+                  <Avatar avatar={p.avatar} size={56} />
+                  {r.supers.includes(p.id) && (
+                    <motion.span initial={{ scale: 0 }} animate={{ scale: 1, rotate: [0, 20, -10, 0] }} transition={{ delay: 0.8 }} className="absolute -top-3 -right-3 text-3xl">
+                      ⭐
+                    </motion.span>
+                  )}
+                </span>
                 <span className="max-w-20 truncate text-sm font-bold">{p.name}</span>
               </motion.div>
             ))}

@@ -19,6 +19,8 @@ export interface TaleLineView {
   author: string | null;
   /** Рядок дописала гра (автор не встиг) — за нього не голосують */
   auto: boolean;
+  /** Річ, яку хтось підкинув у це речення (лише в результатах) */
+  item: { word: string; giver: string; used: boolean } | null;
 }
 
 export interface TaleLineResult extends TaleLineView {
@@ -81,6 +83,16 @@ export interface TaleTask {
   prompt: string;
   last: boolean;
   text: string | null;
+  /** Річ, яку підкинули в це речення */
+  item: string | null;
+}
+
+/** Хто цього ходу не пише (або вже дописав), підкидає річ у наступне речення */
+export interface TaleToss {
+  emoji: string;
+  title: string;
+  options: string[];
+  picked: string | null;
 }
 
 export interface TalePrivate {
@@ -88,10 +100,11 @@ export interface TalePrivate {
   /** Свої рядки — за них не голосують */
   mine: number[];
   myVotes: number[];
+  toss: TaleToss | null;
   error: string | null;
 }
 
-export type TaleAction = { type: "line"; text: string } | { type: "vote"; id: number };
+export type TaleAction = { type: "line"; text: string } | { type: "vote"; id: number } | { type: "toss"; word: string };
 
 export const TALE_LINE_MAX = 140;
 /** За голос × множник */
@@ -100,3 +113,6 @@ export const TALE_VOTE_POINTS = 400;
 export const TALE_BEST_BONUS = 300;
 /** За кожне своє речення × множник */
 export const TALE_LINE_POINTS = 100;
+/** Підкинута річ потрапила в речення: стільки ж і авторові, і тому, хто підкинув. × множник */
+export const TALE_ITEM_POINTS = 150;
+export const TALE_ITEM_MAX = 18;

@@ -142,6 +142,7 @@ const WRITE_HINTS = [
   "Попереднього речення досить. Решту казки побачите, коли її читатиме ведучий",
   "Підказка-поворот на телефоні — лише ідея, її можна ігнорувати",
   "Останнє речення — фінал казки. Мораль вітається",
+  "Хто не пише, підкидає річ у наступне речення. Вплетуть — бонус обом",
   "Хто не встигне — за того допише гра. Нудно",
   "Пишіть, як справжній казкар: «І тоді…», «Аж ось…»",
 ];
@@ -339,6 +340,11 @@ function Result({ g, byId }: { g: TalePublic; byId: ById }) {
             >
               {r.voters.length > 0 && <span className="sticker-sm bg-sun px-1.5 font-black">🗳️ {r.voters.length}</span>}
               {r.best && <span className="text-lg">👑</span>}
+              {r.item && (
+                <span className={`sticker-sm flex items-center gap-1 px-1.5 font-black ${r.item.used ? "bg-mint" : "bg-cream text-ink/45 line-through"}`} title="Підкинута річ">
+                  🎁 {r.item.word}
+                </span>
+              )}
               {a ? <Avatar avatar={a.avatar} size={22} seed={a.joinedAt} /> : <span className="font-black text-ink/40">🤖</span>}
             </motion.span>
           );

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { BLUFF_LIE_MAX, GameMsg, type BluffPrivate, type BluffPublic } from "@vechirka/shared";
+import { BLUFF_LIE_MAX, BLUFF_SURE_FINE, GameMsg, type BluffPrivate, type BluffPublic } from "@vechirka/shared";
 import type { Room } from "@colyseus/sdk";
 import { useGamePublic } from "../../lib/useGame";
 import type { PlayerView } from "../../lib/types";
@@ -134,6 +134,9 @@ function Write({ g, priv, send }: { g: BluffPublic; priv: BluffPrivate | null; s
 
 function Choose({ g, priv, send }: { g: BluffPublic; priv: BluffPrivate | null; send: Send }) {
   const chosen = priv?.myChoice ?? null;
+  const [sure, setSure] = useState(false);
+  const left = priv?.sureLeft ?? 0;
+  const stamped = chosen ? !!priv?.sure : sure && left > 0;
   return (
     <div className="flex flex-1 flex-col gap-4">
       <PhoneQuestion g={g} label="Де правда?" />
@@ -153,7 +156,7 @@ function Choose({ g, priv, send }: { g: BluffPublic; priv: BluffPrivate | null; 
               disabled={mine || !!chosen}
               onClick={() => {
                 buzz(35);
-                send({ type: "choose", optionId: o.id });
+                send({ type: "choose", optionId: o.id, sure: stamped });
               }}
               className={`sticker-sm flex items-center gap-3 px-3 py-3 text-left text-lg font-black transition active:scale-95 ${faded ? "opacity-35 grayscale" : ""}`}
               style={{ background: st.bg, color: st.fg }}
@@ -167,7 +170,29 @@ function Choose({ g, priv, send }: { g: BluffPublic; priv: BluffPrivate | null; 
           );
         })}
       </div>
-      {chosen && <p className="text-center font-bold text-cream/60">Вибір зроблено! Тримай інтригу 🤞</p>}
+      {!chosen && left > 0 && (
+        <button
+          type="button"
+          role="switch"
+          aria-checked={sure}
+          data-testid="bluff-sure"
+          onClick={() => {
+            buzz(20);
+            setSure((x) => !x);
+          }}
+          className={`sticker flex items-center gap-3 px-4 py-3 text-left transition active:scale-95 ${sure ? "bg-buoy text-white" : "bg-night-2"}`}
+        >
+          <span className="text-3xl">🔥</span>
+          <span className="flex-1 leading-tight">
+            <span className="font-display block text-lg font-black">{sure ? "Певність: так!" : "Поставити печатку «Певність»?"}</span>
+            <span className="text-sm font-bold opacity-80">
+              Правда — ×2. Брехня — −{BLUFF_SURE_FINE * g.multiplier}, і забере їх той, хто збрехав
+            </span>
+          </span>
+          <span className="font-display text-lg font-black">×{left}</span>
+        </button>
+      )}
+      {chosen && <p className="text-center font-bold text-cream/60">{stamped ? "Печатка «Певність» стоїть. Назад дороги немає 🔥" : "Вибір зроблено! Тримай інтригу 🤞"}</p>}
     </div>
   );
 }
@@ -187,7 +212,8 @@ function Result({ g, priv, players, room }: { g: BluffPublic; priv: BluffPrivate
   let card: { emoji: string; title: string; text: string; color: string } | null = null;
   if (r && truthShown) {
     const parts: string[] = [];
-    if (r.foundTruth) parts.push("Правду знайдено! 🎯");
+    if (r.foundTruth) parts.push(r.sure ? "Правду знайдено, ще й із певністю: ×2! 🔥" : "Правду знайдено! 🎯");
+    else if (r.sure) parts.push("Печатка «Певність» цього разу коштувала балів 🔥");
     if (r.fooledCount > 0) parts.push(`Твоя брехня обдурила гравців: ${r.fooledCount} 😈`);
     if (r.pickedAuthors.length) {
       const authors = r.pickedAuthors.map((id) => name(id)?.name ?? "?").join(" і ");
@@ -197,7 +223,7 @@ function Result({ g, priv, players, room }: { g: BluffPublic; priv: BluffPrivate
     if (!parts.length) parts.push("Цього разу без очок. Наступне питання — твоє!");
     card = {
       emoji: r.gained >= 1000 ? "🤩" : r.gained > 0 ? "😎" : "🙈",
-      title: r.gained > 0 ? `+${r.gained.toLocaleString("uk")}` : "0 балів",
+      title: r.gained > 0 ? `+${r.gained.toLocaleString("uk")}` : r.gained < 0 ? r.gained.toLocaleString("uk") : "0 балів",
       text: parts.join("\n"),
       color: r.gained > 0 ? "var(--color-mint)" : "var(--color-pink)",
     };

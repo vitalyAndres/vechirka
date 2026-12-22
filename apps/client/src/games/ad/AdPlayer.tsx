@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { motion } from "framer-motion";
 import {
+  AD_CLIENT_POINTS,
   AD_FINE_MAX,
   AD_MASCOTS,
   AD_MUSIC,
+  AD_PRODUCT_MAX,
   AD_SLOGAN_MAX,
   AD_VOICES,
   GameMsg,
@@ -33,9 +35,12 @@ export function AdPlayer({ room, state, players, me, priv }: PlayerGameProps<AdP
   switch (g.phase) {
     case "roundIntro":
       return <Watch room={room} emoji="📋" title={`Раунд ${g.round}`} text="Зараз прийде бриф від замовника!" />;
+    case "invent":
+      if (!priv?.invention) return <Watch room={room} emoji="🧪" title="Вигадують продукти" />;
+      return <Invent g={g} priv={priv} send={send} />;
     case "write":
       if (!priv?.brief) return <Watch room={room} emoji="⏳" title="Зачекай" text="Інші знімають ролики" />;
-      return <Write key={g.round} g={g} brief={priv.brief} draft={priv.draft} error={priv.error} send={send} />;
+      return <Write key={g.round} g={g} brief={priv.brief} client={players.find((p) => p.id === priv.brief!.client)?.name} draft={priv.draft} error={priv.error} send={send} />;
     case "show": {
       const own = priv?.mine === g.showIndex;
       return <Watch room={room} emoji={own ? "🙈" : "📺"} title={own ? "Це твій ролик!" : "Рекламна пауза"} text={own ? "Тихо, не видавай себе 🤫" : `Ролик ${g.showIndex + 1} з ${g.ads.length}`} />;
@@ -69,7 +74,53 @@ export function AdPlayer({ room, state, players, me, priv }: PlayerGameProps<AdP
 
 const pick = <T,>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)];
 
-function Write({ g, brief, draft, error, send }: { g: AdPublic; brief: AdBrief; draft: AdDraft | null; error: string | null; send: Send }) {
+/** Раунд «Замовники — ви»: вигадай продукт, який рекламуватиме хтось інший */
+function Invent({ g, priv, send }: { g: AdPublic; priv: AdPrivate; send: Send }) {
+  const inv = priv.invention!;
+  const [text, setText] = useState(inv.product ?? "");
+  const sent = !!inv.product && text.trim().toLocaleLowerCase("uk") === inv.product.toLocaleLowerCase("uk");
+  return (
+    <form
+      className="flex flex-1 flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!text.trim() || sent) return;
+        buzz([20, 40, 20]);
+        send({ type: "invent", product: text });
+      }}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div className="font-display text-2xl leading-tight font-black">🧪 Вигадай продукт</div>
+        <Timer timer={g.timer} serverNow={g.serverNow} size={56} />
+      </div>
+      <p className="font-bold text-cream/70">Рекламувати його буде хтось інший. Кожен голос за той ролик — +{AD_CLIENT_POINTS * g.multiplier} тобі як замовнику.</p>
+      <input
+        className="input text-xl font-black"
+        autoFocus
+        autoComplete="off"
+        maxLength={AD_PRODUCT_MAX}
+        placeholder="Парасолька для риб"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        data-testid="ad-invent"
+      />
+      <div className="flex flex-wrap items-center gap-2 text-sm font-bold">
+        <span className="text-cream/60">Немає ідей?</span>
+        {inv.ideas.map((x) => (
+          <button key={x} type="button" className="sticker-sm bg-night-2 px-2 py-1 font-black" onClick={() => setText(x)}>
+            {x}
+          </button>
+        ))}
+      </div>
+      {priv.error && <p className="text-center font-bold text-buoy">{priv.error}</p>}
+      <button className="btn-primary font-display py-3 text-2xl" disabled={!text.trim() || sent} data-testid="ad-invent-ok">
+        {sent ? "✓ Замовлення прийнято" : "Замовити рекламу"}
+      </button>
+    </form>
+  );
+}
+
+function Write({ g, brief, client, draft, error, send }: { g: AdPublic; brief: AdBrief; client?: string; draft: AdDraft | null; error: string | null; send: Send }) {
   const [editing, setEditing] = useState(!draft);
   const [slogan, setSlogan] = useState(draft?.slogan ?? "");
   const [fine, setFine] = useState(draft?.fine ?? "");
@@ -109,6 +160,7 @@ function Write({ g, brief, draft, error, send }: { g: AdPublic; brief: AdBrief; 
       <div className="sticker relative -rotate-1 bg-cream px-4 pt-3 pb-3 text-ink" data-testid="ad-brief">
         <div className="text-xs font-black tracking-widest text-ink/50 uppercase">Продукт</div>
         <div className="font-display text-2xl leading-tight font-black">{brief.product}</div>
+        {client && <div className="text-sm font-bold text-ink/65">Замовник: {client}</div>}
         <div className="mt-1 text-xs font-black tracking-widest text-ink/50 uppercase">Аудиторія</div>
         <div className="text-lg leading-tight font-black">{brief.audience}</div>
         {editing && brief.rerolls > 0 && !draft && (

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { motion } from "framer-motion";
-import { GameMsg, WISDOM_ANSWER_MAX, WISDOM_RESCUE, WISDOM_SAGES, type WisdomPrivate, type WisdomPublic } from "@vechirka/shared";
+import { GameMsg, WISDOM_ANSWER_MAX, WISDOM_MOODS, WISDOM_RESCUE, WISDOM_SAGES, type WisdomPrivate, type WisdomPublic } from "@vechirka/shared";
 import type { Room } from "@colyseus/sdk";
 import { useCountdown, useGamePublic } from "../../lib/useGame";
 import type { PlayerView } from "../../lib/types";
@@ -34,6 +34,10 @@ function Write({ room, g, priv }: { room: Room; g: WisdomPublic; priv: WisdomPri
   const [text, setText] = useState("");
   useEffect(() => setText(priv?.myAnswer ?? ""), [priv?.roundKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const sent = priv?.myAnswer ?? null;
+  const mood = WISDOM_MOODS.find((m) => m.id === g.round?.mood);
+  useEffect(() => {
+    if (priv?.error) buzz([60, 40, 60]);
+  }, [priv?.error]);
   const t = text.trim();
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
@@ -57,6 +61,15 @@ function Write({ room, g, priv }: { room: Room; g: WisdomPublic; priv: WisdomPri
           {g.start}…
         </div>
       </div>
+      {mood && (
+        <div className="sticker-sm flex items-center gap-3 bg-mint px-3 py-2 text-ink" data-testid="phone-mood">
+          <span className="text-3xl">{mood.emoji}</span>
+          <span className="min-w-0 text-sm leading-tight font-bold">
+            <b className="font-display block text-base font-black">{mood.title}</b>
+            {mood.hint}
+          </span>
+        </div>
+      )}
       <textarea
         data-alb="text"
         className="input min-h-28 resize-none text-2xl font-bold"
@@ -81,6 +94,7 @@ function Write({ room, g, priv }: { room: Room; g: WisdomPublic; priv: WisdomPri
           {t.length}/{WISDOM_ANSWER_MAX}
         </span>
       </div>
+      {priv?.error && <p className="sticker-sm bg-buoy px-3 py-2 text-center font-bold text-white">{priv.error}</p>}
       <button className="btn-primary font-display py-4 text-2xl" disabled={!t || t === sent} data-testid="send">
         {sent === null ? "Надіслати ➤" : t === sent ? "✓ Надіслано" : "Змінити ➤"}
       </button>

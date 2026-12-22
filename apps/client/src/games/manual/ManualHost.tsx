@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import type { ManualPublic, ManualStepView } from "@vechirka/shared";
+import { MANUAL_GIFT_BONUS, type ManualPublic, type ManualStepView } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { speak, useNarration } from "../../lib/speech";
 import { manualLine } from "../narration";
@@ -43,6 +43,7 @@ export function ManualHost({ room, state, players }: HostGameProps) {
         >
           {g.phase === "intro" && <Intro g={g} />}
           {g.phase === "roundIntro" && <RoundIntro g={g} />}
+          {g.phase === "gift" && <Gift g={g} players={players} />}
           {g.phase === "write" && <Write g={g} players={players} />}
           {g.phase === "read" && <Read g={g} />}
           {g.phase === "vote" && <Vote g={g} players={players} />}
@@ -109,6 +110,31 @@ function RoundIntro({ g }: { g: ManualPublic }) {
       </motion.div>
       <h2 className="font-display text-outline text-7xl font-black text-sun">{g.topic?.title}</h2>
       <p className="text-3xl font-bold">Інструкція з {g.stepCount} кроків</p>
+    </div>
+  );
+}
+
+function Gift({ g, players }: { g: ManualPublic; players: PlayerView[] }) {
+  return (
+    <div className="flex flex-1 flex-col gap-6">
+      <div className="flex items-start justify-between">
+        <div>
+          <h2 className="font-display text-outline text-6xl font-black text-sun">Підклади слово! 🐷</h2>
+          <p className="mt-2 text-2xl font-bold text-cream/75">Обери слово, яке хтось інший мусить вплести у свій крок</p>
+        </div>
+        <Timer timer={g.timer} serverNow={g.serverNow} size={110} sound />
+      </div>
+      <div className="grid flex-1 grid-cols-2 content-center gap-8">
+        <motion.div initial={{ x: -80, opacity: 0 }} animate={{ x: 0, opacity: 1 }} className="sticker flex items-center gap-5 bg-mint p-7 text-ink">
+          <span className="text-7xl">🧵</span>
+          <span className="text-3xl leading-tight font-black">Слово вплетено — +{MANUAL_GIFT_BONUS * g.multiplier} авторові кроку</span>
+        </motion.div>
+        <motion.div initial={{ x: 80, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 0.15 }} className="sticker flex items-center gap-5 bg-pink p-7 text-ink">
+          <span className="text-7xl">😈</span>
+          <span className="text-3xl leading-tight font-black">Не вплетено — +{MANUAL_GIFT_BONUS * g.multiplier} тому, хто підклав</span>
+        </motion.div>
+      </div>
+      <DoneRow done={g.done} players={players.filter((p) => g.actors.includes(p.id))} label="Підклали:" />
     </div>
   );
 }
@@ -243,7 +269,16 @@ function Result({ g, byId }: { g: ManualPublic; byId: ById }) {
               onAnimationComplete={() => r.best && burst({ power: 0.4 })}
               className="flex shrink-0 items-center gap-2 text-lg"
             >
-              {r.used && <span className="sticker-sm bg-mint px-2 text-sm font-black">🔤 {r.word}</span>}
+              {r.used && (
+                <span className="sticker-sm bg-mint px-2 text-sm font-black">
+                  {r.giver ? "🐷" : "🔤"} {r.word}
+                </span>
+              )}
+              {!r.used && r.giver && !r.auto && (
+                <span className="sticker-sm bg-pink px-2 text-sm font-black">
+                  😈 «{r.word}» — {byId.get(r.giver)?.name ?? "?"} +{MANUAL_GIFT_BONUS * g.multiplier}
+                </span>
+              )}
               {r.voters.length > 0 && <span className="sticker-sm bg-sun px-2 font-black">🗳️ {r.voters.length}</span>}
               {r.best && <span className="text-3xl">👑</span>}
               {a ? (

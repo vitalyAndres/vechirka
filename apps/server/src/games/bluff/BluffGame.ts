@@ -2,6 +2,8 @@ import { albOptionSteal, albWordSteal } from "../albatross.ts";
 import type { AlbPlan } from "@vechirka/shared";
 import {
   BLUFF_LIE_MAX,
+  BLUFF_SURE_FINE,
+  BLUFF_SURE_TOKENS,
   getGame,
   type BluffAction,
   type BluffAward,
@@ -57,6 +59,9 @@ export class BluffGame implements GameInstance {
 
   private lies = new Map<string, string>(); // playerId → текст брехні
   private choices = new Map<string, string>(); // playerId → optionId
+  /** Хто цього разу певен, і скільки печаток уже витрачено */
+  private sure = new Set<string>();
+  private sureUsed = new Map<string, number>();
   private errors = new Map<string, string>();
   private options: Option[] = [];
   private reveal: { steps: BluffRevealStep[]; current: number } | null = null;
@@ -135,6 +140,7 @@ export class BluffGame implements GameInstance {
     if (this.qIndex >= this.questions.length) return this.finish();
     this.lies.clear();
     this.choices.clear();
+    this.sure.clear();
     this.errors.clear();
     this.options = [];
     this.reveal = null;
@@ -188,18 +194,21 @@ export class BluffGame implements GameInstance {
       const choosers = choosersOf(o.id);
       if (choosers.length === 0) continue; // нікого не обдурила — не показуємо
       const points: Record<string, number> = {};
-      for (const a of o.authors) points[a] = POINTS_FOOLED * mult * choosers.length;
-      lieSteps.push({ optionId: o.id, text: o.text, isTruth: false, authors: o.authors, choosers, points });
+      const sure = choosers.filter((id) => this.sure.has(id));
+      // Штраф певних, але обдурених, дістається авторам брехні
+      for (const a of o.authors) points[a] = POINTS_FOOLED * mult * choosers.length + Math.round((BLUFF_SURE_FINE * mult * sure.length) / o.authors.length);
+      for (const id of sure) points[id] = (points[id] ?? 0) - BLUFF_SURE_FINE * mult;
+      lieSteps.push({ optionId: o.id, text: o.text, isTruth: false, authors: o.authors, choosers, sure, points });
     }
     // Від найменш до найбільш успішної брехні — для інтриги.
     lieSteps.sort((a, b) => a.choosers.length - b.choosers.length);
 
     const truthChoosers = choosersOf(TRUTH_ID);
     const truthPoints: Record<string, number> = {};
-    for (const p of truthChoosers) truthPoints[p] = POINTS_TRUTH * mult;
+    for (const p of truthChoosers) truthPoints[p] = POINTS_TRUTH * mult * (this.sure.has(p) ? 2 : 1);
     const steps = [
       ...lieSteps,
-      { optionId: TRUTH_ID, text: this.question!.answer, isTruth: true, authors: [], choosers: truthChoosers, points: truthPoints },
+      { optionId: TRUTH_ID, text: this.question!.answer, isTruth: true, authors: [], choosers: truthChoosers, sure: truthChoosers.filter((id) => this.sure.has(id)), points: truthPoints },
     ];
 
     this.gained = {};
@@ -216,6 +225,7 @@ export class BluffGame implements GameInstance {
         foundTruth: picked?.isTruth === true,
         pickedAuthors: picked && !picked.isTruth ? picked.authors : [],
         pickedHouse: !!picked && !picked.isTruth && picked.authors.length === 0,
+        sure: this.sure.has(p.id),
         fooledCount,
       };
       this.results.set(p.id, result);
@@ -284,7 +294,7 @@ export class BluffGame implements GameInstance {
     if (action.type === "lie" && this.phase === "write" && typeof action.text === "string") {
       this.submitLie(playerId, action.text);
     } else if (action.type === "choose" && this.phase === "choose" && typeof action.optionId === "string") {
-      this.submitChoice(playerId, action.optionId);
+      this.submitChoice(playerId, action.optionId, action.sure === true);
     }
   }
 
@@ -303,11 +313,25 @@ export class BluffGame implements GameInstance {
     this.checkAllDone();
   }
 
-  private submitChoice(playerId: string, optionId: string) {
+  private sureLeft(id: string) {
+    return BLUFF_SURE_TOKENS - (this.sureUsed.get(id) ?? 0);
+  }
+
+  /** Смішна брехня під час розкриття теж приносить бали — за сміх залу */
+  laughable() {
+    const step = this.phase === "reveal" ? this.reveal?.steps[this.reveal.current] : undefined;
+    return step && step.authors.length ? { key: `bluff-${this.qIndex}-${step.optionId}`, authors: step.authors } : null;
+  }
+
+  private submitChoice(playerId: string, optionId: string, sure: boolean) {
     if (this.choices.has(playerId)) return;
     const option = this.options.find((o) => o.id === optionId);
     if (!option || option.authors.includes(playerId)) return;
     this.choices.set(playerId, optionId);
+    if (sure && this.sureLeft(playerId) > 0) {
+      this.sure.add(playerId);
+      this.sureUsed.set(playerId, (this.sureUsed.get(playerId) ?? 0) + 1);
+    }
     this.publish();
     this.checkAllDone();
   }
@@ -375,6 +399,8 @@ export class BluffGame implements GameInstance {
         myLie: this.lies.get(p.id) ?? null,
         myOptionId: mine?.id ?? null,
         myChoice: this.choices.get(p.id) ?? null,
+        sureLeft: this.sureLeft(p.id),
+        sure: this.sure.has(p.id),
         error: this.errors.get(p.id) ?? null,
         result: this.phase === "reveal" || this.phase === "scores" ? (this.results.get(p.id) ?? null) : null,
       });

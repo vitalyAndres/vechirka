@@ -28,6 +28,36 @@ export const WISDOM_POINTS = {
 
 export const WISDOM_ANSWER_MAX = 70;
 
+export interface WisdomMood {
+  id: string;
+  emoji: string;
+  title: string;
+  /** Що це означає для того, хто пише */
+  hint: string;
+}
+
+/** Настрій мудреця: із другого раунду кінцівку треба писати в заданому тоні */
+export const WISDOM_MOODS: readonly WisdomMood[] = [
+  { id: "bench", emoji: "👵", title: "Бабуся з лавки", hint: "Пиши так, ніби все життя сидиш біля під'їзду і все про всіх знаєш" },
+  { id: "office", emoji: "🗂️", title: "Офіційний лист", hint: "Пиши канцелярською мовою: «з огляду на», «згідно з», «у встановленому порядку»" },
+  { id: "ad", emoji: "📢", title: "Рекламний слоган", hint: "Продай цю мудрість. Акція діє лише сьогодні" },
+  { id: "plot", emoji: "🛸", title: "Теорія змови", hint: "Поясни, хто за цим стоїть насправді" },
+  { id: "drama", emoji: "💔", title: "Серіал на 300 серій", hint: "Більше сліз, зрад і втрачених братів-близнюків" },
+  { id: "chef", emoji: "🧑‍🍳", title: "Кулінарна порада", hint: "Закінчи як рецепт. Сіль — до смаку" },
+  { id: "sport", emoji: "🎙️", title: "Спортивний коментатор", hint: "Репортаж наживо! Можна кричати" },
+  { id: "curse", emoji: "🧙", title: "Прокляття відьми", hint: "Нехай це звучить як закляття або погроза" },
+  { id: "rhyme", emoji: "🎵", title: "У риму", hint: "Кінцівка має римуватися з початком. Хоч трохи" },
+  { id: "three", emoji: "3️⃣", title: "Рівно три слова", hint: "Не два, не чотири. Телефон перевірить" },
+  { id: "question", emoji: "❓", title: "Лише запитання", hint: "Закінчи знаком питання. Телефон перевірить" },
+];
+
+/** Настрої, які можна перевірити: повертає помилку або null */
+export function wisdomMoodError(mood: string | null | undefined, text: string): string | null {
+  if (mood === "three" && text.replace(/[—–-]/g, " ").trim().split(/\s+/).filter(Boolean).length !== 3) return "Мудрець вимагає рівно три слова!";
+  if (mood === "question" && !/\?["»!)\s]*$/u.test(text)) return "Мудрець вимагає запитання — постав «?» у кінці";
+  return null;
+}
+
 /** «Рятівні» кінцівки для тих, кому нічого не спадає на думку */
 export const WISDOM_RESCUE = [
   "…сказав бегемот і пішов спати",
@@ -83,7 +113,7 @@ export interface WisdomPublic {
   phase: WisdomPhase;
   serverNow: number;
   timer: { endsAt: number; duration: number } | null;
-  round: { number: number; total: number; final: boolean; multiplier: number; sage: number } | null;
+  round: { number: number; total: number; final: boolean; multiplier: number; sage: number; mood: string | null } | null;
   /** Початок приказки (без трьох крапок) */
   start: string | null;
   /** Хто вже написав / проголосував */
@@ -102,6 +132,8 @@ export interface WisdomPrivate {
   /** Ключ власної відповіді — за себе голосувати не можна */
   myKey: string | null;
   myVote: string | null;
+  /** Чому відповідь не прийнято */
+  error: string | null;
 }
 
 export type WisdomAction = { t: "answer"; text: string } | { t: "vote"; key: string };

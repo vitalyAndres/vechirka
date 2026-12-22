@@ -1,3 +1,4 @@
+process.env.WISDOM_MOODS ??= "none";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WISDOM_POINTS, trimSayingStart, wisdomSpec, type WisdomPrivate, type WisdomPublic } from "@vechirka/shared";

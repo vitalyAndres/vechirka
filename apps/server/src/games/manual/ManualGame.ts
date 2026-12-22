@@ -2,12 +2,15 @@ import { albOptionSteal, albWordSteal } from "../albatross.ts";
 import type { AlbPlan } from "@vechirka/shared";
 import {
   MANUAL_BEST_BONUS,
+  MANUAL_GIFT_BONUS,
+  MANUAL_GIFT_MAX,
   MANUAL_STEP_MAX,
   MANUAL_VOTE_POINTS,
   MANUAL_WORD_BONUS,
   getGame,
   type ManualAction,
   type ManualAward,
+  type ManualGift,
   type ManualPhase,
   type ManualPrivate,
   type ManualPublic,
@@ -31,6 +34,7 @@ import {
 export const MANUAL_TIMING = {
   intro: 11_000,
   roundIntro: 5000,
+  gift: 16_000,
   /** На один крок; хто пише два — має вдвічі більше */
   write: 60_000,
   vote: 30_000,
@@ -54,6 +58,7 @@ interface Step {
   index: number;
   author: string;
   word: string;
+  giver: string | null;
   label: string;
   text: string | null;
   auto: boolean;
@@ -77,6 +82,8 @@ export class ManualGame implements GameInstance {
   private topic: ManualTopic | null = null;
   private steps: Step[] = [];
   private stepAt: number[] = [];
+  /** Хто кому підкидає слово (з другого раунду) */
+  private gifts = new Map<string, ManualGift>();
   private votes = new Map<string, number[]>();
   private results: ManualStepResult[] = [];
   private gained: Record<string, number> = {};
@@ -141,11 +148,62 @@ export class ManualGame implements GameInstance {
       index,
       author,
       word: words[index % words.length],
+      giver: null,
       label: index === 0 ? MANUAL_LABELS.first : index === authors.length - 1 ? MANUAL_LABELS.last : middle[index % middle.length],
       text: null,
       auto: false,
     }));
-    this.enter("roundIntro", MANUAL_TIMING.roundIntro, () => this.enter("write", MANUAL_TIMING.write * perPlayer, () => this.startRead()));
+    this.gifts.clear();
+    const write = () => {
+      this.applyGifts();
+      this.enter("write", MANUAL_TIMING.write * perPlayer, () => this.startRead());
+    };
+    if (round === 1) return this.enter("roundIntro", MANUAL_TIMING.roundIntro, write);
+    // Далі слова обирає компанія: кожен підкидає «свиню» наступному по колу
+    const spare = words.slice(authors.length);
+    players.forEach((p, i) =>
+      this.gifts.set(p.id, {
+        to: players[(i + 1) % players.length].id,
+        options: [0, 1, 2].map((k) => (spare.length ? spare : words)[(i * 3 + k) % (spare.length || words.length)]),
+        picked: null,
+      }),
+    );
+    this.afterGift = write;
+    this.enter("roundIntro", MANUAL_TIMING.roundIntro, () => this.enter("gift", MANUAL_TIMING.gift, write));
+  }
+
+  private afterGift: () => void = () => {};
+
+  /** Підкинуте слово замінює секретне в першому кроці адресата */
+  private applyGifts() {
+    for (const [giver, g] of this.gifts) {
+      const step = this.steps.find((s) => s.author === g.to);
+      if (!step || !g.picked) continue;
+      step.word = g.picked;
+      step.giver = giver;
+    }
+  }
+
+  private pickGift(playerId: string, raw: string) {
+    const gift = this.gifts.get(playerId);
+    if (this.phase !== "gift" || !gift) return;
+    // Своє слово — теж можна, але одне й без пробілів: інакше його ніхто не вплете
+    const word = cleanText(raw, MANUAL_GIFT_MAX).toLocaleLowerCase("uk");
+    if (!/^[\p{L}][\p{L}'’ʼ-]{2,}$/u.test(word)) this.errors.set(playerId, "Одне слово, від трьох літер, без пробілів");
+    else {
+      this.errors.delete(playerId);
+      gift.picked = word;
+    }
+    this.publish();
+    this.checkAllDone();
+  }
+
+  /** Під час читання: який крок звучить зараз — за нього можна засміятися */
+  laughable() {
+    if (this.phase !== "read" || !this.timer) return null;
+    const elapsed = this.ctx.now() - (this.timer.endsAt - this.timer.duration);
+    const step = this.steps[this.stepAt.filter((t) => elapsed >= t).length - 1];
+    return step && !step.auto ? { key: `manual-${this.round}-${step.index}`, authors: [step.author] } : null;
   }
 
   private startRead() {
@@ -195,7 +253,8 @@ export class ManualGame implements GameInstance {
       const vs = voters.get(s.index) ?? [];
       const best = max > 0 && vs.length === max;
       const used = !s.auto && usesWord(s.text!, s.word);
-      const points = s.auto ? 0 : vs.length * MANUAL_VOTE_POINTS * mult + (best ? MANUAL_BEST_BONUS * mult : 0) + (used ? MANUAL_WORD_BONUS * mult : 0);
+      const points = s.auto ? 0 : vs.length * MANUAL_VOTE_POINTS * mult + (best ? MANUAL_BEST_BONUS * mult : 0) + (used ? (s.giver ? MANUAL_GIFT_BONUS : MANUAL_WORD_BONUS) * mult : 0);
+      if (!s.auto && !used && s.giver) this.gained[s.giver] = (this.gained[s.giver] ?? 0) + MANUAL_GIFT_BONUS * mult;
       if (!s.auto) {
         const st = this.statsOf(s.author);
         st.votes += vs.length;
@@ -203,7 +262,7 @@ export class ManualGame implements GameInstance {
         if (best) st.best++;
         if (points) this.gained[s.author] = (this.gained[s.author] ?? 0) + points;
       }
-      return { ...this.view(s), voters: vs, points, best };
+      return { ...this.view(s), giver: s.giver, voters: vs, points, best };
     });
     this.enter("result", MANUAL_TIMING.result, () => this.showScores());
   }
@@ -247,6 +306,7 @@ export class ManualGame implements GameInstance {
     const a = raw as ManualAction;
     if (!a || typeof a !== "object" || !this.ctx.players().some((p) => p.id === playerId)) return;
     if (a.type === "step" && typeof a.text === "string" && typeof a.index === "number") this.write(playerId, a.index, a.text);
+    else if (a.type === "gift" && typeof a.word === "string") this.pickGift(playerId, a.word);
     else if (a.type === "vote" && typeof a.index === "number") this.vote(playerId, a.index);
   }
 
@@ -298,6 +358,10 @@ export class ManualGame implements GameInstance {
 
   private actorsAndDone() {
     const players = this.ctx.players();
+    if (this.phase === "gift") {
+      const actors = players.filter((p) => this.gifts.has(p.id)).map((p) => p.id);
+      return { actors, done: actors.filter((id) => this.gifts.get(id)!.picked) };
+    }
     if (this.phase === "write") {
       const actors = players.filter((p) => this.steps.some((s) => s.author === p.id)).map((p) => p.id);
       return { actors, done: actors.filter((id) => this.steps.every((s) => s.author !== id || s.text)) };
@@ -310,7 +374,7 @@ export class ManualGame implements GameInstance {
   }
 
   private checkAllDone() {
-    const next: Partial<Record<ManualPhase, () => void>> = { write: () => this.startRead(), vote: () => this.showResults() };
+    const next: Partial<Record<ManualPhase, () => void>> = { gift: () => this.afterGift(), write: () => this.startRead(), vote: () => this.showResults() };
     const go = next[this.phase];
     if (!go) return;
     const { actors, done } = this.actorsAndDone();
@@ -324,7 +388,7 @@ export class ManualGame implements GameInstance {
   // ---------- Стан ----------
 
   private view(s: Step): ManualStepView {
-    return { index: s.index, text: s.text ?? "", author: s.auto ? null : s.author, word: s.word, used: !s.auto && !!s.text && usesWord(s.text, s.word), auto: s.auto };
+    return { index: s.index, text: s.text ?? "", author: s.auto ? null : s.author, word: s.word, used: !s.auto && !!s.text && usesWord(s.text, s.word), giver: this.phase === "result" ? s.giver : null, auto: s.auto };
   }
 
   private publish() {
@@ -354,10 +418,11 @@ export class ManualGame implements GameInstance {
       this.ctx.setPrivate(p.id, {
         slots:
           this.phase === "write"
-            ? mine.map((s) => ({ index: s.index, total: this.steps.length, label: s.label, word: s.word, text: s.text }))
+            ? mine.map((s) => ({ index: s.index, total: this.steps.length, label: s.label, word: s.word, gifted: !!s.giver, text: s.text }))
             : [],
         mine: mine.map((s) => s.index),
         myVotes: this.votes.get(p.id) ?? [],
+        gift: this.phase === "gift" ? (this.gifts.get(p.id) ?? null) : null,
         error: this.errors.get(p.id) ?? null,
       });
     }

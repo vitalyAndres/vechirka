@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { type TelEntry, type TelPublic } from "@vechirka/shared";
+import { TEL_CHALLENGES, type TelEntry, type TelPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import type { PlayerView } from "../../lib/types";
@@ -107,7 +107,7 @@ function Intro({ g }: { g: TelPublic }) {
 
 const WORK = {
   write: { emoji: "✍️", title: "Пишемо фрази", text: "Придумайте щось, що буде весело малювати", hints: ["Чим абсурдніше — тим краще", "Дія + персонаж = ідеальна фраза", "«Кіт керує літаком» — малюється легко, а описується по-різному"] },
-  draw: { emoji: "🎨", title: "Малюємо!", text: "Хвилина. Без букв — лише малюнок", hints: ["Не вийшло? Не біда: наступному буде ще смішніше", "Головне — схопити суть", "Букви писати не можна! Тільки малюнок"] },
+  draw: { emoji: "🎨", title: "Малюємо!", text: "Хвилина. Без букв — лише малюнок. Сміливим — виклик на телефоні: +200", hints: ["Не вийшло? Не біда: наступному буде ще смішніше", "Головне — схопити суть", "Букви писати не можна! Тільки малюнок"] },
   describe: { emoji: "🔍", title: "Що ж тут намальовано?", text: "Опишіть малюнок одним реченням", hints: ["Описуйте те, що бачите, а не те, що мали на увазі", "Сміливо фантазуйте!", "Якщо незрозуміло — тим краще"] },
 } as const;
 
@@ -143,6 +143,7 @@ function Work({ g, players }: { g: TelPublic; players: PlayerView[] }) {
 const KIND = { phrase: "✍️ Фраза", drawing: "🎨 Малює", text: "🔍 Бачить тут" } as const;
 
 function EntryCard({ e, author, likes, size, fresh }: { e: TelEntry; author?: PlayerView; likes: number; size: "lg" | "md" | "sm"; fresh?: boolean }) {
+  const challenge = TEL_CHALLENGES.find((c) => c.id === e.challenge);
   const textSize = size === "lg" ? "text-5xl" : size === "md" ? "text-3xl" : "text-lg";
   return (
     <div className="flex min-w-0 flex-col gap-2">
@@ -150,6 +151,12 @@ function EntryCard({ e, author, likes, size, fresh }: { e: TelEntry; author?: Pl
         <Avatar avatar={author?.avatar ?? 0} size={size === "lg" ? 44 : size === "md" ? 34 : 22} />
         <span className="truncate">{author?.name ?? "?"}</span>
         <span className="text-cream/60">{KIND[e.kind]}</span>
+        {challenge && (
+          <span className={`sticker-sm bg-mint px-2 text-ink ${size === "sm" ? "" : "text-lg"}`}>
+            {challenge.emoji}
+            {size !== "sm" && ` ${challenge.title}`}
+          </span>
+        )}
         {likes > 0 && (
           <motion.span key={likes} initial={{ scale: 1.8 }} animate={{ scale: 1 }} className="sticker-sm ml-auto bg-sun px-2 text-ink">
             😂 {likes}

@@ -1,6 +1,6 @@
 /** Типи гри «Абсурдна реклама», спільні для сервера і клієнта. */
 
-export type AdPhase = "intro" | "roundIntro" | "write" | "show" | "vote" | "result" | "scores" | "final";
+export type AdPhase = "intro" | "roundIntro" | "invent" | "write" | "show" | "vote" | "result" | "scores" | "final";
 
 export type AdVoiceId = "trailer" | "shop" | "chipmunk" | "macho" | "sleepy" | "robot" | "granny" | "sport";
 export type AdMusicId = "pop" | "drama" | "tv90" | "folk" | "metal" | "lullaby" | "techno" | "jazz";
@@ -63,6 +63,8 @@ export interface AdView {
   voice: AdVoiceId;
   music: AdMusicId;
   mascot: string;
+  /** Хто вигадав продукт (null — гра) */
+  client: string | null;
   /** Автор (лише в результатах; ролик гри — null) */
   author: string | null;
   /** Автор не встиг — ролик зробила гра, за нього не голосують */
@@ -116,6 +118,8 @@ export interface AdPublic {
 export interface AdBrief {
   product: string;
   audience: string;
+  /** Замовник — гравець, що вигадав продукт */
+  client: string | null;
   /** Скільки разів ще можна взяти інший бриф */
   rerolls: number;
 }
@@ -135,11 +139,16 @@ export interface AdPrivate {
   /** Свій ролик — за нього не голосують */
   mine: number | null;
   myVotes: number[];
+  /** Вигаданий продукт для сусіда (другий раунд) */
+  invention: { product: string | null; ideas: string[] } | null;
   error: string | null;
 }
 
-export type AdAction = { type: "reroll" } | ({ type: "submit" } & AdDraft) | { type: "vote"; index: number };
+export type AdAction = { type: "reroll" } | ({ type: "submit" } & AdDraft) | { type: "vote"; index: number } | { type: "invent"; product: string };
 
+export const AD_PRODUCT_MAX = 40;
+/** Замовникові продукту — за кожен голос ролика × множник */
+export const AD_CLIENT_POINTS = 150;
 export const AD_SLOGAN_MAX = 140;
 export const AD_FINE_MAX = 100;
 /** За голос × множник */

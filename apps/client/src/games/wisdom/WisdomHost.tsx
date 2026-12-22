@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { WISDOM_SAGES, type WisdomPublic } from "@vechirka/shared";
+import { WISDOM_MOODS, WISDOM_SAGES, type WisdomPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import type { PlayerView } from "../../lib/types";
@@ -127,11 +127,33 @@ function RoundIntro({ g }: { g: WisdomPublic }) {
         {r.final ? "Фінальна мудрість" : `Раунд ${r.number}`}
       </motion.h1>
       {r.final && <div className="sticker font-display bg-buoy px-6 py-2 text-4xl font-black text-white">Голоси ×2!</div>}
+      <MoodCard id={r.mood} />
       <motion.div initial={{ scale: 0 }} animate={{ scale: 1, rotate: [0, -8, 8, 0] }} transition={{ delay: 0.4, rotate: { repeat: Infinity, duration: 1.5 } }} className="text-[8rem] leading-none">
         {sage.emoji}
       </motion.div>
       <p className="font-display text-4xl font-black text-sun">{sage.name} промовляє…</p>
     </Big>
+  );
+}
+
+/** Настрій мудреця: у якому тоні писати цього раунду */
+function MoodCard({ id }: { id: string | null }) {
+  const mood = WISDOM_MOODS.find((m) => m.id === id);
+  if (!mood) return null;
+  return (
+    <motion.div
+      initial={{ scale: 0, rotate: 12 }}
+      animate={{ scale: 1, rotate: 1 }}
+      transition={{ delay: 0.5, type: "spring", damping: 10 }}
+      className="sticker flex max-w-3xl items-center gap-5 bg-mint px-6 py-3 text-left text-ink"
+      data-testid="mood"
+    >
+      <span className="text-6xl">{mood.emoji}</span>
+      <span>
+        <span className="font-display block text-3xl leading-tight font-black">Настрій: {mood.title}</span>
+        <span className="text-xl font-bold">{mood.hint}</span>
+      </span>
+    </motion.div>
   );
 }
 
@@ -177,6 +199,9 @@ function Write({ g, players }: { g: WisdomPublic; players: PlayerView[] }) {
       <Header g={g} label="✍️ Допишіть на телефонах" />
       <div className="flex flex-1 items-center">
         <Saying g={g} ending={<span className="inline-block w-40 translate-y-1 border-b-[5px] border-dashed border-ink/40" />} />
+      </div>
+      <div className="flex justify-center">
+        <MoodCard id={g.round!.mood} />
       </div>
       <DoneRow done={g.done} players={players} label="Написали:" />
     </div>

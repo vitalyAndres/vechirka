@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { motion } from "framer-motion";
-import { GameMsg, TALE_LINE_MAX, type TalePrivate, type TalePublic, type TaleTask } from "@vechirka/shared";
+import { GameMsg, TALE_ITEM_MAX, TALE_ITEM_POINTS, TALE_LINE_MAX, type TalePrivate, type TalePublic, type TaleTask, type TaleToss } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { Timer } from "../../components/Timer";
 import { buzz } from "../../lib/sfx";
@@ -19,8 +19,18 @@ export function TalePlayer({ room, state, players, me, priv }: PlayerGameProps<T
     case "roundIntro":
       return <Watch room={room} emoji="📚" title={`Раунд ${g.round}`} text="Зараз почнемо писати казки!" />;
     case "write":
+      if (!priv?.task && priv?.toss)
+        return (
+          <div className="flex flex-1 flex-col gap-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="font-display text-xl font-black">Цей хід пишуть інші</div>
+              <Timer timer={g.timer} serverNow={g.serverNow} size={56} />
+            </div>
+            <Toss key={`${g.round}-${g.turn}`} g={g} toss={priv.toss} error={priv.error} send={send} />
+          </div>
+        );
       if (!priv?.task) return <Watch room={room} emoji="☕" title="Цей хід пишуть інші" text="Відпочинь — наступне речення може бути твоїм" />;
-      return <Write key={`${g.round}-${priv.task.turn}`} g={g} task={priv.task} error={priv.error} send={send} />;
+      return <Write key={`${g.round}-${priv.task.turn}`} g={g} task={priv.task} toss={priv.toss} error={priv.error} send={send} />;
     case "read":
       return <Watch room={room} emoji="🎙️" title="Слухай казку!" text={`Ведучий читає казку ${g.readIndex + 1} з ${g.stories.length}`} />;
     case "vote":
@@ -52,7 +62,52 @@ export function TalePlayer({ room, state, players, me, priv }: PlayerGameProps<T
   }
 }
 
-function Write({ g, task, error, send }: { g: TalePublic; task: TaleTask; error: string | null; send: Send }) {
+/** Підкинь річ у наступне речення чужої казки */
+function Toss({ g, toss, error, send }: { g: TalePublic; toss: TaleToss; error: string | null; send: Send }) {
+  const [own, setOwn] = useState("");
+  const give = (word: string) => {
+    buzz(25);
+    send({ type: "toss", word });
+  };
+  return (
+    <section className="card flex flex-col gap-2.5 p-3" data-testid="tale-toss">
+      <div className="text-center">
+        <div className="font-display text-lg leading-tight font-black">🎁 Підкинь річ у казку</div>
+        <div className="text-sm font-bold text-cream/65">
+          {toss.emoji} «{toss.title}», наступне речення. Вплетуть — +{TALE_ITEM_POINTS * g.multiplier} вам обом
+        </div>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        {toss.options.map((w) => (
+          <button
+            key={w}
+            type="button"
+            onClick={() => give(w)}
+            className={`sticker-sm min-h-12 px-1 py-2 text-sm leading-tight font-black break-words text-ink active:scale-95 ${toss.picked === w ? "bg-sun" : "bg-cream"} ${toss.picked && toss.picked !== w ? "opacity-45" : ""}`}
+          >
+            {w}
+          </button>
+        ))}
+      </div>
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (own.trim()) give(own);
+        }}
+      >
+        <input className="input min-w-0 flex-1 py-2" autoComplete="off" placeholder="…або своя річ" maxLength={TALE_ITEM_MAX} value={own} onChange={(e) => setOwn(e.target.value)} />
+        <button className="btn-primary px-4 py-2" disabled={!own.trim()} aria-label="Підкинути свою річ">
+          🎁
+        </button>
+      </form>
+      {error && <p className="text-center font-bold text-buoy">{error}</p>}
+      {toss.picked && <p className="text-center text-sm font-black">У казку летить: {toss.picked}</p>}
+    </section>
+  );
+}
+
+function Write({ g, task, toss, error, send }: { g: TalePublic; task: TaleTask; toss: TaleToss | null; error: string | null; send: Send }) {
   const [editing, setEditing] = useState(!task.text);
   const [text, setText] = useState(task.text ?? "");
   useEffect(() => {
@@ -86,6 +141,11 @@ function Write({ g, task, error, send }: { g: TalePublic; task: TaleTask; error:
         </span>
         <div className="text-lg leading-snug font-bold italic">{task.prevIsOpener ? "" : "…"}{task.prev}</div>
       </div>
+      {task.item && (
+        <div className="sticker-sm bg-mint px-3 py-2 text-center font-bold text-ink" data-testid="tale-item">
+          🎁 Тобі підкинули: <b className="font-black">{task.item}</b>. Вплети — +{TALE_ITEM_POINTS * g.multiplier}
+        </div>
+      )}
       {editing ? (
         <form onSubmit={submit} className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2 text-sm font-bold">
@@ -124,6 +184,7 @@ function Write({ g, task, error, send }: { g: TalePublic; task: TaleTask; error:
             <div className="text-xs font-black text-cream/60">Твоє речення · ✏️ змінити</div>
             <div className="font-bold">{task.text ?? text}</div>
           </button>
+          {toss && <Toss g={g} toss={toss} error={error} send={send} />}
         </motion.div>
       )}
     </div>

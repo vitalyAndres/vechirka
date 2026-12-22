@@ -1,12 +1,15 @@
 import { albHasTime, albVictim, albWordSteal } from "../albatross.ts";
 import type { AlbPlan } from "@vechirka/shared";
 import {
+  TEL_CHALLENGES,
+  TEL_ERASER,
   TEL_POINTS,
   TEL_TEXT_MAX,
   getGame,
   hasInk,
   sanitizeDrawing,
   telAuthorIndex,
+  telChallengeKept,
   telKindOf,
   telSteps,
   type TelAward,
@@ -59,6 +62,9 @@ export class TelephoneGame implements GameInstance {
   private drafts = new Map<string, Work>();
   private submitted = new Map<string, Work>();
   private suggestions = new Map<string, string[]>();
+  /** Виклик кожному на поточний малюнок */
+  private challenges = new Map<string, { id: string; color: number; accepted: boolean }>();
+  private kept = new Map<string, number>();
   private phrases: string[] = [];
   private revealChain = 0;
   private revealEntry = 0;
@@ -92,6 +98,7 @@ export class TelephoneGame implements GameInstance {
     if (!raw || typeof raw !== "object" || !this.ids.includes(playerId)) return;
     const a = raw as { t?: unknown; text?: unknown; drawing?: unknown };
     if (a.t === "like") return this.like(playerId);
+    if (a.t === "accept") return this.accept(playerId);
     if (a.t !== "draft" && a.t !== "submit") return;
     if (this.phase !== "write" && this.phase !== "draw" && this.phase !== "describe") return;
     const kind = telKindOf(this.step);
@@ -126,9 +133,23 @@ export class TelephoneGame implements GameInstance {
     if (kind === "phrase") {
       this.ids.forEach((id, i) => this.suggestions.set(id, this.phrases.slice(i * 3, i * 3 + 3)));
     }
+    this.challenges.clear();
+    if (kind === "drawing") {
+      // Виклики по колу, щоб на одному кроці вони не повторювалися
+      const ids = shuffle(TEL_CHALLENGES.map((c) => c.id), () => this.ctx.random());
+      this.ids.forEach((id, i) => this.challenges.set(id, { id: ids[i % ids.length], color: Math.floor(this.ctx.random() * TEL_ERASER), accepted: false }));
+    }
     const phase: TelPhase = kind === "phrase" ? "write" : kind === "drawing" ? "draw" : "describe";
     const ms = phase === "write" ? TEL_TIMING.write : phase === "draw" ? TEL_TIMING.draw : TEL_TIMING.describe;
     this.enter(phase, ms, () => this.endStep(), TEL_TIMING.grace);
+  }
+
+  /** Прийняти виклик можна, поки на полотні порожньо: чернетку при цьому викидаємо */
+  private accept(playerId: string) {
+    const c = this.challenges.get(playerId);
+    if (this.phase !== "draw" || !c || c.accepted || this.submitted.has(playerId) || hasInk(this.drafts.get(playerId)?.drawing)) return;
+    c.accepted = true;
+    this.sendPrivate(playerId);
   }
 
   private online() {
@@ -171,6 +192,12 @@ export class TelephoneGame implements GameInstance {
       if (kind === "drawing") entry = { kind, author: id, drawing: w?.drawing ?? [], auto: !hasInk(w?.drawing) };
       else if (w?.text) entry = { kind, author: id, text: w.text };
       else entry = { kind, author: id, text: kind === "phrase" ? pick(this.suggestions.get(id) ?? TEL_PHRASES) : pick(TEL_SILENCE), auto: true };
+      const ch = this.challenges.get(id);
+      if (kind === "drawing" && ch?.accepted && telChallengeKept(ch.id, entry.drawing!)) {
+        entry.challenge = ch.id;
+        this.kept.set(id, (this.kept.get(id) ?? 0) + 1);
+        this.ctx.addScore(id, TEL_POINTS.challenge);
+      }
       if (kind === "phrase") this.ctx.usedContent.add(`tel:${entry.text}`);
       this.chains[c][this.step] = entry;
       this.likes[c][this.step] = 0;
@@ -262,6 +289,8 @@ export class TelephoneGame implements GameInstance {
     if (writer) out.push({ id: "writer", emoji: "✍️", title: "Майстер тлумачень", playerId: writer[0], text: `😂 за слова: ${writer[1]}` });
     const perfect = this.perfect.findIndex(Boolean);
     if (perfect >= 0) out.push({ id: "perfect", emoji: "📞", title: "Ідеальний телефон", playerId: this.ids[perfect], text: "фраза дійшла неушкодженою" });
+    const brave = top(this.kept, 1);
+    if (brave) out.push({ id: "brave", emoji: "🎪", title: "Ризикова художня натура", playerId: brave[0], text: `викликів витримано: ${brave[1]}` });
     const slow = top(autos, 2);
     if (slow) out.push({ id: "slow", emoji: "🐢", title: "Вічно не встигає", playerId: slow[0], text: `не встигнуто: ${slow[1]} рази` });
     return out;
@@ -316,6 +345,7 @@ export class TelephoneGame implements GameInstance {
         kind: telKindOf(this.step),
         prev: this.step > 0 ? this.chains[c][this.step - 1] : null,
         suggestions: this.step === 0 ? this.suggestions.get(id) ?? [] : [],
+        challenge: this.challenges.has(id) ? { ...this.challenges.get(id)! } : null,
       };
     }
     const rc = this.revealChain;

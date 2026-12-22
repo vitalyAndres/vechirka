@@ -15,6 +15,8 @@ export interface BluffRevealStep {
   authors: string[];
   /** Хто обрав цей варіант */
   choosers: string[];
+  /** Хто з них поставив печатку «Певність» */
+  sure: string[];
   /** Очки за цей крок: playerId → бали */
   points: Record<string, number>;
 }
@@ -58,6 +60,8 @@ export interface BluffPersonalResult {
   pickedAuthors: string[];
   /** Обрав «брехню від гри» */
   pickedHouse: boolean;
+  /** Вибір було зроблено з печаткою «Певність» */
+  sure: boolean;
   /** Скількох гравців обдурила його брехня */
   fooledCount: number;
 }
@@ -67,10 +71,16 @@ export interface BluffPrivate {
   /** Варіант, який гравець не може обрати (його власна брехня) */
   myOptionId: string | null;
   myChoice: string | null;
+  /** Скільки печаток «Певність» лишилось і чи поставлено на цей вибір */
+  sureLeft: number;
+  sure: boolean;
   error: string | null;
   result: BluffPersonalResult | null;
 }
 
-export type BluffAction = { type: "lie"; text: string } | { type: "choose"; optionId: string };
+export type BluffAction = { type: "lie"; text: string } | { type: "choose"; optionId: string; sure?: boolean };
 
 export const BLUFF_LIE_MAX = 40;
+/** «Певність»: правда — подвійні бали, брехня — штраф × множник (його забирає автор брехні) */
+export const BLUFF_SURE_TOKENS = 2;
+export const BLUFF_SURE_FINE = 500;

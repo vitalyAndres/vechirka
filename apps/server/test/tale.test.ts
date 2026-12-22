@@ -49,7 +49,10 @@ test("автор бачить лише попереднє речення; хто
   assert.equal(first.prev, t.pub.stories[first.story].opener);
   writeAll(t);
   t.advance(2000);
-  assert.equal(t.pub.turn, 1, "усі написали — наступний хід одразу");
+  assert.equal(t.pub.turn, 0, "ще є час підкинути річ у наступне речення");
+  for (const p of t.players) if (t.priv[p.id].toss) t.game.onAction(p.id, { type: "toss", word: t.priv[p.id].toss!.options[0] });
+  t.advance(2000);
+  assert.equal(t.pub.turn, 1, "усі написали й підкинули — наступний хід одразу");
   const second = t.priv.p0.task!;
   assert.notEqual(second.story, first.story);
   assert.ok(!second.prevIsOpener);

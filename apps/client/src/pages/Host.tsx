@@ -24,6 +24,7 @@ import { useBackgroundMusic } from "../lib/music";
 import { SoundUnlockHint, VoiceButton } from "../components/VoiceButton";
 import { ReactionLayer } from "../components/Reactions";
 import { AlbatrossLayer } from "../components/Albatross";
+import { HallTv } from "../components/Hall";
 import { setRoster } from "../lib/roast";
 import { loadEngines } from "../lib/speech";
 import { useHostThemeSync, useRoomTheme, useStrict } from "../lib/theme";
@@ -162,6 +163,7 @@ export default function Host() {
         <div className="vt-screen flex min-h-0 flex-1 flex-col">
           {View ? <View room={room} state={state} players={players} /> : <Centered>Гру не знайдено</Centered>}
         </div>
+        <HallTv state={state} players={players} />
         <PauseOverlay room={room} paused={!!state.paused} mode="tv" canControl />
         <GameBumper run={bumperRun} state={state} players={players} mode="tv" />
         <Toast text={toast} />

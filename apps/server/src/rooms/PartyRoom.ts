@@ -20,6 +20,7 @@ import {
 } from "@vechirka/shared";
 import { PartyState, Player } from "./state.ts";
 import { allocateRoomCode, releaseRoomCode } from "./codes.ts";
+import { Hall } from "../games/hall.ts";
 import { GAME_DEFINITIONS } from "../games/registry.ts";
 import { contentStore } from "../content/store.ts";
 import type { GameContext, GameInstance } from "../games/types.ts";
@@ -463,7 +464,8 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     this.state.showEvening = false;
     this.state.run++;
     this.recorded = false;
-    this.game = def.create(ctx);
+    const hall = new Hall(ctx);
+    this.game = hall.wrap(def.create(hall.ctx));
     this.game.start();
     this.albatross.onGameStart();
     if ([...this.state.players.values()].some((p) => p.bot)) {

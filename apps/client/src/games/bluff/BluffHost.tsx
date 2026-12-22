@@ -283,7 +283,7 @@ function RevealCard({
     return () => clearTimeout(t);
   }, [soundKey, step.isTruth, choosers.length]);
 
-  const points = Object.values(step.points)[0];
+  const points = step.authors.length ? step.points[step.authors[0]] : undefined;
   return (
     <motion.div
       initial={{ scale: 0.4, opacity: 0, rotate: -6 }}
@@ -320,10 +320,20 @@ function RevealCard({
                 initial={{ y: -60, opacity: 0, rotate: -30 }}
                 animate={{ y: 0, opacity: 1, rotate: 0 }}
                 transition={{ delay: 0.35 + i * 0.18, type: "spring", damping: 10 }}
-                className="flex flex-col items-center"
+                className="relative flex flex-col items-center"
               >
                 <Avatar avatar={p.avatar} size={72} />
                 <span className="mt-1 text-lg font-black">{p.name}</span>
+                {step.sure.includes(p.id) && (
+                  <motion.span
+                    initial={{ scale: 3, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1, rotate: -8 }}
+                    transition={{ delay: STAMP_DELAY + 0.2, duration: 0.2 }}
+                    className={`sticker-sm font-display absolute -top-3 -right-8 px-1.5 text-base font-black ${step.isTruth ? "bg-mint text-ink" : "bg-buoy text-white"}`}
+                  >
+                    🔥 {step.isTruth ? "×2" : (step.points[p.id] ?? 0).toLocaleString("uk")}
+                  </motion.span>
+                )}
               </motion.div>
             ))}
           </>

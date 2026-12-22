@@ -17,6 +17,7 @@ import {
   TEL_H,
   TEL_W,
   WHEEL_ALPHABET,
+  duelRule,
   jkPrepare,
   whoDeck,
   wordsAdjacent,
@@ -160,6 +161,23 @@ function doodle(v: BotView) {
 
 // ---------- Мізки ----------
 
+/** Зал (для всіх ігор): бот ставить навмання й інколи сміється */
+export function hallBrain(v: BotView): unknown {
+  const bet = v.pub?.hall?.bet;
+  const laugh = v.pub?.hall?.laugh;
+  const mine = v.priv?.hall;
+  if (!mine) return null;
+  // Рішення «коли» — своє на кожну ставку й кожен жарт
+  const at = (key: string, lo: number, hi: number) => {
+    const m: Record<string, number> = (v.mem.hallAt ??= {});
+    m[key] ??= v.now + lo + v.rnd() * (hi - lo);
+    return v.now >= m[key];
+  };
+  if (mine.canBet && !mine.myBet && bet && at(`bet-${bet.key}`, 700, 2600)) return { type: "hallBet", key: bet.key, option: pick(v, bet.options as { id: string }[])?.id };
+  if (mine.canLaugh && !mine.laughed && laugh && at(`laugh-${laugh.key}`, 900, 2600) && once(v, `laugh-${laugh.key}`) && v.rnd() < 0.35) return { type: "hallLaugh", key: laugh.key };
+  return null;
+}
+
 /** «Пиріг із сюрпризом»: їдок зважує ризик і вирішує, грати карту чи кусати */
 function pieEater(v: BotView): unknown {
   const { pub, priv } = v;
@@ -191,6 +209,22 @@ function pieEater(v: BotView): unknown {
 
 const shuffleIds = (v: BotView, a: string[]) => a.map((x) => [v.rnd(), x] as const).sort((p, q) => p[0] - q[0]).map(([, x]) => x);
 
+/** Жарт бота для дуелі з умовою: підганяємо готовий або беремо запасний */
+function ruledQuip(v: BotView, rule: string | null): string {
+  const quip = pick(v, BOT_QUIPS)!;
+  const r = duelRule(rule);
+  if (!r || r.ok(quip)) return quip;
+  const spare: Record<string, string[]> = {
+    two: ["Кіт винен", "Борщ", "Податкова", "Чергова нарада"],
+    long: ["Кажуть, так робив ще мій дід і нічого", "Спершу сісти, потім лягти, потім уже подумати"],
+    question: ["А що, так можна було?", "Може, просто поспати?"],
+    noO: ["Кіт, лише кіт", "Дід на даху", "Все через Wi-Fi"],
+    digit: ["37 котів", "Борщ, 5 літрів", "2 роки без сну"],
+    caps: [quip.toLocaleUpperCase("uk")],
+  };
+  return pick(v, spare[r.id] ?? [quip])!;
+}
+
 export const BRAINS: Record<string, Brain> = {
   bluff(v) {
     const { pub, priv } = v;
@@ -198,7 +232,7 @@ export const BRAINS: Record<string, Brain> = {
     if (pub.phase === "write" && !priv.myLie && ready(v)) return { type: "lie", text: pick(v, BOT_LIES) };
     if (pub.phase === "choose" && !priv.myChoice && ready(v, 0.15, 0.45)) {
       const o = pick(v, (pub.options as { id: string }[]).filter((o) => o.id !== priv.myOptionId));
-      return o && { type: "choose", optionId: o.id };
+      return o && { type: "choose", optionId: o.id, sure: priv.sureLeft > 0 && v.rnd() < 0.25 };
     }
     return null;
   },
@@ -208,12 +242,12 @@ export const BRAINS: Record<string, Brain> = {
     if (!priv) return null;
     if ((pub.phase === "write" || pub.phase === "showdownWrite") && ready(v)) {
       const p = (priv.prompts as { id: string; answer: string | null }[]).find((p) => !p.answer);
-      if (p) return { type: "answer", promptId: p.id, text: pick(v, BOT_QUIPS) };
+      if (p) return { type: "answer", promptId: p.id, text: ruledQuip(v, (p as { rule?: string | null }).rule ?? null) };
     }
     const m = pub.matchup;
     if (pub.phase === "vote" && m && !m.result && m.voters.includes(v.me) && priv.myVote == null && ready(v, 0.15, 0.45)) {
       const sides = [0, 1].filter((i) => m.answers[i] !== null);
-      return { type: "vote", choice: String(pick(v, sides.length ? sides : [0, 1])) };
+      return { type: "vote", choice: String(pick(v, sides.length ? sides : [0, 1])), super: priv.superLeft && v.rnd() < 0.2 };
     }
     if (pub.phase === "showdownVote" && pub.showdown && priv.myVote == null && ready(v, 0.15, 0.45)) {
       const o = pick(v, (pub.showdown.options as { id: string }[]).filter((o) => o.id !== priv.myOptionId));
@@ -225,6 +259,7 @@ export const BRAINS: Record<string, Brain> = {
   ad(v) {
     const { pub, priv } = v;
     if (!priv) return null;
+    if (pub.phase === "invent" && priv.invention && !priv.invention.product && ready(v, 0.15, 0.5)) return { type: "invent", product: pick(v, priv.invention.ideas as string[]) };
     if (pub.phase === "write" && priv.brief && !priv.draft && ready(v, 0.15, 0.4)) {
       const product = String(priv.brief.product);
       const slogan = pick(v, BOT_SLOGANS)!;
@@ -300,8 +335,11 @@ export const BRAINS: Record<string, Brain> = {
     if (pub.phase === "write" && priv.task && priv.task.text == null && ready(v, 0.15, 0.4)) {
       const twist = String(priv.task.prompt ?? "").replace(/[….]+$/u, "").trim();
       const end = pick(v, BOT_TALE)!;
-      return { type: "line", text: twist ? `${twist} ${end}` : upperFirst(end) };
+      // Підкинуту річ бот інколи вплітає — просто дописує в кінець
+      const item = priv.task.item && v.rnd() < 0.6 ? `, а поруч — ${priv.task.item}` : "";
+      return { type: "line", text: `${twist ? `${twist} ${end}` : upperFirst(end)}`.replace(/([.!?…]*)$/u, `${item}$1`) };
     }
+    if (pub.phase === "write" && priv.toss && !priv.toss.picked && !(priv.task && priv.task.text == null) && ready(v, 0.1, 0.5)) return { type: "toss", word: pick(v, priv.toss.options as string[]) };
     if (pub.phase === "vote" && !pub.done.includes(v.me) && priv.myVotes.length < pub.votesEach && ready(v, 0.1, 0.35)) {
       const lines = (pub.stories as { lines: { id: number; auto: boolean }[] }[]).flatMap((s) => s.lines);
       const l = pick(
@@ -316,6 +354,7 @@ export const BRAINS: Record<string, Brain> = {
   manual(v) {
     const { pub, priv } = v;
     if (!priv) return null;
+    if (pub.phase === "gift" && priv.gift && !priv.gift.picked && ready(v, 0.15, 0.5)) return { type: "gift", word: pick(v, priv.gift.options as string[]) };
     if (pub.phase === "write" && ready(v, 0.1, 0.3)) {
       const s = (priv.slots as { index: number; word: string; text: string | null }[]).find((s) => s.text == null);
       if (s) return { type: "step", index: s.index, text: pick(v, BOT_STEPS)!.replace("{w}", s.word) };
@@ -333,7 +372,13 @@ export const BRAINS: Record<string, Brain> = {
   wisdom(v) {
     const { pub, priv } = v;
     if (!priv) return null;
-    if (pub.phase === "write" && !priv.myAnswer && ready(v)) return { t: "answer", text: pick(v, BOT_WISDOM) };
+    if (pub.phase === "write" && !priv.myAnswer && ready(v)) {
+      const mood = pub.round?.mood;
+      let text = pick(v, BOT_WISDOM)!;
+      if (mood === "three") text = pick(v, ["борщ усе вирішить", "сусід знову свердлить", "кіт це схвалив", "а гроші потім"])!;
+      if (mood === "question") text = `${text.replace(/[.!?…]+$/u, "")}?`;
+      return { t: "answer", text };
+    }
     if (pub.phase === "vote" && pub.cards && !priv.myVote && ready(v, 0.15, 0.45)) {
       const c = pick(
         v,
@@ -483,7 +528,14 @@ export const BRAINS: Record<string, Brain> = {
     const { pub, priv } = v;
     if (!priv) return null;
     if ((pub.phase === "write" || pub.phase === "draw" || pub.phase === "describe") && priv.task && !priv.submitted && ready(v, 0.15, 0.4)) {
-      if (priv.task.kind === "drawing") return { t: "submit", drawing: doodle(v) };
+      if (priv.task.kind === "drawing") {
+        const ch = priv.task.challenge;
+        if (ch && !ch.accepted && once(v, `ch-${priv.key}`) && v.rnd() < 0.35) return { t: "accept" };
+        const d = doodle(v);
+        if (!ch?.accepted) return { t: "submit", drawing: d };
+        if (ch.id === "one") return { t: "submit", drawing: d.slice(0, 1) };
+        return { t: "submit", drawing: d.map((s) => ({ ...s, c: ch.id === "mono" ? ch.color : s.c, w: ch.id === "fat" ? 3 : s.w })) };
+      }
       const sug = priv.task.suggestions as string[];
       const text = priv.task.kind === "phrase" && sug?.length ? pick(v, sug) : pick(v, BOT_DESCRIBE);
       return { t: "submit", text };

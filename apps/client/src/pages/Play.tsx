@@ -20,6 +20,7 @@ import { ReactionBar } from "../components/Reactions";
 import { AlbatrossLayer } from "../components/Albatross";
 import { buzz } from "../lib/sfx";
 import { GAME_VIEWS } from "../games";
+import { HallPhone } from "../components/Hall";
 import { useGamePrivate } from "../lib/useGame";
 import { PauseOverlay, PhonePauseButton } from "../components/PauseLayer";
 import { EveningPlayer, EveningStrip, useEvening } from "../components/Evening";
@@ -155,6 +156,9 @@ export default function Play() {
           return View ? (
             <div className="vt-screen flex min-h-0 flex-1 flex-col">
               <View room={room!} state={state} players={players} me={me} priv={priv} />
+              <div className="mt-3 empty:hidden">
+                <HallPhone room={room!} state={state} players={players} me={me} priv={priv} />
+              </div>
             </div>
           ) : (
             <Center>

@@ -35,6 +35,8 @@ import {
   PB_MODES,
   PB_POWERS,
   EMOJI_KINDS,
+  WISDOM_MOODS,
+  duelRule,
   WISDOM_SAGES,
   type WisdomPublic,
   isYearUnit,
@@ -105,15 +107,15 @@ export function duelLine(g: DuelPublic, byId: Names): Line | null {
     case "roundIntro":
       return {
         key: `round-${g.round}`,
-        text: g.round === g.totalRounds ? "Фінальна битва! Усі проти всіх." : `Раунд ${g.round}. Очки помножено на ${g.multiplier}.`,
+        text: g.round === g.totalRounds ? "Фінальна битва! Усі проти всіх." : `Раунд ${g.round}. Очки помножено на ${g.multiplier}. І тепер у кожної дуелі — своя умова.`,
       };
     case "write":
-      return { key: `write-${g.round}`, text: "Пишіть відповіді на телефонах!" };
+      return { key: `write-${g.round}`, text: g.round >= 2 ? "Умови — на телефонах. Порушите — телефон не прийме!" : "Пишіть відповіді на телефонах!" };
     case "vote":
       if (!m) return null;
       return {
         key: `vote-${g.round}-${m.index}`,
-        text: [m.prompt, m.answers[0] && `Перша відповідь: ${m.answers[0]}.`, m.answers[1] && `Друга: ${m.answers[1]}.`].filter(Boolean).join(" "),
+        text: [m.prompt, duelRule(m.rule) && `Умова: ${duelRule(m.rule)!.title.toLocaleLowerCase("uk")}.`, m.answers[0] && `Перша відповідь: ${m.answers[0]}.`, m.answers[1] && `Друга: ${m.answers[1]}.`].filter(Boolean).join(" "),
       };
     case "result": {
       const r = m?.result;
@@ -354,7 +356,11 @@ export function wisdomLine(g: WisdomPublic, byId: Names): Line | null {
     case "intro":
       return { key: "intro", text: "Цитати мудрєців Водопоя! Мудрець починає приказку, а ви дописуєте кінцівку. Потім голосуємо за найсмішнішу." };
     case "roundIntro":
-      return r ? { key: `round-${r.number}`, text: r.final ? "Фінальна мудрість! Голоси подвоюються." : `Раунд ${r.number}.` } : null;
+      {
+      if (!r) return null;
+      const mood = WISDOM_MOODS.find((m) => m.id === r.mood);
+      return { key: `round-${r.number}`, text: `${r.final ? "Фінальна мудрість! Голоси подвоюються." : `Раунд ${r.number}.`}${mood ? ` Настрій мудреця: ${mood.title}. ${mood.hint}.` : ""}` };
+    }
     case "write":
       return r && g.start ? { key: `w-${r.number}`, text: `${WISDOM_SAGES[r.sage].name} каже: ${g.start}…` } : null;
     case "vote": {
@@ -499,6 +505,8 @@ export function manualLine(g: ManualPublic, byId: Names): Line | null {
       };
     case "roundIntro":
       return g.topic ? { key: `round-${g.round}`, text: `Раунд ${g.round}. Тема: ${g.topic.title}.${g.multiplier > 1 ? " Очки подвоюються!" : ""}` } : null;
+    case "gift":
+      return { key: `gift-${g.round}`, text: pick(["Час підкласти свиню! Оберіть слово, з яким мучитиметься хтось інший.", "Підкиньте комусь слово. Чим незручніше, тим краще."]) };
     case "write":
       return { key: `write-${g.round}`, text: pick(["Пишіть свої кроки!", "Беремося за інструкцію. Серйозно, як справжні технологи."]) };
     case "read":
@@ -557,6 +565,8 @@ export function adLine(g: AdPublic, byId: Names): Line | null {
       };
     case "roundIntro":
       return { key: `round-${g.round}`, text: `Раунд ${g.round}.${g.multiplier > 1 ? " Очки подвоюються!" : ""} Брифи вже на телефонах. Продавайте!` };
+    case "invent":
+      return { key: `invent-${g.round}`, text: pick(["Тепер замовники — ви! Вигадайте найбезглуздіший продукт, а рекламувати його буде хтось інший.", "Вигадайте товар, який неможливо продати. Комусь доведеться."]) };
     case "write":
       return { key: `write-${g.round}`, text: pick(["Замовники чекають. Пишіть слогани!", "Час продавати непотріб. Слогани — на телефонах!"]) };
     case "show":

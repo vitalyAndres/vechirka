@@ -183,7 +183,7 @@ test("особистий результат і нагороди", () => {
   t.game.onAction("p2", { type: "choose", optionId: t.priv.p0.myOptionId! });
   t.advance(BLUFF_TIMING.allDoneGrace);
   assert.equal(t.pub.phase, "reveal");
-  assert.deepEqual(t.priv.p0.result, { gained: 1000 + 1000, foundTruth: true, pickedAuthors: [], pickedHouse: false, fooledCount: 2 });
+  assert.deepEqual(t.priv.p0.result, { gained: 1000 + 1000, foundTruth: true, pickedAuthors: [], pickedHouse: false, sure: false, fooledCount: 2 });
   assert.deepEqual(t.priv.p1.result!.pickedAuthors, ["p0"]);
   t.until("scores");
   assert.ok(t.priv.p1.result);

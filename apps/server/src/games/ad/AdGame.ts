@@ -2,6 +2,8 @@ import { albOptionSteal, albWordSteal } from "../albatross.ts";
 import type { AlbPlan } from "@vechirka/shared";
 import {
   AD_BEST_BONUS,
+  AD_CLIENT_POINTS,
+  AD_PRODUCT_MAX,
   AD_FINE_MAX,
   AD_MASCOTS,
   AD_MUSIC,
@@ -20,7 +22,7 @@ import {
   type AdShowPlan,
   type AdView,
 } from "@vechirka/shared";
-import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
+import type { GameContext, GameDefinition, GameInstance, HallWager } from "../types.ts";
 import { cleanText, shuffle, withAdult } from "../util.ts";
 import { AD_AUDIENCES, AD_AUDIENCES_ADULT, AD_FILLERS, AD_FINE_FILLERS, AD_PRODUCTS, AD_PRODUCTS_ADULT } from "./content.ts";
 
@@ -30,6 +32,7 @@ const speed = Number(process.env.GAME_SPEED) || 1;
 export const AD_TIMING = {
   intro: 12_000,
   roundIntro: 5000,
+  invent: 30_000,
   write: 100_000,
   vote: 35_000,
   result: 12_000,
@@ -40,6 +43,8 @@ export const AD_TIMING = {
 };
 if (speed !== 1) for (const k of Object.keys(AD_TIMING) as (keyof typeof AD_TIMING)[]) AD_TIMING[k] /= speed;
 
+const upperFirst = (s: string) => s.charAt(0).toLocaleUpperCase("uk") + s.slice(1);
+
 export const AD_ROUNDS = 2;
 const MULTIPLIERS = [1, 2];
 const REROLLS = 1;
@@ -47,6 +52,7 @@ const REROLLS = 1;
 interface Brief {
   product: string;
   audience: string;
+  client: string | null;
   rerolls: number;
 }
 
@@ -63,6 +69,8 @@ export class AdGame implements GameInstance {
   private products: string[] = [];
   private audiences: string[] = [];
   private briefs = new Map<string, Brief>();
+  /** Хто для кого вигадує продукт у раунді «Замовники — ви» */
+  private inventions = new Map<string, { to: string; ideas: string[]; product: string | null }>();
   private drafts = new Map<string, AdDraft>();
   private ads: Ad[] = [];
   private showIndex = 0;
@@ -126,8 +134,61 @@ export class AdGame implements GameInstance {
     this.errors.clear();
     this.drafts.clear();
     this.briefs.clear();
-    for (const p of this.ctx.players()) this.briefs.set(p.id, { ...this.draw(), rerolls: REROLLS });
-    this.enter("roundIntro", AD_TIMING.roundIntro, () => this.enter("write", AD_TIMING.write, () => this.startShow()));
+    for (const p of this.ctx.players()) this.briefs.set(p.id, { ...this.draw(), client: null, rerolls: REROLLS });
+    this.inventions.clear();
+    this.enter("roundIntro", AD_TIMING.roundIntro, () => (round >= 2 ? this.startInvent() : this.startWrite()));
+  }
+
+  /** Другий раунд: продукти вигадують самі гравці — кожен для наступного по колу */
+  private startInvent() {
+    const ids = shuffle(this.ctx.players().map((p) => p.id), this.ctx.random);
+    ids.forEach((id, i) => this.inventions.set(id, { to: ids[(i + 1) % ids.length], ideas: [this.draw().product, this.draw().product], product: null }));
+    this.enter("invent", AD_TIMING.invent, () => this.startWrite());
+  }
+
+  private startWrite() {
+    for (const [client, inv] of this.inventions) {
+      const brief = this.briefs.get(inv.to);
+      if (brief && inv.product) this.briefs.set(inv.to, { ...brief, product: inv.product, client, rerolls: 0 });
+    }
+    this.enter("write", AD_TIMING.write, () => this.startShow());
+  }
+
+  private invent(playerId: string, raw: string) {
+    const inv = this.inventions.get(playerId);
+    if (this.phase !== "invent" || !inv) return;
+    const product = cleanText(raw, AD_PRODUCT_MAX);
+    if (!product) this.errors.set(playerId, "Назви хоч щось. Гірше вже не буде 🙂");
+    else {
+      this.errors.delete(playerId);
+      inv.product = upperFirst(product);
+    }
+    this.publish();
+    this.checkAllDone();
+  }
+
+  /** Поки йде ролик — можна засміятися (автор і замовник тримають обличчя) */
+  laughable() {
+    if (this.phase !== "show") return null;
+    const ad = this.ads[this.showIndex];
+    return ad && !ad.auto ? { key: `ad-${this.round}-${ad.index}`, authors: [ad.author] } : null;
+  }
+
+  /** Хто вже проголосував, ставить на те, чий ролик переможе */
+  wager(): HallWager | null {
+    if ((this.phase !== "vote" && this.phase !== "result") || this.ads.filter((a) => !a.auto).length < 3) return null;
+    return {
+      key: `ad-${this.round}`,
+      title: "Чий ролик переможе?",
+      options: this.ctx
+        .players()
+        .filter((p) => this.ads.some((a) => a.author === p.id && !a.auto))
+        .map((p) => ({ id: p.id, label: p.name, playerId: p.id })),
+      bettors: this.actorsAndDone().done,
+      points: 150,
+      open: this.phase === "vote",
+      result: this.phase === "result" ? this.results.filter((r) => r.best && r.author).map((r) => r.author!) : null,
+    };
   }
 
   private startShow() {
@@ -141,6 +202,7 @@ export class AdGame implements GameInstance {
         index: 0,
         product: b.product,
         audience: b.audience,
+        client: b.client,
         slogan: d?.slogan ?? pick(AD_FILLERS),
         fine: d ? d.fine : pick(AD_FINE_FILLERS),
         voice: d?.voice ?? pick(AD_VOICES).id,
@@ -196,6 +258,7 @@ export class AdGame implements GameInstance {
         st.votes += vs.length;
         if (best) st.best++;
         if (points) this.gained[a.author] = (this.gained[a.author] ?? 0) + points;
+        if (a.client && vs.length) this.gained[a.client] = (this.gained[a.client] ?? 0) + vs.length * AD_CLIENT_POINTS * mult;
       }
       return { ...this.view(a, true), voters: vs, points, best };
     });
@@ -239,6 +302,7 @@ export class AdGame implements GameInstance {
     const a = raw as AdAction;
     if (!a || typeof a !== "object" || !this.ctx.players().some((p) => p.id === playerId)) return;
     if (a.type === "reroll") this.reroll(playerId);
+    else if (a.type === "invent" && typeof a.product === "string") this.invent(playerId, a.product);
     else if (a.type === "submit") this.submit(playerId, a);
     else if (a.type === "vote" && typeof a.index === "number") this.vote(playerId, a.index);
   }
@@ -246,7 +310,7 @@ export class AdGame implements GameInstance {
   private reroll(playerId: string) {
     const b = this.briefs.get(playerId);
     if (this.phase !== "write" || !b || b.rerolls <= 0 || this.drafts.has(playerId)) return;
-    this.briefs.set(playerId, { ...this.draw(), rerolls: b.rerolls - 1 });
+    this.briefs.set(playerId, { ...this.draw(), client: null, rerolls: b.rerolls - 1 });
     this.publish();
   }
 
@@ -305,6 +369,10 @@ export class AdGame implements GameInstance {
 
   private actorsAndDone() {
     const players = this.ctx.players();
+    if (this.phase === "invent") {
+      const actors = players.filter((p) => this.inventions.has(p.id)).map((p) => p.id);
+      return { actors, done: actors.filter((id) => this.inventions.get(id)!.product) };
+    }
     if (this.phase === "write") {
       const actors = players.filter((p) => this.briefs.has(p.id)).map((p) => p.id);
       return { actors, done: actors.filter((id) => this.drafts.has(id)) };
@@ -317,7 +385,7 @@ export class AdGame implements GameInstance {
   }
 
   private checkAllDone() {
-    const next: Partial<Record<AdPhase, () => void>> = { write: () => this.startShow(), vote: () => this.showResults() };
+    const next: Partial<Record<AdPhase, () => void>> = { invent: () => this.startWrite(), write: () => this.startShow(), vote: () => this.showResults() };
     const go = next[this.phase];
     if (!go) return;
     const { actors, done } = this.actorsAndDone();
@@ -331,7 +399,8 @@ export class AdGame implements GameInstance {
   // ---------- Стан ----------
 
   private view(a: Ad, withAuthor: boolean): AdView {
-    return { ...a, author: withAuthor && !a.auto ? a.author : null };
+    // Замовника теж не видаємо до результатів: він натякає, хто точно не автор
+    return { ...a, author: withAuthor && !a.auto ? a.author : null, client: withAuthor ? a.client : null };
   }
 
   private publish() {
@@ -361,6 +430,7 @@ export class AdGame implements GameInstance {
         draft: this.drafts.get(p.id) ?? null,
         mine: this.ads.find((a) => a.author === p.id)?.index ?? null,
         myVotes: this.votes.get(p.id) ?? [],
+        invention: this.phase === "invent" && this.inventions.has(p.id) ? { product: this.inventions.get(p.id)!.product, ideas: this.inventions.get(p.id)!.ideas } : null,
         error: this.errors.get(p.id) ?? null,
       });
     }

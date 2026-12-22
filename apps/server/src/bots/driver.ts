@@ -1,5 +1,5 @@
 import { BOT_NAMES } from "./texts.ts";
-import { BRAINS, type BotMem } from "./brains.ts";
+import { BRAINS, hallBrain, type BotMem } from "./brains.ts";
 
 export interface BotDeps {
   players(): { id: string; name: string; bot: boolean }[];
@@ -26,7 +26,7 @@ export function botName(taken: Set<string>, random: () => number): string {
 /**
  * Водій ботів: кілька разів на секунду дає кожному боту подивитися на свій стан
  * (той самий, що бачив би телефон) і, якщо треба, зробити хід через звичайний onAction.
- * Ігри з фізикою (хокей, пінбол, танки) керують ботами самі — їм тут мізків не треба.
+ * Ігри з фізикою (хокей, пінбол, танки) керують ботами самі — їм тут потрібен лише зал (ставки).
  */
 export class BotDriver {
   private mem = new Map<string, BotMem>();
@@ -44,7 +44,6 @@ export class BotDriver {
 
   tick() {
     const brain = this.brain;
-    if (!brain) return;
     const json = this.deps.pub();
     if (!json) return;
     if (json !== this.pubCache.json) this.pubCache = { json, value: JSON.parse(json) };
@@ -59,7 +58,7 @@ export class BotDriver {
       if (!pc || pc.json !== privJson) this.privCache.set(p.id, (pc = { json: privJson, value: privJson ? JSON.parse(privJson) : null }));
       let action: unknown = null;
       try {
-        action = brain({
+        const view = {
           me: p.id,
           pub: this.pubCache.value as never,
           priv: pc.value as never,
@@ -68,7 +67,8 @@ export class BotDriver {
           rnd: this.deps.random,
           adult: this.deps.adult,
           mem,
-        });
+        };
+        action = hallBrain(view) ?? brain?.(view);
       } catch (e) {
         // Бот не має валити кімнату — просто пропускає хід
         console.error("bot brain error", e);

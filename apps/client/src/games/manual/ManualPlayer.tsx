@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { GameMsg, MANUAL_STEP_MAX, MANUAL_WORD_BONUS, type ManualPrivate, type ManualPublic, type ManualSlot } from "@vechirka/shared";
+import { GameMsg, MANUAL_GIFT_BONUS, MANUAL_GIFT_MAX, MANUAL_STEP_MAX, MANUAL_WORD_BONUS, type ManualPrivate, type ManualPublic, type ManualSlot } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
+import type { PlayerView } from "../../lib/types";
+import { Avatar } from "../../components/Avatar";
 import { Timer } from "../../components/Timer";
 import { buzz } from "../../lib/sfx";
 import { FinalPlayer } from "../Final";
@@ -18,6 +20,9 @@ export function ManualPlayer({ room, state, players, me, priv }: PlayerGameProps
   switch (g.phase) {
     case "roundIntro":
       return <Watch room={room} emoji={g.topic?.emoji ?? "📜"} title={g.topic?.title ?? ""} text={`Раунд ${g.round}. Скоро — твій крок!`} />;
+    case "gift":
+      if (!priv?.gift) return <Watch room={room} emoji="🐷" title="Підкладають слова" />;
+      return <Gift key={g.round} g={g} priv={priv} players={players} send={send} />;
     case "write":
       if (!priv?.slots.length) return <Watch room={room} emoji="⏳" title="Зачекай" text="Інші пишуть кроки" />;
       return <Write g={g} priv={priv} send={send} />;
@@ -49,6 +54,56 @@ export function ManualPlayer({ room, state, players, me, priv }: PlayerGameProps
     default:
       return <Watch room={room} emoji="📺" title="Дивись на екран" text="Зараз пояснимо правила — і почнемо!" />;
   }
+}
+
+/** «Свиня»: обери слово іншому гравцеві — готове або своє */
+function Gift({ g, priv, players, send }: { g: ManualPublic; priv: ManualPrivate; players: PlayerView[]; send: Send }) {
+  const [own, setOwn] = useState("");
+  const gift = priv.gift!;
+  const to = players.find((p) => p.id === gift.to);
+  const give = (word: string) => {
+    buzz(25);
+    send({ type: "gift", word });
+  };
+  return (
+    <div className="flex flex-1 flex-col gap-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          {to && <Avatar avatar={to.avatar} size={52} />}
+          <div className="min-w-0">
+            <div className="text-sm font-bold text-cream/60">Підклади слово. Кому:</div>
+            <div className="font-display truncate text-2xl font-black">{to?.name}</div>
+          </div>
+        </div>
+        <Timer timer={g.timer} serverNow={g.serverNow} size={56} />
+      </div>
+      {gift.options.map((w) => (
+        <button
+          key={w}
+          data-testid="gift-word"
+          onClick={() => give(w)}
+          className={`sticker font-display py-4 text-2xl font-black text-ink transition active:scale-95 ${gift.picked === w ? "bg-sun" : "bg-cream"} ${gift.picked && gift.picked !== w ? "opacity-45" : ""}`}
+        >
+          {w}
+        </button>
+      ))}
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (own.trim()) give(own);
+        }}
+      >
+        <input className="input min-w-0 flex-1" autoComplete="off" placeholder="…або своє слово" maxLength={MANUAL_GIFT_MAX} value={own} onChange={(e) => setOwn(e.target.value)} />
+        <button className="btn-primary px-5" disabled={!own.trim()} aria-label="Підкласти своє слово">
+          🐷
+        </button>
+      </form>
+      {priv.error && <div className="text-center font-bold text-buoy">{priv.error}</div>}
+      {gift.picked && !gift.options.includes(gift.picked) && <p className="text-center font-black">Підкладено: «{gift.picked}» 😈</p>}
+      <p className="text-center text-sm font-bold text-cream/60">Не вплете — +{MANUAL_GIFT_BONUS * g.multiplier} тобі. Вплете — стільки ж іншій стороні.</p>
+    </div>
+  );
 }
 
 function Write({ g, priv, send }: { g: ManualPublic; priv: ManualPrivate; send: Send }) {
@@ -127,7 +182,8 @@ function SlotCard({ slot }: { slot: ManualSlot }) {
       </span>
       <div className="font-display text-2xl font-black">{slot.label}</div>
       <div className="mt-1 text-sm font-bold">
-        Вплети слово: <span className="rounded bg-sun px-1.5 font-black">{slot.word}</span> (+{MANUAL_WORD_BONUS})
+        {slot.gifted ? "🐷 Тобі підклали слово:" : "Вплети слово:"} <span className="rounded bg-sun px-1.5 font-black">{slot.word}</span> (+
+        {slot.gifted ? MANUAL_GIFT_BONUS : MANUAL_WORD_BONUS})
       </div>
     </div>
   );

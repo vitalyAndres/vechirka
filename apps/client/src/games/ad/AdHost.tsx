@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { AD_SHOW, adShowPlan, adSpeech, adSyllables, getAdMusic, getAdVoice, type AdMusicId, type AdPublic, type AdResult, type AdView } from "@vechirka/shared";
+import { AD_CLIENT_POINTS, AD_SHOW, adShowPlan, adSpeech, adSyllables, getAdMusic, getAdVoice, type AdMusicId, type AdPublic, type AdResult, type AdView } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { speak, useNarration } from "../../lib/speech";
 import { useMusicHold } from "../../lib/music";
@@ -60,6 +60,7 @@ export function AdHost({ room, state, players }: HostGameProps) {
         >
           {g.phase === "intro" && <Intro g={g} />}
           {g.phase === "roundIntro" && <RoundIntro g={g} />}
+          {g.phase === "invent" && <Invent g={g} players={players} />}
           {g.phase === "write" && <Write g={g} players={players} />}
           {g.phase === "show" && <Show g={g} />}
           {g.phase === "vote" && <Vote g={g} players={players} />}
@@ -138,6 +139,41 @@ const WRITE_HINTS = [
   "Бриф не подобається? Раз за раунд можна взяти інший 🎲",
   "Хто не встигне — ролик зробить гра. Нудний",
 ];
+
+/** Раунд «Замовники — ви»: конвеєр, з якого з'їжджають коробки з невідомо чим */
+function Invent({ g, players }: { g: AdPublic; players: PlayerView[] }) {
+  return (
+    <div className="flex flex-1 flex-col gap-8">
+      <div className="flex items-start justify-between gap-6">
+        <div>
+          <h2 className="font-display text-outline text-6xl font-black text-sun">Замовники — ви!</h2>
+          <p className="mt-2 max-w-4xl text-2xl font-bold text-cream/75">
+            Вигадай продукт. Рекламувати його буде хтось інший, а кожен голос за той ролик — +{AD_CLIENT_POINTS * g.multiplier} тобі
+          </p>
+        </div>
+        <Timer timer={g.timer} serverNow={g.serverNow} size={120} sound />
+      </div>
+      <div className="flex flex-1 items-center justify-center gap-6">
+        {g.actors.map((id, i) => {
+          const ready = g.done.includes(id);
+          const p = players.find((x) => x.id === id);
+          return (
+            <motion.div
+              key={id}
+              animate={ready ? { y: 0, rotate: i % 2 ? 2 : -2, scale: 1.06 } : { y: [0, -8, 0], rotate: 0, scale: 1 }}
+              transition={ready ? { type: "spring", damping: 9 } : { repeat: Infinity, duration: 1.8, delay: i * 0.2 }}
+              className={`sticker flex h-40 w-36 flex-col items-center justify-center gap-2 text-ink ${ready ? "bg-mint" : "bg-cream"}`}
+            >
+              <span className="text-6xl">{ready ? "📦" : "🧪"}</span>
+              {p && <Avatar avatar={p.avatar} size={40} seed={p.joinedAt} />}
+            </motion.div>
+          );
+        })}
+      </div>
+      <DoneRow done={g.done} players={players.filter((p) => g.actors.includes(p.id))} label="Замовили:" />
+    </div>
+  );
+}
 
 function Write({ g, players }: { g: AdPublic; players: PlayerView[] }) {
   return (
@@ -404,6 +440,12 @@ function Result({ g, byId }: { g: AdPublic; byId: ById }) {
                 {r.best && <span className="text-3xl">👑</span>}
                 {r.points > 0 && <span className="font-display ml-auto text-2xl font-black text-sun text-outline">+{r.points}</span>}
               </motion.div>
+              {r.client && (
+                <div className="mt-1 text-sm font-black text-cream/85">
+                  🧪 Продукт: {byId.get(r.client)?.name ?? "?"}
+                  {r.voters.length > 0 && !r.auto && ` +${r.voters.length * AD_CLIENT_POINTS * g.multiplier}`}
+                </div>
+              )}
             </AdCard>
           );
         })}

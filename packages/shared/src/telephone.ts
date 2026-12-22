@@ -28,7 +28,34 @@ export const TEL_TEXT_MAX = 80;
 export const TEL_MAX_STROKES = 600;
 export const TEL_MAX_POINTS = 30_000;
 
+/** «Виклик» на малюнок: можна прийняти до першого штриха — складніше, зато бонус */
+export interface TelChallenge {
+  id: "one" | "mono" | "fat" | "mirror" | "blind";
+  emoji: string;
+  title: string;
+  hint: string;
+}
+
+export const TEL_CHALLENGES: readonly TelChallenge[] = [
+  { id: "one", emoji: "〰️", title: "Одним розчерком", hint: "Увесь малюнок — одна лінія, палець не відривати" },
+  { id: "mono", emoji: "🖍️", title: "Один колір", hint: "Колір обрала гра. Гумки немає" },
+  { id: "fat", emoji: "🧹", title: "Малюй віником", hint: "Лише найтовстіший пензель" },
+  { id: "mirror", emoji: "🪞", title: "Задзеркалення", hint: "Палець ліворуч — лінія праворуч" },
+  { id: "blind", emoji: "🙈", title: "Наосліп", hint: "Не бачиш, що малюєш, аж до показу" },
+];
+
+/** Чи дотримано виклику (дзеркало й «наосліп» забезпечує сам телефон) */
+export function telChallengeKept(id: string | null, d: TelDrawing): boolean {
+  if (!hasInk(d)) return false;
+  if (id === "one") return d.length === 1;
+  if (id === "mono") return d.every((s) => s.c === d[0].c);
+  if (id === "fat") return d.every((s) => s.w === TEL_WIDTHS.length - 1);
+  return id === "mirror" || id === "blind";
+}
+
 export interface TelEntry {
+  /** Прийнятий і витриманий виклик */
+  challenge?: string;
   kind: TelKind;
   author: string;
   text?: string;
@@ -73,7 +100,7 @@ export interface TelPublic {
 export interface TelPrivate {
   /** Ключ кроку — щоб телефон очистив поле */
   key: string;
-  task: { kind: TelKind; prev: TelEntry | null; suggestions: string[] } | null;
+  task: { kind: TelKind; prev: TelEntry | null; suggestions: string[]; challenge: { id: string; color: number; accepted: boolean } | null } | null;
   submitted: boolean;
   /** Чи вже лайкнуто поточний запис показу */
   liked: boolean;
@@ -84,11 +111,14 @@ export interface TelPrivate {
 export type TelAction =
   | { t: "draft"; text?: string; drawing?: TelDrawing }
   | { t: "submit"; text?: string; drawing?: TelDrawing }
+  | { t: "accept" }
   | { t: "like" };
 
 export const TEL_POINTS = {
   /** За кожне «😂» на твоєму записі */
   like: 50,
+  /** За витриманий виклик */
+  challenge: 200,
   /** Кожному учаснику ланцюжка, якщо фраза дійшла до кінця впізнаваною */
   perfect: 300,
 };

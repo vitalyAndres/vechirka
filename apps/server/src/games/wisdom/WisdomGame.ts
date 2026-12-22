@@ -2,10 +2,12 @@ import { albOptionSteal, albWordSteal } from "../albatross.ts";
 import type { AlbPlan } from "@vechirka/shared";
 import {
   WISDOM_ANSWER_MAX,
+  WISDOM_MOODS,
   WISDOM_POINTS,
   WISDOM_SAGES,
   getGame,
   trimSayingStart,
+  wisdomMoodError,
   type WisdomAward,
   type WisdomCard,
   type WisdomPhase,
@@ -15,7 +17,7 @@ import {
   type WisdomRevealView,
   type WisdomSayingData,
 } from "@vechirka/shared";
-import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
+import type { GameContext, GameDefinition, GameInstance, HallWager } from "../types.ts";
 import { cleanText, normalizeAnswer, shuffle } from "../util.ts";
 import { WISDOM_SAYINGS } from "./content.ts";
 
@@ -96,6 +98,9 @@ export class WisdomGame implements GameInstance {
   private awards: WisdomAward[] = [];
   private used = new Set<string>();
   private sages: number[] = [];
+  /** Настрій на кожен раунд (null — без нього) */
+  private moods: (string | null)[] = [];
+  private errors = new Map<string, string>();
 
   constructor(private ctx: GameContext<WisdomPublic, WisdomPrivate>) {}
 
@@ -105,11 +110,27 @@ export class WisdomGame implements GameInstance {
       WISDOM_SAGES.map((_, i) => i),
       () => this.ctx.random(),
     );
+    this.moods = this.pickMoods();
     this.enter("intro", WISDOM_TIMING.intro, () => this.nextRound());
   }
 
   dispose() {
     this.cancelTimer?.();
+  }
+
+  /** Перший раунд — розминка, далі щоразу інший настрій. Для перевірок: WISDOM_MOODS=three,question (none — без настрою) */
+  private pickMoods(): (string | null)[] {
+    const forced = process.env.WISDOM_MOODS?.split(",").map((m) => m.trim());
+    const random = shuffle(WISDOM_MOODS.map((m) => m.id), () => this.ctx.random());
+    return Array.from({ length: WISDOM_ROUNDS }, (_, i) => {
+      if (i === 0) return null;
+      const id = forced ? forced[(i - 1) % forced.length] : random[(i - 1) % random.length];
+      return WISDOM_MOODS.some((m) => m.id === id) ? id : null;
+    });
+  }
+
+  private get mood() {
+    return this.moods[this.roundNo - 1] ?? null;
   }
 
   onAction(playerId: string, raw: unknown) {
@@ -118,6 +139,12 @@ export class WisdomGame implements GameInstance {
     if (a.t === "answer" && this.phase === "write") {
       const text = cleanText(String(a.text ?? ""), WISDOM_ANSWER_MAX);
       if (!text) return;
+      const error = wisdomMoodError(this.mood, text);
+      if (error) {
+        this.errors.set(playerId, error);
+        return this.sendPrivate(playerId);
+      }
+      this.errors.delete(playerId);
       const prev = this.answers.get(playerId);
       this.answers.set(playerId, { key: prev?.key ?? "", text });
       this.publish();
@@ -151,6 +178,7 @@ export class WisdomGame implements GameInstance {
     this.saying = this.draw();
     this.answers = new Map();
     this.votes = new Map();
+    this.errors.clear();
     this.cards = [];
     this.reveal = null;
     this.enter("roundIntro", WISDOM_TIMING.roundIntro, () => this.enter("write", WISDOM_TIMING.write, () => this.startVote()));
@@ -164,6 +192,25 @@ export class WisdomGame implements GameInstance {
   private canVote(id: string) {
     const mine = this.answers.get(id)?.key;
     return this.cards.some((c) => c.key !== mine);
+  }
+
+  /** Поки решта голосує — вгадай, чия мудрість переможе (картки анонімні) */
+  wager(): HallWager | null {
+    if ((this.phase !== "vote" && this.phase !== "reveal") || this.cards.length < 3) return null;
+    // Результат віддаємо, коли ТВ уже відкрив усі картки
+    const opened = !!this.reveal && !!this.timer && this.timer.endsAt - this.ctx.now() < this.timer.duration * 0.3;
+    return {
+      key: `wisdom-${this.roundNo}`,
+      title: "Чия мудрість переможе?",
+      options: this.ctx
+        .players()
+        .filter((p) => this.answers.has(p.id))
+        .map((p) => ({ id: p.id, label: p.name, playerId: p.id })),
+      bettors: [...this.votes.keys()],
+      points: 100,
+      open: this.phase === "vote",
+      result: opened ? this.reveal!.best : null,
+    };
   }
 
   /** Западліст: підміняє слово в мудрості, що пишеться, або ховає чужу відповідь на голосуванні */
@@ -304,7 +351,7 @@ export class WisdomGame implements GameInstance {
       serverNow: this.ctx.now(),
       timer: this.timer,
       round: this.roundNo
-        ? { number: this.roundNo, total: WISDOM_ROUNDS, final: this.roundNo === WISDOM_ROUNDS, multiplier: this.multiplier(), sage: this.sage }
+        ? { number: this.roundNo, total: WISDOM_ROUNDS, final: this.roundNo === WISDOM_ROUNDS, multiplier: this.multiplier(), sage: this.sage, mood: this.mood }
         : null,
       start: playing && this.saying ? trimSayingStart(this.saying.data.start) : null,
       done: this.phase === "write" ? [...this.answers.keys()] : this.phase === "vote" ? [...this.votes.keys()] : [],
@@ -322,6 +369,7 @@ export class WisdomGame implements GameInstance {
       myAnswer: a?.text ?? null,
       myKey: a?.key || null,
       myVote: this.votes.get(id) ?? null,
+      error: this.errors.get(id) ?? null,
     });
   }
 }

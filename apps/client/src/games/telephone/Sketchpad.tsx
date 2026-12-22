@@ -1,23 +1,26 @@
 import { useEffect, useRef, useState } from "react";
-import { type AlbAct, TEL_COLORS, TEL_ERASER, TEL_H, TEL_MAX_POINTS, TEL_MAX_STROKES, TEL_W, type TelDrawing, type TelStroke } from "@vechirka/shared";
+import { type AlbAct, TEL_COLORS, TEL_ERASER, TEL_H, TEL_MAX_POINTS, TEL_MAX_STROKES, TEL_W, TEL_WIDTHS, type TelDrawing, type TelStroke } from "@vechirka/shared";
 import { buzz } from "../../lib/sfx";
 import { paint, strokePath, useCanvas } from "./Drawing";
 
 /** Полотно для малювання пальцем: кольори, товщина, гумка, «назад» і «очистити» */
-export function Sketchpad({ onChange }: { onChange: (d: TelDrawing) => void }) {
+export function Sketchpad({ onChange, challenge = null, color: forced = 0 }: { onChange: (d: TelDrawing) => void; challenge?: string | null; color?: number }) {
+  const blind = challenge === "blind";
+  const mono = challenge === "mono";
+  const fat = challenge === "fat";
   const strokes = useRef<TelDrawing>([]);
   const cur = useRef<TelStroke | null>(null);
   const view = useRef({ ctx: null as CanvasRenderingContext2D | null, w: 0 });
-  const [color, setColor] = useState(0);
-  const [width, setWidth] = useState(1);
+  const [color, setColor] = useState(mono ? forced : 0);
+  const [width, setWidth] = useState(fat ? TEL_WIDTHS.length - 1 : 1);
   const [count, setCount] = useState(0);
   const ref = useCanvas((ctx, w) => {
     view.current = { ctx, w };
-    paint(ctx, strokes.current, w);
+    paint(ctx, blind ? [] : strokes.current, w);
   });
 
   const points = () => strokes.current.reduce((s, x) => s + x.p.length / 2, 0);
-  const redraw = () => view.current.ctx && paint(view.current.ctx, strokes.current, view.current.w);
+  const redraw = () => view.current.ctx && paint(view.current.ctx, blind ? [] : strokes.current, view.current.w);
   const changed = () => {
     setCount(strokes.current.length);
     onChange(strokes.current.map((s) => ({ ...s, p: [...s.p] })));
@@ -29,7 +32,8 @@ export function Sketchpad({ onChange }: { onChange: (d: TelDrawing) => void }) {
   useEffect(() => {
     const onAlb = (e: Event) => {
       const act = (e as CustomEvent<AlbAct>).detail;
-      if (act.fx !== "scribble") return;
+      // На виклику лапи не заважають: інакше «одну лінію» не втримати
+      if (act.fx !== "scribble" || challenge) return;
       const [fx, fy] = act.at ?? [0.5, 0.5];
       for (let k = 0; k < 2; k++) {
         const cx = Math.round(fx * TEL_W + (k ? 70 : -40));
@@ -51,17 +55,19 @@ export function Sketchpad({ onChange }: { onChange: (d: TelDrawing) => void }) {
 
   const toPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
-    return [Math.round(((e.clientX - r.left) / r.width) * TEL_W), Math.round(((e.clientY - r.top) / r.height) * TEL_H)] as const;
+    const x = Math.round(((e.clientX - r.left) / r.width) * TEL_W);
+    return [challenge === "mirror" ? TEL_W - x : x, Math.round(((e.clientY - r.top) / r.height) * TEL_H)] as const;
   };
 
   const down = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (challenge === "one" && strokes.current.length) return buzz(80);
     if (strokes.current.length >= TEL_MAX_STROKES || points() >= TEL_MAX_POINTS) return buzz(80);
     e.currentTarget.setPointerCapture(e.pointerId);
     const [x, y] = toPoint(e);
     cur.current = { c: color, w: width, p: [x, y] };
     strokes.current.push(cur.current);
     const { ctx, w } = view.current;
-    if (ctx) strokePath(ctx, cur.current, w / TEL_W);
+    if (ctx && !blind) strokePath(ctx, cur.current, w / TEL_W);
   };
   const move = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const s = cur.current;
@@ -71,7 +77,7 @@ export function Sketchpad({ onChange }: { onChange: (d: TelDrawing) => void }) {
     if (Math.hypot(x - s.p[n - 2], y - s.p[n - 1]) < 4) return;
     s.p.push(x, y);
     const { ctx, w } = view.current;
-    if (!ctx) return;
+    if (!ctx || blind) return;
     // Домальовуємо лише останній відрізок
     strokePath(ctx, { ...s, p: s.p.slice(-4) }, w / TEL_W);
   };
@@ -83,6 +89,8 @@ export function Sketchpad({ onChange }: { onChange: (d: TelDrawing) => void }) {
 
   return (
     <div className="flex flex-col gap-2">
+      <div className="relative">
+      {blind && <div className="pointer-events-none absolute inset-0 grid place-items-center text-center text-2xl font-black text-black/25">🙈 Малюй — ми все бачимо</div>}
       <canvas
         ref={ref}
         data-testid="sketchpad"
@@ -94,9 +102,10 @@ export function Sketchpad({ onChange }: { onChange: (d: TelDrawing) => void }) {
         onPointerCancel={up}
         onPointerLeave={up}
       />
+      </div>
       <div className="flex items-center justify-between gap-1.5">
         <div className="flex flex-1 justify-between">
-        {TEL_COLORS.map((c, i) => (
+        {TEL_COLORS.map((c, i) => mono && i !== forced ? null : (
           <button
             key={c}
             aria-label={i === TEL_ERASER ? "Гумка" : `Колір ${i + 1}`}
@@ -111,7 +120,7 @@ export function Sketchpad({ onChange }: { onChange: (d: TelDrawing) => void }) {
       </div>
       <div className="flex items-center justify-between gap-2">
         <div className="flex gap-1.5">
-          {[0, 1, 2, 3].map((w) => (
+          {[0, 1, 2, 3].filter((w) => !fat || w === TEL_WIDTHS.length - 1).map((w) => (
             <button
               key={w}
               aria-label={`Товщина ${w + 1}`}

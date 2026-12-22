@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { DUEL_ANSWER_MAX, GameMsg, type DuelPrivate, type DuelPrompt, type DuelPublic } from "@vechirka/shared";
+import { DUEL_ANSWER_MAX, duelRule, GameMsg, type DuelPrivate, type DuelPrompt, type DuelPublic } from "@vechirka/shared";
 import type { Room } from "@colyseus/sdk";
 import { useGamePublic } from "../../lib/useGame";
 import type { PlayerView } from "../../lib/types";
@@ -57,12 +57,18 @@ export function DuelPlayer({ room, state, players, me, priv }: PlayerGameProps<D
   }
 }
 
-function PhonePrompt({ g, text, label }: { g: DuelPublic; text: string; label: string }) {
+function PhonePrompt({ g, text, label, rule }: { g: DuelPublic; text: string; label: string; rule?: string | null }) {
+  const r = duelRule(rule);
   return (
     <div className="flex items-start gap-3">
       <div className="sticker relative flex-1 -rotate-[0.6deg] bg-cream px-4 pt-5 pb-4 text-ink">
         <span className="sticker-sm font-display absolute -top-3 left-3 -rotate-2 bg-grape px-2 text-xs font-black text-cream">{label}</span>
         <div className="text-lg font-bold">{text}</div>
+        {r && (
+          <div className="sticker-sm mt-2 inline-block rotate-1 bg-pink px-2 py-0.5 text-sm font-black" data-testid="duel-rule">
+            {r.emoji} {r.title}
+          </div>
+        )}
       </div>
       <Timer timer={g.timer} serverNow={g.serverNow} size={60} />
     </div>
@@ -130,6 +136,7 @@ function Write({ g, prompts, error, send }: { g: DuelPublic; prompts: DuelPrompt
               g={g}
               text={current.text}
               label={showdown ? "Фінальна битва" : `Питання ${index + 1} з ${prompts.length}`}
+              rule={current.rule}
             />
             <div className="relative">
               <input
@@ -192,9 +199,12 @@ function Write({ g, prompts, error, send }: { g: DuelPublic; prompts: DuelPrompt
 function Vote({ g, priv, send }: { g: DuelPublic; priv: DuelPrivate | null; send: Send }) {
   const m = g.matchup!;
   const chosen = priv?.myVote ?? null;
+  const [boost, setBoost] = useState(false);
+  const canBoost = !chosen && !!priv?.superLeft;
+  const boosted = chosen ? !!priv?.superVote : canBoost && boost;
   return (
     <div className="flex flex-1 flex-col gap-4">
-      <PhonePrompt g={g} text={m.prompt} label="Що смішніше?" />
+      <PhonePrompt g={g} text={m.prompt} label="Що смішніше?" rule={m.rule} />
       <div className="flex flex-col gap-3">
         {([0, 1] as const).map((side) => {
           const picked = chosen === String(side);
@@ -208,7 +218,7 @@ function Vote({ g, priv, send }: { g: DuelPublic; priv: DuelPrivate | null; send
               disabled={!!chosen}
               onClick={() => {
                 buzz(35);
-                send({ type: "vote", choice: String(side) });
+                send({ type: "vote", choice: String(side), super: boosted });
               }}
               className={`sticker flex min-h-24 items-center gap-3 px-4 py-4 text-left text-xl font-black text-ink transition active:scale-95 ${
                 chosen && !picked ? "opacity-35 grayscale" : ""
@@ -216,14 +226,29 @@ function Vote({ g, priv, send }: { g: DuelPublic; priv: DuelPrivate | null; send
               style={{ background: SIDE_COLORS[side] }}
             >
               <span className="font-display flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border-[2.5px] border-ink bg-cream text-lg">
-                {picked ? "✔" : SIDE_LETTERS[side]}
+                {picked ? (boosted ? "⭐" : "✔") : SIDE_LETTERS[side]}
               </span>
               <span className="flex-1">{m.answers[side]}</span>
             </motion.button>
           );
         })}
       </div>
-      {chosen && <p className="text-center font-bold text-cream/60">Голос зараховано! Дивись на екран 📺</p>}
+      {canBoost && (
+        <button
+          type="button"
+          role="switch"
+          aria-checked={boost}
+          data-testid="duel-super"
+          onClick={() => {
+            buzz(20);
+            setBoost((x) => !x);
+          }}
+          className={`sticker-sm flex items-center justify-center gap-2 px-4 py-3 font-black transition active:scale-95 ${boost ? "bg-sun text-ink" : "bg-night-2"}`}
+        >
+          ⭐ {boost ? "Суперголос увімкнено: рахується за два" : "Суперголос ×2 — один на всю гру"}
+        </button>
+      )}
+      {chosen && <p className="text-center font-bold text-cream/60">{boosted ? "Суперголос зараховано за два! ⭐" : "Голос зараховано! Дивись на екран 📺"}</p>}
     </div>
   );
 }

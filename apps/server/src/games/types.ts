@@ -1,4 +1,4 @@
-import type { AlbPlan, GameInfo } from "@vechirka/shared";
+import type { AlbPlan, GameInfo, HallBetOption } from "@vechirka/shared";
 
 export interface GamePlayer {
   id: string;
@@ -35,6 +35,21 @@ export interface GameContext<Pub, Priv> {
   mode?: string;
 }
 
+/** Ставка залу: гра щоразу описує її заново зі свого стану, облік веде Hall */
+export interface HallWager {
+  /** Новий ключ — нова ставка */
+  key: string;
+  title: string;
+  options: HallBetOption[];
+  /** Хто може ставити */
+  bettors: string[];
+  points: number;
+  open: boolean;
+  timer?: { endsAt: number; duration: number } | null;
+  /** Що справдилось (одне чи кілька); немає — ще невідомо */
+  result?: string[] | null;
+}
+
 export interface GameInstance {
   start(): void;
   onAction(playerId: string, action: unknown): void;
@@ -50,6 +65,10 @@ export interface GameInstance {
    * true — гра впоралась сама; false/немає — платформа перемотує до кінця таймера фази.
    */
   hostSkip?(): boolean;
+  /** На що зал може поставити просто зараз (null — ні на що) */
+  wager?(): HallWager | null;
+  /** Що зараз може насмішити: бали за сміх отримають автори (і не можуть сміятися самі) */
+  laughable?(): { key: string; authors: string[] } | null;
   dispose(): void;
 }
 
