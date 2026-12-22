@@ -129,6 +129,7 @@ test("мудреці: настрій перевіряється, ставка н
 test("ігри без приватного стану: кнопки ставок усе одно доходять до телефонів", () => {
   for (const Game of [ChapaevGame, GolfGame]) {
     const f = fakeContext<Pub, Priv>(["Оля", "Петро", "Марта"]);
+    if (Game === ChapaevGame) f.ctx.mode = "turns";
     const hall = new Hall(f.ctx as never);
     const game = hall.wrap(new Game(hall.ctx as never));
     game.start();

@@ -17,7 +17,7 @@ import {
   ALIAS_LEVELS,
   CLOSER_MODES,
   CLOSER_TWISTS,
-  CHAPAEV_TWISTS,
+  getChapaevArena,
   HOCKEY_BONUSES,
   TANKS_MODES,
   GOLF_RULES,
@@ -222,40 +222,57 @@ export function chapaevLine(g: ChapaevPublic, byId: Names): Line | null {
   const r = g.round;
   switch (g.phase) {
     case "intro":
-      return { key: "intro", text: "Чапаєв! Телефон — це пульт: обери шашку, тягни назад, як рогатку, і збий чужі шашки з дошки." };
+      return {
+        key: "intro",
+        text:
+          g.mode === "turns"
+            ? "Чапаєв! Обери шашку за номером, відтягни на телефоні, як рогатку, і збий чужі з дошки. Б'ємо по черзі. Командир із короною — втричі дорожчий, а край дошки поступово обсипається."
+            : "Чапаєв! Обери шашку за номером, відтягни на телефоні, як рогатку, — і всі б'ють водночас. Командир із короною — втричі дорожчий. Край дошки обсипається, а вибулі стріляють із гармати, тож спокою не чекайте.",
+      };
     case "roundIntro": {
       if (!r) return null;
-      const first = g.turn ? name(byId, g.turn) : "";
-      const who = first ? (r.number === 1 ? ` Жереб каже: починає ${first}.` : ` Реванш: починає ${first}.`) : "";
-      return { key: `round-${r.number}`, text: `Раунд ${r.number}!${who}` };
+      const a = getChapaevArena(r.arena);
+      const first = g.turn ? ` Починає ${name(byId, g.turn)}.` : "";
+      return { key: `round-${r.number}`, text: `Раунд ${r.number}. ${a.title}. ${a.text}.${first}` };
     }
-    case "twist": {
-      const tw = g.twist;
-      if (!tw) return null;
-      const t = CHAPAEV_TWISTS[tw.kind];
-      return { key: `twist-${g.shot}-${tw.kind}`, text: `${t.sneaky ? "Підлянка" : "Фішечка"}! ${t.title}. ${t.text}` };
-    }
-    case "volley":
-      return { key: `volley-${g.shot}`, text: pick(["Залп! Усі цілять і б'ють одночасно!", "Залп! Кожен сам за себе, цільтеся потай!"]) };
     case "aim": {
-      // Після оголошення фішечки не повторюємось
-      if (g.twist) return null;
-      const who = name(byId, g.turn);
-      if (g.bonus) return { key: `aim-${g.shot}-${g.turn}`, text: pick([`Друге дихання! ${who} б'є ще раз.`, `${who} відстає — тож ще один удар!`]) };
-      return { key: `aim-${g.shot}-${g.turn}`, text: pick([`Б'є ${who}.`, `${who}, твій хід.`, `Цілиться ${who}.`]) };
+      const key = `aim-${r?.number}-${g.shot}-${g.ring}-${g.turn}-${g.bonus}`;
+      if (g.cracked) return { key, text: pick(["Край тріснув! Тікайте до середини!", "Чуєте тріск? Крайній ряд зараз упаде!", "Тріщина по краю! Хто не відсунеться, той полетить."]) };
+      if (g.turn) {
+        const who = name(byId, g.turn);
+        return { key, text: g.bonus ? pick([`Друге дихання! ${who} б'є ще раз.`, `${who} відстає — тож ще один удар!`]) : pick([`Б'є ${who}.`, `${who}, твій хід.`, `Цілиться ${who}.`]) };
+      }
+      return { key, text: pick(["До зброї!", "Цільтеся!", "Обирайте жертву!", "Заряджай!", "Хто сьогодні полетить?", "Дружба дружбою, а шашки нарізно."]) };
     }
     case "result": {
       const l = g.last;
-      if (!l || !l.knocked) return null;
-      if (l.volley) {
-        const best = l.volley[0];
-        return { key: `result-${g.shot}`, text: `Оце залп! Збито ${l.knocked}. Найвлучніше — ${name(byId, best.id)}.${l.eliminated.length ? ` Вибуває ${list(byId, l.eliminated)}.` : ""}` };
+      if (!l) return null;
+      const key = `result-${r?.number}-${g.shot}`;
+      const out = l.eliminated.length ? ` ${l.eliminated.length > 1 ? "Вибувають" : "Вибуває"} ${list(byId, l.eliminated)}.` : "";
+      const best = l.rows[0];
+      if (!l.knocked) {
+        const own = l.rows.find((x) => x.lost);
+        if (own) return { key, text: pick([`${name(byId, own.id)} воює сам на сам із собою. І програє.`, `${name(byId, own.id)}, у яму треба чужих!`, `Ворог може відпочити: ${name(byId, own.id)} впорається без нього.`]) + out };
+        return { key, text: pick(["Усі мимо. Оце снайпери!", "Стільки галасу, а всі цілі.", "Дошка зітхнула з полегшенням."]) + out };
       }
-      const out = l.eliminated.length ? ` Вибуває ${list(byId, l.eliminated)}.` : "";
-      return { key: `result-${g.shot}`, text: `${l.knocked >= 3 ? "Неймовірно! Стільки одним ударом!" : l.knocked === 2 ? pick(["Дуплет!", "Двох одним ударом!"]) : pick(["Влучно!", "Є!", "Чисто!", "Красиво!", "Збито!"])}${out}` };
+      const who = name(byId, best.id);
+      const text = best.cannon
+        ? pick([`${who} дістає з ями! Оце помста.`, `Гармата озвалась! ${who} не прощає.`])
+        : best.captains
+          ? pick([`${who} збиває командира!`, `Командира скинуто! Це все ${who}.`, `Військо без голови, а ${who} з балами!`, `Корона котиться в яму! ${who}, трон вільний.`, `${who} починає з начальства. Правильно!`])
+          : best.knocked >= 3
+            ? pick([`${who} розчищає пів дошки!`, `Троє одним махом! ${who}, залиш іншим.`])
+            : best.knocked === 2
+              ? pick([`Дуплет! ${who}, красиво.`, `Двох за раз — ${who} економить удари.`])
+              : l.knocked >= 5
+                ? pick(["Оце м'ясорубка! Дошка майже порожня.", "Посипались, як горох!"])
+                : pick([`Влучно, ${who}!`, `${who} скидає зайвих.`, "Є! Мінус один сусід.", "Чисто!"]);
+      return { key, text: text + out };
     }
+    case "crumble":
+      return { key: `crumble-${r?.number}-${g.ring}`, text: g.crumbled.length ? pick([`Край обсипався! Не встигає втекти ${list(byId, g.crumbled)}.`, `Провалились шашки: ${list(byId, g.crumbled)}. Попереджали ж.`]) : pick(["Край упав, а всі вціліли. Навіть нудно.", "Дошка меншає. Скоро стоятимете одне в одного на голові."]) };
     case "roundEnd":
-      return r ? { key: `end-${r.number}`, text: g.roundWinner ? `${name(byId, g.roundWinner)} виграє раунд!` : "Нічия!" } : null;
+      return r ? { key: `end-${r.number}`, text: g.roundWinner ? pick([`Раунд за гравцем ${name(byId, g.roundWinner)}!`, `Дошка тепер належить одному гравцеві. Це ${name(byId, g.roundWinner)}!`]) : "Нічия! Перемогла яма." } : null;
     default:
       return null;
   }

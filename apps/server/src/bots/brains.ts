@@ -32,6 +32,7 @@ import {
 import { commonWords } from "../games/words/dictionary.ts";
 import { NIGHT_FINAL_CATEGORIES } from "../games/night/content.ts";
 import { NIGHT_DOUBLE_WORDS } from "../games/night/scenes.ts";
+import { chapaevBotShot } from "../games/chapaev/bot.ts";
 import { golfBotShot } from "../games/golf/bot.ts";
 import { maskTitle } from "../games/emoji/EmojiGame.ts";
 import { PP_QUESTIONS } from "../games/powerpointer/content.ts";
@@ -804,19 +805,24 @@ export const BRAINS: Record<string, Brain> = {
 
   chapaev(v) {
     const { pub } = v;
-    const volley = pub.phase === "volley" && !pub.volley?.includes(v.me);
-    if (!volley && (pub.phase !== "aim" || pub.turn !== v.me)) return null;
-    if (!ready(v, 0.1, 0.35)) return null;
-    const discs = (pub.discs as { id: number; owner: string; x: number; y: number; alive: boolean }[]).filter((d) => d.alive);
-    let best: { d: (typeof discs)[0]; f: (typeof discs)[0]; dist: number } | null = null;
-    for (const d of discs.filter((d) => d.owner === v.me))
-      for (const f of discs.filter((d) => d.owner !== v.me)) {
-        const dist = Math.hypot(f.x - d.x, f.y - d.y);
-        if (!best || dist < best.dist) best = { d, f, dist };
-      }
-    if (!best) return null;
-    const angle = Math.atan2(best.f.y - best.d.y, best.f.x - best.d.x) + (v.rnd() - 0.5) * 0.12;
-    return { t: "shoot", disc: best.d.id, dx: Math.cos(angle), dy: Math.sin(angle), power: 0.55 + v.rnd() * 0.45 };
+    if (pub.phase !== "aim" || pub.ready.includes(v.me) || (pub.turn && pub.turn !== v.me)) return null;
+    const key = `${pub.round.number}|${pub.shot}|${pub.timer.endsAt - pub.timer.duration}`;
+    if (v.mem.chapaevKey !== key) {
+      v.mem.chapaevKey = key;
+      v.mem.chapaevAim = null;
+    }
+    // Спершу прицілюється (стрілку видно на ТВ), а згодом б'є
+    if (!v.mem.chapaevAim) {
+      if (!ready(v, 0.08, 0.3)) return null;
+      const aim = chapaevBotShot(pub, v.me, v.rnd);
+      if (!aim) return null;
+      v.mem.chapaevAim = aim;
+      v.mem.chapaevAt = v.now + 900 + v.rnd() * 2500;
+      return { t: "aim", ...aim };
+    }
+    if (v.now < v.mem.chapaevAt) return null;
+    v.mem.chapaevAt = v.now + 1500;
+    return { t: "shoot", ...v.mem.chapaevAim };
   },
 };
 

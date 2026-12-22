@@ -31,12 +31,14 @@ interface Props {
   compact?: boolean;
   /** Емодзі в центрі (аватарка) */
   label?: string;
+  /** Напис на кнопці */
+  action?: string;
 }
 
 const R = 88;
 const ROT = (4 * Math.PI) / 180;
 
-export function AimPad({ color, initial, resetKey, enabled, onAim, onShoot, maxPower = 1, flip = false, minPower = 0.06, label, compact = false }: Props) {
+export function AimPad({ color, initial, resetKey, enabled, onAim, onShoot, maxPower = 1, flip = false, minPower = 0.06, label, compact = false, action = "💥 Удар!" }: Props) {
   const [aim, setAim] = useState<PadAim>(initial);
   const [finger, setFinger] = useState<{ x: number; y: number } | null>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -172,7 +174,7 @@ export function AimPad({ color, initial, resetKey, enabled, onAim, onShoot, maxP
         }}
         data-testid="shoot"
       >
-        💥 Удар! · {Math.round(aim.power * 100)}%
+        {action} · {Math.round(aim.power * 100)}%
       </button>
     </div>
   );

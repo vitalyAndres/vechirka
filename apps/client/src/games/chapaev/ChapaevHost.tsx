@@ -1,54 +1,41 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { CHAPAEV_COMEBACK_GAP, CHAPAEV_TWISTS, type ChapaevPublic, type ChapaevSeat, type ChapaevTwist } from "@vechirka/shared";
+import { motion } from "framer-motion";
+import { CHAPAEV_ARENAS, CHAPAEV_COLORS, CHAPAEV_FX, CHAPAEV_KINDS, CHAPAEV_PICKUPS, CHAPAEV_POINTS, getChapaevArena, type ChapaevPickupKind, type ChapaevPublic, type ChapaevSeat, type ChapaevShotRow } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
+import { phaseIn } from "../../lib/phase";
 import { chapaevLine } from "../narration";
 import type { PlayerView } from "../../lib/types";
 import { Avatar } from "../../components/Avatar";
 import { Timer } from "../../components/Timer";
 import { sfx } from "../../lib/sfx";
-import { burst, celebrate } from "../../lib/confetti";
+import { celebrate } from "../../lib/confetti";
 import { FinalHost } from "../Final";
 import { Chip } from "../common";
 import type { HostGameProps } from "../types";
-import { BoardCanvas, seatColor } from "./Board";
+import { BoardCanvas, DiscIcon, Sketch, seatColor } from "./Board";
+import { paintAim, paintBall, paintCannon, paintDisc, paintPickup, star, type G } from "./paint";
 
 /** Місце під дошкою, px */
-const BELOW = 28;
+const BELOW = 34;
+type Names = Map<string, PlayerView>;
 
 export function ChapaevHost({ room, state, players }: HostGameProps) {
   const g = useGamePublic<ChapaevPublic>(state);
-  useNarration(g ? chapaevLine(g, new Map(players.map((p) => [p.id, p]))) : null);
-  const byId = new Map(players.map((p) => [p.id, p]));
+  const byId: Names = new Map(players.map((p) => [p.id, p]));
+  useNarration(g ? chapaevLine(g, byId) : null);
   useHostSounds(g);
   if (!g) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
+  if (g.phase === "intro") return <Intro turns={g.mode === "turns"} />;
 
-  const avatars = Object.fromEntries(players.map((p) => [p.id, p.avatar]));
-  const dim = g.phase === "intro" || g.phase === "roundIntro" || g.phase === "roundEnd" || g.phase === "twist";
-  const overlayKey = g.phase === "result" ? `result-${g.shot}` : g.phase === "twist" ? `twist-${g.shot}-${g.twist?.kind}` : `${g.phase}-${g.round?.number}`;
-
+  const names = Object.fromEntries(players.map((p) => [p.id, p.name]));
   return (
-    <div className="flex min-h-0 flex-1 gap-6">
+    <div className="flex min-h-0 flex-1 gap-5">
       <FitSquare>
-        <BoardCanvas room={room} discs={g.discs} seats={g.seats} avatars={avatars} turn={g.phase === "aim" ? g.turn : null} volley={g.phase === "volley"} aim={g.phase === "aim" ? g.aim : null} dim={dim} twist={g.twist} />
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={overlayKey}
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 1.05 }}
-            transition={{ duration: 0.25 }}
-            className="pointer-events-none absolute inset-0 flex items-center justify-center p-10"
-          >
-            {g.phase === "intro" && <Intro g={g} count={players.length} />}
-            {g.phase === "roundIntro" && <RoundIntro g={g} byId={byId} />}
-            {g.phase === "twist" && g.twist && <TwistCard twist={g.twist} byId={byId} />}
-            {g.phase === "result" && <ShotToast g={g} byId={byId} />}
-            {g.phase === "roundEnd" && <RoundEnd g={g} byId={byId} />}
-          </motion.div>
-        </AnimatePresence>
+        <BoardCanvas room={room} g={g} names={names} dim={g.phase === "roundEnd"} />
+        {g.phase === "roundIntro" && <ArenaCard g={g} />}
+        {g.phase === "roundEnd" && <RoundEnd g={g} byId={byId} />}
       </FitSquare>
       <SidePanel g={g} byId={byId} />
     </div>
@@ -63,11 +50,12 @@ function FitSquare({ children }: { children: ReactNode }) {
     const el = outer.current!;
     const measure = () => {
       const r = el.getBoundingClientRect();
-      setSize(Math.max(300, Math.min(r.width, window.innerHeight - r.top - BELOW)));
+      const room = el.parentElement!.getBoundingClientRect().width - 340;
+      setSize(Math.max(300, Math.min(room, window.innerHeight - r.top - BELOW)));
     };
     measure();
     const ro = new ResizeObserver(measure);
-    ro.observe(el);
+    ro.observe(el.parentElement!);
     window.addEventListener("resize", measure);
     return () => {
       ro.disconnect();
@@ -75,31 +63,25 @@ function FitSquare({ children }: { children: ReactNode }) {
     };
   }, []);
   return (
-    <div ref={outer} className="flex min-w-0 flex-[1.6] items-start justify-center">
-      <div className="relative" style={{ width: size, height: size }}>
-        {children}
-      </div>
+    <div ref={outer} className="[container-type:inline-size] relative shrink-0 self-start" style={{ width: size, height: size }}>
+      {children}
     </div>
   );
 }
 
 function useHostSounds(g: ChapaevPublic | null) {
   const prev = useRef("");
+  const ready = useRef(0);
   useEffect(() => {
     if (!g) return;
-    const key = `${g.phase}-${g.round?.number}-${g.shot}`;
+    if (g.ready.length > ready.current) sfx.pop();
+    ready.current = g.ready.length;
+    const key = `${g.phase}-${g.round?.number}-${g.shot}-${g.ring}`;
     if (key === prev.current) return;
     prev.current = key;
     if (g.phase === "roundIntro") sfx.gong();
-    if (g.phase === "volley") sfx.drumroll();
-    if (g.phase === "twist") {
-      if (g.twist && CHAPAEV_TWISTS[g.twist.kind].sneaky) sfx.sneaky();
-      else sfx.drumroll();
-    }
-    if (g.phase === "result" && g.last?.knocked) {
-      sfx.ding();
-      if (g.last.knocked >= 2) burst({ x: 0.35, y: 0.45, power: 1.2 });
-    }
+    if (g.phase === "aim" && g.cracked) sfx.creak();
+    if (g.phase === "result" && g.last && g.last.knocked >= 3) sfx.applause();
     if (g.phase === "roundEnd") {
       sfx.fanfare();
       if (g.roundWinner) setTimeout(() => celebrate(1500), 300);
@@ -107,254 +89,394 @@ function useHostSounds(g: ChapaevPublic | null) {
   }, [g]);
 }
 
-function SidePanel({ g, byId }: { g: ChapaevPublic; byId: Map<string, PlayerView> }) {
-  const r = g.round;
-  const turn = byId.get(g.turn ?? "");
-  const turnSeat = g.seats.find((s) => s.id === g.turn);
-  const seats = [...g.seats].sort((a, b) => (a.place ?? 0) - (b.place ?? 0));
+// ---------- Бічна панель ----------
+
+function SidePanel({ g, byId }: { g: ChapaevPublic; byId: Names }) {
+  const r = g.round!;
   return (
-    <div className="flex min-w-[300px] flex-1 flex-col gap-4">
-      <div className="flex flex-wrap gap-2">
-        {r && (
-          <Chip>
-            Раунд {r.number}/{r.total}
-          </Chip>
-        )}
-        {r && <Chip className="bg-cream text-ink">{r.mode === "duo" ? "⚔️ Дуель" : "🌀 Усі проти всіх"}</Chip>}
-        {r && (
-          <Chip className={r.shotsLeft <= 5 ? "bg-buoy text-white" : "bg-night-2 text-cream"}>
-            Ударів лишилось: {r.shotsLeft}
-          </Chip>
-        )}
+    <div className="flex min-w-0 flex-1 flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Chip>
+          Раунд {r.number}/{r.total}
+        </Chip>
+        <Chip className="bg-sun text-[#1d120a]">{getChapaevArena(r.arena).title}</Chip>
+        {g.seats.length <= 4 && <p className="w-full text-lg leading-snug font-bold text-cream/75">{getChapaevArena(r.arena).text}</p>}
       </div>
-
-      <AnimatePresence mode="wait">
-        {g.phase === "aim" && turn && (
-          <motion.div
-            key={`${g.turn}-${g.shot}`}
-            initial={{ x: 40, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="card flex items-center gap-4 p-4"
-            style={{ borderColor: seatColor(turnSeat) }}
-          >
-            <Avatar avatar={turn.avatar} size={72} offline={!turn.connected} bob />
-            <div className="min-w-0 flex-1">
-              <div className={`text-sm font-bold ${g.bonus ? "text-sun" : "text-cream/60"}`}>{g.bonus ? "💨 Друге дихання — ще удар!" : "Б'є"}</div>
-              <div className="font-display truncate text-3xl font-black" style={{ color: seatColor(turnSeat) }}>
-                {turn.name}
-              </div>
-            </div>
-            <Timer timer={g.timer} serverNow={g.serverNow} size={72} />
-          </motion.div>
-        )}
-        {g.phase === "volley" && (
-          <motion.div key="volley" initial={{ x: 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ opacity: 0 }} className="sticker flex items-center gap-4 bg-buoy p-4 text-white" data-testid="volley">
-            <span className="text-5xl">🎺</span>
-            <div className="min-w-0 flex-1">
-              <div className="font-display text-3xl font-black">Залп!</div>
-              <div className="text-base leading-tight font-bold">Усі цілять потай і б'ють одночасно</div>
-            </div>
-            <Timer timer={g.timer} serverNow={g.serverNow} size={72} />
-          </motion.div>
-        )}
-      </AnimatePresence>
-      <AnimatePresence>
-        {g.twist && (g.phase === "aim" || g.phase === "rolling") && (
-          <motion.div
-            key={`tw-${g.shot}-${g.twist.kind}`}
-            initial={{ scale: 0.8, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className={`sticker-sm flex items-center gap-3 px-4 py-2 ${CHAPAEV_TWISTS[g.twist.kind].sneaky ? "bg-buoy text-white" : "bg-grape text-cream"}`}
-          >
-            <span className="text-3xl">{CHAPAEV_TWISTS[g.twist.kind].emoji}</span>
-            <span className="font-display text-xl font-black">{CHAPAEV_TWISTS[g.twist.kind].title}</span>
-          </motion.div>
-        )}
-        {g.phase === "rolling" && (
-          <motion.div key="rolling" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="card p-4 text-center font-display text-2xl font-black">
-            💨 Летить!
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <div className="flex flex-col gap-2">
-        {seats.map((s) => (
-          <SeatRow key={s.id} seat={s} p={byId.get(s.id)} wins={g.wins[s.id] ?? 0} active={g.turn === s.id && g.phase === "aim"} loaded={!!g.volley?.includes(s.id)} duo={r?.mode === "duo"} />
+      <Status g={g} byId={byId} />
+      <div className={`flex flex-col ${g.seats.length > 6 ? "gap-1.5" : "gap-2"}`}>
+        {g.seats.map((s) => (
+          <SeatRow key={s.id} g={g} seat={s} p={byId.get(s.id)} rows={g.seats.length} />
         ))}
       </div>
     </div>
   );
 }
 
-function SeatRow({ seat, p, wins, active, loaded, duo }: { loaded: boolean; seat: ChapaevSeat; p?: PlayerView; wins: number; active: boolean; duo: boolean }) {
-  if (!p) return null;
-  const color = seatColor(seat);
-  const out = seat.discs === 0;
-  return (
-    <motion.div
-      layout
-      className={`sticker-sm flex items-center gap-3 py-2 pr-3 pl-2 ${active ? "bg-night-3" : "bg-night-2"} ${out ? "opacity-45" : ""}`}
-      style={{ borderColor: active ? color : undefined }}
-    >
-      <Avatar avatar={p.avatar} size={40} offline={!p.connected} />
-      <div className="min-w-0 flex-1">
-        <div className="truncate font-black" style={{ color }}>
-          {p.name}
+/** Що відбувається просто зараз */
+function Status({ g, byId }: { g: ChapaevPublic; byId: Names }) {
+  const turn = byId.get(g.turn ?? "");
+  const box = "card relative flex min-h-[120px] flex-col justify-center gap-0.5 px-4 py-3";
+  if (g.phase === "aim") {
+    const seat = g.seats.find((s) => s.id === g.turn);
+    return (
+      <div className={box}>
+        <div className="flex items-center gap-4">
+          <div className="min-w-0 flex-1">
+            <div className="font-display truncate text-3xl leading-tight font-black" style={turn ? { color: seatColor(seat) } : undefined}>
+              {turn ? turn.name : "Усі цілять!"}
+            </div>
+            <div className="text-lg leading-tight font-bold text-cream/75">
+              {turn ? (g.bonus ? "Друге дихання: ще один удар" : "б'є просто зараз") : "Стрілки видно всім. Хтось уже цілить у тебе"}
+            </div>
+          </div>
+          <Timer timer={g.timer} serverNow={g.serverNow} size={76} sound />
         </div>
-        <div className="flex gap-1">
-          {out ? (
-            <span className="text-xs font-bold text-cream/60">{duo ? "без шашок" : seat.place ? `вибув · ${seat.place} місце` : "вибув"}</span>
-          ) : (
-            Array.from({ length: seat.discs }, (_, i) => <span key={i} className="h-3.5 w-3.5 rounded-full border-2 border-ink" style={{ background: color }} />)
-          )}
-        </div>
+        {g.cracked && <div className="mt-1 rounded-lg bg-buoy px-3 py-1 text-lg font-black text-white">Край тріснув — упаде після цього удару!</div>}
+        {g.wind && !g.cracked && <Wind g={g} />}
       </div>
-      {loaded && <span className="text-xl">🎯</span>}
-      {wins > 0 && <span className="font-display text-lg font-black text-sun">{duo ? "🏆".repeat(wins) : `🏆${wins}`}</span>}
+    );
+  }
+  if (g.phase === "crumble")
+    return (
+      <motion.div {...phaseIn} className={`${box} !bg-buoy text-white`}>
+        <div className="font-display text-3xl leading-tight font-black">Край обсипався!</div>
+        <div className="text-lg leading-tight font-bold">{g.crumbled.length ? `У ямі шашки: ${g.crumbled.map((id) => byId.get(id)?.name).join(", ")}` : "Цього разу всі встигли відсунутись"}</div>
+      </motion.div>
+    );
+  if (g.phase === "result" && g.last) return <ShotSummary g={g} byId={byId} className={box} />;
+  return (
+    <div className={box}>
+      <div className="font-display text-3xl font-black">{g.phase === "rolling" ? "Вогонь!" : g.phase === "roundIntro" ? (turn ? `Починає ${turn.name}` : "До зброї!") : "Раунд зіграно"}</div>
+      {g.phase === "rolling" && <div className="text-lg font-bold text-cream/75">Тримайте свої шашки поглядом</div>}
+    </div>
+  );
+}
+
+function Wind({ g }: { g: ChapaevPublic }) {
+  const a = (Math.atan2(g.wind!.y, g.wind!.x) * 180) / Math.PI;
+  return (
+    <div className="mt-1 flex items-center gap-2 text-lg font-black">
+      <svg viewBox="0 0 40 40" className="h-8 w-8 shrink-0" style={{ transform: `rotate(${a}deg)` }}>
+        <path d="M4 20h24M20 9l13 11-13 11" fill="none" stroke="var(--color-mint)" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      Вітер дме сюди
+    </div>
+  );
+}
+
+const plural = (n: number, one: string, few: string, many: string) => (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many);
+const discsWord = (n: number) => `${n} ${plural(n, "шашка", "шашки", "шашок")}`;
+
+function rowText(r: ChapaevShotRow) {
+  const parts = [];
+  if (r.captains) parts.push(r.captains > 1 ? `командирів: ${r.captains}` : "командир");
+  if (r.knocked > r.captains) parts.push(discsWord(r.knocked - r.captains));
+  if (!r.knocked) parts.push(r.lost ? "своя ж шашка в ямі" : "мимо");
+  return parts.join(" і ") + (r.cannon && r.knocked ? " з гармати" : "");
+}
+
+function ShotSummary({ g, byId, className }: { g: ChapaevPublic; byId: Names; className: string }) {
+  const l = g.last!;
+  const good = l.rows.filter((r) => r.knocked);
+  const rows = (good.length ? good : l.rows.filter((r) => r.lost)).slice(0, g.seats.length > 6 ? 2 : 3);
+  return (
+    <motion.div {...phaseIn} className={className} data-testid="shot-result">
+      <div className="font-display text-2xl leading-tight font-black">
+        {l.eliminated.length ? `Вибуває: ${l.eliminated.map((id) => byId.get(id)?.name).join(", ")}` : l.knocked ? `Збито: ${l.knocked}` : rows.length ? "Лише власні втрати" : "Усі повз. Оце стрільці!"}
+      </div>
+      {rows.map((r) => (
+        <div key={r.id} className="flex items-baseline gap-2 text-lg leading-tight font-bold">
+          <span className="truncate font-black" style={{ color: seatColor(g.seats.find((s) => s.id === r.id)) }}>
+            {byId.get(r.id)?.name}
+          </span>
+          <span className="min-w-0 flex-1 truncate text-cream/75">{rowText(r)}</span>
+          {r.points > 0 && <span className="font-display font-black text-sun">+{r.points}</span>}
+        </div>
+      ))}
+      {l.taken.length > 0 && rows.length < 3 && (
+        <div className="truncate text-base font-bold text-cream/75">{l.taken.map((t) => `${byId.get(t.id)?.name}: ${CHAPAEV_PICKUPS[t.kind].title.toLowerCase()}`).join(" · ")}</div>
+      )}
     </motion.div>
   );
 }
 
-function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`card max-w-2xl p-8 text-center ${className}`}>{children}</div>;
-}
-
-function Intro({ g, count }: { g: ChapaevPublic; count: number }) {
-  const duo = count <= 2;
+function SeatRow({ g, seat, p, rows }: { g: ChapaevPublic; seat: ChapaevSeat; p?: PlayerView; rows: number }) {
+  if (!p) return null;
+  const color = seatColor(seat);
+  const roomy = rows <= 4;
+  const discs = g.discs.filter((d) => d.owner === seat.id);
+  const ready = g.phase === "aim" && g.ready.includes(seat.id);
+  const wins = g.wins[seat.id] ?? 0;
+  const mine = g.turn === seat.id;
+  // Поки шашки котяться, не видаємо, котра впала
+  const kept = g.phase === "rolling" ? null : discs;
   return (
-    <Card>
-      <div className="mb-2 text-7xl">⚫</div>
-      <h1 className="font-display text-outline mb-5 text-5xl font-black text-sun">Чапаєв</h1>
-      <ul className="flex flex-col gap-3 text-left text-xl font-bold">
-        <li>📱 Телефон — це пульт: обери шашку за номером (номери — над шашками на екрані), тягни від центру назад, як рогатку, і тисни «Удар!». Вгору на телефоні — вгору на екрані.</li>
-        <li>💥 Збий чужі шашки з дошки. Б'ємо по черзі: один удар — і хід переходить далі.</li>
-        <li>🎲 Перший раунд починає жереб, далі — той, кому в минулому раунді пощастило найменше.</li>
-        <li>💨 Друге дихання: хто відстає від лідера на {CHAPAEV_COMEBACK_GAP}+ шашки, б'є ще раз поспіль.</li>
-        {duo ? (
-          <li>⚔️ Дуель, по 8 шашок: перемагає, хто першим виграє два раунди.</li>
-        ) : (
-          <li>🌀 Усі проти всіх, по {g.discs.length ? Math.round(g.discs.length / count) : count <= 4 ? 5 : count <= 6 ? 4 : 3} шашки. Останній на дошці виграє раунд.</li>
-        )}
-        <li>🎺 Час від часу лунає «Залп»: усі цілять потай і б'ють одночасно. А на чужий удар можна поставити.</li>
-        <li>😈 Іноді перед ударом трапляються фішечки й підлянки: лід, протяг, бомба…</li>
-        <li>⏱ Ударів у раунді обмаль — якщо скінчаться, перемагає той, у кого більше шашок.</li>
-      </ul>
-    </Card>
-  );
-}
-
-function RoundIntro({ g, byId }: { g: ChapaevPublic; byId: Map<string, PlayerView> }) {
-  const r = g.round!;
-  const first = byId.get(g.turn ?? "");
-  return (
-    <div className="flex flex-col items-center gap-3">
-      <motion.div initial={{ scale: 3 }} animate={{ scale: 1 }} className="font-display text-outline text-8xl font-black text-sun">
-        Раунд {r.number}
-      </motion.div>
-      <Chip className="bg-cream text-ink">{r.mode === "duo" ? "⚔️ Дуель" : "🌀 Усі проти всіх"} · {r.shotsLeft} ударів</Chip>
-      {first && (
-        <div className="font-display text-outline text-3xl font-black text-cream">
-          {r.number === 1 ? "🎲 Жереб: " : "🔄 Реванш: "}починає {first.name}
+    <div className={`sticker-sm relative flex items-center gap-3 overflow-hidden bg-night-2 pr-3 pl-5 ${roomy ? "h-[76px]" : rows > 6 ? "h-[43px]" : "h-[58px]"}`}>
+      <i className="absolute inset-y-0 left-0 transition-all" style={{ background: color, width: mine ? "100%" : 9, opacity: mine ? 0.28 : 1 }} />
+      <Avatar avatar={p.avatar} size={roomy ? 48 : rows > 6 ? 30 : 36} offline={!p.connected} />
+      <div className="relative min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span className={`truncate leading-tight font-black ${roomy ? "text-xl" : "text-lg"}`}>{p.name}</span>
+          {wins > 0 && (
+            <span className="flex shrink-0 gap-0.5" title={`Виграно раундів: ${wins}`}>
+              {Array.from({ length: wins }, (_, i) => (
+                <svg key={i} viewBox="0 0 24 20" className="h-4 w-5">
+                  <path d="M3 17L1.5 4l6 5L12 1l4.5 8 6-5L21 17z" fill="#ffcf3f" stroke="var(--color-ink)" strokeWidth="2" strokeLinejoin="round" />
+                </svg>
+              ))}
+            </span>
+          )}
         </div>
+        {!seat.discs ? (
+          <div className="text-base leading-tight font-bold text-cream/70">{g.phase === "roundEnd" ? "вибито" : g.mode === "all" ? "стріляє з гармати" : "вболіває"}</div>
+        ) : roomy && kept ? (
+          <div className="-ml-1 flex">
+            {kept.map((d) => (
+              <span key={d.id} className={d.alive ? "" : "opacity-20 grayscale"}>
+                <DiscIcon size={30} color={color} kind={d.kind} armor={d.armor} bomb={d.bomb} />
+              </span>
+            ))}
+          </div>
+        ) : (
+          <div className={`flex gap-1 ${roomy ? "h-[30px] items-center" : ""}`}>
+            {discs.map((d, i) => (
+              <span key={d.id} className="h-3 w-3 rounded-full border-2 border-ink" style={{ background: i < seat.discs ? color : "transparent", opacity: i < seat.discs ? 1 : 0.35 }} />
+            ))}
+          </div>
+        )}
+      </div>
+      {ready ? (
+        <motion.svg initial={{ scale: 0 }} animate={{ scale: 1 }} viewBox="0 0 30 30" className="relative h-8 w-8 shrink-0">
+          <circle cx="15" cy="15" r="13" fill="var(--color-mint)" stroke="var(--color-ink)" strokeWidth="2.5" />
+          <path d="M8.5 15.5l4.5 4.5 8.5-9.5" fill="none" stroke="#120a1f" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+        </motion.svg>
+      ) : (
+        <span className="font-display relative text-xl font-black tabular-nums">{p.score}</span>
       )}
     </div>
   );
 }
 
-function ShotToast({ g, byId }: { g: ChapaevPublic; byId: Map<string, PlayerView> }) {
-  const l = g.last;
-  if (!l) return null;
-  if (l.volley)
-    return (
-      <motion.div initial={{ y: 40 }} animate={{ y: 0 }} className="flex flex-col items-center gap-2 self-end" data-testid="volley-result">
-        <div className="sticker bg-sun px-6 py-2 text-3xl font-black text-ink">🎺 Залп: збито шашок — {l.knocked}</div>
-        <div className="flex flex-wrap justify-center gap-2">
-          {l.volley.map((r) => (
-            <span key={r.id} className={`sticker-sm px-3 py-1 text-xl font-black ${r.knocked ? "bg-mint text-ink" : "bg-night-3"}`}>
-              {byId.get(r.id)?.name}: {r.knocked ? `${r.knocked} · +${r.points}` : r.lost ? "сам собі ворог" : "мимо"}
-            </span>
-          ))}
-        </div>
-        {l.eliminated.length > 0 && <div className="sticker-sm bg-night-3 px-4 py-2 text-xl font-black">☠️ Вибуває: {l.eliminated.map((id) => byId.get(id)?.name).join(", ")}</div>}
-      </motion.div>
-    );
-  const who = byId.get(l.by)?.name ?? "";
-  const out = l.eliminated.map((id) => byId.get(id)?.name).filter(Boolean);
-  let text: string;
-  let cls = "bg-cream text-ink";
-  if (l.knocked >= 3) {
-    text = `🔥 ${who}: ${l.knocked} шашки одним ударом! +${l.points}`;
-    cls = "bg-sun text-ink";
-  } else if (l.knocked === 2) {
-    text = `💥 ${who}: дуплет! +${l.points}`;
-    cls = "bg-sun text-ink";
-  } else if (l.knocked === 1) {
-    text = `🎯 ${who} збиває шашку! +${l.points}`;
-    cls = "bg-mint text-ink";
-  } else if (l.lost) text = `🙃 ${who}: шашка за бортом`;
-  else text = `💨 ${who}: мимо`;
+// ---------- Картки на дошці ----------
+
+function ArenaCard({ g }: { g: ChapaevPublic }) {
+  const a = getChapaevArena(g.round!.arena);
   return (
-    <motion.div initial={{ y: 40 }} animate={{ y: 0 }} className="flex flex-col items-center gap-3 self-end">
-      <div className={`sticker px-6 py-3 text-3xl font-black ${cls}`}>{text}</div>
-      {l.twist === "golden" && l.knocked > 0 && <div className="sticker-sm bg-grape px-4 py-2 text-xl font-black text-cream">💰 Золотий удар: бали ×3</div>}
-      {out.length > 0 && <div className="sticker-sm bg-night-3 px-4 py-2 text-xl font-black">☠️ Вибуває: {out.join(", ")}</div>}
+    <motion.div {...phaseIn} className="pointer-events-none absolute inset-0 grid place-items-center">
+      <div className="sticker w-[40cqw] bg-sun px-[1.6cqw] py-[1.8cqw] text-center text-[#1d120a]" data-testid="arena-card">
+        <div className="font-display text-[4.2cqw] leading-tight font-black text-balance">{a.title}</div>
+        <div className="mt-1 text-[2.6cqw] leading-snug font-bold text-balance">{a.text}</div>
+      </div>
     </motion.div>
   );
 }
 
-function RoundEnd({ g, byId }: { g: ChapaevPublic; byId: Map<string, PlayerView> }) {
-  const w = byId.get(g.roundWinner ?? "");
-  const r = g.round!;
-  const decided = Object.values(g.wins).some((x) => x >= 2) && r.mode === "duo";
-  const last = decided || r.number >= r.total;
+function RoundEnd({ g, byId }: { g: ChapaevPublic; byId: Names }) {
+  const w = g.roundWinner;
+  const seats = [...g.seats].sort((a, b) => (a.place ?? 9) - (b.place ?? 9));
   return (
-    <Card className="flex flex-col items-center gap-3">
-      <div className="text-6xl">{w ? "🏆" : "🤝"}</div>
-      {w && <Avatar avatar={w.avatar} size={110} bob />}
-      <h2 className="font-display text-outline text-5xl font-black text-sun">{w ? `${w.name} виграє раунд!` : "Нічия"}</h2>
-      {g.roundByShots && <p className="text-xl font-bold text-cream/80">Удари скінчились — {w ? "у переможця найбільше шашок" : "шашок і збитих порівну"}</p>}
-      <p className="text-xl font-bold text-cream/70">{last ? "Це був останній раунд — рахуємо бали…" : "Розставляємо шашки заново…"}</p>
-    </Card>
+    <motion.div {...phaseIn} className="absolute inset-0 grid place-items-center p-8">
+      <div className="card flex max-h-full w-full max-w-[520px] flex-col gap-3 p-6 text-center" data-testid="round-end">
+        {w ? (
+          <>
+            <div className="text-xl font-bold text-cream/75">Дошка лишається за гравцем</div>
+            <div className="flex items-center justify-center gap-4">
+              <DiscIcon size={84} color={seatColor(g.seats.find((s) => s.id === w))} kind="captain" />
+              <span className="font-display truncate text-5xl leading-tight font-black text-sun">{byId.get(w)?.name}</span>
+            </div>
+          </>
+        ) : (
+          <div className="font-display text-5xl font-black text-sun">Нічия</div>
+        )}
+        <div className="flex flex-col gap-1.5 border-t-2 border-dashed border-cream/25 pt-3">
+          {seats.map((s) => (
+            <div key={s.id} className="flex items-center gap-3 text-left text-xl leading-tight font-bold">
+              <span className="font-display w-7 text-right font-black text-cream/60">{s.place}</span>
+              <span className="h-5 w-5 shrink-0 rounded-full border-2 border-ink" style={{ background: seatColor(s) }} />
+              <span className="min-w-0 flex-1 truncate">{byId.get(s.id)?.name}</span>
+              <span className="text-lg text-cream/70">{s.discs ? `вціліло: ${s.discs}` : s.id === w ? "влучань більше" : "вибито"}</span>
+              <span className="font-display w-16 text-right font-black text-sun">{s.id === w ? `+${CHAPAEV_POINTS.roundWin}` : s.place === 2 && !g.round!.duo ? `+${CHAPAEV_POINTS.second}` : ""}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </motion.div>
   );
 }
 
-function TwistCard({ twist, byId }: { twist: ChapaevTwist; byId: Map<string, PlayerView> }) {
-  const t = CHAPAEV_TWISTS[twist.kind];
-  const p = byId.get(twist.player);
-  const victim = byId.get(twist.victim ?? "");
-  useEffect(() => {
-    burst({ x: 0.35, y: 0.4, power: 1 });
-  }, []);
+// ---------- Пояснення ----------
+
+const [RED, BLUE, SUN, GREEN] = CHAPAEV_COLORS;
+
+/** Шматок дошки під сценкою */
+function ground(g: G, cols: number, rows: number) {
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++) {
+      g.fillStyle = (r + c) % 2 ? "#9c5d35" : "#efd3a0";
+      g.fillRect(c * 90, r * 90, 90, 90);
+    }
+  g.strokeStyle = "#120a1f";
+  g.lineWidth = 6;
+  g.strokeRect(0, 0, cols * 90, rows * 90);
+}
+
+function sceneAim(g: G, now: number) {
+  g.save();
+  g.scale(0.62, 0.62);
+  g.translate(8, 8);
+  ground(g, 5, 4);
+  const pull = 0.5 - 0.5 * Math.cos(now / 700);
+  paintDisc(g, 370, 70, { color: BLUE, kind: "captain", label: "3" });
+  paintAim(g, 235, 180, 40, 0.775, -0.632, 20 + pull * 90, RED, false, now);
+  paintDisc(g, 235, 180, { color: RED, kind: "plain", label: "1" });
+  // Телефон із рогаткою
+  g.translate(82, 230);
+  g.rotate(-0.12);
+  g.fillStyle = "#f4efe4";
+  g.strokeStyle = "#120a1f";
+  g.lineWidth = 7;
+  g.beginPath();
+  g.roundRect(-66, -100, 132, 215, 20);
+  g.fill();
+  g.stroke();
+  g.fillStyle = "#1f1636";
+  g.beginPath();
+  g.arc(0, 0, 50, 0, 7);
+  g.fill();
+  g.strokeStyle = SUN;
+  g.lineWidth = 9;
+  g.lineCap = "round";
+  g.beginPath();
+  g.moveTo(0, 0);
+  g.lineTo(-30 * pull - 6, 26 * pull + 5);
+  g.stroke();
+  g.fillStyle = RED;
+  g.beginPath();
+  g.arc(0, 0, 13, 0, 7);
+  g.fill();
+  g.fillStyle = "#ff4d4f";
+  g.beginPath();
+  g.roundRect(-46, 66, 92, 30, 9);
+  g.fill();
+  g.restore();
+}
+
+function sceneVolley(g: G, now: number) {
+  g.save();
+  g.scale(0.62, 0.62);
+  g.translate(8, 8);
+  ground(g, 5, 4);
+  const t = (now % 2600) / 2600;
+  const go = t < 0.5 ? 0 : Math.min(1, (t - 0.5) / 0.16);
+  const men: [number, number, string][] = [
+    [70, 70, RED],
+    [380, 75, BLUE],
+    [75, 290, SUN],
+    [385, 285, GREEN],
+  ];
+  for (const [x, y, color] of men) {
+    const dx = 228 - x;
+    const dy = 180 - y;
+    const len = Math.hypot(dx, dy);
+    const px = x + dx * go * 0.62;
+    const py = y + dy * go * 0.62;
+    if (!go) paintAim(g, x, y, 40, dx / len, dy / len, 40, color, t > 0.3, now);
+    paintDisc(g, px, py, { color, kind: "plain", label: "2" });
+  }
+  if (go === 1 && t < 0.9) star(g, 228, 180, 62 * (1 - (t - 0.66) / 0.24), "#fff3c0", 9);
+  g.restore();
+}
+
+function sceneCrumble(g: G, now: number) {
+  g.save();
+  g.scale(0.62, 0.62);
+  g.translate(8, 8);
+  g.fillStyle = "#170c2b";
+  g.fillRect(0, 0, 450, 360);
+  const t = (now % 3000) / 3000;
+  for (let r = 0; r < 4; r++)
+    for (let c = 0; c < 5; c++) {
+      const edge = c === 0 || r === 3;
+      const u = edge ? Math.max(0, Math.min(1, (t - 0.25 - ((r * 3 + c) % 5) * 0.04) / 0.3)) : 0;
+      if (u >= 1) continue;
+      g.save();
+      g.globalAlpha = 1 - u;
+      g.translate(c * 90 + 45, r * 90 + 45 + u * 30);
+      g.rotate(u * 0.5);
+      g.scale(1 - u * 0.6, 1 - u * 0.6);
+      g.fillStyle = (r + c) % 2 ? "#9c5d35" : "#efd3a0";
+      g.fillRect(-45, -45, 90, 90);
+      g.strokeStyle = "#120a1f";
+      g.lineWidth = 4;
+      g.strokeRect(-45, -45, 90, 90);
+      g.restore();
+    }
+  const fall = Math.max(0, Math.min(1, (t - 0.3) / 0.25));
+  if (fall < 1) paintDisc(g, 48, 130 + fall * 26, { color: BLUE, kind: "plain", label: "4", scale: 1 - fall * 0.7, alpha: 1 - fall });
+  paintDisc(g, 340, 90, { color: GREEN, kind: "rider", label: "1" });
+  const shot = Math.max(0, Math.min(1, (t - 0.68) / 0.2));
+  if (shot && shot < 1) paintBall(g, 90 + shot * 220, 300 - shot * 185, CHAPAEV_FX.wall * 2, BLUE);
+  paintCannon(g, 70, 312, -0.7, BLUE, 1.25);
+  g.restore();
+}
+
+function Intro({ turns }: { turns: boolean }) {
+  const steps = [
+    { title: "Цілься", text: "Обери шашку за номером, відтягни на телефоні, як рогатку, і тисни «Удар!»", scene: sceneAim },
+    turns
+      ? { title: "По черзі", text: "Один удар — і хід далі. Хто сильно відстає, б'є двічі поспіль", scene: sceneVolley }
+      : { title: "Усі разом!", text: "Усі б'ють водночас. Стрілки видно на екрані: встигни передумати", scene: sceneVolley },
+    turns
+      ? { title: "Не лови ґав", text: "Дошка обсипається з країв. Лишатись на крайньому ряду — кепська думка", scene: sceneCrumble }
+      : { title: "Стережись!", text: "Дошка обсипається з країв, а вибулі стріляють по решті з гармати", scene: sceneCrumble },
+  ];
   return (
-    <Card className="flex flex-col items-center gap-3">
-      <motion.div
-        initial={{ y: -30, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        className={`font-display rounded-full px-6 py-1.5 text-2xl font-black tracking-widest uppercase ${t.sneaky ? "bg-buoy text-white" : "bg-grape text-cream"}`}
-      >
-        {t.sneaky ? "😈 Підлянка!" : "⚡ Фішечка!"}
-      </motion.div>
-      <motion.div
-        initial={{ scale: 0, rotate: 200 }}
-        animate={{ scale: 1, rotate: 0 }}
-        transition={{ type: "spring", stiffness: 160, damping: 12, delay: 0.2 }}
-        className="text-[7rem] leading-none"
-      >
-        {t.emoji}
-      </motion.div>
-      <motion.h2 initial={{ scale: 2, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.45 }} className="font-display text-outline text-6xl font-black text-sun">
-        {t.title}
-      </motion.h2>
-      <p className="text-2xl font-bold">{t.text}</p>
-      {twist.kind === "target" && victim && <p className="text-xl font-black text-cream/80">Мішень — шашка гравця {victim.name}</p>}
-      {p && (
-        <div className="mt-1 flex items-center gap-3">
-          <Avatar avatar={p.avatar} size={56} bob />
-          <span className="font-display text-2xl font-black">Б'є {p.name}</span>
-        </div>
-      )}
-    </Card>
+    <motion.div {...phaseIn} className="flex min-h-0 flex-1 flex-col justify-center gap-4">
+      <div className="mx-auto grid w-full max-w-6xl grid-cols-3 gap-5">
+        {steps.map((s, i) => (
+          <div key={s.title} className="card flex flex-col items-center p-5 text-center">
+            <Sketch w={290} h={234} paint={s.scene} animated />
+            <h3 className="font-display mt-2 text-3xl font-black text-sun">
+              {i + 1}. {s.title}
+            </h3>
+            <p className="mt-1 text-xl leading-snug font-bold text-balance">{s.text}</p>
+          </div>
+        ))}
+      </div>
+      <div className="card mx-auto grid w-full max-w-6xl grid-cols-5 items-center gap-3 px-4 py-3">
+        {(["captain", "rider"] as const).map((k) => (
+          <Legend key={k} icon={<DiscIcon size={50} color={RED} kind={k} />} title={CHAPAEV_KINDS[k].title} text={CHAPAEV_KINDS[k].text} />
+        ))}
+        {(["medkit", "bomb", "armor"] as ChapaevPickupKind[]).map((k) => (
+          <Legend key={k} icon={<PickupIcon kind={k} size={46} />} title={CHAPAEV_PICKUPS[k].title} text={CHAPAEV_PICKUPS[k].text} />
+        ))}
+      </div>
+      <p className="text-center text-lg font-bold text-cream/70">Дошок у запасі {CHAPAEV_ARENAS.length}, і щораунду інша</p>
+    </motion.div>
+  );
+}
+
+function Legend({ icon, title, text }: { icon: ReactNode; title: string; text: string }) {
+  return (
+    <div className="flex items-center gap-2 text-left">
+      {icon}
+      <div className="min-w-0 leading-tight">
+        <div className="text-lg leading-tight font-black">{title}</div>
+        <div className="text-sm leading-tight font-bold text-cream/70">{text}</div>
+      </div>
+    </div>
+  );
+}
+
+export function PickupIcon({ kind, size }: { kind: ChapaevPickupKind; size: number }) {
+  return (
+    <Sketch
+      w={size}
+      h={size}
+      paint={(g) => {
+        g.scale(size / 92, size / 92);
+        paintPickup(g, kind, 46, 47);
+      }}
+    />
   );
 }

@@ -2,8 +2,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  BOARD,
-  CHAPAEV_POINTS,
   GOLF,
   GOLF_COURSES,
   GOLF_TRICK_LIST,
@@ -17,7 +15,6 @@ import {
   TANKS,
   TANKS_BLAST,
   TANKS_MODE_LIST,
-  type ChapaevPublic,
   type GolfPublic,
   type HockeyPrivate,
   type HockeyPublic,
@@ -26,8 +23,6 @@ import {
   type TanksPrivate,
   type TanksPublic,
 } from "@vechirka/shared";
-import { ChapaevGame, CHAPAEV_TIMING } from "../src/games/chapaev/ChapaevGame.ts";
-import { simulateShot } from "../src/games/chapaev/physics.ts";
 import { GolfGame } from "../src/games/golf/GolfGame.ts";
 import { simulateStroke } from "../src/games/golf/physics.ts";
 import { HockeyGame } from "../src/games/hockey/HockeyGame.ts";
@@ -94,74 +89,6 @@ test("хокей: ставка черги на матч і бали за бон�
   assert.equal(f.pub.bonus?.kind, "ice");
   assert.ok(rink.fx.right.ice && !rink.fx.left.ice, "мороз діє на суперника");
   assert.deepEqual(f.priv[f.pub.match!.right].effects, ["ice"]);
-  game.dispose();
-});
-
-// ---------- Чапаєв ----------
-
-test("чапаєв: у залпі збита шашка зараховується тому, чия її штовхнула", () => {
-  const S = BOARD.size;
-  const discs = [
-    { x: S * 0.5, y: S * 0.3, alive: true },
-    { x: S * 0.5, y: S * 0.7, alive: true },
-    { x: S * 0.9, y: S * 0.3, alive: true },
-    { x: S * 0.9, y: S * 0.7, alive: true },
-  ];
-  const res = simulateShot(discs, 0, BOARD.maxSpeed, 0, { also: [{ disc: 1, vx: BOARD.maxSpeed, vy: 0 }] });
-  assert.ok(res.fell.includes(2) && res.fell.includes(3));
-  assert.equal(res.mover[2], 0);
-  assert.equal(res.mover[3], 1);
-});
-
-test("чапаєв: після двох кіл — «Залп», усі б'ють одночасно, далі звичайні ходи", () => {
-  const f = fakeContext<ChapaevPublic, never>(["Оля", "Петро", "Марта"]);
-  const game = new ChapaevGame(f.ctx);
-  game.start();
-  const phase = () => f.pub.phase as string;
-  for (let guard = 0; guard < 12; guard++) {
-    untilAny(f, "aim", "volley");
-    if (phase() === "volley") break;
-    // Ледь торкаємо шашку, щоб усі лишились на дошці
-    const d = f.pub.discs.find((x) => x.alive && x.owner === f.pub.turn)!;
-    const c = BOARD.size / 2;
-    game.onAction(f.pub.turn!, { t: "shoot", disc: d.id, dx: c - d.x, dy: c - d.y, power: 0.12 });
-    f.until("result");
-    f.advance(CHAPAEV_TIMING.result + 50);
-  }
-  assert.equal(phase(), "volley");
-  assert.equal(game.wager(), null, "у залпі ставок немає");
-  const ids = f.pub.seats.filter((s) => s.discs).map((s) => s.id);
-  for (const id of ids) {
-    const d = f.pub.discs.find((x) => x.alive && x.owner === id)!;
-    const c = BOARD.size / 2;
-    game.onAction(id, { t: "shoot", disc: d.id, dx: c - d.x, dy: c - d.y, power: 1 });
-    game.onAction(id, { t: "shoot", disc: d.id, dx: 1, dy: 0, power: 0.1 });
-  }
-  assert.equal(f.pub.aim, null, "прицілів інших не видно");
-  untilAny(f, "result", "roundEnd");
-  if (phase() === "result") {
-    assert.equal(f.pub.last!.volley!.length, ids.length);
-    for (const r of f.pub.last!.volley!) assert.equal(r.points, r.knocked * CHAPAEV_POINTS.knock);
-    untilAny(f, "aim", "twist", "roundEnd");
-  }
-  assert.notEqual(phase(), "volley");
-  game.dispose();
-});
-
-test("чапаєв: ставка на кожен удар — мимо, одна чи дві й більше", () => {
-  const f = fakeContext<ChapaevPublic, never>(["Оля", "Петро", "Марта"]);
-  const game = new ChapaevGame(f.ctx);
-  game.start();
-  f.until("aim");
-  const w = game.wager()!;
-  assert.ok(w.open && !w.bettors.includes(f.pub.turn!));
-  const d = f.pub.discs.find((x) => x.owner === f.pub.turn)!;
-  game.onAction(f.pub.turn!, { t: "shoot", disc: d.id, dx: 1, dy: 0, power: 0.12 });
-  const rolling = game.wager()!;
-  assert.equal(rolling.key, w.key);
-  assert.equal(rolling.open, false);
-  f.until("result");
-  assert.deepEqual(game.wager()!.result, [String(Math.min(2, f.pub.last!.knocked))]);
   game.dispose();
 });
 

@@ -1,182 +1,203 @@
-import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
 import type { Room } from "@colyseus/sdk";
-import { AVATARS, BOARD, CHAPAEV_TWISTS, CHAPAEV_TWIST_FX, GameMsg, type ChapaevDisc, type ChapaevPublic, type ChapaevSeat } from "@vechirka/shared";
+import {
+  BOARD,
+  CHAPAEV_KINDS,
+  CHAPAEV_PICKUPS,
+  GameMsg,
+  chapaevCannon,
+  type ChapaevDisc,
+  type ChapaevPublic,
+  type ChapaevSeat,
+} from "@vechirka/shared";
 import { useGamePublic, useCountdown } from "../../lib/useGame";
 import type { PlayerView } from "../../lib/types";
 import { buzz } from "../../lib/sfx";
 import { useWakeLock } from "../../lib/useWakeLock";
+import { AimPad, type PadAim } from "../AimPad";
 import { FinalPlayer } from "../Final";
 import { Watch } from "../common";
 import type { PlayerGameProps } from "../types";
-import { seatColor } from "./Board";
-import { AimPad } from "../AimPad";
-
+import { DiscIcon, Sketch, seatColor } from "./Board";
+import { paintCannon } from "./paint";
 
 export function ChapaevPlayer({ room, state, players, me }: PlayerGameProps) {
   const g = useGamePublic<ChapaevPublic>(state);
   useWakeLock();
-  const volley = g?.phase === "volley" && !g.volley?.includes(me.id) && !!g.seats.find((s) => s.id === me.id)?.discs;
-  const myTurn = volley || (g?.phase === "aim" && g.turn === me.id);
-  // Вібрація: твій хід
-  const turnKey = myTurn ? `${g!.shot}-${g!.round?.number}-${g!.phase}` : "";
+  const seat = g?.seats.find((s) => s.id === me.id);
+  const locked = !!g?.ready.includes(me.id);
+  const canShoot = !!seat && g?.phase === "aim" && !locked && (g.turn ? g.turn === me.id : true);
+  // Вібрація: пора цілитись; і ще одна — коли твою шашку збито
+  const key = canShoot ? `${g!.round?.number}-${g!.shot}-${g!.ring}-${g!.bonus}` : "";
   useEffect(() => {
-    if (turnKey) buzz([40, 60, 40]);
-  }, [turnKey]);
+    if (key) buzz([40, 60, 40]);
+  }, [key]);
+  const left = seat?.discs ?? 0;
+  const was = useRef(left);
+  useEffect(() => {
+    if (left < was.current) buzz([160, 50, 160]);
+    was.current = left;
+  }, [left]);
 
   if (!g) return null;
   if (g.phase === "final") return <FinalPlayer players={players} me={me} room={room} awards={g.awards} />;
-  const seat = g.seats.find((s) => s.id === me.id);
-  if (g.phase === "intro" || !seat) {
-    return <Watch room={room} emoji="⚫" title="Чапаєв!" text="Дивись на ТВ, а телефон — це пульт: обери шашку за номером, тягни від центру назад, як рогатку, і тисни «Удар!»." />;
-  }
+  if (g.phase === "intro")
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
+        <DiscIcon size={150} color="#ff4d4f" kind="captain" />
+        <h2 className="font-display text-4xl font-black">До зброї!</h2>
+        <p className="max-w-[30ch] text-lg leading-snug font-bold text-cream/75">Дошка — на великому екрані, а тут твоя рогатка. Обери шашку, відтягни від центру назад і бий.</p>
+      </div>
+    );
+  if (!seat) return <Watch room={room} emoji="♟️" title="Дивись на екран" text="Шашки вже роздано — наступна гра твоя!" />;
 
   const byId = new Map(players.map((p) => [p.id, p]));
-  const color = seatColor(seat);
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex items-center gap-3">
-        <span className="h-5 w-5 shrink-0 rounded-full border-[3px] border-ink" style={{ background: color }} />
-        <span className="flex-1 text-sm font-bold text-cream/80">
-          {seat.discs ? `Твої шашки: ${seat.discs}` : "Твої шашки збито 😵"}
-        </span>
-        {(g.wins[me.id] ?? 0) > 0 && <span className="font-black text-sun">🏆 {g.wins[me.id]}</span>}
-      </div>
-      <Banner g={g} me={me} byId={byId} seat={seat} />
-      <Controller key={`${g.round?.number}`} room={room} g={g} me={me} seat={seat} myTurn={myTurn} />
+    <div className="flex min-h-0 flex-1 flex-col gap-2.5">
+      <Banner g={g} me={me} byId={byId} canShoot={canShoot} locked={locked} />
+      {g.phase === "roundEnd" ? <RoundResult g={g} seat={seat} byId={byId} /> : <Controller key={g.round?.number} room={room} g={g} me={me} seat={seat} canShoot={canShoot} locked={locked} />}
     </div>
   );
 }
 
-function Banner({ g, me, byId, seat }: { g: ChapaevPublic; me: PlayerView; byId: Map<string, PlayerView>; seat: ChapaevSeat }) {
-  const { seconds } = useCountdown(g.phase === "aim" || g.phase === "volley" ? g.timer : null, g.serverNow);
-  const turn = byId.get(g.turn ?? "");
-  let text = "";
+function Banner({ g, me, byId, canShoot, locked }: { g: ChapaevPublic; me: PlayerView; byId: Map<string, PlayerView>; canShoot: boolean; locked: boolean }) {
+  const { seconds } = useCountdown(g.phase === "aim" ? g.timer : null, g.serverNow);
+  const turn = byId.get(g.turn ?? "")?.name ?? "";
+  let text = "Дивись на великий екран";
   let cls = "bg-night-2 text-cream";
   if (g.phase === "roundIntro") {
-    text = `Раунд ${g.round?.number}! Шашки на місцях`;
-    cls = "bg-sun text-ink";
-  } else if (g.phase === "twist" && g.twist) {
-    const t = CHAPAEV_TWISTS[g.twist.kind];
-    text = g.twist.player === me.id ? `${t.emoji} ${t.sneaky ? "Підлянка" : "Фішечка"} для тебе: ${t.title}!` : `${t.emoji} ${t.title}! Б'є ${turn?.name ?? "…"}`;
-    cls = t.sneaky ? "bg-buoy text-white" : "bg-grape text-cream";
-  } else if (g.phase === "volley") {
-    text = !seat.discs ? "🎺 Залп! Дивись на екран" : g.volley?.includes(me.id) ? "🎺 Заряджено! Чекаємо решту…" : `🎺 Залп! Цілься потай · ${seconds} с`;
-    cls = "bg-buoy text-white";
-  } else if (g.phase === "aim" && g.turn === me.id) {
-    const t = g.twist ? CHAPAEV_TWISTS[g.twist.kind] : null;
-    text = `${t ? `${t.emoji} ${t.title} · ` : g.bonus ? "💨 Друге дихання — бий ще раз! " : "Твій хід! "}${seconds} с`;
-    cls = "bg-sun text-ink";
-  } else if (g.phase === "aim") text = g.bonus ? `💨 Друге дихання: ${turn?.name ?? "…"} б'є ще раз` : `Б'є ${turn?.name ?? "…"}`;
-  else if (g.phase === "rolling") text = g.last?.by === me.id ? "💨 Летить — дивись на екран!" : "💨 Дивись на екран!";
-  else if (g.phase === "result" && g.last?.volley) {
-    const r = g.last.volley.find((x) => x.id === me.id);
-    text = r?.knocked ? `🎯 Залп удався! +${r.points}` : r?.lost ? "🙃 Своя ж шашка за бортом" : "💨 Залп мимо";
-    cls = r?.knocked ? "bg-mint text-ink" : "bg-night-3 text-cream";
+    text = g.turn ? (g.turn === me.id ? "Починаєш ти!" : `Починає ${turn}`) : "Знайди свої шашки на екрані";
+  } else if (g.phase === "aim") {
+    if (canShoot) {
+      text = `${g.cracked ? "Край падає! Тікай" : g.bonus ? "Друге дихання: ще удар" : g.turn ? "Твій хід" : "Цілься"} · ${seconds} с`;
+      cls = g.cracked ? "bg-buoy text-white" : "bg-sun text-[#1d120a]";
+    } else text = locked ? "Заряджено! Чекаємо решту" : `Б'є ${turn}`;
+  } else if (g.phase === "rolling") text = "Вогонь! Дивись на екран";
+  else if (g.phase === "crumble") {
+    const hit = g.crumbled.includes(me.id);
+    text = hit ? "Твої шашки впали разом із краєм" : "Край обсипався";
+    if (hit) cls = "bg-buoy text-white";
   } else if (g.phase === "result" && g.last) {
-    if (g.last.by === me.id) {
-      text = g.last.knocked ? `🎯 Влучно! +${g.last.points}` : g.last.lost ? "🙃 Шашка за бортом" : "💨 Мимо";
-      cls = g.last.knocked ? "bg-mint text-ink" : "bg-night-3 text-cream";
-    } else if (g.last.eliminated.includes(me.id)) {
-      text = "☠️ Тебе вибито";
+    const r = g.last.rows.find((x) => x.id === me.id);
+    const got = g.last.taken.find((t) => t.id === me.id);
+    if (g.last.eliminated.includes(me.id)) {
+      text = g.mode === "all" ? "Вибито! Зате тепер є гармата" : "Твої шашки вибито";
       cls = "bg-buoy text-white";
-    } else text = `${byId.get(g.last.by)?.name ?? ""}: ${g.last.knocked ? "збито!" : "мимо"}`;
+    } else if (r?.knocked) {
+      text = `Збито: ${r.knocked} · +${r.points}`;
+      cls = "bg-mint text-[#120a1f]";
+    } else if (got) {
+      text = `Знахідка: ${CHAPAEV_PICKUPS[got.kind].title.toLowerCase()}!`;
+      cls = "bg-mint text-[#120a1f]";
+    } else if (r) text = r.lost ? "Своя ж шашка в ямі. Буває" : "Мимо";
+    else text = g.last.by ? `${byId.get(g.last.by)?.name}: ${g.last.knocked ? "є влучання" : "мимо"}` : "Без пострілу цього разу";
   } else if (g.phase === "roundEnd") {
-    text = g.roundWinner === me.id ? "🏆 Раунд твій!" : g.roundWinner ? `Раунд виграє ${byId.get(g.roundWinner)?.name ?? ""}` : "🤝 Нічия";
-    cls = g.roundWinner === me.id ? "bg-sun text-ink" : "bg-night-3 text-cream";
+    text = g.roundWinner === me.id ? "Раунд твій!" : g.roundWinner ? `Раунд забирає ${byId.get(g.roundWinner)?.name}` : "Нічия";
+    if (g.roundWinner === me.id) cls = "bg-sun text-[#1d120a]";
   }
-  if (!seat.discs && g.phase === "aim") text = `Тебе вибито — вболівай! Б'є ${turn?.name ?? "…"}`;
   return (
-    <AnimatePresence mode="wait">
-      <motion.div
-        key={text.replace(/\d+ с$/, "")}
-        initial={{ y: -10, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        exit={{ opacity: 0 }}
-        className={`sticker-sm px-4 py-2 text-center font-display text-lg font-black ${cls}`}
-        data-testid="banner"
-      >
-        {text || " "}
-      </motion.div>
-    </AnimatePresence>
+    <div className={`sticker-sm px-4 py-2 text-center font-display text-lg leading-tight font-black ${cls}`} data-testid="banner">
+      {text}
+    </div>
   );
 }
 
-
-/** Номери шашок гравця (як на ТВ): за порядком у раунді, від 1 */
-export function myDiscs(g: ChapaevPublic, id: string): ChapaevDisc[] {
-  return g.discs.filter((d) => d.owner === id).sort((a, b) => a.id - b.id);
+function RoundResult({ g, seat, byId }: { g: ChapaevPublic; seat: ChapaevSeat; byId: Map<string, PlayerView> }) {
+  const won = g.roundWinner === seat.id;
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+      <DiscIcon size={140} color={seatColor(seat)} kind={won ? "captain" : "plain"} />
+      <div className="font-display text-5xl font-black text-sun">{seat.place} місце</div>
+      <p className="max-w-[28ch] text-lg leading-snug font-bold text-cream/75">{won ? "Дошка твоя. Ненадовго" : seat.discs ? "Дехто вцілів, та цього замало" : `Реванш уже близько. Придивись до гравця ${byId.get(g.roundWinner ?? "")?.name ?? "навпроти"}`}</p>
+    </div>
+  );
 }
 
-/** Напрям від шашки до центру дошки */
-function towardCenter(d: ChapaevDisc) {
+/** Напрям на найближчу чужу шашку — з нього починається приціл */
+function towardFoe(g: ChapaevPublic, me: string, from: { x: number; y: number }): PadAim {
   const c = BOARD.size / 2;
-  const len = Math.hypot(c - d.x, c - d.y) || 1;
-  return { dx: (c - d.x) / len, dy: (c - d.y) / len, power: 0 };
+  let to = { x: c, y: c };
+  let best = Infinity;
+  for (const d of g.discs) {
+    const dist = Math.hypot(d.x - from.x, d.y - from.y);
+    if (d.alive && d.owner !== me && dist < best) [best, to] = [dist, d];
+  }
+  const len = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+  return { dx: (to.x - from.x) / len, dy: (to.y - from.y) / len, power: 0 };
 }
 
 /**
- * Пульт: поля на телефоні немає, дивимося на ТВ. Обери шашку за номером (на ТВ над шашками — ті самі номери)
- * і цілься пультом: вгору на телефоні = вгору на ТВ.
+ * Пульт: поля на телефоні немає, дивимося на ТВ. Обери шашку за номером (на ТВ ті самі номери)
+ * і цілься: вгору на телефоні = вгору на ТВ. Вибулі так само наводять гармату.
  */
-function Controller({ room, g, me, seat, myTurn }: { room: Room; g: ChapaevPublic; me: PlayerView; seat: ChapaevSeat; myTurn: boolean }) {
-  const discs = myDiscs(g, me.id);
+function Controller({ room, g, me, seat, canShoot, locked }: { room: Room; g: ChapaevPublic; me: PlayerView; seat: ChapaevSeat; canShoot: boolean; locked: boolean }) {
+  const discs = g.discs.filter((d) => d.owner === me.id);
   const alive = discs.filter((d) => d.alive);
   const [sel, setSel] = useState<number | null>(null);
-  const chosen = alive.find((d) => d.id === sel) ?? alive[0];
-  const kind = myTurn ? g.twist?.kind : undefined;
-  const turnKey = `${g.round?.number}-${g.shot}-${myTurn}`;
+  const chosen: ChapaevDisc | undefined = alive.find((d) => d.id === sel) ?? alive[0];
+  const cannon = !seat.discs;
+  const color = seatColor(seat);
+  const turnKey = `${g.shot}-${g.ring}-${canShoot || locked}`;
 
-  // Новий хід: показуємо на ТВ вибрану шашку
+  const send = (t: "aim" | "shoot", disc: number, a: PadAim) => room.send(GameMsg.Action, { t, disc, dx: a.dx, dy: a.dy, power: a.power });
+  // «По черзі»: одразу показуємо на ТВ вибрану шашку
   useEffect(() => {
-    if (myTurn && chosen) pick(chosen.id);
+    if (canShoot && g.turn && chosen) send("aim", chosen.id, towardFoe(g, me.id, chosen));
   }, [turnKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function pick(id: number) {
-    setSel(id);
-    buzz(15);
-    const d = g.discs[id];
-    if (myTurn && d) {
-      const a = towardCenter(d);
-      room.send(GameMsg.Action, { t: "aim", disc: id, dx: a.dx, dy: a.dy, power: 0 });
-    }
-  }
+  if (cannon && g.mode === "turns")
+    return <div className="flex flex-1 items-center justify-center text-center text-xl font-black text-cream/70">Лишається вболівати й робити ставки</div>;
 
-  if (!seat.discs) return <div className="flex flex-1 items-center justify-center text-center text-xl font-black text-cream/70">Твої шашки збито — вболівай! 📺</div>;
+  const pick = (d: ChapaevDisc) => {
+    setSel(d.id);
+    buzz(15);
+    if (canShoot) send("aim", d.id, towardFoe(g, me.id, d));
+  };
+  const about = chosen && (chosen.bomb ? CHAPAEV_KINDS.bomb : chosen.armor ? CHAPAEV_KINDS.armor : CHAPAEV_KINDS[chosen.kind]);
+  const from = cannon ? chapaevCannon(seat.home, g.ring) : chosen;
+  const disc = cannon ? -1 : (chosen?.id ?? -1);
   return (
-    <div className="flex flex-1 flex-col items-center gap-3" data-player={me.id}>
-      <div className="w-full max-w-[340px]">
-        <div className="mb-1 text-sm font-bold text-cream/70">Якою шашкою б'єш? Номери — на ТВ</div>
-        <div className="flex flex-wrap gap-2">
-          {discs.map((d, i) => (
-            <button
-              key={d.id}
-              disabled={!d.alive || !myTurn}
-              onClick={() => pick(d.id)}
-              data-disc-btn={d.id}
-              className={`sticker-sm font-display h-12 w-12 text-2xl font-black transition ${!d.alive ? "bg-night-3 text-cream/30 line-through" : chosen?.id === d.id ? "text-ink" : "bg-night-2 text-cream"}`}
-              style={chosen?.id === d.id && d.alive ? { background: seatColor(seat) } : undefined}
-            >
-              {i + 1}
-            </button>
-          ))}
+    <div className="flex flex-1 flex-col items-center gap-2.5" data-player={me.id}>
+      {cannon ? (
+        <div className="flex w-full max-w-[340px] items-center gap-3">
+          <Sketch w={92} h={76} paint={(q) => (q.scale(0.8, 0.8), paintCannon(q, 54, 46, -0.35, color, 1))} />
+          <p className="flex-1 text-base leading-snug font-bold text-cream/80">Гармата стоїть з твого краю дошки. Кожна збита — ще й з надбавкою</p>
         </div>
-      </div>
-      {!myTurn && (g.phase === "aim" || g.phase === "volley") && <div className="py-4 text-center text-lg font-bold text-cream/60">{g.phase === "volley" ? "🤫 Нікому не кажи, куди ціль" : "Поки не твій хід — постав на чужий удар 👇"}</div>}
-      {chosen && (myTurn || (g.phase !== "aim" && g.phase !== "volley")) && (
+      ) : (
+        <div className="w-full max-w-[340px]">
+          <div className={`grid gap-1.5 ${discs.length > 6 ? "grid-cols-8" : discs.length > 5 ? "grid-cols-6" : "grid-cols-5"}`}>
+            {discs.map((d, i) => (
+              <button
+                key={d.id}
+                disabled={!d.alive || !canShoot}
+                onClick={() => pick(d)}
+                data-disc-btn={d.id}
+                aria-label={`Шашка ${i + 1}`}
+                className={`flex aspect-square items-center justify-center rounded-xl border-[3px] transition ${!d.alive ? "border-transparent opacity-25 grayscale" : chosen?.id === d.id ? "border-cream bg-night-3" : "border-transparent"}`}
+              >
+                <DiscIcon size={discs.length > 6 ? 36 : 46} color={color} kind={d.kind} armor={d.armor} bomb={d.bomb} label={String(i + 1)} />
+              </button>
+            ))}
+          </div>
+          {about && (
+            <div className="mt-1 truncate text-center text-sm font-bold text-cream/75">
+              <b className="text-cream">{about.title}</b> · {about.text}
+            </div>
+          )}
+        </div>
+      )}
+      {from && (
         <AimPad
-          color={seatColor(seat)}
-          label={AVATARS[me.avatar]?.emoji}
-          resetKey={`${turnKey}-${chosen.id}`}
-          initial={towardCenter(chosen)}
-          enabled={myTurn}
-          flip={kind === "mirror"}
-          maxPower={kind === "weak" ? CHAPAEV_TWIST_FX.weak : 1}
-          onAim={(a) => room.send(GameMsg.Action, { t: "aim", disc: chosen.id, dx: a.dx, dy: a.dy, power: a.power })}
-          onShoot={(a) => room.send(GameMsg.Action, { t: "shoot", disc: chosen.id, dx: a.dx, dy: a.dy, power: a.power })}
+          color={color}
+          resetKey={`${turnKey}-${disc}`}
+          initial={towardFoe(g, me.id, from)}
+          enabled={canShoot}
+          compact
+          action={cannon ? "Вогонь!" : "Удар!"}
+          onAim={(a) => send("aim", disc, a)}
+          onShoot={(a) => send("shoot", disc, a)}
         />
       )}
-      {kind === "mirror" && <p className="text-center text-sm font-bold text-cream/70">🙃 Шашка полетить навпаки — стрілка показує, куди насправді</p>}
     </div>
   );
 }
