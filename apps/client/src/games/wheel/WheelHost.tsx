@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { WHEEL_ALPHABET, WHEEL_POINTS, WHEEL_SECTORS, isWheelLetter, type WheelPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
