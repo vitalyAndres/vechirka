@@ -754,10 +754,10 @@ export function seaLine(g: SeaPublic, byId: Names): Line | null {
     case "intro":
       return {
         key: "intro",
-        text: "Морський бій! Усі флоти — в одному морі. Щораунду всі стріляють одночасно. Шукайте скарби з фішечками, обходьте міни і не дивуйтеся падлянкам.",
+        text: "Морський бій! Усі флоти — в одному морі, і стріляють усі одночасно. Промах теж корисний: число у воді показує, скільки палуб ховається поруч. У скринях — фішечки й падлянки, між ними — міни. Купець пливе в усіх на очах: потопіть його й поділіть здобич. А загинув флот — стрілятиме привид, ще й двічі за раунд!",
       };
     case "place":
-      return { key: "place", text: "Ховайте кораблі! Перемішайте флот на телефоні й тисніть «Готово». І проголосуйте за режим: дванадцять раундів чи до талого." };
+      return { key: "place", text: "Ховайте кораблі! Торкніться корабля на телефоні, тоді — моря. І проголосуйте за режим: дванадцять раундів чи до талого." };
     case "event": {
       const e = SEA_EVENTS[g.event!];
       if (g.event === "kraken" && g.kraken.length) return { key: `ev-${g.round}`, text: `Кракен! Він напав на корабель лідера: ${name(byId, g.owners[g.kraken[0]])}.` };
@@ -775,11 +775,17 @@ export function seaLine(g: SeaPublic, byId: Names): Line | null {
                 : "Раунд перший. Цільтеся!"
               : g.supply
                 ? `Раунд ${g.round}. Підвезли фішечки — добивайте!`
+                : g.merchant && !g.merchant.hits.length && (g.round - 3) % 5 === 0
+                  ? `Раунд ${g.round}. На обрії купець! Хто вгадає, куди він допливе?`
+                  : g.bounty && g.round === 4
+                    ? `Раунд ${g.round}. ${name(byId, g.bounty)} — попереду, тож за цей флот оголошено нагороду!`
                 : `Раунд ${g.round}.`,
       };
     case "resolve": {
       const parts: string[] = [];
-      for (const s of g.shots) {
+      if (g.merchant?.sunk) parts.push("Купця потоплено! Здобич ділять усі, хто влучив.");
+      // Найгучніше — наприкінці залпу, тож розповідаємо з кінця
+      for (const s of [...g.shots].reverse()) {
         const who = name(byId, s.by);
         if (s.results.includes("sunk")) {
           const c = s.cells[s.results.indexOf("sunk")];
@@ -1123,13 +1129,13 @@ export function wheelLine(g: WheelPublic, byId: Names): Line | null {
     case "intro":
       return {
         key: "intro",
-        text: "Крути-верти! Крутіть барабан з телефона, називайте літери й розгадуйте слово. На барабані — бонуси, підлянки й покарання. А поки крутять інші, можна сховати відгадку в кишеню!",
+        text: "Крути-верти! На телефоні біжать сектори: спиніть їх біля потрібного, і барабан стане там або поруч. Нажите ховайте в сейф, бо банкрут не дрімає. А поки крутить хтось інший — готуйте свою літеру: чужий промах віддасть вам хід. Наприкінці — супергра для всіх!",
       };
     case "roundIntro":
       if (!r) return null;
       return {
         key: `round-${r.number}`,
-        text: `${r.mult > 1 ? "Фінальний раунд! Усі ставки вдвічі." : `Раунд ${r.number}.`} Тема — ${r.category.toLowerCase()}. ${r.clue !== null ? `${r.clue}.` : `Загадки не буде, лише клітинки.${r.gift ? ` Дарую вам літеру ${r.gift}.` : ""}`}`,
+        text: `${r.mult > 1 ? "Третій раунд! Усі ставки вдвічі." : `Раунд ${r.number}.`} Тема — ${r.category.toLowerCase()}. ${r.clue !== null ? `${r.clue}.` : `Загадки не буде, лише клітинки.${r.gift ? ` Дарую вам літеру ${r.gift}.` : ""}`}`,
       };
     case "spin":
       return { key: `spin-${k}-${g.turn}`, text: pick([`${who}, крути барабан!`, `Крутить ${who}.`, `${who}, твій хід.`]) };
@@ -1138,12 +1144,27 @@ export function wheelLine(g: WheelPublic, byId: Names): Line | null {
       const s = g.wheel.sector !== null ? WHEEL_SECTORS[g.wheel.sector] : null;
       if (!s) return null;
       if (s.kind === "points") return { key: `land-${k}`, text: `${(s.value ?? 0) * (r?.mult ?? 1)}! Літеру!` };
+      if (s.kind === "jackpot") return { key: `land-${k}`, text: `Джекпот! На кону ${g.jackpot}. Одна правильна літера — і все твоє.` };
       return { key: `land-${k}`, text: `${s.title}! ${s.text.replace(/\s*\(.*\)/, "")}.` };
     }
+    case "box":
+      return { key: `box-${k}`, text: `Скринька! ${who}, бери ${g.box?.offer} очок або відкривай. Зал, радьте!` };
+    case "rush":
+      return { key: `rush-${k}`, text: "Гуртом! Усі називають по літері на телефонах." };
+    case "twist":
+      return { key: "twist", text: "Супергра! Одне слово на всіх. Клітинки відкриваються самі, а відповідають усі одразу. Що раніше, то дорожче. Помилка — кілька секунд мовчання." };
+    case "super": {
+      const first = g.super?.solved[0];
+      if (first) return { key: "super-first", text: `${name(byId, first.id)} вже знає! Решта — не спіть!` };
+      return { key: "super", text: r?.clue ? `${r.clue}.` : `Тема — ${r?.category.toLowerCase()}. Поїхали!` };
+    }
+    case "superEnd":
+      return { key: "super-end", text: `Слово — ${g.answer?.toLowerCase()}! ${g.winner ? `Найшвидше — ${name(byId, g.winner)}!` : "Цього разу слово перемогло всіх."}` };
     case "event": {
+      if (l?.kind === "box") return { key: `box-res-${k}`, text: l.text };
       if (!l || l.kind !== "sector") return null;
       const s = WHEEL_SECTORS[l.sector];
-      return { key: `ev-${k}`, text: s.kind === "zero" ? l.text : `${s.title}! ${l.text}` };
+      return { key: `ev-${k}`, text: `${s.title}! ${l.text}` };
     }
     case "task": {
       const t = g.task;
@@ -1157,11 +1178,18 @@ export function wheelLine(g: WheelPublic, byId: Names): Line | null {
       const key = `res-${k}-${l.kind}`;
       if (l.kind === "letter") {
         if (!l.letter) return { key, text: "Час вийшов! Хід переходить далі." };
-        if (!l.count) return { key, text: pick([`Літери ${l.letter} немає. Хід далі.`, `${l.letter}? Мимо! Хід далі.`]) };
+        if (!l.count) return { key, text: pick([`Літери ${l.letter} немає.`, `${l.letter}? Мимо!`]) };
+        if (l.jackpot) return { key, text: `Є літера ${l.letter}! Джекпот зірвано: плюс ${l.gained}!` };
         return { key, text: `Є літера ${l.letter}${l.count > 1 ? `, аж ${l.count} рази` : ""}! Плюс ${l.gained}.` };
       }
+      if (l.kind === "safe") return { key, text: pick([`${l.amount} — у сейф. Обережність теж талант.`, `Клац! ${l.amount} під замком.`]) };
+      if (l.kind === "steal") return { key, text: pick([`${name(byId, l.by)} перехоплює хід! Літера ${l.letter} — є!`, `А ось ${name(byId, l.by)} знає: ${l.letter}! Хід перехоплено.`]) };
+      if (l.kind === "rush") {
+        const hits = [...new Set(l.picks.filter((p) => p.count).map((p) => p.letter))];
+        return { key, text: hits.length ? `Гуртом відкрито: ${hits.join(", ")}!` : "Стільки голів — і всі повз. Красиво." };
+      }
       if (l.kind === "lantern") return { key, text: `Ліхтарик відкриває літеру ${l.letter}.` };
-      if (l.kind === "solve") return { key, text: l.ok ? "Правильно! Слово розгадано!" : l.text ? "Ні! Очки раунду згоряють." : "Час вийшов!" };
+      if (l.kind === "solve") return { key, text: l.ok ? "Правильно! Слово розгадано!" : l.text ? "Ні! Усе, що не в сейфі, летить у джекпот." : "Час вийшов!" };
       if (l.kind === "task") return { key, text: l.ok ? "Зараховано! Крути ще раз." : "Халтура! Мінус очки, хід далі." };
       return null;
     }

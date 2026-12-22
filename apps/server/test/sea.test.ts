@@ -18,7 +18,8 @@ test("візерунки пострілів і розмір моря", () => {
   assert.deepEqual(seaPattern(10, 55, "salvo", { vertical: true }), [45, 55, 65]);
   assert.deepEqual(seaPattern(10, 5, "double", { cell2: 9 }), [5, 9]);
   assert.equal(seaPattern(10, 37, "torpedo").length, 10);
-  assert.equal(seaSize(2), 10);
+  assert.equal(seaSize(2), 9);
+  assert.equal(seaSize(3), 10);
   assert.equal(seaSize(5), 12);
   assert.equal(seaSize(8), 14);
 });
@@ -171,6 +172,7 @@ test("події: шторм змиває «мимо», течія перено�
   f.until("resolve");
   f.until("aim");
   assert.equal(f.pub.event, "magnet");
+  g.merchant = null;
   // Порожня клітинка поруч із кораблем Тараса — постріл Олі притягнеться
   const deck = g.fleets.get("p1")!.flatMap((s) => s.cells).find((c) => !f.pub.cells[c])!;
   const n = g.size;
@@ -228,4 +230,132 @@ test("без голосів — звичайні раунди", () => {
   f.until("aim");
   assert.equal(f.pub.mode, "rounds");
   assert.equal(f.pub.totalRounds, 6);
+});
+
+/** Порожнє море на трьох, кораблі ставимо самі */
+function lab(names = ["Оля", "Тарас", "Іра"], events: (string | null)[] = Array(20).fill(null)) {
+  const { f, g } = setup(names, 20, events);
+  f.until("aim");
+  g.objects.clear();
+  g.shields.clear();
+  for (const p of f.players) g.hands.set(p.id, []);
+  return { f, g, n: g.size };
+}
+const ship = (...cells: number[]) => ({ cells, hits: [] as number[] });
+const round = (f: ReturnType<typeof setup>["f"], g: SeaGame, shots: Record<string, object>) => {
+  for (const [id, a] of Object.entries(shots)) g.onAction(id, { type: "aim", ...a });
+  f.until("resolve");
+};
+
+test("гідрофон: промах показує, скільки палуб на плаву довкола; попливли — число змінилось", () => {
+  const { f, g, n } = lab();
+  g.fleets.set("p0", [ship(0)]);
+  g.fleets.set("p1", [ship(n * 4 + 4, n * 4 + 5), ship(n * 9 + 9)]);
+  g.fleets.set("p2", [ship(n * 6 + 5)]);
+  round(f, g, { p0: { cell: n * 5 + 5 }, p1: { cell: n * 8 + 2 } });
+  assert.equal(f.pub.near[n * 5 + 5], 3);
+  assert.equal(f.pub.near[n * 8 + 2], 0);
+  f.until("aim");
+  round(f, g, { p0: { cell: n * 4 + 5 } });
+  assert.equal(f.pub.near[n * 5 + 5], 2, "підбита палуба вже не чутна");
+  f.until("aim");
+  g.onAction("p2", { type: "move", cell: n * 6 + 5, dir: 2 });
+  f.until("resolve");
+  assert.equal(f.pub.near[n * 5 + 5], 1, "корабель відплив");
+});
+
+test("розстановка вручну: свої не торкаються, за край не можна; зайняте місце розсуває", () => {
+  const { f, g } = setup();
+  f.until("place");
+  const n = g.size;
+  g.fleets.set("p0", [ship(0, 1, 2), ship(n * 9)]);
+  g.fleets.set("p1", [ship(n * 5 + 5, n * 5 + 6)]);
+  g.fleets.set("p2", [ship(n * 9 + 9)]);
+  g.onAction("p0", { type: "place", ship: 1, cell: n + 1, vertical: false });
+  assert.deepEqual(f.priv.p0?.ships.length ? g.fleets.get("p0")![1].cells : null, [n * 9], "упритул до свого — ні");
+  g.onAction("p0", { type: "place", ship: 0, cell: n * 5 + 8, vertical: false });
+  assert.deepEqual(g.fleets.get("p0")![0].cells, [0, 1, 2], "за край — ні");
+  // На чужий корабель стати можна: гра не видає, що там хтось є
+  g.onAction("p0", { type: "place", ship: 0, cell: n * 4 + 5, vertical: true });
+  assert.deepEqual(g.fleets.get("p0")![0].cells, [n * 4 + 5, n * 5 + 5, n * 6 + 5]);
+  g.settle();
+  const all = [...g.fleets.values()].flatMap((s) => s.flatMap((x) => x.cells));
+  assert.equal(new Set(all).size, all.length, "після розсування ніхто не лежить на іншому");
+  assert.equal(all.length, 7);
+});
+
+test("купець: видно всім, пливе на 1–3 клітинки, здобич ділять усі, хто влучив", () => {
+  const { f, g, n } = lab();
+  for (const [i, id] of ["p0", "p1", "p2"].entries()) g.fleets.set(id, [ship(n * 9 + i * 3)]);
+  round(f, g, {});
+  f.until("aim");
+  round(f, g, {});
+  f.until("aim");
+  assert.equal(f.pub.round, 3);
+  const m = g.merchant!;
+  assert.equal(m.cells.length, 3);
+  const from = [...m.cells];
+  // Стріляємо туди, де середня палуба буде щонайменше раз за три раунди
+  round(f, g, { p0: { cell: from[1] + m.dir * 2 }, p1: { cell: from[1] + m.dir * 2 } });
+  const moved = (m.cells[0] - from[0]) * m.dir;
+  assert.ok(moved >= 1 && moved <= 3);
+  assert.deepEqual(f.pub.shots.map((s) => s.results[0]), ["merchant", "merchant"], "двоє в одну палубу — обом зараховано");
+  assert.equal(f.pub.cells[from[1] + m.dir * 2], "", "що під купцем — таємниця");
+  assert.equal(f.scores.p0, SEA_POINTS.merchant);
+  m.hits = [0, 1, 2];
+  f.until("aim");
+  assert.ok(g.merchant);
+  round(f, g, { p2: { cell: n * 9 + 1 } });
+  assert.ok(g.merchant!.sunk);
+  assert.deepEqual([f.priv.p0.hand.length, f.priv.p1.hand.length, f.priv.p2.hand.length], [1, 1, 0]);
+  f.until("aim");
+  assert.equal(f.pub.merchant, null);
+});
+
+test("нагорода за лідера, привид стріляє двічі, залп показано від бризок до потоплення", () => {
+  const { f, g, n } = lab();
+  g.fleets.set("p0", [ship(n * 2, n * 2 + 1, n * 2 + 2)]);
+  g.fleets.set("p1", [ship(n * 4), ship(n * 4 + 5, n * 4 + 6)]);
+  g.fleets.set("p2", [ship(n * 6)]);
+  round(f, g, { p0: { cell: n * 6 } });
+  assert.equal(f.pub.fleets.p2.alive, 0);
+  for (let i = 0; i < 3; i++) {
+    f.until("aim");
+    if (i < 2) round(f, g, {});
+  }
+  assert.equal(f.pub.round, 4);
+  assert.equal(f.pub.bounty, "p0");
+  g.merchant = null;
+  round(f, g, { p2: { cell: n * 2, cell2: n * 4 }, p0: { cell: n * 8 }, p1: { cell: n * 8 + 4 } });
+  const ghost = f.pub.shots.at(-1)!;
+  assert.equal(ghost.by, "p2", "потоплення — наостанок");
+  assert.deepEqual(ghost.results, ["hit", "sunk"]);
+  assert.equal(ghost.points, SEA_POINTS.hit * 2 + SEA_POINTS.bounty + SEA_POINTS.sinkPerDeck);
+  assert.ok(f.pub.shots.every((s, i, a) => !i || s.at > a[i - 1].at));
+  f.until("aim");
+  round(f, g, { p1: { cell: n * 8 + 6, cell2: n * 8 + 8 } });
+  assert.equal(f.pub.shots.find((s) => s.by === "p1")!.cells.length, 1, "живому флоту — один постріл");
+});
+
+test("сигнальна ракета освітлює квадрат на один раунд; втекти ще можна", () => {
+  const { f, g } = setup(["Оля", "Тарас"], 6, [null, "flare", null]);
+  f.until("event");
+  const fl = f.pub.flare!;
+  assert.equal(fl.area.length, 16);
+  const real = [...g.fleets.values()].flatMap((s) => s.flatMap((x) => x.cells.filter((c) => !x.hits.includes(c)))).filter((c) => fl.area.includes(c));
+  assert.deepEqual([...fl.decks].sort((a, b) => a - b), real.sort((a, b) => a - b));
+  f.until("aim");
+  assert.ok(f.pub.flare);
+  f.until("resolve");
+  assert.equal(f.pub.flare, null);
+});
+
+test("нагороду за потоплення ділять усі влучні", () => {
+  const { f, g, n } = lab();
+  g.fleets.set("p0", [ship(0)]);
+  g.fleets.set("p1", [ship(n * 2)]);
+  g.fleets.set("p2", [ship(n * 5, n * 5 + 1), ship(n * 8)]);
+  g.fleets.get("p2")![0].hits.push(n * 5);
+  round(f, g, { p0: { cell: n * 5 + 1 }, p1: { cell: n * 5 + 1 } });
+  assert.deepEqual([f.scores.p0, f.scores.p1], Array(2).fill(SEA_POINTS.hit + SEA_POINTS.sinkPerDeck));
 });

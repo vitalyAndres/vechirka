@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { WHEEL_POINTS, WHEEL_SECTORS, isWheelLetter, normalizeWheel, type WheelPublic } from "@vechirka/shared";
+import { WHEEL_POINTS, WHEEL_SECTORS, isWheelLetter, normalizeWheel, type WheelPrivate, type WheelPublic } from "@vechirka/shared";
 import { WheelGame, WHEEL_TIMING, WHEEL_ROUNDS, WHEEL_TASKS } from "../src/games/wheel/WheelGame.ts";
 import { WHEEL_WORDS } from "../src/games/wheel/content.ts";
 import { fakeContext } from "./fakeContext.ts";
@@ -9,7 +9,7 @@ const FREQ = [..."ОАНІИЕТРВСКЛДМПУЯЗЬГБЧЙХЖШЮЦЩЄФ
 
 function setup(names = ["Оля", "Петро", "Марта"], sectors?: string) {
   if (sectors) process.env.WHEEL_SECTORS = sectors;
-  const f = fakeContext<WheelPublic, never>(names);
+  const f = fakeContext<WheelPublic, WheelPrivate>(names);
   const game = new WheelGame(f.ctx);
   delete process.env.WHEEL_SECTORS;
   game.start();
@@ -65,6 +65,7 @@ test("барабан: під стрілкою саме той сектор, що
         game.onAction(f.pub.task!.by, { t: "done" });
         f.advance(WHEEL_TIMING.taskGrace + 10);
       } else f.advance(500);
+      if (f.pub.phase === "super") break;
     }
     if (f.pub.phase !== "spin") break;
   }
@@ -77,6 +78,7 @@ test("повна гра: літери, слово цілком, три раун�
   let rounds = 0;
   let solves = 0;
   let total = 0;
+  let supers = 0;
   for (let i = 0; i < 20000 && f.pub.phase !== "final"; i++) {
     const g = f.pub;
     if (g.phase === "spin") {
@@ -98,6 +100,23 @@ test("повна гра: літери, слово цілком, три раун�
       for (const p of f.players) if (p.id !== g.task!.by) game.onAction(p.id, { t: "vote", ok: true });
       game.onAction(g.task!.by, { t: "done" });
       f.advance(700);
+    } else if (g.phase === "super") {
+      // Найшвидша відповідь — перший гравець, решта мовчить
+      if (!g.super!.solved.length) {
+        game.onAction("p0", { t: "word", text: "дурниця" });
+        assert.equal(f.pub.super!.misses.p0, 1);
+        game.onAction("p0", { t: "word", text: word() });
+        assert.equal(f.pub.super!.solved.length, 0, "після помилки — пауза");
+        f.advance(WHEEL_TIMING.superLock + 10);
+        const closed = f.pub.board.filter((c) => c === null).length;
+        game.onAction("p0", { t: "word", text: word() });
+        assert.deepEqual(f.pub.super!.solved, [{ id: "p0", points: closed * WHEEL_POINTS.superLetter + WHEEL_POINTS.superFirst }]);
+        assert.equal(f.priv.p0.superPoints, f.pub.super!.solved[0].points);
+        assert.equal(f.pub.answer, null, "слово ще таємниця для решти");
+        total += f.pub.super!.solved[0].points;
+        supers++;
+      }
+      f.advance(1000);
     } else if (g.phase === "roundEnd") {
       rounds++;
       assert.ok(g.answer && g.board.every(Boolean));
@@ -110,6 +129,7 @@ test("повна гра: літери, слово цілком, три раун�
   assert.equal(f.pub.phase, "final");
   assert.equal(rounds, WHEEL_ROUNDS);
   assert.ok(solves >= 1);
+  assert.equal(supers, 1);
   assert.equal(Object.values(f.scores).reduce((s, x) => s + x, 0), total);
   game.dispose();
 });
@@ -130,7 +150,7 @@ test("літера: влучна — очки за кожну й ще оберт
   assert.equal(f.pub.phase, "letter");
   game.onAction(first, { t: "letter", letter: hit.toLowerCase() });
   assert.equal(f.pub.phase, "result");
-  assert.deepEqual(f.pub.last, { kind: "letter", by: first, letter: hit, count, gained: 300 * count, double: false });
+  assert.deepEqual(f.pub.last, { kind: "letter", by: first, letter: hit, count, gained: 300 * count, double: false, jackpot: false, unison: [] });
   assert.equal(f.pub.roundPts[first], 300 * count);
   assert.equal(f.pub.board.filter((c) => c === hit).length, count);
   f.until("spin");
@@ -147,52 +167,173 @@ test("літера: влучна — очки за кожну й ще оберт
   game.dispose();
 });
 
-test("банкрут, злодюжка, бомба, щедрість і пусто", () => {
-  const { f, game, word } = setup(["А", "Б", "В"], "500,thief,bomb,gift,bankrupt,zero");
+type Inner = { roundPts: Map<string, number>; safe: Map<string, number>; word: string[]; open: boolean[] };
+const inner = (g: WheelGame) => g as unknown as Inner;
+const absent = (w: string, skip: string[] = []) => [..."ҐФЩЇЄЮЦЖХШ"].find((l) => !w.includes(l) && !skip.includes(l))!;
+
+test("банкрут: усе з рук летить у джекпот, сейф цілий; джекпот забирає одна правильна літера", () => {
+  const { f, game, word } = setup(["А", "Б"], "bankrupt,jackpot");
   f.until("spin");
   const a = f.pub.turn!;
-  const pts = f.pub.roundPts;
-  // Розгін: А заробляє очки
+  inner(game).roundPts.set(a, 700);
+  inner(game).safe.set(a, 400);
   game.onAction(a, { t: "spin" });
+  f.until("event");
+  assert.deepEqual([f.pub.roundPts[a], f.pub.safe[a], f.pub.jackpot], [0, 400, WHEEL_POINTS.jackpot + 700]);
+  f.until("spin");
+  const b = f.pub.turn!;
+  assert.notEqual(b, a);
+  game.onAction(b, { t: "spin" });
   f.until("letter");
-  const hit = [...word()].find(isWheelLetter)!;
-  game.onAction(a, { t: "letter", letter: hit });
+  game.onAction(b, { t: "letter", letter: [...word()].find(isWheelLetter)! });
+  assert.equal(f.pub.roundPts[b], WHEEL_POINTS.jackpot + 700);
+  assert.equal(f.pub.jackpot, WHEEL_POINTS.jackpot, "джекпот починається спочатку");
+  game.dispose();
+});
+
+test("сейф: очки сховано, хід переходить; порожніми руками ховати нічого", () => {
+  const { f, game } = setup(["А", "Б"]);
   f.until("spin");
-  const rich = f.pub.roundPts[a];
-  assert.ok(rich >= 500);
-  // Злодюжка: красти нема в кого (у суперників по нулю) — просто ще обертання
-  game.onAction(a, { t: "spin" });
-  f.until("event");
-  assert.equal(f.pub.last!.kind, "sector");
-  f.until("spin");
-  assert.equal(f.pub.turn, a);
-  assert.equal(f.pub.roundPts[a], rich);
-  // Бомба: у суперників нуль — нічого не віднімається, але й не в мінус
-  game.onAction(a, { t: "spin" });
-  f.until("event");
-  assert.ok(Object.values(f.pub.roundPts).every((x) => x >= 0));
-  f.until("spin");
-  // Щедрість: А віддає 300 найбіднішому
-  game.onAction(a, { t: "spin" });
-  f.until("event");
-  assert.equal(f.pub.roundPts[a], rich - WHEEL_POINTS.gift);
-  assert.equal(Object.values(f.pub.roundPts).reduce((s, x) => s + x, 0), rich, "очки лише переходять");
-  f.until("spin");
-  assert.equal(f.pub.turn, a);
-  // Банкрут: усе згоряє, хід далі
-  game.onAction(a, { t: "spin" });
-  f.until("event");
-  assert.equal(f.pub.roundPts[a], 0);
+  const a = f.pub.turn!;
+  game.onAction(a, { t: "safe" });
+  assert.equal(f.pub.phase, "spin");
+  inner(game).roundPts.set(a, 900);
+  game.onAction(a, { t: "safe" });
+  assert.deepEqual(f.pub.last, { kind: "safe", by: a, amount: 900 });
+  assert.deepEqual([f.pub.roundPts[a], f.pub.safe[a]], [0, 900]);
   f.until("spin");
   assert.notEqual(f.pub.turn, a);
-  // Пусто — хід далі
-  const b = f.pub.turn!;
-  game.onAction(b, { t: "spin" });
-  f.until("event");
-  f.until("spin");
-  assert.notEqual(f.pub.turn, b);
-  void pts;
   game.dispose();
+});
+
+test("кінець раунду: переможець забирає все, решта — сейф і половину того, що на руках", () => {
+  const { f, game, word } = setup(["А", "Б"]);
+  f.until("spin");
+  const a = f.pub.turn!;
+  const b = f.players.find((p) => p.id !== a)!.id;
+  inner(game).roundPts.set(b, 500);
+  inner(game).safe.set(b, 300);
+  const closed = f.pub.board.filter((c) => c === null).length;
+  game.onAction(a, { t: "solve" });
+  game.onAction(a, { t: "word", text: word() });
+  f.until("roundEnd");
+  assert.deepEqual([f.scores[a], f.scores[b]], [closed * WHEEL_POINTS.solveLetter + WHEEL_POINTS.roundWin, 300 + 250]);
+  game.dispose();
+});
+
+test("перехоплення: чужа літера повз — хід забирає той, хто раніше приготував правильну; черга не збивається", () => {
+  const { f, game, word } = setup(["А", "Б", "В"], "600,300");
+  f.until("spin");
+  const order = (game as unknown as { order: string[] }).order;
+  const [a, b, c] = order;
+  assert.equal(f.pub.turn, a);
+  const letters = [...new Set([...word()].filter(isWheelLetter))];
+  game.onAction(a, { t: "spin" });
+  game.onAction(a, { t: "own", letter: letters[0] });
+  assert.deepEqual(f.pub.ready, [], "у свій хід літеру називають, а не готують");
+  game.onAction(c, { t: "own", letter: letters[0] });
+  f.advance(100);
+  game.onAction(b, { t: "own", letter: letters[1] });
+  assert.deepEqual([f.pub.ready.length, f.priv[c].own, f.priv[a].own], [2, letters[0], null]);
+  assert.ok(!JSON.stringify(f.pub.ready).includes(letters[0]), "яка саме літера — таємниця");
+  f.until("letter");
+  game.onAction(a, { t: "letter", letter: absent(word()) });
+  assert.equal(f.pub.jackpot, WHEEL_POINTS.jackpot + WHEEL_POINTS.jackpotMiss);
+  f.advance(WHEEL_TIMING.miss + 10);
+  const n = [...word()].filter((x) => x === letters[0]).length;
+  assert.deepEqual(f.pub.last, { kind: "steal", by: c, from: a, letter: letters[0], count: n, gained: 300 * n });
+  f.until("spin");
+  assert.equal(f.pub.turn, c, "хід перехоплено");
+  assert.equal(f.priv[b].own, letters[1], "літера Б ще в грі");
+  // В промахується — і хід повертається до Б (він наступний за списком після А)
+  game.onAction(b, { t: "own", letter: absent(word()) });
+  game.onAction(c, { t: "spin" });
+  f.until("letter");
+  game.onAction(c, { t: "letter", letter: absent(word(), f.pub.used) });
+  f.until("spin");
+  assert.equal(f.pub.turn, b);
+  game.dispose();
+});
+
+test("в унісон: однакова влучна літера дає трохи очок і тим, хто її приготував", () => {
+  const { f, game, word } = setup(["А", "Б"], "300");
+  f.until("spin");
+  const a = f.pub.turn!;
+  const b = f.players.find((p) => p.id !== a)!.id;
+  const hit = [...word()].find(isWheelLetter)!;
+  game.onAction(a, { t: "spin" });
+  game.onAction(b, { t: "own", letter: hit });
+  f.until("letter");
+  game.onAction(a, { t: "letter", letter: hit });
+  assert.equal(f.pub.roundPts[b], WHEEL_POINTS.unison);
+  assert.deepEqual(f.pub.ready, []);
+  game.dispose();
+});
+
+test("приціл: барабан спиняється не далі ніж за два сектори від вогника, найчастіше — точно", () => {
+  const { game } = setup(["А", "Б"]);
+  const pick = (aim: number) => (game as unknown as { pickSector(a: number | null): number }).pickSector(aim);
+  const n = WHEEL_SECTORS.length;
+  const off = new Map<number, number>();
+  for (let i = 0; i < 4000; i++) {
+    const d = ((pick(0) + n / 2) % n) - n / 2;
+    off.set(d, (off.get(d) ?? 0) + 1);
+  }
+  assert.deepEqual([...off.keys()].sort((a, b) => a - b), [-2, -1, 0, 1, 2]);
+  assert.ok(off.get(0)! > 1400 && off.get(0)! < 1800, `${off.get(0)}`);
+  assert.equal(WHEEL_SECTORS.filter((s) => s.kind === "jackpot").length, 1);
+  const j = WHEEL_SECTORS.findIndex((s) => s.kind === "jackpot");
+  assert.deepEqual([WHEEL_SECTORS[j - 1].kind, WHEEL_SECTORS[j + 1].kind], ["bankrupt", "bankrupt"]);
+});
+
+test("гуртом: усі називають по літері, влучні відкриваються, крутить той самий гравець", () => {
+  const { f, game, word } = setup(["А", "Б", "В"], "rush");
+  f.until("spin");
+  const a = f.pub.turn!;
+  const [b, c] = f.players.map((p) => p.id).filter((id) => id !== a);
+  const letters = [...new Set([...word()].filter(isWheelLetter))];
+  game.onAction(a, { t: "spin" });
+  f.until("rush");
+  game.onAction(a, { t: "own", letter: letters[0] });
+  game.onAction(b, { t: "own", letter: letters[0] });
+  game.onAction(c, { t: "own", letter: absent(word()) });
+  f.until("result");
+  const n = [...word()].filter((x) => x === letters[0]).length;
+  assert.deepEqual([a, b, c].map((id) => f.pub.roundPts[id]), [WHEEL_POINTS.rush * n, WHEEL_POINTS.rush * n, 0]);
+  f.until("spin");
+  assert.equal(f.pub.turn, a);
+  game.dispose();
+});
+
+test("скринька: взяти — гарантовано, відкрити — як пощастить; зал радить", () => {
+  for (const prize of ["money", "double", "letter", "all", "junk"] as const) {
+    process.env.WHEEL_BOX = prize;
+    const { f, game } = setup(["А", "Б", "В"], "box,box");
+    f.until("spin");
+    const a = f.pub.turn!;
+    const b = f.players.find((p) => p.id !== a)!.id;
+    game.onAction(a, { t: "spin" });
+    f.until("box");
+    game.onAction(b, { t: "box", open: true });
+    game.onAction(b, { t: "box", open: false });
+    assert.deepEqual([f.pub.box!.take, f.pub.box!.open, f.pub.phase], [[b], [], "box"]);
+    game.onAction(a, { t: "box", open: true });
+    delete process.env.WHEEL_BOX;
+    const l = f.pub.last!;
+    assert.ok(l.kind === "box" && l.opened && l.prize === prize);
+    if (prize === "money") assert.equal(f.pub.roundPts[a], WHEEL_POINTS.boxMoney);
+    if (prize === "all") assert.ok(f.players.every((p) => f.pub.roundPts[p.id] === WHEEL_POINTS.boxAll));
+    if (prize === "letter") assert.ok(f.pub.used.length === 1 && f.pub.roundPts[a] >= WHEEL_POINTS.steal);
+    f.until("spin");
+    assert.equal(f.pub.turn === a, prize !== "junk", "мотлох — хід далі");
+    if (prize === "money") {
+      game.onAction(a, { t: "spin" });
+      f.until("box");
+      f.advance(WHEEL_TIMING.box + 10);
+      assert.equal(f.pub.roundPts[a], WHEEL_POINTS.boxMoney + WHEEL_POINTS.boxOffer, "не встиг — забирає відступне");
+    }
+    game.dispose();
+  }
 });
 
 test("злодюжка цупить у лідера раунду, бомба б'є по всіх суперниках", () => {
@@ -263,6 +404,7 @@ test("слово цілком: правильно — раунд виграно 
   game.onAction(a, { t: "word", text: "якась нісенітниця" });
   assert.equal(f.pub.phase, "result");
   assert.deepEqual(f.pub.last, { kind: "solve", by: a, text: "якась нісенітниця", ok: false, gained: -700 });
+  assert.equal(f.pub.jackpot, WHEEL_POINTS.jackpot + 700);
   f.until("spin");
   assert.equal(f.pub.turn, b);
   const closed = f.pub.board.filter((c) => c === null).length;
@@ -324,7 +466,7 @@ test("фінальний раунд: ставки вдвічі", () => {
 });
 
 test("режим «Без загадки»: загадку не показуємо, зате ведучий дарує одну літеру", () => {
-  const f = fakeContext<WheelPublic, never>(["Оля", "Петро"]);
+  const f = fakeContext<WheelPublic, WheelPrivate>(["Оля", "Петро"]);
   const game = new WheelGame({ ...f.ctx, mode: "blind" });
   game.start();
   f.until("roundIntro");
@@ -335,7 +477,7 @@ test("режим «Без загадки»: загадку не показуєм
   assert.ok(f.pub.used.includes(r.gift!));
   word.forEach((ch, i) => assert.equal(f.pub.board[i] !== null, !isWheelLetter(ch) || ch === r.gift));
   // Звичайний режим — загадка є, подарунка немає
-  const g = fakeContext<WheelPublic, never>(["Оля", "Петро"]);
+  const g = fakeContext<WheelPublic, WheelPrivate>(["Оля", "Петро"]);
   new WheelGame(g.ctx).start();
   g.until("roundIntro");
   assert.ok(g.pub.round!.clue);

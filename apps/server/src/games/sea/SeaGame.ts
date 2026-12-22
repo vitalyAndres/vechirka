@@ -1,12 +1,15 @@
 import {
   ALB_CONTACT_MS,
   type AlbPlan,
+  SEA_BOUNTY_FROM,
   SEA_CARDS,
   SEA_DIRS,
   SEA_EVENTS,
+  SEA_FLARE,
   SEA_FLEET,
   SEA_HAND_MAX,
   SEA_LAST_CAP,
+  SEA_MERCHANT,
   SEA_MOVES,
   SEA_MOVE_STEPS,
   SEA_POINTS,
@@ -14,12 +17,15 @@ import {
   SEA_REROLLS,
   getGame,
   seaArea,
+  seaCanPlace,
   seaPattern,
+  seaShipCells,
   seaSize,
   type SeaAward,
   type SeaCardKind,
   type SeaCell,
   type SeaEventKind,
+  type SeaMerchant,
   type SeaMode,
   type SeaPhase,
   type SeaPrivate,
@@ -34,12 +40,17 @@ import { shuffle } from "../util.ts";
 /** Тривалості фаз, мс */
 export const SEA_TIMING = {
   intro: 12_000,
-  place: 25_000,
+  place: 40_000,
   event: 5000,
-  aim: 20_000,
-  /** Розбір пострілів: база + на кожен постріл */
-  resolveBase: 3500,
-  resolvePerShot: 900,
+  aim: 22_000,
+  /** Залп: усі снаряди злітають разом, а падають від нудних до драматичних */
+  flight: 1100,
+  gapMiss: 130,
+  gapFind: 380,
+  gapHit: 600,
+  gapSunk: 1100,
+  /** Після останнього снаряда — роздивитися */
+  after: 2600,
   allDoneGrace: 600,
 };
 
@@ -56,6 +67,8 @@ interface Aim {
   cell2?: number;
   vertical?: boolean;
   target: string | null;
+  /** Привид (флот потоплено) стріляє двічі */
+  ghost?: boolean;
 }
 
 interface Stats {
@@ -65,6 +78,8 @@ interface Stats {
   cards: number;
   friendly: number;
   kraken: number;
+  merchant: number;
+  ghost: number;
 }
 
 export class SeaGame implements GameInstance {
@@ -91,6 +106,12 @@ export class SeaGame implements GameInstance {
   mode: SeaMode | null = null;
   private votes = new Map<string, SeaMode>();
   private supply = false;
+  merchant: SeaMerchant | null = null;
+  /** Хто хоч раз влучив у цього купця — той у долі, коли він піде на дно */
+  private merchantHitters = new Set<string>();
+  private bounty: string | null = null;
+  private flareArea: number[] = [];
+  private nudged = new Set<string>();
   event: SeaEventKind | null = null;
   private lastEvent: SeaEventKind | null = null;
   private kraken: number[] = [];
@@ -128,7 +149,7 @@ export class SeaGame implements GameInstance {
       this.rerolls.set(p.id, SEA_REROLLS);
       this.radar.set(p.id, []);
       this.movesLeft.set(p.id, SEA_MOVES);
-      this.stats.set(p.id, { shots: 0, hits: 0, mines: 0, cards: 0, friendly: 0, kraken: 0 });
+      this.stats.set(p.id, { shots: 0, hits: 0, mines: 0, cards: 0, friendly: 0, kraken: 0, merchant: 0, ghost: 0 });
     });
     for (const id of this.ids) this.fleets.set(id, this.placeFleet(id));
     // Кожен починає з однією фішечкою (не падлянкою), щоб одразу було чим здивувати
@@ -195,6 +216,7 @@ export class SeaGame implements GameInstance {
     const last = [...this.votes.values()].filter((m) => m === "last").length;
     const rounds = this.votes.size - last;
     this.mode = last > rounds ? "last" : rounds > last ? "rounds" : this.votes.size ? (this.ctx.random() < 0.5 ? "last" : "rounds") : "rounds";
+    this.settle();
     // Скарби й міни — на вільних клітинках
     const free = shuffle(
       this.cells.map((_, i) => i).filter((c) => !this.shipAt(c)),
@@ -206,6 +228,38 @@ export class SeaGame implements GameInstance {
     free.slice(0, treasures).forEach((c) => this.objects.set(c, "treasure"));
     free.slice(treasures, treasures + mines).forEach((c) => this.objects.set(c, "mine"));
     this.nextRound();
+  }
+
+  /**
+   * Розставляючи, гравці не бачать чужих кораблів, тож можуть стати на ту саму клітинку.
+   * Перед боєм такі кораблі розсуває: хто перший за жеребом — стоїть, решту зносить на найближче вільне місце.
+   */
+  settle() {
+    const taken = new Set<number>();
+    const n = this.size;
+    for (const id of shuffle([...this.ids], this.ctx.random)) {
+      const ships = this.fleets.get(id)!;
+      ships.forEach((ship, i) => {
+        if (ship.cells.some((c) => taken.has(c))) {
+          const len = ship.cells.length;
+          const vertical = len > 1 && ship.cells[1] - ship.cells[0] === n;
+          const [r0, c0] = [Math.floor(ship.cells[0] / n), ship.cells[0] % n];
+          const far = (c: number) => Math.abs(Math.floor(c / n) - r0) + Math.abs((c % n) - c0);
+          const spots = [vertical, !vertical]
+            .flatMap((v) => this.cells.map((_, c) => seaShipCells(n, c, len, v)))
+            .filter((cells): cells is number[] => !!cells && cells.every((c) => !taken.has(c)));
+          const free = spots.filter((cells) => seaCanPlace(n, ships, i, cells));
+          // Зовсім тісно — хай торкається своїх, аби лиш не лежав на іншому
+          const own = new Set(ships.flatMap((s, k) => (k === i ? [] : s.cells)));
+          const best = (free.length ? free : spots.filter((cells) => cells.every((c) => !own.has(c)))).sort((a, b) => far(a[0]) - far(b[0]))[0];
+          if (best) {
+            ship.cells = best;
+            this.nudged.add(id);
+          }
+        }
+      });
+      for (const s of ships) for (const c of s.cells) taken.add(c);
+    }
   }
 
   // ---------- Раунди ----------
@@ -248,6 +302,10 @@ export class SeaGame implements GameInstance {
     this.whirled = this.nextWhirl;
     this.nextInk = new Set();
     this.nextWhirl = new Set();
+    this.flareArea = [];
+    if (this.merchant?.sunk || !this.merchant?.cells.length) this.merchant = null;
+    if (!this.merchant && this.round >= SEA_MERCHANT.from && (this.round - SEA_MERCHANT.from) % SEA_MERCHANT.every === 0) this.launchMerchant();
+    this.bounty = this.pickBounty();
     this.event = this.pickEvent();
     if (this.event) this.lastEvent = this.event;
     if (!this.event) return this.startAim();
@@ -255,7 +313,47 @@ export class SeaGame implements GameInstance {
     this.enter("event", SEA_TIMING.event, () => this.startAim());
   }
 
+  /** За голову одноосібного лідера — нагорода: доганяти стає вигідно */
+  private pickBounty(): string | null {
+    if (this.round < SEA_BOUNTY_FROM || this.ids.length < 3) return null;
+    const [first, second] = [...this.ids].sort((a, b) => this.score(b) - this.score(a));
+    return this.score(first) > this.score(second) && this.afloat(first) > 0 ? first : null;
+  }
+
+  private launchMerchant() {
+    const n = this.size;
+    const row = 1 + Math.floor(this.ctx.random() * (n - 2));
+    const dir = this.ctx.random() < 0.5 ? 1 : -1;
+    const cells = Array.from({ length: SEA_MERCHANT.len }, (_, i) => row * n + (dir === 1 ? i : n - SEA_MERCHANT.len + i));
+    this.merchant = { cells, from: cells, hits: [], dir, sunk: false };
+    this.merchantHitters.clear();
+  }
+
+  /** Купець пливе на 1–3 клітинки; дійшов до краю — далі його в морі немає */
+  private sailMerchant() {
+    const m = this.merchant;
+    if (!m) return;
+    const n = this.size;
+    const steps = SEA_MERCHANT.min + Math.floor(this.ctx.random() * (SEA_MERCHANT.max - SEA_MERCHANT.min + 1));
+    m.from = m.cells;
+    const row = Math.floor(m.cells[0] / n);
+    const next = m.cells.map((c) => c + m.dir * steps);
+    m.cells = next.every((c) => c >= 0 && Math.floor(c / n) === row) ? next : [];
+  }
+
   private applyEvent(e: SeaEventKind) {
+    if (e === "flare") {
+      // Освітлюємо квадрат, де ховається якнайбільше палуб (із кількох випадкових)
+      const n = this.size;
+      let best = -1;
+      for (let k = 0; k < 4; k++) {
+        const r = Math.floor(this.ctx.random() * (n - SEA_FLARE + 1));
+        const c = Math.floor(this.ctx.random() * (n - SEA_FLARE + 1));
+        const area = Array.from({ length: SEA_FLARE * SEA_FLARE }, (_, i) => (r + Math.floor(i / SEA_FLARE)) * n + c + (i % SEA_FLARE));
+        const decks = this.hidden(area).length;
+        if (decks > best) [best, this.flareArea] = [decks, area];
+      }
+    }
     if (e === "storm") {
       for (let c = 0; c < this.cells.length; c++) if (this.cells[c] === "m" && this.ctx.random() < 0.5) this.cells[c] = "";
     }
@@ -302,7 +400,7 @@ export class SeaGame implements GameInstance {
     const cell = pool[Math.floor(this.ctx.random() * pool.length)];
     const round = this.round;
     this.ctx.schedule(ALB_CONTACT_MS, () => {
-      if (this.round !== round || this.cells[cell] !== "") return;
+      if (this.round !== round || this.cells[cell] !== "" || this.phase !== "aim") return;
       const obj = this.objects.get(cell);
       if (this.shipAt(cell)) {
         this.hitDeck(cell);
@@ -329,6 +427,14 @@ export class SeaGame implements GameInstance {
 
   private startAim() {
     this.enter("aim", SEA_TIMING.aim, () => this.resolve());
+  }
+
+  /** Палуби на плаву серед цих клітинок */
+  private hidden(cells: number[]) {
+    return cells.filter((c) => {
+      const at = this.shipAt(c);
+      return at && !at.ship.hits.includes(c);
+    });
   }
 
   /** Клітинка після туману/виру/магніту */
@@ -412,8 +518,9 @@ export class SeaGame implements GameInstance {
       const res = this.sail(by, m);
       this.moved.set(by, res);
       if (res.steps) this.movesLeft.set(by, this.movesLeft.get(by)! - 1);
-      sailed.push({ by, aimed: [], cells: [], results: [], card: null, target: null, found: null, points: 0, move: true });
+      sailed.push({ by, aimed: [], cells: [], results: [], card: null, target: null, found: null, points: 0, move: true, at: 0 });
     }
+    this.sailMerchant();
     const before = [...this.cells];
     const order = shuffle([...this.aims.keys()], this.ctx.random);
     const shots: SeaShotView[] = [...sailed];
@@ -434,7 +541,7 @@ export class SeaGame implements GameInstance {
       const a = this.aims.get(by)!;
       const hand = this.hands.get(by)!;
       const card = played.get(by)!;
-      const view: SeaShotView = { by, aimed: [], cells: [], results: [], card, target: null, found: null, points: 0 };
+      const view: SeaShotView = { by, aimed: [], cells: [], results: [], card, target: null, found: null, points: 0, at: 0 };
       const st = this.stats.get(by)!;
       let base = a.cell;
       // Вир: постріл відносить на 1–2 клітинки
@@ -463,10 +570,7 @@ export class SeaGame implements GameInstance {
 
       if (card === "radar") {
         const area = seaArea(this.size, base);
-        const count = area.filter((c) => {
-          const at = this.shipAt(c);
-          return at && !at.ship.hits.includes(c);
-        }).length;
+        const count = this.hidden(area).length;
         this.radar.get(by)!.push({ center: base, count, round: this.round });
         view.aimed = area;
         shots.push(view);
@@ -476,11 +580,11 @@ export class SeaGame implements GameInstance {
       let targets: number[];
       if (card === "torpedo") {
         const row = seaPattern(this.size, base, "torpedo");
-        const stop = row.findIndex((c) => !before[c] && ((this.shipAt(c) && this.shipAt(c)!.owner !== by) || this.objects.has(c)));
+        const stop = row.findIndex((c) => this.merchant?.cells.includes(c) || (!before[c] && ((this.shipAt(c) && this.shipAt(c)!.owner !== by) || this.objects.has(c))));
         view.aimed = stop >= 0 ? row.slice(0, stop + 1) : row;
         targets = [view.aimed[view.aimed.length - 1]];
       } else {
-        const pattern = seaPattern(this.size, base, card === "ink" || card === "hook" || card === "whirl" ? null : card, { cell2: a.cell2, vertical: a.vertical });
+        const pattern = a.ghost && !card ? seaPattern(this.size, base, "double", { cell2: a.cell2 }) : seaPattern(this.size, base, card === "ink" || card === "hook" || card === "whirl" ? null : card, { cell2: a.cell2, vertical: a.vertical });
         view.aimed = pattern;
         targets = pattern.map((cell) => {
           if (this.event === "fog" && this.ctx.random() < 0.4) {
@@ -500,7 +604,15 @@ export class SeaGame implements GameInstance {
         let res: SeaShotResult;
         let pts = 0;
         const at = this.shipAt(cell);
-        if (before[cell] && before[cell] !== "b") res = "repeat";
+        const deck = this.merchant?.cells.indexOf(cell) ?? -1;
+        if (deck >= 0) {
+          // Купець прикриває собою море: що під ним — лишається таємницею
+          res = "merchant";
+          pts = SEA_POINTS.merchant;
+          if (!this.merchant!.hits.includes(deck)) this.merchant!.hits.push(deck);
+          this.merchantHitters.add(by);
+          st.merchant++;
+        } else if (before[cell] && before[cell] !== "b") res = "repeat";
         else if (at && !at.ship.hits.includes(cell) && at.owner !== by && this.shields.has(at.owner)) {
           this.shields.delete(at.owner);
           this.cells[cell] = "b";
@@ -518,6 +630,11 @@ export class SeaGame implements GameInstance {
             res = "hit";
             pts = SEA_POINTS.hit;
             st.hits++;
+            if (this.afloat(by) === 0) st.ghost++;
+            if (at.owner === this.bounty) {
+              pts += SEA_POINTS.bounty;
+              view.bounty = (view.bounty ?? 0) + SEA_POINTS.bounty * m;
+            }
           }
         } else if (this.objects.get(cell) === "mine") {
           this.cells[cell] = "x";
@@ -551,23 +668,37 @@ export class SeaGame implements GameInstance {
       shots.push(view);
     }
 
-    // Потоплені: бонус тим, хто цього раунду влучив у цей корабель
+    // Потоплені: нагороду ділять порівну всі, хто цього раунду влучив у цей корабель —
+    // бити гуртом у вже підбите вигідно менше, ніж шукати своє
     for (const { owner, ship } of this.checkSunk()) {
       const by = new Set(ship.cells.flatMap((c) => [...(hitters.get(c) ?? [])]));
+      by.delete(owner);
+      const prize = SEA_POINTS.sinkPerDeck * ship.cells.length + (this.afloat(owner) === 0 ? SEA_POINTS.fleet : 0);
+      const share = Math.round(prize / Math.max(1, by.size) / 10) * 10;
       for (const id of by) {
-        if (id === owner) continue;
         const shot = shots.find((s) => s.by === id)!;
-        shot.points += SEA_POINTS.sinkPerDeck * ship.cells.length * m;
+        shot.points += share * m;
         const i = shot.cells.findIndex((c) => ship.cells.includes(c));
         if (i >= 0) shot.results[i] = "sunk";
-        if (this.afloat(owner) === 0) shot.points += SEA_POINTS.fleet * m;
+      }
+    }
+    // Купця потоплено — здобич ділять усі, хто хоч раз у нього влучив
+    if (this.merchant && this.merchant.hits.length >= SEA_MERCHANT.len) {
+      this.merchant.sunk = true;
+      for (const id of this.merchantHitters) {
+        const hand = this.hands.get(id)!;
+        if (hand.length >= SEA_HAND_MAX) continue;
+        const found = CARD_KINDS[Math.floor(this.ctx.random() * CARD_KINDS.length)];
+        hand.push(found);
+        const shot = shots.find((x) => x.by === id);
+        if (shot) shot.found ??= found;
       }
     }
     // Серія: влучання кілька раундів поспіль; маневр серію не збиває, радар — теж
     for (const id of this.ids) {
       const s = shots.find((x) => x.by === id);
       if (s?.move || s?.card === "radar") continue;
-      const hit = !!s?.results.some((r) => r === "hit" || r === "sunk");
+      const hit = !!s?.results.some((r) => r === "hit" || r === "sunk" || r === "merchant");
       const n = hit ? (this.streaks.get(id) ?? 0) + 1 : 0;
       this.streaks.set(id, n);
       if (n < 2) continue;
@@ -575,8 +706,26 @@ export class SeaGame implements GameInstance {
       s!.points += Math.min(SEA_POINTS.streakMax, SEA_POINTS.streak * (n - 1)) * m;
     }
     for (const s of shots) this.award(s.by, s.points);
-    this.shots = shots;
-    this.enter("resolve", SEA_TIMING.resolveBase + shots.length * SEA_TIMING.resolvePerShot, () => this.nextRound());
+    this.shots = this.stage(shots);
+    this.enter("resolve", (this.shots.at(-1)?.at ?? SEA_TIMING.flight) + SEA_TIMING.after, () => this.nextRound());
+  }
+
+  /** Порядок залпу: спершу бризки, далі знахідки, влучання, а потоплення — наостанок */
+  private stage(shots: SeaShotView[]) {
+    const T = SEA_TIMING;
+    const drama = (s: SeaShotView) => {
+      const has = (...r: SeaShotResult[]) => s.results.some((x) => r.includes(x));
+      return has("sunk") ? 3 : has("hit", "own", "merchant") ? 2 : has("mine", "treasure", "shield") ? 1 : 0;
+    };
+    const gap = [T.gapMiss, T.gapFind, T.gapHit, T.gapSunk];
+    let at = T.flight;
+    return shots
+      .map((s) => ({ s, d: drama(s) }))
+      .sort((a, b) => a.d - b.d)
+      .map(({ s, d }, i) => {
+        if (i) at += gap[d];
+        return { ...s, at: Math.round(at) };
+      });
   }
 
   private scores = new Map<string, number>();
@@ -615,6 +764,10 @@ export class SeaGame implements GameInstance {
     if (sapper) out.push({ id: "sapper", emoji: "💥", title: "Сапер-невдаха", playerId: sapper[0], text: `мін: ${sapper[1].mines}` });
     const friendly = s.filter(([, v]) => v.friendly > 0).sort((a, b) => b[1].friendly - a[1].friendly)[0];
     if (friendly) out.push({ id: "friendly", emoji: "🤦", title: "Дружній вогонь", playerId: friendly[0], text: "влучання у власний корабель" });
+    const trader = s.filter(([, v]) => v.merchant > 0).sort((a, b) => b[1].merchant - a[1].merchant)[0];
+    if (trader) out.push({ id: "merchant", emoji: "⛵", title: "Гроза купців", playerId: trader[0], text: `влучань у купця: ${trader[1].merchant}` });
+    const ghost = s.filter(([, v]) => v.ghost > 0).sort((a, b) => b[1].ghost - a[1].ghost)[0];
+    if (ghost) out.push({ id: "ghost", emoji: "👻", title: "Летючий голландець", playerId: ghost[0], text: `влучань уже після загибелі флоту: ${ghost[1].ghost}` });
     const kraken = s.filter(([, v]) => v.kraken > 0).sort((a, b) => b[1].kraken - a[1].kraken)[0];
     if (kraken) out.push({ id: "kraken", emoji: "🐙", title: "Обід кракена", playerId: kraken[0], text: "кракен обрав саме цей флот" });
     return out;
@@ -638,6 +791,16 @@ export class SeaGame implements GameInstance {
         this.fleets.set(playerId, []);
         this.fleets.set(playerId, this.placeFleet(playerId));
         this.refresh();
+      }
+      if (a.type === "place") {
+        const ships = this.fleets.get(playerId)!;
+        const i = Number(a.ship);
+        const cell = Number(a.cell);
+        const cells = ships[i] && Number.isInteger(cell) ? seaShipCells(this.size, cell, ships[i].cells.length, a.vertical === true) : null;
+        if (!cells || !seaCanPlace(this.size, ships, i, cells)) return;
+        ships[i].cells = cells;
+        this.refresh();
+        return;
       }
       if (a.type === "ready") {
         this.ready.add(playerId);
@@ -665,8 +828,10 @@ export class SeaGame implements GameInstance {
       if (card === "double" && !(cell2 >= 0 && cell2 < this.cells.length && cell2 !== cell)) return;
       const target = typeof a.target === "string" && this.ids.includes(a.target) && a.target !== playerId ? a.target : null;
       if (card && SEA_CARDS[card].target === "player" && !target) return;
+      const ghost = this.afloat(playerId) === 0;
+      const twice = card === "double" || (ghost && !card && cell2 >= 0 && cell2 < this.cells.length && cell2 !== cell);
       this.moves.delete(playerId);
-      this.aims.set(playerId, { cell, card, cell2: card === "double" ? cell2 : undefined, vertical: !!a.vertical, target });
+      this.aims.set(playerId, { cell, card, cell2: twice ? cell2 : undefined, vertical: !!a.vertical, target, ghost });
       this.refresh();
       this.maybeAllDone(this.aims.size + this.moves.size, () => this.resolve());
     }
@@ -709,7 +874,14 @@ export class SeaGame implements GameInstance {
         total: (this.fleets.get(id) ?? []).reduce((s, sh) => s + sh.cells.length, 0),
         cards: this.hands.get(id)?.length ?? 0,
         shield: this.shields.has(id),
+        ships: (this.fleets.get(id) ?? []).map((s) => ({ len: s.cells.length, hits: s.hits.length })).sort((a, b) => b.len - a.len),
       };
+    // Гідрофон: відкрита порожня клітинка чує палуби довкола. Корабель відплив — число змінилося
+    const near: Record<number, number> = {};
+    this.cells.forEach((v, c) => {
+      if (v === "m" || v === "t" || v === "x") near[c] = this.hidden(seaArea(this.size, c)).length;
+    });
+    const lit = this.flareArea.length && (this.phase === "event" || this.phase === "aim");
     const done = this.phase === "place" ? [...this.ready] : this.phase === "aim" ? [...this.aims.keys(), ...this.moves.keys()] : [];
     this.ctx.setPublic({
       phase: this.phase,
@@ -728,6 +900,10 @@ export class SeaGame implements GameInstance {
       sunk: this.sunk,
       shots: this.phase === "resolve" ? this.shots : [],
       fleets,
+      near,
+      merchant: this.merchant,
+      bounty: this.bounty,
+      flare: lit ? { area: this.flareArea, decks: this.hidden(this.flareArea) } : null,
       colors: this.colors,
       done,
       inked: [...this.inked],
@@ -748,7 +924,7 @@ export class SeaGame implements GameInstance {
         ready: this.ready.has(id),
         aim: a
           ? {
-              cells: a.card === "radar" ? seaArea(this.size, a.cell) : seaPattern(this.size, a.cell, a.card && SEA_CARDS[a.card].target === "cell" ? a.card : null, { cell2: a.cell2, vertical: a.vertical }),
+              cells: a.card === "radar" ? seaArea(this.size, a.cell) : seaPattern(this.size, a.cell, a.ghost && !a.card ? "double" : a.card && SEA_CARDS[a.card].target === "cell" ? a.card : null, { cell2: a.cell2, vertical: a.vertical }),
               card: a.card,
               target: a.target,
             }
@@ -756,6 +932,7 @@ export class SeaGame implements GameInstance {
         moves: this.movesLeft.get(id) ?? 0,
         move: this.moves.get(id) ?? null,
         moved: this.phase === "resolve" ? (this.moved.get(id) ?? null) : null,
+        nudged: this.round === 1 && this.nudged.has(id),
         inked: this.phase === "aim" && this.inked.has(id),
         radar: this.radar.get(id) ?? [],
       });

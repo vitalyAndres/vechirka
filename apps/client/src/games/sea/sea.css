@@ -1,0 +1,85 @@
+/* «Морський бій»: вода й папір мапи. Світлі теми — штурманська мапа, темні — нічне море. */
+:root {
+  --sea-shallow: #1d6d96;
+  --sea-deep: #0a2f4c;
+  --sea-line: #a9dcf0;
+  --sea-foam: #e4f6ff;
+  --sea-hull-line: #061521;
+}
+:root[data-theme="graphite"] {
+  --sea-shallow: #243b4b;
+  --sea-deep: #121d27;
+  --sea-line: #8fb2c8;
+}
+:root[data-theme="paper"] {
+  --sea-shallow: #d3e3e2;
+  --sea-deep: #a9c8cd;
+  --sea-line: #23434d;
+  --sea-foam: #17333c;
+  --sea-hull-line: #1d1a16;
+}
+:root[data-theme="swiss"] {
+  --sea-shallow: #dfe9f5;
+  --sea-deep: #b7cdea;
+  --sea-line: #143a7d;
+  --sea-foam: #0d2a5e;
+  --sea-hull-line: #111;
+}
+.sea-map {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+}
+.sea-map > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.sea-taps {
+  position: absolute;
+  inset: 0;
+  display: grid;
+}
+.sea-waves {
+  animation: sea-drift 16s linear infinite;
+}
+@keyframes sea-drift {
+  to {
+    transform: translate(80px, 26px);
+  }
+}
+.sea-flame {
+  transform-box: fill-box;
+  transform-origin: 50% 90%;
+  animation: sea-flame 0.7s ease-in-out infinite alternate;
+}
+@keyframes sea-flame {
+  from {
+    transform: scale(0.92, 0.9) skewX(-4deg);
+  }
+  to {
+    transform: scale(1.04, 1.1) skewX(4deg);
+  }
+}
+.sea-bob {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sea-bob 3.4s ease-in-out infinite alternate;
+}
+@keyframes sea-bob {
+  from {
+    transform: translateY(-1px) rotate(-0.8deg);
+  }
+  to {
+    transform: translateY(1px) rotate(0.8deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sea-waves,
+  .sea-flame,
+  .sea-bob {
+    animation: none;
+  }
+}

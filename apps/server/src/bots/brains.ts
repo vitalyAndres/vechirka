@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  seaArea,
   AD_MASCOTS,
   AD_MUSIC,
   AD_VOICES,
@@ -18,6 +19,7 @@ import {
   TEL_H,
   TEL_W,
   WHEEL_ALPHABET,
+  WHEEL_SECTORS,
   duelRule,
   nightDistances,
   nightFree,
@@ -667,14 +669,37 @@ export const BRAINS: Record<string, Brain> = {
       // Іноді тікаємо: цілий корабель, біля якого вже стріляли
       const scared = (priv.ships as { cells: number[]; hits: number[] }[]).find((s) => !s.hits.length && s.cells.some((c) => [c - 1, c + 1, c - size, c + size].some((x) => cells[x] === "m")));
       if (scared && priv.moves > 0 && v.rnd() < 0.15) return { type: "move", cell: scared.cells[0], dir: Math.floor(v.rnd() * 4) };
-      // Добиваємо підбиті кораблі: сусіди влучань — у пріоритеті
-      const near = cells
-        .map((c, i) => (c === "h" ? i : -1))
-        .filter((i) => i >= 0)
-        .flatMap((i) => [i % size ? i - 1 : -1, (i + 1) % size ? i + 1 : -1, i - size, i + size])
-        .filter(free);
-      const cell = pick(v, near.length && v.rnd() < 0.8 ? near : cells.map((_, i) => i).filter(free));
-      return cell === undefined ? null : { type: "aim", cell };
+      // Ракета освітила чиїсь палуби — гріх не скористатися
+      const lit = ((pub.flare?.decks ?? []) as number[]).filter(free);
+      if (lit.length && v.rnd() < 0.75) return { type: "aim", cell: pick(v, lit) };
+      // Купець: вгадуємо, куди він допливе
+      if (pub.merchant?.cells.length && v.rnd() < 0.3) {
+        const cell = pick(v, pub.merchant.cells as number[])! + pub.merchant.dir * (1 + Math.floor(v.rnd() * 3));
+        if (Math.floor(cell / size) === Math.floor(pub.merchant.cells[0] / size)) return { type: "aim", cell };
+      }
+      // Гідрофон: де довкола промаху чути палуби, там і шукаємо; сусіди влучань — ще певніше
+      const around = (i: number) => seaArea(size, i).filter((c) => c !== i);
+      const heat = new Map<number, number>();
+      const quiet = new Set<number>();
+      for (const [k, heard] of Object.entries(pub.near as Record<string, number>)) {
+        const at = around(+k);
+        const foreign = heard - at.filter((c) => own.has(c) && cells[c] !== "h" && cells[c] !== "s").length;
+        const open = at.filter(free);
+        for (const c of open) foreign > 0 ? heat.set(c, (heat.get(c) ?? 0) + foreign / open.length) : quiet.add(c);
+      }
+      cells.forEach((c, i) => {
+        if (c === "h" && !own.has(i)) for (const x of [i % size ? i - 1 : -1, (i + 1) % size ? i + 1 : -1, i - size, i + size]) if (free(x)) heat.set(x, (heat.get(x) ?? 0) + 0.5);
+      });
+      const hot = [...heat].filter(([c]) => !quiet.has(c)).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([c]) => c);
+      const rest = cells.map((_, i) => i).filter((c) => free(c) && !quiet.has(c));
+      const choose = () => pick(v, hot.length && v.rnd() < 0.7 ? hot : rest.length ? rest : cells.map((_, i) => i).filter(free));
+      const cell = choose();
+      if (cell === undefined) return null;
+      const second = choose();
+      const hand = priv.hand as string[];
+      const card = v.rnd() < 0.45 ? pick(v, hand) : undefined;
+      const rivals = Object.keys(pub.colors).filter((id) => id !== v.me);
+      return { type: "aim", cell, cell2: second === cell ? undefined : second, card: card === "double" && second === cell ? undefined : card, target: pick(v, rivals), vertical: v.rnd() < 0.5 };
     }
     return null;
   },
@@ -688,7 +713,20 @@ export const BRAINS: Record<string, Brain> = {
       if (t.by === v.me) return !t.done && ready(v, 0.15, 0.35) ? { t: "done" } : null;
       return !t.up.includes(v.me) && !t.down.includes(v.me) && ready(v, 0.2, 0.5) ? { t: "vote", ok: v.rnd() < 0.8 } : null;
     }
+    if (pub.phase === "super") {
+      if (v.priv?.superPoints != null || (v.priv?.lockedUntil ?? 0) > v.now || !ready(v, 0.05, 0.12) || v.rnd() > 0.06) return null;
+      const closed = board.filter((c) => c === null).length;
+      const cands = wheelCandidates(board, []);
+      return cands.length && cands.length <= 2 && closed <= board.length * 0.6 ? { t: "word", text: pick(v, cands) } : null;
+    }
+    if (pub.phase === "rush") return !v.priv?.own && ready(v, 0.15, 0.5) ? { t: "own", letter: wheelLetter(v, board, pub.used) } : null;
+    if (pub.phase === "box" && pub.box) {
+      if (mine) return ready(v, 0.25, 0.5) ? { t: "box", open: v.rnd() < 0.6 } : null;
+      return !pub.box.take.includes(v.me) && !pub.box.open.includes(v.me) && ready(v, 0.05, 0.25) ? { t: "box", open: v.rnd() < 0.65 } : null;
+    }
     if (!mine) {
+      // Чужий хід: готуємо свою літеру на перехоплення
+      if (pub.phase === "spinning" && !v.priv?.own && ready(v, 0.2, 0.7)) return { t: "own", letter: wheelLetter(v, board, pub.used) };
       // Слово вже майже видно — ховаємо відгадку в кишеню
       if (pub.phase !== "letter" || v.priv?.pocket || !once(v, `pocket-${pub.wheel.spin}`)) return null;
       const cands = wheelCandidates(board, pub.used);
@@ -697,26 +735,27 @@ export const BRAINS: Record<string, Brain> = {
     if (pub.phase === "spin" && ready(v, 0.1, 0.3)) {
       // Слово майже відкрите і словник знає лише один варіант — ризикуємо назвати
       const closed = board.filter((c) => c === null).length;
-      const cands = wheelCandidates(board, pub.used);
+      const tried: Set<string> = (v.mem.wheelTried ??= new Set<string>());
+      const cands = wheelCandidates(board, pub.used).filter((w) => !tried.has(w));
       if (cands.length === 1 && (closed <= 3 || v.rnd() < 0.5)) {
         v.mem.wheelWord = cands[0];
         return { t: "solve" };
       }
-      return { t: "spin", power: 0.6 + v.rnd() * 0.4 };
+      // Назбиралося чимало — іноді обережність перемагає
+      const loose = pub.roundPts[v.me] ?? 0;
+      if (loose >= 900 && v.rnd() < 0.4) return { t: "safe" };
+      const greedy = WHEEL_SECTORS.map((s, i) => (s.kind === "jackpot" || (s.value ?? 0) >= 500 || s.tone === "bonus" ? i : -1)).filter((i) => i >= 0);
+      return { t: "spin", aim: pick(v, greedy) };
     }
     if (pub.phase === "solve" && ready(v, 0.1, 0.3)) {
       const word = v.mem.wheelWord ?? pick(v, wheelCandidates(board, pub.used)) ?? "БАРАБАН";
       v.mem.wheelWord = undefined;
+      // Не вгадали — вдруге те саме слово не називаємо
+      (v.mem.wheelTried ??= new Set<string>()).add(word);
       return { t: "word", text: word };
     }
     if (pub.phase === "letter" && ready(v, 0.1, 0.35)) {
-      const used = new Set(pub.used as string[]);
-      const counts = new Map<string, number>();
-      for (const w of wheelCandidates(board, pub.used).slice(0, 400))
-        for (const ch of new Set([...w].filter((ch, i) => board[i] === null))) counts.set(ch, (counts.get(ch) ?? 0) + 1);
-      const best = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
-      // Іноді бот «гарячкує» й називає літеру навмання
-      const letter = best && v.rnd() < 0.8 ? best : UK_FREQ.find((l) => !used.has(l) && v.rnd() < 0.5) ?? UK_FREQ.find((l) => !used.has(l));
+      const letter = wheelLetter(v, board, pub.used);
       return letter && { t: "letter", letter };
     }
     if (pub.phase === "lantern" && ready(v, 0.1, 0.35)) {
@@ -821,6 +860,18 @@ function whoGuesser(v: BotView): unknown {
   }
   if (!best || best.score < 1) return { type: "guess", text: pick(v, cands)!.name };
   return { type: "ask", deck: best.id };
+}
+
+/** Найімовірніша літера за словником; іноді бот «гарячкує» й називає навмання */
+function wheelLetter(v: BotView, board: (string | null)[], usedList: string[]): string | undefined {
+  const used = new Set(usedList);
+  const counts = new Map<string, number>();
+  for (const w of wheelCandidates(board, usedList).slice(0, 400))
+    for (const ch of new Set([...w].filter((_, i) => board[i] === null))) counts.set(ch, (counts.get(ch) ?? 0) + 1);
+  const top = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  // Не завжди найчастіша: інакше всі боти готували б ту саму літеру
+  const best = top.length ? pick(v, top)?.[0] : undefined;
+  return best && v.rnd() < 0.8 ? best : (UK_FREQ.find((l) => !used.has(l) && v.rnd() < 0.5) ?? UK_FREQ.find((l) => !used.has(l)));
 }
 
 function wheelCandidates(board: (string | null)[], used: string[]): string[] {

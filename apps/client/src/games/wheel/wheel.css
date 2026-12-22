@@ -1,0 +1,26 @@
+/* «Крути-верти»: студія — закриті клітинки табло, лампи обода, сходинки супергри */
+.wheel-tile {
+  background: linear-gradient(170deg, color-mix(in srgb, var(--color-sky) 62%, var(--color-night-3)), color-mix(in srgb, var(--color-sky) 34%, var(--color-night-3)));
+  box-shadow: inset 0 -5px 0 rgb(0 0 0 / 0.18);
+}
+/* Барабан стоїть на краю екрана: видно праву частину з язичком, ліва — за кадром */
+.wheel-stage {
+  position: relative;
+  overflow: visible;
+}
+.wheel-stage > svg {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+}
+.wheel-keys {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wheel-keys * {
+    transition: none;
+  }
+}

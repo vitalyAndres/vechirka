@@ -1,6 +1,7 @@
 // «Морський бій: спільне море»: ТВ + телефони (PLAYERS, типово 4). Боти перемішують флот,
 // стріляють поруч із влучаннями або навмання, грають фішечки й падлянки.
 // Сервер краще запускати з GAME_SPEED=2 і SEA_ROUNDS=8 (SEA_EVENTS=,,fog,kraken,… — події по раундах).
+// THEME=paper, VIEW=1280x720, PHONE=360x640 — тема й розміри екранів. Перший телефон ще й переставляє корабель пальцем.
 // MODE=last — боти голосують за «До талого» (гра триває, поки на плаву не лишиться один флот).
 const { chromium, devices } = require('playwright');
 const { mockVoice } = require('./voiceMock.cjs');
@@ -8,13 +9,17 @@ const S = process.argv[2] ?? require('os').tmpdir();
 const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
 const N = Number(process.env.PLAYERS ?? 4);
 const MODE = process.env.MODE;
+const [VW, VH] = (process.env.VIEW ?? '1440x900').split('x').map(Number);
+const PHONE = process.env.PHONE?.split('x').map(Number);
+const phoneCtx = PHONE ? { ...devices['iPhone 13'], viewport: { width: PHONE[0], height: PHONE[1] } } : devices['iPhone 13'];
 const rnd = (n) => Math.floor(Math.random() * n);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
   const browser = await chromium.launch();
   const errors = [];
-  const hostCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const hostCtx = await browser.newContext({ viewport: { width: VW, height: VH } });
+  if (process.env.THEME) await hostCtx.addInitScript((t) => localStorage.setItem('vk.theme', t), process.env.THEME);
   await mockVoice(hostCtx);
   const host = await hostCtx.newPage();
   host.on('pageerror', (e) => errors.push('host: ' + e.message));
@@ -24,7 +29,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const names = ['Оля', 'Петро', 'Марта', 'Тарас', 'Іра', 'Богдан', 'Леся', 'Назар'].slice(0, N);
   const phones = [];
   for (const n of names) {
-    const p = await (await browser.newContext({ ...devices['iPhone 13'] })).newPage();
+    const p = await (await browser.newContext(phoneCtx)).newPage();
     p.on('pageerror', (e) => errors.push(n + ': ' + e.message));
     p.setDefaultTimeout(2500);
     await p.goto(`${BASE}/?code=${code}`);
@@ -36,7 +41,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await phones[0].click('text=Морський бій');
   await phones[0].click('text=Всі в зборі');
   await host.waitForSelector('text=Одне море на всіх', { timeout: 10000 });
-  await host.waitForTimeout(2500);
+  await host.waitForTimeout(5200);
   await host.screenshot({ path: `${S}/sea-01-intro.png` });
 
   const stats = { shots: 0, cards: {}, rounds: 0, events: [] };
@@ -51,6 +56,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   /** Куди стріляти: поруч із влучанням, інакше навмання серед невідомих */
   function pickCell(g) {
     const n = g.size;
+    if (g.merchant?.cells.length && Math.random() < 0.35) return Math.min(n * n - 1, Math.max(0, g.merchant.cells[1] + 2 * g.merchant.dir));
     const unknown = g.cells.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0);
     const near = [];
     g.cells.forEach((v, i) => {
@@ -64,13 +70,33 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     return pool[rnd(pool.length)];
   }
 
+  /** Переставити довгий корабель пальцем: торкнутись, показати місце, повернути */
+  async function rearrange(p, n) {
+    const hint = p.locator('[data-testid=place-hint]');
+    const tapSea = (c) => p.locator(`[data-sea="${c}"]`).click();
+    for (let c = 0; c < n * n && stats.picked === undefined; c++) {
+      await tapSea(c);
+      if ((await hint.textContent()).includes('корабель стане туди')) stats.picked = c;
+    }
+    for (const c of [n + 1, n * 4 + 4, n * 7 + 1]) {
+      await tapSea(c);
+      await sleep(120);
+      if (!(await hint.textContent()).includes('Не стане')) {
+        stats.placed = c;
+        break;
+      }
+    }
+    await shot('phone-place', p);
+  }
+
   async function play(p, i, g) {
     if (g.phase === 'place') {
       if (!(await p.locator('[data-ready]').count())) return;
       // MODE=last|rounds — за який режим голосують боти (останній бот — проти, для наочності)
       if (MODE) await p.locator(`[data-mode=${i === N - 1 && N > 2 ? (MODE === 'last' ? 'rounds' : 'last') : MODE}]`).click().catch(() => {});
       await sleep(300 + rnd(1500));
-      if (Math.random() < 0.5) await p.locator('text=Перемішати').click().catch(() => {});
+      if (i && Math.random() < 0.5) await p.locator('text=Навмання').click().catch(() => {});
+      if (!i) await rearrange(p, g.size);
       await sleep(300);
       await p.locator('[data-ready]').click().catch(() => {});
       return;
@@ -90,7 +116,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       }
     }
     await p.locator(`[data-sea="${pickCell(g)}"]`).click().catch(() => {});
-    if (card === 'double') await p.locator(`[data-sea="${pickCell(g)}"]`).click().catch(() => {});
+    if (card === 'double' || g.fleets[Object.keys(g.colors)[i]].alive === 0) await p.locator(`[data-sea="${pickCell(g)}"]`).click().catch(() => {});
     if (card && !shots.has(`phone-card-${card}`)) await shot(`phone-card-${card}`, p);
     await p.locator('[data-fire]:not([disabled])').click().catch(() => {});
     stats.shots++;
@@ -115,13 +141,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
           shot(`03-event-${g.event}`, host, 1200);
         }
         if (g.phase === 'place') shot('02-place', host, 1500);
-        if (g.phase === 'aim' && g.round >= 3) shot('04-aim', host, 2500);
+        if (g.phase === 'aim' && g.round >= 3) shot('04-aim', host, 900);
+        if (g.phase === 'aim' && g.merchant) shot('04-aim-merchant', host, 700);
+        if (g.phase === 'aim' && g.flare) shot('04-aim-flare', host, 700);
+        if (g.phase === 'aim' && g.round >= 6) shot('04-aim-late', host, 700);
         if (g.phase === 'resolve') {
-          if (g.round === 2) shot('05-resolve-mid', host, 1500);
-          if (g.round >= 5 && g.shots.some((s) => s.results.includes('sunk'))) shot('06-resolve-sunk', host, 900 * g.shots.length + 800);
+          if (g.round === 2) shot('05-resolve-fly', host, 250);
+          if (g.round === 3) shot('05-resolve-mid', host, g.shots.at(-1).at - 100);
+          if (g.shots.some((s) => s.card === 'torpedo')) shot('05-resolve-torpedo', host, 350);
+          if (g.round >= 4 && g.shots.some((s) => s.results.includes('sunk'))) shot('06-resolve-sunk', host, g.shots.at(-1).at + 60);
           if (g.round === 4) shot('phone-resolve', phones[1], 1000);
         }
-        if (g.phase === 'place') shot('phone-place', phones[0], 800);
         if (g.phase === 'event') shot(`phone-event-${g.event}`, phones[2], 800);
       }
       phones.forEach((p, i) => {
@@ -141,7 +171,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const finished = (await host.locator('text=Ще раз!').count()) > 0;
   console.log(spoken.map((s) => '  🗣️ ' + s).join('\n'));
   console.log(
-    `гравців: ${N} | раундів: ${stats.rounds} | пострілів: ${stats.shots} | фішечки: ${JSON.stringify(stats.cards)} | події: ${stats.events.join(',')} | обірвано фраз: ${cut.length} | фінал: ${finished ? 'так' : 'НІ'}`,
+    `гравців: ${N} | раундів: ${stats.rounds} | пострілів: ${stats.shots} | фішечки: ${JSON.stringify(stats.cards)} | події: ${stats.events.join(',')} | обірвано фраз: ${cut.length} | корабель пальцем: ${stats.placed ?? 'НІ'} | фінал: ${finished ? 'так' : 'НІ'}`,
   );
   console.log('помилки:', errors.length ? errors : 'немає');
   await browser.close();

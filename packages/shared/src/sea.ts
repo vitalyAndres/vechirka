@@ -2,13 +2,14 @@
  * «Морський бій: спільне море». Усі флоти — на одному полі. Раунди одночасні:
  * кожен обирає клітинку на телефоні, постріли летять разом. У морі заховані скарби
  * з фішечками й міни; іноді море влаштовує падлянки (туман, шторм, кракен…).
+ * Промах не марний: клітинка показує, скільки палуб ховається довкола, — тож далі стріляють уже не навмання.
  */
 
 export type SeaPhase = "intro" | "place" | "event" | "aim" | "resolve" | "final";
 
 /** Фішечки: змінюють постріл. Падлянки: діють на іншого гравця (постріл лишається звичайним). */
 export type SeaCardKind = "bomb" | "salvo" | "double" | "radar" | "ink" | "hook" | "whirl" | "torpedo";
-export type SeaEventKind = "fog" | "storm" | "kraken" | "gold" | "magnet" | "drift";
+export type SeaEventKind = "fog" | "storm" | "kraken" | "gold" | "magnet" | "drift" | "flare";
 
 export const SEA_CARDS: Record<SeaCardKind, { emoji: string; title: string; text: string; target: "cell" | "player"; nasty?: boolean }> = {
   bomb: { emoji: "💣", title: "Бомба", text: "Б'є хрестом: клітинка й чотири сусідні", target: "cell" },
@@ -27,6 +28,7 @@ export const SEA_EVENTS: Record<SeaEventKind, { emoji: string; title: string; te
   kraken: { emoji: "🐙", title: "Кракен", text: "Кракен напав на флот лідера!" },
   gold: { emoji: "✨", title: "Золотий залп", text: "Усі бали цього раунду ×2" },
   magnet: { emoji: "🧲", title: "Магнітна буря", text: "Постріл поруч із кораблем притягується до нього" },
+  flare: { emoji: "🎇", title: "Сигнальна ракета", text: "Ракета освітила шматок моря: усі бачать, хто там ховається. Хутко стріляйте — або тікайте" },
   drift: { emoji: "🌊", title: "Течія", text: "Течія підхопила один із цілих кораблів кожного флоту й перенесла деінде" },
 };
 
@@ -43,7 +45,7 @@ export const SEA_LAST_CAP = 60;
 
 /** Розмір моря й флот від кількості гравців */
 export function seaSize(players: number) {
-  return players <= 3 ? 10 : players <= 5 ? 12 : 14;
+  return players <= 2 ? 9 : players <= 3 ? 10 : players <= 5 ? 12 : 14;
 }
 export const SEA_FLEET = [3, 2, 2, 1];
 export const SEA_REROLLS = 5;
@@ -51,9 +53,9 @@ export const SEA_HAND_MAX = 3;
 
 export const SEA_POINTS = {
   hit: 100,
-  /** За потоплений корабель: за кожну палубу */
+  /** За потоплений корабель: за кожну палубу; ділять усі, хто цього раунду в нього влучив */
   sinkPerDeck: 100,
-  /** Знищено останній корабель флоту */
+  /** Знищено останній корабель флоту (теж ділять) */
   fleet: 300,
   mine: -150,
   friendly: -100,
@@ -64,7 +66,18 @@ export const SEA_POINTS = {
   /** Серія: влучання кілька раундів поспіль — за кожен крок, до максимуму */
   streak: 50,
   streakMax: 200,
+  /** Влучання у флот лідера, за чию голову призначено нагороду */
+  bounty: 50,
+  /** Влучання в купецький корабель */
+  merchant: 150,
 };
+
+/** Нагорода за голову лідера — з цього раунду */
+export const SEA_BOUNTY_FROM = 4;
+/** Купець: з якого раунду, як часто, скільки палуб і на скільки клітинок пливе за раунд */
+export const SEA_MERCHANT = { from: 3, every: 5, len: 3, min: 1, max: 3 } as const;
+/** Сигнальна ракета: сторона освітленого квадрата */
+export const SEA_FLARE = 4;
 
 /** «Маневр»: замість пострілу перевести цілий корабель на кілька клітинок; скільки разів за гру */
 export const SEA_MOVES = 2;
@@ -85,7 +98,7 @@ export const SEA_COLORS = ["#ff4d4f", "#40a9ff", "#ffc53d", "#73d13d", "#b37feb"
  */
 export type SeaCell = "" | "m" | "h" | "s" | "x" | "t" | "b";
 
-export type SeaShotResult = "miss" | "hit" | "sunk" | "mine" | "treasure" | "shield" | "own" | "repeat";
+export type SeaShotResult = "miss" | "hit" | "sunk" | "mine" | "treasure" | "shield" | "own" | "repeat" | "merchant";
 
 export interface SeaShotView {
   by: string;
@@ -105,6 +118,21 @@ export interface SeaShotView {
   move?: boolean;
   /** Серія влучань поспіль (від двох) */
   streak?: number;
+  /** Коли снаряд долітає — мс від початку розбору */
+  at: number;
+  /** Скільки додала нагорода за голову лідера */
+  bounty?: number;
+}
+
+/** Купецький корабель: видно всім, пливе рядком; де опиниться за раунд — не знає ніхто */
+export interface SeaMerchant {
+  cells: number[];
+  /** Де стояв до цього раунду (для анімації) */
+  from: number[];
+  /** Пробиті палуби: номери від першої клітинки */
+  hits: number[];
+  dir: 1 | -1;
+  sunk: boolean;
 }
 
 export interface SeaAward {
@@ -137,7 +165,14 @@ export interface SeaPublic {
   sunk: { owner: string; cells: number[] }[];
   shots: SeaShotView[];
   /** Палуби на плаву / усього; скільки фішечок у руці */
-  fleets: Record<string, { alive: number; total: number; cards: number; shield: boolean }>;
+  fleets: Record<string, { alive: number; total: number; cards: number; shield: boolean; ships: { len: number; hits: number }[] }>;
+  /** Гідрофон: скільки палуб на плаву в сусідніх клітинках довкола відкритої порожньої */
+  near: Record<number, number>;
+  merchant: SeaMerchant | null;
+  /** За чий флот призначено нагороду */
+  bounty: string | null;
+  /** Ракета: освітлений квадрат і палуби в ньому */
+  flare: { area: number[]; decks: number[] } | null;
   colors: Record<string, number>;
   /** Хто вже готовий / прицілився */
   done: string[];
@@ -165,6 +200,8 @@ export interface SeaPrivate {
   moves: number;
   move: { cell: number; dir: number } | null;
   moved: { steps: number; found: SeaCardKind | null; mine: boolean } | null;
+  /** На старті бою місце було зайняте — корабель зсунуло поруч */
+  nudged: boolean;
   /** Чорнило: море не видно */
   inked: boolean;
   /** Результати радара: центр і скільки палуб у 3×3 */
@@ -173,6 +210,8 @@ export interface SeaPrivate {
 
 export type SeaAction =
   | { type: "reroll" }
+  /** Поставити свій корабель: cell — його верхня або ліва клітинка */
+  | { type: "place"; ship: number; cell: number; vertical: boolean }
   | { type: "ready" }
   | { type: "mode"; mode: SeaMode }
   | { type: "move"; cell: number; dir: number }
@@ -204,4 +243,18 @@ export function seaArea(size: number, cell: number): number[] {
       if (rr >= 0 && rr < size && cc >= 0 && cc < size) out.push(rr * size + cc);
     }
   return out;
+}
+
+/** Клітинки корабля від верхньої/лівої; null — не вміщається */
+export function seaShipCells(size: number, cell: number, len: number, vertical: boolean): number[] | null {
+  const r = Math.floor(cell / size);
+  const c = cell % size;
+  if (cell < 0 || (vertical ? r : c) + len > size) return null;
+  return Array.from({ length: len }, (_, i) => (vertical ? cell + i * size : cell + i));
+}
+
+/** Чи можна поставити корабель так, щоб не торкався інших своїх */
+export function seaCanPlace(size: number, ships: SeaShip[], index: number, cells: number[]): boolean {
+  const near = new Set(ships.flatMap((s, i) => (i === index ? [] : s.cells.flatMap((c) => seaArea(size, c)))));
+  return cells.every((c) => !near.has(c));
 }

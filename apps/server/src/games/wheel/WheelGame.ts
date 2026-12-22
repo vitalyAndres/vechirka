@@ -1,6 +1,8 @@
 import {
   WHEEL_ALPHABET,
+  WHEEL_DRIFT,
   WHEEL_FINAL_MULT,
+  WHEEL_KEEP,
   WHEEL_POINTS,
   WHEEL_SECTORS,
   WHEEL_SOLVE_MAX,
@@ -9,6 +11,8 @@ import {
   isWheelLetter,
   normalizeWheel,
   type WheelAward,
+  type WheelBoxPrize,
+  type WheelBoxView,
   type WheelLast,
   type WheelPrivate,
   type WheelPhase,
@@ -21,23 +25,36 @@ import { WHEEL_WORDS } from "./content.ts";
 
 /** Тривалості, мс */
 export const WHEEL_TIMING = {
-  intro: 9000,
+  intro: 11_000,
   roundIntro: 6000,
   /** На рішення: крутити чи називати слово */
   spin: 15_000,
   /** Барабан крутиться */
-  spinning: 4200,
-  event: 3800,
-  letter: 15_000,
+  spinning: 3600,
+  event: 3400,
+  letter: 13_000,
   blitz: 6000,
-  lantern: 15_000,
+  lantern: 12_000,
+  box: 14_000,
+  rush: 12_000,
+  /** Після останньої літери «Гуртом» — мить, щоб передумати */
+  rushGrace: 700,
   /** Завдання-покарання */
   task: 25_000,
   /** Після «Готово» — ще трохи, щоб інші встигли проголосувати */
   taskGrace: 4000,
-  solve: 25_000,
-  result: 3000,
-  roundEnd: 6500,
+  solve: 22_000,
+  result: 2600,
+  /** Повз, але хтось уже перехоплює */
+  miss: 1700,
+  rushResult: 4200,
+  twist: 8000,
+  /** Супергра: щокроку відкривається одна клітинка */
+  superStep: 2400,
+  /** Супергра: пауза після хибної відповіді */
+  superLock: 4000,
+  superEnd: 7500,
+  roundEnd: 7000,
   scores: 6000,
   /** Хід гравця без зв'язку */
   skipOffline: 1500,
@@ -80,6 +97,27 @@ export const WHEEL_TASKS = {
   ],
 } as const;
 
+/** Скринька: що всередині й з якою вагою */
+const BOX: [WheelBoxPrize, number][] = [
+  ["money", 26],
+  ["letter", 22],
+  ["double", 14],
+  ["all", 10],
+  ["junk", 28],
+];
+const JUNK = [
+  "Гарбуз. Без коментарів.",
+  "Одна шкарпетка. Друга — в іншій скриньці.",
+  "Пульт від чужого телевізора.",
+  "Торішній календар. Майже новий.",
+  "Дванадцять кришечок без жодної банки.",
+  "Абонемент у спортзал. Прострочений.",
+  "Шнур від телефона, якого вже не випускають.",
+  "Записка: «Треба було брати очки».",
+  "Пів батона і чиєсь надкушене яблуко.",
+  "Ключ. Від чого — ніхто не знає.",
+];
+
 interface Card {
   id: string;
   data: WheelWordData;
@@ -91,6 +129,9 @@ interface Stats {
   bankrupts: number;
   tasks: number;
   spins: number;
+  steals: number;
+  jackpots: number;
+  saved: number;
 }
 
 export class WheelGame implements GameInstance {
@@ -108,6 +149,19 @@ export class WheelGame implements GameInstance {
   private angle = 0;
   private sector: number | null = null;
   private spinNo = 0;
+  private aim: number | null = null;
+  /** Чия зараз черга за списком: після перехоплення хід вертається до наступного за цим гравцем */
+  private queue: string | null = null;
+  private safe = new Map<string, number>();
+  private jackpot: number = WHEEL_POINTS.jackpot;
+  /** Приготовані літери: перехоплення й «Гуртом» */
+  private own = new Map<string, { letter: string; at: number }>();
+  private box: WheelBoxView | null = null;
+  private junk: string[] = [];
+  private inSuper = false;
+  private superSolved: { id: string; points: number }[] = [];
+  private superMisses = new Map<string, number>();
+  private locked = new Map<string, number>();
   private roundPts = new Map<string, number>();
   private task: WheelTaskView | null = null;
   private taskDeck: Record<"sport" | "art", string[]> = { sport: [], art: [] };
@@ -138,7 +192,7 @@ export class WheelGame implements GameInstance {
       [this.order[i], this.order[j]] = [this.order[j], this.order[i]];
     }
     for (const id of this.order) {
-      this.stats.set(id, { letters: 0, solved: 0, bankrupts: 0, tasks: 0, spins: 0 });
+      this.stats.set(id, { letters: 0, solved: 0, bankrupts: 0, tasks: 0, spins: 0, steals: 0, jackpots: 0, saved: 0 });
       this.roundPts.set(id, 0);
     }
     this.enter("intro", WHEEL_TIMING.intro, () => this.nextRound());
@@ -146,11 +200,12 @@ export class WheelGame implements GameInstance {
 
   dispose() {
     this.cancelTimer?.();
+    this.cancelStep?.();
   }
 
   onAction(playerId: string, raw: unknown) {
     if (!raw || typeof raw !== "object" || !this.stats.has(playerId)) return;
-    const a = raw as { t?: unknown; letter?: unknown; index?: unknown; text?: unknown; ok?: unknown; power?: unknown };
+    const a = raw as { t?: unknown; letter?: unknown; index?: unknown; text?: unknown; ok?: unknown; aim?: unknown; open?: unknown };
     // Голос за завдання — від усіх, крім виконавця
     if (a.t === "vote") {
       const t = this.task;
@@ -163,8 +218,12 @@ export class WheelGame implements GameInstance {
       return;
     }
     if (a.t === "pocket") return this.pocket(playerId, String(a.text ?? ""));
+    if (a.t === "own") return this.prepare(playerId, String(a.letter ?? ""));
+    if (a.t === "word" && this.phase === "super") return this.superAnswer(playerId, String(a.text ?? ""));
+    if (a.t === "box" && this.phase === "box") return this.boxAction(playerId, a.open === true);
     if (playerId !== this.turn) return;
-    if (a.t === "spin" && this.phase === "spin") return this.spin();
+    if (a.t === "spin" && this.phase === "spin") return this.spin(typeof a.aim === "number" && WHEEL_SECTORS[a.aim] ? a.aim : null);
+    if (a.t === "safe" && this.phase === "spin") return this.hide();
     if (a.t === "solve" && this.phase === "spin") return this.enter("solve", WHEEL_TIMING.solve, () => this.solveTimeout());
     if (a.t === "word" && this.phase === "solve") return this.solve(String(a.text ?? ""));
     if (a.t === "letter" && this.phase === "letter") return this.guessLetter(String(a.letter ?? ""));
@@ -180,19 +239,22 @@ export class WheelGame implements GameInstance {
 
   onConnectionChange(playerId: string) {
     const p = this.ctx.players().find((x) => x.id === playerId);
-    if (p && !p.connected && this.turn === playerId && (this.phase === "spin" || this.phase === "letter" || this.phase === "lantern" || this.phase === "solve")) {
+    if (p && !p.connected && this.turn === playerId && ["spin", "letter", "lantern", "solve", "box"].includes(this.phase)) {
       this.enter(this.phase, WHEEL_TIMING.skipOffline, () => this.passTurn());
     }
     if (this.phase === "task") this.maybeEndTask();
+    if (this.phase === "rush") this.maybeEndRush();
+    if (this.phase === "super") this.maybeEndSuper();
   }
 
   // ---------- Раунд ----------
 
   private mult() {
-    return this.roundNo >= WHEEL_ROUNDS ? WHEEL_FINAL_MULT : 1;
+    return this.roundNo === WHEEL_ROUNDS ? WHEEL_FINAL_MULT : 1;
   }
 
-  private nextRound() {
+  /** Нове слово: чисте табло й нічиї руки */
+  private deal() {
     this.roundNo++;
     this.card = this.draw();
     this.word = [...this.card.data.word.toUpperCase()];
@@ -200,21 +262,31 @@ export class WheelGame implements GameInstance {
     this.pocketResults = [];
     this.open = this.word.map((ch) => !isWheelLetter(ch));
     this.used = [];
+    this.own.clear();
     this.gift = null;
-    if (this.blind) this.giveLetter();
     this.task = null;
+    this.box = null;
+    this.aim = null;
     this.last = null;
     this.winner = null;
     this.sector = null;
     this.gained = new Map();
-    for (const id of this.order) this.roundPts.set(id, 0);
+    for (const id of this.order) {
+      this.roundPts.set(id, 0);
+      this.safe.set(id, 0);
+    }
+  }
+
+  private nextRound() {
+    this.deal();
+    if (this.blind) this.giveLetter();
     // Хто починає: перший раунд — жереб (розсадка перемішана), далі — той, у кого найменше балів
     if (this.roundNo === 1) this.turn = this.order[0];
     else {
       const score = (id: string) => this.total.get(id) ?? 0;
       this.turn = [...this.order].sort((a, b) => score(a) - score(b))[0];
     }
-    this.enter("roundIntro", WHEEL_TIMING.roundIntro, () => this.beginTurn(this.turn!));
+    this.enter("roundIntro", WHEEL_TIMING.roundIntro, () => this.startTurn(this.turn!));
   }
 
   /** Подарунок ведучого: відкриває всі входження однієї випадкової літери (не найчастішої, щоб не роздати пів слова) */
@@ -239,19 +311,28 @@ export class WheelGame implements GameInstance {
 
   private beginTurn(id: string) {
     this.turn = id;
+    this.own.delete(id);
     this.sector = null;
+    this.aim = null;
     this.task = null;
+    this.box = null;
     this.enter("spin", this.online(id) ? WHEEL_TIMING.spin : WHEEL_TIMING.skipOffline, () => (this.online(id) ? this.spin() : this.passTurn()));
   }
 
   private passTurn() {
     const n = this.order.length;
-    const i = this.order.indexOf(this.turn!);
+    // Після перехоплення черга не збивається: далі — наступний за тим, хто крутив за списком
+    const i = this.order.indexOf(this.queue ?? this.turn!);
     for (let k = 1; k <= n; k++) {
       const id = this.order[(i + k) % n];
-      if (this.online(id)) return this.beginTurn(id);
+      if (this.online(id)) return this.startTurn(id);
     }
-    this.beginTurn(this.order[(i + 1) % n]);
+    this.startTurn(this.order[(i + 1) % n]);
+  }
+
+  private startTurn(id: string) {
+    this.queue = id;
+    this.beginTurn(id);
   }
 
   /** Той самий гравець крутить ще раз */
@@ -261,9 +342,39 @@ export class WheelGame implements GameInstance {
 
   // ---------- Барабан ----------
 
-  private spin() {
+  /** Сховати нажите: з сейфа не дістане ні банкрут, ні злодюжка, ні помилка. Ціна — хід */
+  private hide() {
+    const by = this.turn!;
+    const amount = this.roundPts.get(by) ?? 0;
+    if (!amount) return;
+    this.roundPts.set(by, 0);
+    this.safe.set(by, (this.safe.get(by) ?? 0) + amount);
+    this.stats.get(by)!.saved += amount;
+    this.last = { kind: "safe", by, amount };
+    this.enter("result", WHEEL_TIMING.result, () => this.passTurn());
+  }
+
+  /** Очки згоріли — але не зникли: вони тепер у джекпоті */
+  private burn(id: string) {
+    const lost = this.roundPts.get(id) ?? 0;
+    this.roundPts.set(id, 0);
+    this.jackpot += lost;
+    return lost;
+  }
+
+  /** Куди спинитися: біля прицілу, але з похибкою. Без прицілу (час вийшов) — будь-куди */
+  private pickSector(aim: number | null) {
     const n = WHEEL_SECTORS.length;
-    let sector = Math.floor(this.ctx.random() * n);
+    if (aim === null) return Math.floor(this.ctx.random() * n);
+    let x = this.ctx.random();
+    for (const [d, p] of WHEEL_DRIFT) if ((x -= p) < 0) return (aim + d + n) % n;
+    return aim;
+  }
+
+  private spin(aim: number | null = null) {
+    const n = WHEEL_SECTORS.length;
+    let sector = this.pickSector(aim);
+    this.aim = aim;
     const want = this.forced.shift();
     if (want && want !== "none") {
       const idx = WHEEL_SECTORS.map((s, i) => (s.kind === want || s.label === want ? i : -1)).filter((i) => i >= 0);
@@ -301,19 +412,25 @@ export class WheelGame implements GameInstance {
     switch (s.kind) {
       case "points":
       case "double":
+      case "jackpot":
         return this.enter("letter", WHEEL_TIMING.letter, () => this.letterTimeout());
       case "blitz":
         return this.enter("letter", WHEEL_TIMING.blitz, () => this.letterTimeout());
       case "lantern":
         return this.enter("lantern", WHEEL_TIMING.lantern, () => this.lanternTimeout());
       case "bankrupt": {
-        const lost = this.roundPts.get(by) ?? 0;
-        add(by, -lost);
+        const lost = this.burn(by);
+        if (lost) delta[by] = -lost;
         this.stats.get(by)!.bankrupts++;
-        return event(lost ? `Мінус ${lost}! Усе нажите — за вітром.` : "Втрачати нічого — і на тому спасибі.", () => this.passTurn());
+        const kept = this.safe.get(by) ?? 0;
+        return event(lost ? `Мінус ${lost} — усе в джекпот.${kept ? ` У сейфі вціліло ${kept}.` : ""}` : "Втрачати нічого — і на тому спасибі.", () => this.passTurn());
       }
-      case "zero":
-        return event("Пусто. Хід переходить далі.", () => this.passTurn());
+      case "box":
+        this.box = { by, offer: WHEEL_POINTS.boxOffer * m, take: [], open: [] };
+        return this.enter("box", WHEEL_TIMING.box, () => this.openBox(false));
+      case "rush":
+        this.own.clear();
+        return this.enter("rush", WHEEL_TIMING.rush, () => this.endRush());
       case "thief": {
         const victims = this.order.filter((id) => id !== by && (this.roundPts.get(id) ?? 0) > 0);
         if (!victims.length) return event("Красти нема в кого — крути ще раз!", () => this.again());
@@ -322,16 +439,6 @@ export class WheelGame implements GameInstance {
         add(rich, -take);
         add(by, take);
         return event(`Поцуплено ${take} очок! Крути ще раз.`, () => this.again());
-      }
-      case "gift": {
-        const mine = this.roundPts.get(by) ?? 0;
-        const others = this.order.filter((id) => id !== by);
-        if (!mine || !others.length) return event("Дарувати нічого — пощастило. Крути ще раз!", () => this.again());
-        const poor = others.sort((a, b) => (this.roundPts.get(a) ?? 0) - (this.roundPts.get(b) ?? 0))[0];
-        const give = Math.min(WHEEL_POINTS.gift * m, mine);
-        add(by, -give);
-        add(poor, give);
-        return event(`${give} очок ідуть найбіднішому. Крути ще раз.`, () => this.again());
       }
       case "bomb": {
         for (const id of this.order) if (id !== by) add(id, -WHEEL_POINTS.bomb * m);
@@ -357,12 +464,8 @@ export class WheelGame implements GameInstance {
 
   // ---------- Літера ----------
 
-  private guessLetter(raw: string) {
-    const letter = raw.trim().toUpperCase().normalize("NFC");
-    if (!WHEEL_ALPHABET.includes(letter) || this.used.includes(letter)) return;
-    const s = WHEEL_SECTORS[this.sector!];
-    const by = this.turn!;
-    this.used.push(letter);
+  /** Відкрити всі такі літери; повертає, скільки відкрилося */
+  private reveal(letter: string) {
     let count = 0;
     this.word.forEach((ch, i) => {
       if (ch === letter && !this.open[i]) {
@@ -370,23 +473,157 @@ export class WheelGame implements GameInstance {
         count++;
       }
     });
-    let gained = 0;
-    const double = s.kind === "double";
-    if (count) {
-      this.stats.get(by)!.letters += count;
-      // Подвоєння: якщо подвоювати нічого — хоч по 200 за літеру
-      if (double) gained = Math.max(this.roundPts.get(by) ?? 0, 200 * count * this.mult());
-      else gained = (s.value ?? 0) * count * this.mult();
-      this.roundPts.set(by, (this.roundPts.get(by) ?? 0) + gained);
+    if (!this.used.includes(letter)) this.used.push(letter);
+    // Приготовані літери, які вже прозвучали, більше нікому не потрібні
+    if (this.phase !== "rush") for (const [id, o] of this.own) if (o.letter === letter) this.own.delete(id);
+    return count;
+  }
+
+  private gain(id: string, pts: number) {
+    this.roundPts.set(id, (this.roundPts.get(id) ?? 0) + pts);
+  }
+
+  private guessLetter(raw: string) {
+    const letter = raw.trim().toUpperCase().normalize("NFC");
+    if (!WHEEL_ALPHABET.includes(letter) || this.used.includes(letter)) return;
+    const s = WHEEL_SECTORS[this.sector!];
+    const by = this.turn!;
+    const same = [...this.own].filter(([id, o]) => id !== by && o.letter === letter).map(([id]) => id);
+    const count = this.reveal(letter);
+    if (!count) return this.missed(letter);
+    let gained = (s.value ?? 0) * count * this.mult();
+    // Подвоєння: якщо подвоювати нічого — хоч по 200 за літеру
+    if (s.kind === "double") gained = Math.max(this.roundPts.get(by) ?? 0, 200 * count * this.mult());
+    if (s.kind === "jackpot") {
+      gained = this.jackpot;
+      this.jackpot = WHEEL_POINTS.jackpot;
+      this.stats.get(by)!.jackpots++;
     }
-    this.last = { kind: "letter", by, letter, count, gained, double };
-    if (count && this.solvedAll()) return this.enter("result", WHEEL_TIMING.result, () => this.endRound(by));
-    this.enter("result", WHEEL_TIMING.result, () => (count ? this.again() : this.passTurn()));
+    this.stats.get(by)!.letters += count;
+    this.gain(by, gained);
+    for (const id of same) this.gain(id, WHEEL_POINTS.unison * this.mult());
+    this.last = { kind: "letter", by, letter, count, gained, double: s.kind === "double", jackpot: s.kind === "jackpot", unison: same };
+    this.enter("result", WHEEL_TIMING.result, () => (this.solvedAll() ? this.endRound(by) : this.again()));
   }
 
   private letterTimeout() {
-    this.last = { kind: "letter", by: this.turn!, letter: null, count: 0, gained: 0, double: false };
-    this.enter("result", WHEEL_TIMING.result, () => this.passTurn());
+    this.missed(null);
+  }
+
+  /** Повз: джекпот росте, а хід забирає той, хто раніше за всіх приготував правильну літеру */
+  private missed(letter: string | null) {
+    const by = this.turn!;
+    this.jackpot += WHEEL_POINTS.jackpotMiss;
+    this.last = { kind: "letter", by, letter, count: 0, gained: 0, double: false, jackpot: false, unison: [] };
+    const thief = [...this.own]
+      .filter(([id, o]) => id !== by && this.online(id) && this.word.some((ch, i) => ch === o.letter && !this.open[i]))
+      .sort((a, b) => a[1].at - b[1].at)[0];
+    if (!thief) return this.enter("result", WHEEL_TIMING.result, () => this.passTurn());
+    this.enter("result", WHEEL_TIMING.miss, () => this.steal(thief[0], thief[1].letter, by));
+  }
+
+  private steal(id: string, letter: string, from: string) {
+    const s = WHEEL_SECTORS[this.sector!];
+    const count = this.reveal(letter);
+    const gained = (s.value ? s.value / 2 : WHEEL_POINTS.steal) * count * this.mult();
+    this.gain(id, gained);
+    this.stats.get(id)!.letters += count;
+    this.stats.get(id)!.steals++;
+    this.turn = id;
+    this.last = { kind: "steal", by: id, from, letter, count, gained };
+    this.enter("result", WHEEL_TIMING.result, () => (this.solvedAll() ? this.endRound(id) : this.beginTurn(id)));
+  }
+
+  /** Приготувати свою літеру: поки крутить хтось інший або коли випало «Гуртом» */
+  private prepare(id: string, raw: string) {
+    const letter = raw.trim().toUpperCase().normalize("NFC");
+    if (!WHEEL_ALPHABET.includes(letter) || this.used.includes(letter)) return;
+    const rush = this.phase === "rush";
+    if (!rush && (id === this.turn || !["spin", "spinning", "letter"].includes(this.phase))) return;
+    if (this.own.get(id)?.letter === letter) return;
+    this.own.set(id, { letter, at: this.ctx.now() });
+    this.publish();
+    if (rush) this.maybeEndRush();
+  }
+
+  // ---------- «Гуртом» ----------
+
+  private maybeEndRush() {
+    const online = this.ctx.players().filter((p) => p.connected);
+    if (online.length && online.every((p) => this.own.has(p.id)) && this.timer && this.timer.endsAt - this.ctx.now() > WHEEL_TIMING.rushGrace)
+      this.enter("rush", WHEEL_TIMING.rushGrace, () => this.endRush());
+  }
+
+  private endRush() {
+    const by = this.turn!;
+    const picks = [...this.own].sort((a, b) => a[1].at - b[1].at).map(([id, o]) => ({ id, letter: o.letter, count: 0, gained: 0 }));
+    const counts = new Map<string, number>();
+    for (const p of picks) {
+      if (!counts.has(p.letter)) counts.set(p.letter, this.reveal(p.letter));
+      p.count = counts.get(p.letter)!;
+      p.gained = WHEEL_POINTS.rush * p.count * this.mult();
+      if (!p.count) continue;
+      this.gain(p.id, p.gained);
+      this.stats.get(p.id)!.letters += p.count;
+    }
+    this.own.clear();
+    this.last = { kind: "rush", by, picks };
+    const best = picks.find((p) => p.count)?.id ?? by;
+    this.enter("result", WHEEL_TIMING.rushResult, () => (this.solvedAll() ? this.endRound(best) : this.again()));
+  }
+
+  // ---------- Скринька ----------
+
+  private boxAction(id: string, open: boolean) {
+    const b = this.box!;
+    if (id === b.by) return this.openBox(open);
+    b.take = b.take.filter((x) => x !== id);
+    b.open = b.open.filter((x) => x !== id);
+    (open ? b.open : b.take).push(id);
+    this.publish();
+  }
+
+  private openBox(open: boolean) {
+    const { by, offer } = this.box!;
+    const m = this.mult();
+    const delta: Record<string, number> = {};
+    const give = (id: string, pts: number) => {
+      this.gain(id, pts);
+      delta[id] = (delta[id] ?? 0) + pts;
+    };
+    const done = (prize: WheelBoxPrize | null, text: string, letter: string | null = null) => {
+      this.last = { kind: "box", by, opened: open, prize, delta, letter, text };
+      this.enter("event", WHEEL_TIMING.event, () => (this.solvedAll() ? this.endRound(by) : prize === "junk" ? this.passTurn() : this.again()));
+    };
+    if (!open) {
+      give(by, offer);
+      return done(null, "Скринька так і лишилася зачиненою. Що там було — вже не дізнатися.");
+    }
+    const forced = process.env.WHEEL_BOX as WheelBoxPrize | undefined;
+    let x = this.ctx.random() * BOX.reduce((n, [, w]) => n + w, 0);
+    const prize = BOX.find(([k]) => k === forced)?.[0] ?? (BOX.find(([, w]) => (x -= w) < 0) ?? BOX[0])[0];
+    switch (prize) {
+      case "money":
+        give(by, WHEEL_POINTS.boxMoney * m);
+        return done(prize, "Скринька повна очок! Крути ще раз.");
+      case "double":
+        give(by, Math.max(this.roundPts.get(by) ?? 0, 400 * m));
+        return done(prize, "Усе, що на руках, подвоєно. Крути ще раз!");
+      case "all":
+        for (const id of this.order) give(id, WHEEL_POINTS.boxAll * m);
+        return done(prize, "Частування для всієї компанії! Крути ще раз.");
+      case "letter": {
+        const closed = this.open.map((o, i) => (o ? -1 : i)).filter((i) => i >= 0);
+        const letter = this.word[closed[Math.floor(this.ctx.random() * closed.length)]];
+        const count = this.reveal(letter);
+        give(by, WHEEL_POINTS.steal * count * m);
+        return done(prize, `Усередині — літера «${letter}». Крути ще раз!`, letter);
+      }
+      case "junk": {
+        if (!this.junk.length) this.junk = [...JUNK].sort(() => this.ctx.random() - 0.5);
+        return done(prize, this.junk.pop()!);
+      }
+    }
   }
 
   private solvedAll() {
@@ -399,14 +636,7 @@ export class WheelGame implements GameInstance {
     if (!Number.isInteger(index) || index < 0 || index >= this.word.length || this.open[index]) return;
     const letter = this.word[index];
     const by = this.turn!;
-    let count = 0;
-    this.word.forEach((ch, i) => {
-      if (ch === letter && !this.open[i]) {
-        this.open[i] = true;
-        count++;
-      }
-    });
-    if (!this.used.includes(letter)) this.used.push(letter);
+    const count = this.reveal(letter);
     const gained = WHEEL_POINTS.lantern * count * this.mult();
     this.roundPts.set(by, (this.roundPts.get(by) ?? 0) + gained);
     this.stats.get(by)!.letters += count;
@@ -437,8 +667,7 @@ export class WheelGame implements GameInstance {
       this.last = { kind: "solve", by, text, ok, gained };
       return this.enter("result", WHEEL_TIMING.result, () => this.endRound(by));
     }
-    const lost = this.roundPts.get(by) ?? 0;
-    this.roundPts.set(by, 0);
+    const lost = this.burn(by);
     this.last = { kind: "solve", by, text, ok, gained: -lost };
     this.enter("result", WHEEL_TIMING.result, () => this.passTurn());
   }
@@ -454,7 +683,7 @@ export class WheelGame implements GameInstance {
   private pocket(id: string, raw: string) {
     const text = raw.trim().slice(0, WHEEL_SOLVE_MAX).toUpperCase();
     if (!text || id === this.turn || this.pockets.has(id)) return;
-    if (!["spin", "spinning", "event", "letter", "lantern", "task", "solve"].includes(this.phase)) return;
+    if (!["spin", "spinning", "event", "letter", "lantern", "box", "rush", "task", "solve"].includes(this.phase)) return;
     const closed = this.open.filter((o) => !o).length;
     if (closed) this.pockets.set(id, { text, points: WHEEL_POINTS.pocket * closed * this.mult() });
     this.publish();
@@ -492,6 +721,7 @@ export class WheelGame implements GameInstance {
 
   private endRound(winner: string) {
     this.winner = winner;
+    this.own.clear();
     this.task = null;
     this.turn = null;
     this.open = this.open.map(() => true);
@@ -501,9 +731,11 @@ export class WheelGame implements GameInstance {
       if (ok) this.roundPts.set(id, (this.roundPts.get(id) ?? 0) + p.points);
       return { id, text: p.text, ok, gained: ok ? p.points : 0 };
     });
-    // У загальний рахунок ідуть очки раунду всіх гравців; переможцеві — ще й бонус
+    // Сейф зберігається весь. Що лишилося на руках, переможець забирає повністю, решта — половину
     this.gained = new Map();
-    for (const [id, p] of this.roundPts) {
+    for (const [id, loose] of this.roundPts) {
+      const lucky = this.pocketResults.find((x) => x.id === id)?.gained ?? 0;
+      const p = (this.safe.get(id) ?? 0) + (id === winner ? loose : lucky + Math.round(((loose - lucky) * WHEEL_KEEP) / 10) * 10);
       if (p > 0) {
         this.ctx.addScore(id, p);
         this.total.set(id, (this.total.get(id) ?? 0) + p);
@@ -512,8 +744,66 @@ export class WheelGame implements GameInstance {
     }
     const last = this.roundNo >= WHEEL_ROUNDS;
     this.enter("roundEnd", WHEEL_TIMING.roundEnd, () =>
-      this.enter("scores", WHEEL_TIMING.scores, () => (last ? this.finish() : this.nextRound())),
+      this.enter("scores", WHEEL_TIMING.scores, () => (last ? this.superIntro() : this.nextRound())),
     );
+  }
+
+  // ---------- Супергра ----------
+
+  private superIntro() {
+    this.deal();
+    this.inSuper = true;
+    this.enter("twist", WHEEL_TIMING.twist, () => {
+      this.enter("super", WHEEL_TIMING.superStep * this.open.filter((o) => !o).length, () => this.endSuper());
+      this.superNext();
+    });
+  }
+
+  /** Щокроку відкривається одна випадкова клітинка — відповідь дешевшає */
+  private superNext() {
+    this.cancelStep = this.ctx.schedule(WHEEL_TIMING.superStep, () => {
+      const closed = this.open.map((o, i) => (o ? -1 : i)).filter((i) => i >= 0);
+      if (this.phase !== "super" || closed.length <= 1) return;
+      this.open[closed[Math.floor(this.ctx.random() * closed.length)]] = true;
+      this.publish();
+      this.superNext();
+    });
+  }
+  private cancelStep: (() => void) | null = null;
+
+  private worth() {
+    return WHEEL_POINTS.superLetter * this.open.filter((o) => !o).length;
+  }
+
+  private superAnswer(id: string, raw: string) {
+    const text = raw.trim().slice(0, WHEEL_SOLVE_MAX);
+    if (!text || this.superSolved.some((x) => x.id === id) || (this.locked.get(id) ?? 0) > this.ctx.now()) return;
+    if (!this.matches(text)) {
+      this.superMisses.set(id, (this.superMisses.get(id) ?? 0) + 1);
+      this.locked.set(id, this.ctx.now() + WHEEL_TIMING.superLock);
+      return this.publish();
+    }
+    const points = this.worth() + (this.superSolved.length ? 0 : WHEEL_POINTS.superFirst);
+    this.superSolved.push({ id, points });
+    this.stats.get(id)!.solved++;
+    this.publish();
+    this.maybeEndSuper();
+  }
+
+  private maybeEndSuper() {
+    const online = this.ctx.players().filter((p) => p.connected);
+    if (this.phase === "super" && online.length && online.every((p) => this.superSolved.some((x) => x.id === p.id))) this.endSuper();
+  }
+
+  private endSuper() {
+    this.cancelStep?.();
+    this.open = this.open.map(() => true);
+    this.winner = this.superSolved[0]?.id ?? null;
+    for (const { id, points } of this.superSolved) {
+      this.gained.set(id, points);
+      this.ctx.addScore(id, points);
+    }
+    this.enter("superEnd", WHEEL_TIMING.superEnd, () => this.finish());
   }
 
   private finish() {
@@ -532,6 +822,12 @@ export class WheelGame implements GameInstance {
     if (solved) out.push({ id: "solved", emoji: "🧠", title: "Ерудит", playerId: solved[0], text: `слів названо цілком: ${solved[1]}` });
     const letters = best("letters", 3);
     if (letters) out.push({ id: "letters", emoji: "🔤", title: "Літерний снайпер", playerId: letters[0], text: `відкрито літер: ${letters[1]}` });
+    const steals = best("steals", 1);
+    if (steals) out.push({ id: "steals", emoji: "🎣", title: "Гроза чужих ходів", playerId: steals[0], text: `перехоплень: ${steals[1]}` });
+    const jackpots = best("jackpots", 1);
+    if (jackpots) out.push({ id: "jackpots", emoji: "💎", title: "Мисливець на джекпот", playerId: jackpots[0], text: jackpots[1] > 1 ? `джекпотів зірвано: ${jackpots[1]}` : "джекпот зірвано" });
+    const saved = best("saved", 1000);
+    if (saved) out.push({ id: "saved", emoji: "🔒", title: "Швейцарський банк", playerId: saved[0], text: `сховано в сейф: ${saved[1]}` });
     const tasks = best("tasks", 1);
     if (tasks) out.push({ id: "tasks", emoji: "🏋️", title: "Спортсмен і артист", playerId: tasks[0], text: `завдань зараховано: ${tasks[1]}` });
     const bankrupts = best("bankrupts", 1);
@@ -577,18 +873,29 @@ export class WheelGame implements GameInstance {
       board: this.word.map((ch, i) => (this.open[i] ? ch : null)),
       used: [...this.used],
       turn: this.turn,
-      wheel: { angle: Math.round(this.angle * 10) / 10, sector: this.sector, spin: this.spinNo },
+      wheel: { angle: Math.round(this.angle * 10) / 10, sector: this.sector, spin: this.spinNo, aim: this.aim },
       roundPts: Object.fromEntries(this.roundPts),
+      safe: Object.fromEntries(this.safe),
+      jackpot: this.jackpot,
+      ready: [...this.own.keys()],
+      box: this.box ? { ...this.box, take: [...this.box.take], open: [...this.box.open] } : null,
+      super: this.inSuper ? { worth: this.worth(), solved: this.superSolved, misses: Object.fromEntries(this.superMisses) } : null,
       task: this.task ? { ...this.task, up: [...this.task.up], down: [...this.task.down] } : null,
       last: this.last,
-      answer: this.phase === "roundEnd" || this.phase === "scores" ? this.word.join("") : null,
+      answer: ["roundEnd", "scores", "superEnd"].includes(this.phase) ? this.word.join("") : null,
       pockets: [...this.pockets.keys()],
       pocketResults: this.phase === "roundEnd" || this.phase === "scores" ? this.pocketResults : [],
       winner: this.winner,
       gained: Object.fromEntries(this.gained),
       awards: this.awards,
     });
-    for (const id of this.order) this.ctx.setPrivate(id, { pocket: this.pockets.get(id) ?? null });
+    for (const id of this.order) 
+      this.ctx.setPrivate(id, {
+        pocket: this.pockets.get(id) ?? null,
+        own: this.own.get(id)?.letter ?? null,
+        lockedUntil: this.locked.get(id) ?? 0,
+        superPoints: this.superSolved.find((x) => x.id === id)?.points ?? null,
+      });
   }
 }
 

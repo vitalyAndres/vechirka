@@ -8,7 +8,9 @@ import {
   SEA_MODES,
   SEA_MOVE_STEPS,
   seaArea,
+  seaCanPlace,
   seaPattern,
+  seaShipCells,
   type SeaAction,
   type SeaCardKind,
   type SeaMode,
@@ -21,7 +23,8 @@ import { FinalPlayer } from "../Final";
 import { Watch } from "../common";
 import type { PlayerGameProps } from "../types";
 import type { PlayerView } from "../../lib/types";
-import { SeaGrid, cellName, seaColor } from "./SeaGrid";
+import { SeaMap, cellName, seaColor } from "./SeaMap";
+import { shipIndex } from "./art";
 import { RESULT_EMOJI, RESULT_TEXT } from "./SeaHost";
 
 type Send = (a: SeaAction) => void;
@@ -36,11 +39,22 @@ export function SeaPlayer({ room, state, players, me, priv }: PlayerGameProps<Se
     case "final":
       return <FinalPlayer players={players} me={me} room={room} awards={g.awards} />;
     case "intro":
-      return <Watch room={room} emoji="🚢" title="Морський бій" text="Дивись на екран: зараз пояснимо правила" />;
+      return <Watch room={room} emoji="🚢" title="Морський бій" text="Дивись на екран: зараз пояснимо, що тут і до чого" />;
     case "place":
       return <Place g={g} priv={priv} send={send} color={color} meId={me.id} />;
     case "event": {
       const e = SEA_EVENTS[g.event!];
+      // Освітлений шматок моря видно й на телефоні — може, там твій корабель
+      if (g.flare)
+        return (
+          <div className="flex flex-1 flex-col gap-3 text-center">
+            <p className="font-display text-2xl font-black text-sun">
+              {e.emoji} {e.title}
+            </p>
+            <SeaMap {...sea(g)} ships={priv.ships} myColor={color} />
+            <p className="font-bold">{priv.ships.some((s) => s.cells.some((c) => g.flare!.decks.includes(c))) ? "Освітило й твій корабель! Може, маневр?" : e.text}</p>
+          </div>
+        );
       return <Watch room={room} emoji={e.emoji} title={e.title} text={e.text} />;
     }
     case "aim":
@@ -50,49 +64,89 @@ export function SeaPlayer({ room, state, players, me, priv }: PlayerGameProps<Se
   }
 }
 
+/** Спільне для всіх мап на телефоні */
+const sea = (g: SeaPublic) => ({ size: g.size, cells: g.cells, owners: g.owners, colors: g.colors, near: g.near, sunk: g.sunk, merchant: g.merchant, flare: g.flare });
+
+/** Розстановка: торкнись корабля, тоді — моря; ще раз по кораблю — повернути */
 function Place({ g, priv, send, color, meId }: { g: SeaPublic; priv: SeaPrivate; send: Send; color: string; meId: string }) {
   const vote = g.votes[meId];
+  const [picked, setPicked] = useState<number | null>(null);
+  const [refused, setRefused] = useState(false);
+  const ship = picked !== null ? priv.ships[picked] : undefined;
+  const upright = !!ship && ship.cells.length > 1 && Math.max(...ship.cells) - Math.min(...ship.cells) >= g.size;
+
+  const put = (cell: number, vertical: boolean) => {
+    if (picked === null || !ship) return;
+    // Упирається в край — підсуваємо, щоб уліз
+    const len = ship.cells.length;
+    const r = Math.min(Math.floor(cell / g.size), vertical ? g.size - len : g.size - 1);
+    const c = Math.min(cell % g.size, vertical ? g.size - 1 : g.size - len);
+    const cells = seaShipCells(g.size, r * g.size + c, len, vertical);
+    if (!cells || !seaCanPlace(g.size, priv.ships, picked, cells)) {
+      buzz([60, 40, 60]);
+      setRefused(true);
+      return;
+    }
+    buzz(15);
+    setRefused(false);
+    send({ type: "place", ship: picked, cell: cells[0], vertical });
+  };
+  const tap = (cell: number) => {
+    const i = shipIndex(priv.ships, cell);
+    if (i >= 0 && i !== picked) {
+      buzz(10);
+      setRefused(false);
+      return setPicked(i);
+    }
+    if (i >= 0) return put(Math.min(...ship!.cells), !upright);
+    if (picked !== null) put(cell, upright);
+  };
+
   return (
-    <div className="flex flex-1 flex-col gap-3">
-      <div>
-        <p className="mb-1 text-center text-sm font-bold text-cream/70">Режим гри — голосуй:</p>
-        <div className="grid grid-cols-2 gap-2">
-          {(Object.keys(SEA_MODES) as SeaMode[]).map((m) => (
-            <button
-              key={m}
-              data-mode={m}
-              onClick={() => {
-                buzz(10);
-                send({ type: "mode", mode: m });
-              }}
-              className={`sticker-sm px-2 py-2 text-left ${vote === m ? "bg-sun text-ink" : "bg-night-3 text-cream"}`}
-            >
-              <div className="font-display text-lg font-black">
-                {SEA_MODES[m].emoji} {SEA_MODES[m].title} {vote === m ? "✔" : ""}
-              </div>
-              <div className="text-xs font-bold opacity-80">{SEA_MODES[m].text}</div>
-            </button>
-          ))}
-        </div>
+    <div className="flex flex-1 flex-col gap-2.5">
+      <div className="grid grid-cols-2 gap-2">
+        {(Object.keys(SEA_MODES) as SeaMode[]).map((m) => (
+          <button
+            key={m}
+            data-mode={m}
+            onClick={() => {
+              buzz(10);
+              send({ type: "mode", mode: m });
+            }}
+            className={`sticker-sm px-2 py-1.5 text-center ${vote === m ? "bg-sun text-[#1d120a]" : "bg-night-3 text-cream"}`}
+          >
+            <span className="font-display text-base font-black">
+              {SEA_MODES[m].emoji} {SEA_MODES[m].title}
+            </span>
+            <span className="block text-xs leading-tight font-bold opacity-80">{m === "rounds" ? "хто набере більше" : "останній на плаву"}</span>
+          </button>
+        ))}
       </div>
-      <p className="font-display text-outline text-center text-2xl font-black text-sun">Твій флот у спільному морі</p>
-      <p className="text-center text-sm font-bold text-cream/70">Кораблі суперників — десь поруч. Не подобається розстановка? Перемішай!</p>
-      <SeaGrid size={g.size} cells={g.cells} owners={g.owners} colors={g.colors} ships={priv.ships} myColor={color} />
-      {priv.ready ? (
-        <p className="font-display text-center text-xl font-black">⚓ Готово! Чекаємо на інших…</p>
-      ) : (
-        <div className="grid grid-cols-2 gap-3">
+      <SeaMap {...sea(g)} spare={345} ships={priv.ships} myColor={color} picked={priv.ready ? null : picked} onTap={priv.ready ? undefined : tap} />
+      <p className={`min-h-10 text-center text-sm leading-tight font-bold ${refused ? "text-buoy" : "text-cream/75"}`} data-testid="place-hint">
+        {priv.ready
+          ? "⚓ Готово! Чекаємо на інших…"
+          : refused
+            ? "Не стане: свої кораблі не мають торкатися один одного"
+            : picked === null
+              ? "Торкнись корабля, щоб переставити. Чужих тут не видно — десь поруч є й вони"
+              : "Торкнись моря — корабель стане туди. Ще раз по кораблю — повернеться"}
+      </p>
+      {!priv.ready && (
+        <div className="mt-auto grid grid-cols-2 gap-3">
           <button
             disabled={priv.rerolls <= 0}
             onClick={() => {
               buzz(15);
+              setPicked(null);
+              setRefused(false);
               send({ type: "reroll" });
             }}
-            className="btn-secondary"
+            className="btn-secondary px-2 py-3 text-base whitespace-nowrap"
           >
-            🔀 Перемішати ({priv.rerolls})
+            🔀 Навмання ({priv.rerolls})
           </button>
-          <button data-ready onClick={() => send({ type: "ready" })} className="btn-primary">
+          <button data-ready onClick={() => send({ type: "ready" })} className="btn-primary py-3">
             ⚓ Готово
           </button>
         </div>
@@ -118,6 +172,9 @@ function Aim({ g, priv, send, color, players, meId }: { g: SeaPublic; priv: SeaP
     setCell(null);
     setCell2(null);
   };
+  // Флот на дні: привид стріляє двічі
+  const ghost = priv.ships.every((s) => s.hits.length >= s.cells.length);
+  const two = card === "double" || (ghost && !card);
   const info = card && !moving ? SEA_CARDS[card] : null;
   const nasty = info?.target === "player";
   const blind = priv.inked;
@@ -126,7 +183,7 @@ function Aim({ g, priv, send, color, players, meId }: { g: SeaPublic; priv: SeaP
   const tap = (c: number) => {
     buzz(10);
     if (moving) return setCell(intact.some((s) => s.cells.includes(c)) ? c : null);
-    if (card === "double" && cell !== null && cell2 === null && c !== cell) return setCell2(c);
+    if (two && cell !== null && cell2 === null && c !== cell) return setCell2(c);
     setCell(c);
     setCell2(null);
   };
@@ -134,7 +191,7 @@ function Aim({ g, priv, send, color, players, meId }: { g: SeaPublic; priv: SeaP
   const preview = new Map<number, string>();
   if (moving) for (const c of (ship ? [ship] : intact).flatMap((s) => s.cells)) preview.set(c, ship ? "#ffc53d" : "#5cdbd3");
   else if (cell !== null) {
-    const cells = shape === "radar" ? seaArea(g.size, cell) : seaPattern(g.size, cell, shape === "torpedo" ? null : shape, { cell2: cell2 ?? undefined, vertical });
+    const cells = two ? seaPattern(g.size, cell, "double", { cell2: cell2 ?? undefined }) : shape === "radar" ? seaArea(g.size, cell) : seaPattern(g.size, cell, shape === "torpedo" ? null : shape, { cell2: cell2 ?? undefined, vertical });
     if (shape === "torpedo") seaPattern(g.size, cell, "torpedo").forEach((c) => preview.set(c, "#ffc53d"));
     for (const c of cells) preview.set(c, "#ffc53d");
   } else if (priv.aim) for (const c of priv.aim.cells) preview.set(c, "#5cdbd3");
@@ -153,17 +210,18 @@ function Aim({ g, priv, send, color, players, meId }: { g: SeaPublic; priv: SeaP
 
   return (
     <div className="flex flex-1 flex-col gap-2">
-      <div className="flex items-center justify-between text-sm font-bold">
+      <div className="flex min-h-5 items-center justify-between gap-2 text-sm leading-tight font-bold">
         <span>
           {g.totalRounds ? `Раунд ${g.round}/${g.totalRounds}` : `Раунд ${g.round} · 🔥 до талого`}
           {g.supply && " · 📦 +фішечка"}
           {g.event && ` · ${SEA_EVENTS[g.event].emoji} ${SEA_EVENTS[g.event].title}`}
         </span>
-        <span>{priv.shield ? "🛡️ щит" : ""}</span>
+        <span className="shrink-0">{ghost ? "👻 два постріли" : priv.shield ? "🛡️ щит" : g.bounty === meId ? "👑 за тебе нагорода!" : ""}</span>
       </div>
+      {priv.nudged && <p className="sticker-sm bg-sky px-3 py-1 text-center text-sm font-bold text-white">Місце було зайняте: твій корабель зсунуло поруч</p>}
       {blind && <p className="sticker-sm bg-ink px-3 py-1 text-center font-bold">🦑 Чорнило! Море не видно — стріляй наосліп</p>}
       {g.whirled.includes(meId) && <p className="sticker-sm bg-grape px-3 py-1 text-center font-bold">🌀 Вир: твій постріл віднесе вбік</p>}
-      <SeaGrid size={g.size} cells={g.cells} owners={g.owners} colors={g.colors} ships={priv.ships} myColor={color} highlight={preview} marks={blind ? undefined : marks} blind={blind} onTap={tap} />
+      <SeaMap {...sea(g)} spare={345} lane ships={priv.ships} myColor={color} highlight={moving ? undefined : preview} picked={ship ? priv.ships.indexOf(ship) : null} cross={moving || (card && !two) ? null : (cell2 ?? cell)} marks={blind ? undefined : marks} blind={blind} onTap={tap} />
       <p className="text-center text-sm font-bold text-cream/70">
         {moving
           ? ship
@@ -173,13 +231,15 @@ function Aim({ g, priv, send, color, players, meId }: { g: SeaPublic; priv: SeaP
               : "Цілих кораблів не лишилось"
           : priv.move
             ? `✔ Маневр обрано: ${SEA_DIRS[priv.move.dir].emoji}. Можна змінити, поки йде час`
-            : card === "double" && cell !== null && cell2 === null
-          ? "Друга ціль?"
+            : two && cell !== null && cell2 === null
+          ? `Ціль: ${cellName(g.size, cell)}. А друга?`
           : cell !== null
             ? `Ціль: ${cellName(g.size, cell)}${cell2 !== null ? ` і ${cellName(g.size, cell2)}` : ""}`
             : priv.aim
               ? "✔ Ціль обрано. Можна змінити, поки йде час"
-              : "Торкнись клітинки моря"}
+              : g.round === 1
+                ? "Торкнись моря — туди й стрілятимеш"
+                : "Число — скільки палуб у сусідніх клітинках"}
       </p>
       {moving && (
         <button data-testid="sea-shoot" onClick={toggleMove} className="sticker-sm bg-sun px-3 py-1.5 text-sm font-black text-ink">
@@ -209,9 +269,9 @@ function Aim({ g, priv, send, color, players, meId }: { g: SeaPublic; priv: SeaP
           <p className="text-center text-xs font-bold text-cream/70">До {SEA_MOVE_STEPS} клітинок. Скарб дорогою — твій, а міна — теж твоя.</p>
         </>
       )}
-      {!moving && (priv.hand.length > 0 || priv.moves > 0) && (
+      {!moving && (priv.hand.length > 0 || (priv.moves > 0 && intact.length > 0)) && (
         <div className="flex gap-2">
-          {priv.moves > 0 && (
+          {priv.moves > 0 && intact.length > 0 && (
             <button data-testid="sea-move" onClick={toggleMove} className="sticker-sm flex flex-1 flex-col items-center bg-sky px-1 py-1 text-ink">
               <span className="text-2xl">⛵</span>
               <span className="text-xs font-black">Маневр ×{priv.moves}</span>
@@ -273,7 +333,7 @@ function Resolve({ g, priv, meId, players, color }: { g: SeaPublic; priv: SeaPri
   const radar = mine?.card === "radar" ? priv.radar[priv.radar.length - 1] : null;
   return (
     <div className="flex flex-1 flex-col gap-3">
-      <SeaGrid size={g.size} cells={g.cells} owners={g.owners} colors={g.colors} ships={priv.ships} myColor={color} />
+      <SeaMap {...sea(g)} ships={priv.ships} myColor={color} highlight={new Map(mine?.cells.map((c) => [c, "#ffe27a"]))} />
       {mine ? (
         <div className="sticker bg-cream p-3 text-ink">
           {mine.move && (
@@ -295,6 +355,7 @@ function Resolve({ g, priv, meId, players, color }: { g: SeaPublic; priv: SeaPri
           )}
           {mine.found && <p className="font-bold">🎁 Знахідка: {SEA_CARDS[mine.found].emoji} {SEA_CARDS[mine.found].title}</p>}
           {mine.stolen && <p className="font-bold">🪝 Вкрадено: {SEA_CARDS[mine.stolen].emoji} {SEA_CARDS[mine.stolen].title}</p>}
+          {!!mine.bounty && <p className="font-bold">👑 Нагорода за лідера: +{mine.bounty}</p>}
           {!!mine.streak && <p className="font-bold">🔥 Серія влучань: {mine.streak} поспіль</p>}
           {mine.points !== 0 && <p className="font-display text-2xl font-black">{mine.points > 0 ? `+${mine.points}` : mine.points}</p>}
         </div>
