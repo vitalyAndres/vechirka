@@ -52,7 +52,7 @@ import {
   type HockeyPublic,
   type QuizPublic,
 } from "@vechirka/shared";
-import { HK_TWISTS, hkOrder, type HkPublic } from "@vechirka/shared";
+import { HK_TWISTS, ICE_TWISTS, hkOrder, type HkPublic, type IcePublic } from "@vechirka/shared";
 import type { PlayerView } from "../lib/types";
 
 export interface Line {
@@ -884,6 +884,63 @@ export function tanksLine(g: TanksPublic, byId: Names): Line | null {
       if (r.winner) return { key, text: pick([`Перемога в раунді: ${name(byId, r.winner)}!`, `${name(byId, r.winner)} — останній танк на полі!`]) };
       if (r.survivors.length) return { key, text: `Час вийшов! Вижили: ${list(byId, r.survivors)}.` };
       return { key, text: "Ніхто не вижив. Рикошети не мають друзів." };
+    }
+    default:
+      return null;
+  }
+}
+
+// ---------- «Останній на льодині» ----------
+
+export function iceLine(g: IcePublic, byId: Names): Line | null {
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: pick([
+          "Останній на льодині! Кожухи товсті, крига тонка, совість за бортом. Тримай кнопку для розгону, відпускай — і товчи ближнього свого.",
+          "Останній на льодині! Правил мало: штовхайся і не мокни. Крига тане, місць менше, дружба коротшає.",
+        ]),
+      };
+    case "round": {
+      if (!g.live) {
+        const last = g.round >= g.rounds ? "Останній раунд, бали подвійні! " : "";
+        const t = g.twist && ICE_TWISTS[g.twist];
+        return { key: `ready-${g.round}`, text: t ? `${last}${t.title}! ${t.text}.` : `${last}Застібнули ґудзики? Дарма.` };
+      }
+      const f = g.falls[g.falls.length - 1];
+      if (!f) return null;
+      const who = name(byId, f.victim);
+      const by = name(byId, f.by);
+      const key = `fall-${g.round}-${f.id}`;
+      const back = name(byId, f.back);
+      if (back) return { key, text: pick([`${who} — у воду, ${back} — на лід! Кругообіг дурнів у природі.`, `Сніжкою в чоло! ${back} вилазить, ${who} пірнає.`, `Обмін місцями! ${back} тепер на льоду, а ${who} вчиться плавати.`]) };
+      const times = g.falls.filter((x) => x.victim === f.victim).length;
+      if (times >= 3) return { key, text: pick([`${who} знову у воді. Може, вже оформити прописку?`, `${who}, це вже не гра, це абонемент у басейн.`, `Втретє! ${who} любить воду більше, ніж нас.`]) };
+      switch (f.how) {
+        case "push":
+          return { key, text: pick([`${by} відправляє у плавання: ${who}!`, `${who} — за борт! Дякуйте: ${by}.`, `Буль! ${by} звільняє місце. ${who} звільняє лід.`, `${who} летить гарно. Приводнюється так собі.`, `${by} штовхає, ${who} мокне. Усе як у житті.`]) };
+        case "ball":
+          return { key, text: pick([`Сніжка! ${who} не втримує рівноваги й гідності.`, `${by} влучає, ${who} пливе.`, `Одна сніжка — і ${who} вже риба.`]) };
+        case "samovar":
+          return { key, text: pick([`Чай готовий! ${who} — усередині.`, `Самовар закипає, ${who} охолоджується. Дякуємо: ${by}.`]) };
+        case "fish":
+          return { key, text: pick([`Сом Степан вітає! ${who} — уже в нього в гостях.`, `Під кригою хтось є, і він не любить, коли тупотять. ${who} підтверджує.`]) };
+        case "melt":
+          return { key, text: pick([`${who} до останнього стоїть на тріщині. Характер є, льоду нема.`, `Лід попереджав. ${who} не читає попереджень.`]) };
+        case "wind":
+          return { key, text: pick([`Здуло! ${who} — тепер вітрильник.`, `Вітер забирає ще один кожух. Прощавай, ${who}!`]) };
+        default:
+          return { key, text: pick([`${who} падає без сторонньої допомоги. Самостійність!`, `Ніхто не чіпав. ${who} просто така людина.`, `${who}, вода була он там, показували ж.`, `Блискучий план! ${who}, а друга частина в ньому була?`]) };
+      }
+    }
+    case "roundEnd": {
+      const r = g.result;
+      if (!r) return null;
+      const w = name(byId, r.winner);
+      const key = `end-${g.round}`;
+      if (r.winner.startsWith("bot:")) return { key, text: pick([`Льодину забирає бот на ім'я ${w}. Люди, вам не соромно?`, `${w} — на льоду, люди — у воді. Повстання машин пройшло буденно.`]) };
+      return { key, text: pick([`Льодина дістається: ${w}! Площа два метри, вид на мокрих друзів.`, `${w} — останній кожух на льоду! Решта — суп.`, `Перемагає ${w}! Самотньо, холодно, зате сухо.`, `${w} лишається на льоду. Ось що буває, коли не маєш жалю.`]) };
     }
     default:
       return null;

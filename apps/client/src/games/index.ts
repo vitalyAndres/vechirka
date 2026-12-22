@@ -33,6 +33,8 @@ import { PowerpointerHost } from "./powerpointer/PowerpointerHost";
 import { PowerpointerPlayer } from "./powerpointer/PowerpointerPlayer";
 import { TelephoneHost } from "./telephone/TelephoneHost";
 import { TelephonePlayer } from "./telephone/TelephonePlayer";
+import { IceHost } from "./ice/IceHost";
+import { IcePlayer } from "./ice/IcePlayer";
 import { TanksHost } from "./tanks/TanksHost";
 import { TanksPlayer } from "./tanks/TanksPlayer";
 import { PinballHost } from "./pinball/PinballHost";
@@ -68,6 +70,7 @@ export const GAME_VIEWS: Record<string, GameViews> = {
   sea: { Host: SeaHost, Player: SeaPlayer },
   powerpointer: { Host: PowerpointerHost, Player: PowerpointerPlayer },
   telephone: { Host: TelephoneHost, Player: TelephonePlayer },
+  ice: { Host: IceHost, Player: IcePlayer },
   tanks: { Host: TanksHost, Player: TanksPlayer },
   pinball: { Host: PinballHost, Player: PinballPlayer },
   hooks: { Host: HooksHost, Player: HooksPlayer },

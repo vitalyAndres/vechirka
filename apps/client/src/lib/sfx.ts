@@ -232,6 +232,28 @@ export const sfx = {
       tone({ freq: freq * 2, to: to * 2, dur, type: "sine", vol: 0.03, delay });
     });
   },
+  /** Кожух у кожух: м'який глухий удар; сила 0…1 */
+  thud: (power = 0.5) => {
+    tone({ freq: 130 + power * 40, to: 48, dur: 0.14 + power * 0.1, type: "sine", vol: 0.15 + power * 0.3 });
+    noise(0.07, 0.06 + power * 0.16, 0, 520);
+  },
+  /** Крига дала тріщину: довгий дзвінкий тріск */
+  iceCrack: () => {
+    noise(0.05, 0.22, 0, 3600);
+    noise(0.12, 0.12, 0.06, 2400);
+    tone({ freq: 1900, to: 420, dur: 0.22, type: "sine", vol: 0.05, delay: 0.02 });
+  },
+  /** Шубовсть у воду */
+  plop: () => {
+    tone({ freq: 240, to: 70, dur: 0.2, type: "sine", vol: 0.32 });
+    noise(0.55, 0.24, 0.05, 620);
+    noise(0.35, 0.1, 0.16, 1900);
+  },
+  /** Сніжка розбилась */
+  puff: () => {
+    noise(0.12, 0.26, 0, 900);
+    tone({ freq: 180, to: 90, dur: 0.08, type: "sine", vol: 0.18 });
+  },
   reaction: () => tone({ freq: 900 + Math.random() * 500, dur: 0.06, type: "sine", vol: 0.08 }),
   /**
    * Табло-перекидка: густе клацання пластинок, що рідшає під кінець.

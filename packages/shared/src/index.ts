@@ -21,6 +21,7 @@ export * from "./sea";
 export * from "./powerpointer";
 export * from "./telephone";
 export * from "./tanks";
+export * from "./ice";
 export * from "./pinball";
 export * from "./albatross";
 export * from "./hooks";

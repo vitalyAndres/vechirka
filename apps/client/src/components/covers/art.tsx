@@ -615,6 +615,61 @@ export const COVERS: Record<string, CoverArt> = {
     ),
   },
 
+  // Останній на льодині — двоє в кожухах, третій уже у воді
+  ice: {
+    bg: "#1f6f86",
+    bg2: "#2b8199",
+    deep: "#0b2b38",
+    pattern: "plain",
+    art: (
+      <O>
+        <path d="M-10 60q24-14 48 0M330 40q24-14 48 0M352 150q20-12 40 0M-20 200q20-12 40 0" fill="none" stroke="#8fd0dc" strokeWidth={7} />
+        <path d="M44 214l54-46 88-20 96 12 72 44-12 50-70 34-120 12-84-28z" fill="#7fb3c1" transform="translate(0 24)" />
+        <path d="M44 214l54-46 88-20 96 12 72 44-12 50-70 34-120 12-84-28z" fill="#f1f6f2" />
+        <path d="M268 160l-22 40 30 26-14 56M98 168l24 34-14 30" fill="none" stroke="#5e93a3" strokeWidth={6} />
+        <g className="cv-float">
+          <ellipse cx="338" cy="306" rx="46" ry="21" fill="#f5b81f" />
+          <path d="M318 304c-4-34 44-34 40 0z" fill="#fff" />
+          <path d="M320 292h36" stroke="#2b4a7c" strokeWidth={7} />
+          <circle cx="338" cy="256" r="23" fill="#ffd9b0" />
+          <path d="M330 262h16" strokeWidth={5} />
+          <path d="M328 250l6 5M350 250l-6 5" strokeWidth={5} />
+        </g>
+        <g transform="rotate(16 238 220)">
+          <path d="M206 128c-20 26-26 56-28 92 26 14 82 14 108 0-2-36-8-66-28-92-14-8-38-8-52 0z" fill="#3478f6" />
+          <path d="M232 128l-14 98h30z" fill="#fff" />
+          <path d="M229 150h8M226 170h13M222 192h20M219 212h26" stroke="#2b4a7c" strokeWidth={7} />
+          <path d="M176 212c30 14 82 14 112 0 8 18-2 26-14 28-24 8-60 8-84 0-12-2-22-10-14-28z" fill="#fbf1dd" />
+          <path d="M262 142q34-12 44-42" fill="none" strokeWidth={30} />
+          <path d="M262 142q34-12 44-42" fill="none" stroke="#3478f6" strokeWidth={18} />
+          <circle cx="307" cy="96" r="13" fill="#fbf1dd" />
+          <circle cx="232" cy="100" r="30" fill="#ffd9b0" />
+          <circle cx="240" cy="114" r="8" fill="#7a2136" strokeWidth={4} />
+          <path d="M196 92c-4-46 76-46 72 0-20-10-52-10-72 0z" fill="#23407c" />
+          <path d="M194 98c2-22 74-22 76 0-20-9-56-9-76 0z" fill="#fbf1dd" />
+        </g>
+        <g className="cv-recoil">
+          <g transform="rotate(22 120 220)">
+            <path d="M92 132c-20 26-26 58-28 94 26 14 82 14 108 0-2-36-8-68-28-94-14-8-38-8-52 0z" fill="#e5484d" />
+            <path d="M126 130v92" stroke="#fbf1dd" strokeWidth={12} />
+            <circle cx="126" cy="156" r="6" fill="#3a2a1c" strokeWidth={3} />
+            <circle cx="126" cy="180" r="6" fill="#3a2a1c" strokeWidth={3} />
+            <circle cx="126" cy="204" r="6" fill="#3a2a1c" strokeWidth={3} />
+            <path d="M62 216c30 14 82 14 112 0 8 18-2 26-14 28-24 8-60 8-84 0-12-2-22-10-14-28z" fill="#fbf1dd" />
+            <path d="M138 150l52-10" fill="none" strokeWidth={32} />
+            <path d="M138 150l52-10" fill="none" stroke="#e5484d" strokeWidth={20} />
+            <circle cx="194" cy="138" r="14" fill="#fbf1dd" />
+            <circle cx="118" cy="104" r="30" fill="#ffd9b0" />
+            <path d="M112 118q12 8 24-4" fill="none" strokeWidth={5} />
+            <path d="M82 96c-4-46 76-46 72 0-20-10-52-10-72 0z" fill="#7c2226" />
+            <path d="M80 102c2-22 74-22 76 0-20-9-56-9-76 0z" fill="#fbf1dd" />
+          </g>
+        </g>
+        <path d={star(212, 150, 30, 13, 8)} fill="#ffd23f" />
+      </O>
+    ),
+  },
+
   // Танчики — рикошет у лабіринті
   tanks: {
     bg: "#c9a24a",
