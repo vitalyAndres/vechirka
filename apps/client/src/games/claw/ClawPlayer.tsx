@@ -134,7 +134,7 @@ function Toy({ room, g, priv, op }: { room: Room; g: ClawPublic; priv: Priv<"toy
       <div className="flex min-h-0 flex-1 flex-col items-center justify-between gap-3 text-center select-none">
         <Note art={<ToyDoll look={priv.look} held size={84} />} title="Тебе вхопили!" text="Тисни щосили, поки клешня не довезла до лотка" className="w-full bg-buoy text-white" />
         <Push testid="claw-wriggle" onPush={() => send("press")} color="#e5484d" className="w-[78%] max-w-[min(22rem,46dvh)]">
-          <span className="text-4xl">Борсайся!</span>
+          <span className="text-3xl">Борсайся!</span>
         </Push>
         <div className="h-9 w-full overflow-hidden rounded-full border-4 border-ink bg-night-2">
           <div className="h-full bg-sun transition-[width] duration-75" style={{ width: `${k * 100}%` }} />
