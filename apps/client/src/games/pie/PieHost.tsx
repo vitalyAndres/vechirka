@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { phaseIn } from "../../lib/phase";
 import { PIE_BET_BOOM, PIE_BET_SAFE, PIE_CARDS, PIE_CHERRY_POINTS, PIE_MORE_POINTS, PIE_SLICE_POINTS, type PieLogItem, type PiePublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
@@ -45,22 +46,13 @@ export function PieHost({ room, state, players }: HostGameProps) {
           <Side g={g} byId={byId} />
         </div>
       ) : (
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={g.phase}
-            initial={{ opacity: 0, y: 40, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -40, scale: 0.97 }}
-            transition={{ duration: 0.3 }}
-            className="flex flex-1 flex-col"
-          >
-            {g.phase === "intro" && <Intro g={g} />}
-            {g.phase === "roundEnd" && (
-              <Scores gained={g.gained} players={players} title={g.winner ? `🍴 ${byId.get(g.winner)?.name ?? ""} доїдає пиріг!` : "Пиріг скінчився! 🍽️"} />
-            )}
-            {g.phase === "final" && <FinalHost players={players} room={room} awards={g.awards} />}
-          </motion.div>
-        </AnimatePresence>
+        <motion.div key={g.phase} {...phaseIn} className="flex flex-1 flex-col">
+          {g.phase === "intro" && <Intro g={g} />}
+          {g.phase === "roundEnd" && (
+            <Scores gained={g.gained} players={players} title={g.winner ? `🍴 ${byId.get(g.winner)?.name ?? ""} доїдає пиріг!` : "Пиріг скінчився! 🍽️"} />
+          )}
+          {g.phase === "final" && <FinalHost players={players} room={room} awards={g.awards} />}
+        </motion.div>
       )}
     </div>
   );

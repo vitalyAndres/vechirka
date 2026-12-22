@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { phaseIn } from "../../lib/phase";
 import type { RapLine, RapPerformanceView, RapPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { speak, useNarration } from "../../lib/speech";
@@ -93,28 +94,19 @@ export function RapHost({ room, state, players }: HostGameProps) {
           )}
         </div>
       )}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={g.performance ? `p-${g.round}-${g.performance.index}` : `${g.phase}-${g.round}`}
-          initial={{ opacity: 0, y: 40, scale: 0.97 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -40, scale: 0.97 }}
-          transition={{ duration: 0.3 }}
-          className="flex flex-1 flex-col"
-        >
-          {g.phase === "intro" && <Intro g={g} />}
-          {g.phase === "nick" && <Nicks g={g} players={players} />}
-          {g.phase === "roundIntro" && <RoundIntro g={g} />}
-          {g.phase === "write" && <Write g={g} players={players} nick={nick} />}
-          {(g.phase === "stage" || g.phase === "perform") && g.performance && <Stage g={g} p={g.performance} byId={byId} nick={nick} />}
-          {g.phase === "vote" && <Vote g={g} players={players} byId={byId} nick={nick} />}
-          {g.phase === "result" && <Results g={g} byId={byId} nick={nick} />}
-          {g.phase === "scores" && (
-            <Scores gained={g.gained} players={players} title={g.round === g.totalRounds ? "Підсумок батлу 📊" : `Рахунок після раунду ${g.round} 📊`} />
-          )}
-          {g.phase === "final" && <FinalHost players={players} room={room} awards={g.awards} />}
-        </motion.div>
-      </AnimatePresence>
+      <motion.div key={g.performance ? `p-${g.round}-${g.performance.index}` : `${g.phase}-${g.round}`} {...phaseIn} className="flex flex-1 flex-col">
+        {g.phase === "intro" && <Intro g={g} />}
+        {g.phase === "nick" && <Nicks g={g} players={players} />}
+        {g.phase === "roundIntro" && <RoundIntro g={g} />}
+        {g.phase === "write" && <Write g={g} players={players} nick={nick} />}
+        {(g.phase === "stage" || g.phase === "perform") && g.performance && <Stage g={g} p={g.performance} byId={byId} nick={nick} />}
+        {g.phase === "vote" && <Vote g={g} players={players} byId={byId} nick={nick} />}
+        {g.phase === "result" && <Results g={g} byId={byId} nick={nick} />}
+        {g.phase === "scores" && (
+          <Scores gained={g.gained} players={players} title={g.round === g.totalRounds ? "Підсумок батлу 📊" : `Рахунок після раунду ${g.round} 📊`} />
+        )}
+        {g.phase === "final" && <FinalHost players={players} room={room} awards={g.awards} />}
+      </motion.div>
     </div>
   );
 }

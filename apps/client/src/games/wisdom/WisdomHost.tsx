@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { phaseIn } from "../../lib/phase";
 import { WISDOM_MOODS, WISDOM_SAGES, type WisdomPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
@@ -25,21 +26,13 @@ export function WisdomHost({ room, state, players }: HostGameProps) {
   if (g.phase === "scores") return <Scores gained={g.gained} players={players} title={`Рахунок після ${g.round?.number} раундів`} />;
 
   return (
-    <AnimatePresence mode="wait">
-      <motion.div
-        key={`${g.phase}-${g.round?.number ?? 0}`}
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -20 }}
-        className="flex min-h-0 flex-1 flex-col"
-      >
-        {g.phase === "intro" && <Intro g={g} />}
-        {g.phase === "roundIntro" && <RoundIntro g={g} />}
-        {g.phase === "write" && <Write g={g} players={players} />}
-        {g.phase === "vote" && <Vote g={g} players={players} />}
-        {g.phase === "reveal" && <Reveal g={g} byId={byId} />}
-      </motion.div>
-    </AnimatePresence>
+    <motion.div key={`${g.phase}-${g.round?.number ?? 0}`} {...phaseIn} className="flex min-h-0 flex-1 flex-col">
+      {g.phase === "intro" && <Intro g={g} />}
+      {g.phase === "roundIntro" && <RoundIntro g={g} />}
+      {g.phase === "write" && <Write g={g} players={players} />}
+      {g.phase === "vote" && <Vote g={g} players={players} />}
+      {g.phase === "reveal" && <Reveal g={g} byId={byId} />}
+    </motion.div>
   );
 }
 

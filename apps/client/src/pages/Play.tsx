@@ -37,7 +37,7 @@ export default function Play() {
   const [toast, setToast] = useState<string | null>(null);
   const [showAvatars, setShowAvatars] = useState(false);
   const leavingRef = useRef(false);
-  const { state, status } = useRoom(room, { phone: true });
+  const { state, status } = useRoom(room);
   const priv = useGamePrivate<unknown>(room);
   const evening = useEvening(state);
   const bumperRun = useBumper(state, "phone");

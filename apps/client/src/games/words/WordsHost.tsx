@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { phaseIn } from "../../lib/phase";
 import { WORDS_CELL_POINTS, WORDS_HUNT_POINTS, type WordsFound, type WordsPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
@@ -36,21 +37,12 @@ export function WordsHost({ room, state, players }: HostGameProps) {
           <Chip className="bg-sun text-ink">⭐ — слово ×2</Chip>
         </div>
       )}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={`${g.phase}-${g.round}`}
-          initial={{ opacity: 0, y: 40 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -40 }}
-          transition={{ duration: 0.3 }}
-          className="flex min-h-0 flex-1 flex-col"
-        >
-          {g.phase === "intro" && <Intro g={g} />}
-          {g.phase === "play" && <Play g={g} byId={byId} players={players} />}
-          {g.phase === "roundEnd" && <RoundEnd g={g} byId={byId} players={players} />}
-          {g.phase === "final" && <FinalHost players={players} room={room} awards={g.awards} />}
-        </motion.div>
-      </AnimatePresence>
+      <motion.div key={`${g.phase}-${g.round}`} {...phaseIn} className="flex min-h-0 flex-1 flex-col">
+        {g.phase === "intro" && <Intro g={g} />}
+        {g.phase === "play" && <Play g={g} byId={byId} players={players} />}
+        {g.phase === "roundEnd" && <RoundEnd g={g} byId={byId} players={players} />}
+        {g.phase === "final" && <FinalHost players={players} room={room} awards={g.awards} />}
+      </motion.div>
     </div>
   );
 }

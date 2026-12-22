@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { phaseIn } from "../../lib/phase";
 import { TEL_CHALLENGES, type TelEntry, type TelPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
@@ -22,19 +23,11 @@ export function TelephoneHost({ room, state, players }: HostGameProps) {
   if (!g) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
   return (
-    <AnimatePresence mode="wait">
-      <motion.div
-        key={g.phase === "reveal" ? `reveal-${g.reveal?.chain}` : `${g.phase}-${g.step}`}
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -20 }}
-        className="flex min-h-0 flex-1 flex-col"
-      >
-        {g.phase === "intro" && <Intro g={g} />}
-        {(g.phase === "write" || g.phase === "draw" || g.phase === "describe") && <Work g={g} players={players} />}
-        {g.phase === "reveal" && g.reveal && <Reveal g={g} byId={byId} />}
-      </motion.div>
-    </AnimatePresence>
+    <motion.div key={g.phase === "reveal" ? `reveal-${g.reveal?.chain}` : `${g.phase}-${g.step}`} {...phaseIn} className="flex min-h-0 flex-1 flex-col">
+      {g.phase === "intro" && <Intro g={g} />}
+      {(g.phase === "write" || g.phase === "draw" || g.phase === "describe") && <Work g={g} players={players} />}
+      {g.phase === "reveal" && g.reveal && <Reveal g={g} byId={byId} />}
+    </motion.div>
   );
 }
 

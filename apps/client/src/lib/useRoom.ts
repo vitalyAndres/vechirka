@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { Room } from "@colyseus/sdk";
 import type { PartyView } from "./types";
-import { canAnimateScreens, runScreenTransition, screenKey, transitionKind } from "./screenTransition";
+import { canAnimateScreens, runScreenTransition, screenKey } from "./screenTransition";
 
 export type ConnStatus = "connected" | "reconnecting" | "closed";
 
 /**
  * Підписка на стан кімнати і статус з'єднання.
- * Коли змінюється екран (лобі ↔ гра, фаза гри), оновлення йде через плавний перехід (screenTransition.ts).
+ * Коли змінюється екран (лобі ↔ гра, фінал), оновлення йде через плавний перехід (screenTransition.ts).
  */
-export function useRoom(room: Room | null, { phone = false }: { phone?: boolean } = {}) {
+export function useRoom(room: Room | null) {
   const [state, setState] = useState<PartyView | null>(null);
   const [status, setStatus] = useState<ConnStatus>("connected");
   const roomRef = useRef(room);
@@ -30,15 +30,14 @@ export function useRoom(room: Room | null, { phone = false }: { phone?: boolean 
       // Перехід уже чекає на кадр — він сам візьме найсвіжіший стан
       if (pending.current) return;
       const key = screenKey(next);
-      const kind = transitionKind(screen.current, key, next, phone);
+      const changed = !!screen.current && screen.current !== key;
       screen.current = key;
-      if (!kind || !canAnimateScreens()) {
+      if (!changed || !canAnimateScreens()) {
         setState(next);
         return;
       }
       pending.current = true;
       runScreenTransition(
-        kind,
         () => setState(latest.current),
         () => {
           pending.current = false;
@@ -60,7 +59,7 @@ export function useRoom(room: Room | null, { phone = false }: { phone?: boolean 
       room.onReconnect.remove(onReconnect);
       room.onLeave.remove(onLeave);
     };
-  }, [room, phone]);
+  }, [room]);
 
   return { state, status };
 }

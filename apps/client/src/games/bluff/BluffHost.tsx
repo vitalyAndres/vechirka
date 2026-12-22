@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { phaseIn } from "../../lib/phase";
 import type { BluffPublic, BluffRevealStep } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
@@ -49,24 +50,15 @@ export function BluffHost({ room, state, players }: HostGameProps) {
         </div>
       )}
 
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={g.phase === "reveal" ? "reveal" : `${g.phase}-${g.questionNumber}`}
-          initial={{ opacity: 0, y: 40, scale: 0.97 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -40, scale: 0.97 }}
-          transition={{ duration: 0.3 }}
-          className="flex flex-1 flex-col"
-        >
-          {g.phase === "intro" && <Intro g={g} />}
-          {g.phase === "roundIntro" && <RoundIntro g={g} />}
-          {g.phase === "write" && <Write g={g} players={players} />}
-          {g.phase === "choose" && <Choose g={g} players={players} />}
-          {g.phase === "reveal" && <Reveal g={g} byId={byId} />}
-          {g.phase === "scores" && <Scores gained={g.gained} players={players} />}
-          {g.phase === "final" && <FinalHost players={players} room={room} awards={g.awards} />}
-        </motion.div>
-      </AnimatePresence>
+      <motion.div key={g.phase === "reveal" ? "reveal" : `${g.phase}-${g.questionNumber}`} {...phaseIn} className="flex flex-1 flex-col">
+        {g.phase === "intro" && <Intro g={g} />}
+        {g.phase === "roundIntro" && <RoundIntro g={g} />}
+        {g.phase === "write" && <Write g={g} players={players} />}
+        {g.phase === "choose" && <Choose g={g} players={players} />}
+        {g.phase === "reveal" && <Reveal g={g} byId={byId} />}
+        {g.phase === "scores" && <Scores gained={g.gained} players={players} />}
+        {g.phase === "final" && <FinalHost players={players} room={room} awards={g.awards} />}
+      </motion.div>
     </div>
   );
 }

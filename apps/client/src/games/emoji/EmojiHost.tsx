@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
+import { phaseIn } from "../../lib/phase";
 import { EMOJI_KINDS, type EmojiPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
@@ -37,22 +38,13 @@ export function EmojiHost({ room, state, players }: HostGameProps) {
           )}
         </div>
       )}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={`${g.phase}-${g.turn}`}
-          initial={{ opacity: 0, y: 40, scale: 0.97 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -40, scale: 0.97 }}
-          transition={{ duration: 0.3 }}
-          className="flex flex-1 flex-col"
-        >
-          {g.phase === "intro" && <Intro g={g} />}
-          {g.phase === "compose" && <Compose g={g} players={players} />}
-          {(g.phase === "guess" || g.phase === "reveal") && <Guess g={g} byId={byId} players={players} />}
-          {g.phase === "scores" && <Scores gained={g.gained} players={players} title="Рахунок 📊" />}
-          {g.phase === "final" && <FinalHost players={players} room={room} awards={g.awards} />}
-        </motion.div>
-      </AnimatePresence>
+      <motion.div key={`${g.phase}-${g.turn}`} {...phaseIn} className="flex flex-1 flex-col">
+        {g.phase === "intro" && <Intro g={g} />}
+        {g.phase === "compose" && <Compose g={g} players={players} />}
+        {(g.phase === "guess" || g.phase === "reveal") && <Guess g={g} byId={byId} players={players} />}
+        {g.phase === "scores" && <Scores gained={g.gained} players={players} title="Рахунок 📊" />}
+        {g.phase === "final" && <FinalHost players={players} room={room} awards={g.awards} />}
+      </motion.div>
     </div>
   );
 }

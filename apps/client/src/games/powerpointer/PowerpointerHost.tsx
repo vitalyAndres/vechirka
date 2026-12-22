@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { phaseIn } from "../../lib/phase";
 import { PP_AWARD_POINTS, PP_SLIDES, type AlbAct, type PPPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
@@ -33,27 +34,18 @@ export function PowerpointerHost({ room, state, players }: HostGameProps) {
           </Chip>
         </div>
       )}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={key}
-          initial={{ opacity: 0, y: 40, scale: 0.97 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -40, scale: 0.97 }}
-          transition={{ duration: 0.3 }}
-          className="flex flex-1 flex-col"
-        >
-          {g.phase === "intro" && <Intro g={g} />}
-          {g.phase === "titles" && <Titles g={g} players={players} />}
-          {g.phase === "pick" && <Pick g={g} byId={byId} />}
-          {g.phase === "ready" && <Ready g={g} byId={byId} />}
-          {g.phase === "present" && <Present g={g} byId={byId} />}
-          {g.phase === "comments" && <Comments g={g} players={players} />}
-          {g.phase === "review" && <Review g={g} byId={byId} />}
-          {g.phase === "awardsWrite" && <AwardsWrite g={g} players={players} />}
-          {g.phase === "awardsShow" && <AwardsShow g={g} byId={byId} />}
-          {g.phase === "final" && <FinalHost players={players} room={room} awards={g.awards} />}
-        </motion.div>
-      </AnimatePresence>
+      <motion.div key={key} {...phaseIn} className="flex flex-1 flex-col">
+        {g.phase === "intro" && <Intro g={g} />}
+        {g.phase === "titles" && <Titles g={g} players={players} />}
+        {g.phase === "pick" && <Pick g={g} byId={byId} />}
+        {g.phase === "ready" && <Ready g={g} byId={byId} />}
+        {g.phase === "present" && <Present g={g} byId={byId} />}
+        {g.phase === "comments" && <Comments g={g} players={players} />}
+        {g.phase === "review" && <Review g={g} byId={byId} />}
+        {g.phase === "awardsWrite" && <AwardsWrite g={g} players={players} />}
+        {g.phase === "awardsShow" && <AwardsShow g={g} byId={byId} />}
+        {g.phase === "final" && <FinalHost players={players} room={room} awards={g.awards} />}
+      </motion.div>
     </div>
   );
 }

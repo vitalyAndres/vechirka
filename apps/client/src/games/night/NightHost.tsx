@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
+import { phaseIn } from "../../lib/phase";
 import { NIGHT_ALIVE_START, NIGHT_TRACK, NIGHT_POINTS, NIGHT_TRIALS, QUIZ_OPTION_STYLES, type NightPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
@@ -44,25 +45,16 @@ export function NightHost({ room, state, players }: HostGameProps) {
           )}
         </div>
       </div>
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={stageKey(g)}
-          initial={{ opacity: 0, y: 30, scale: 0.97 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -30, scale: 0.97 }}
-          transition={{ duration: 0.3 }}
-          className="flex flex-1 flex-col"
-        >
-          {g.phase === "intro" && <Intro />}
-          {(g.phase === "question" || g.phase === "reveal") && <Question g={g} byId={byId} />}
-          {g.phase === "trialIntro" && <TrialIntro g={g} byId={byId} />}
-          {g.phase === "trial" && <TrialStage g={g} byId={byId} />}
-          {g.phase === "trialResult" && <TrialResult g={g} byId={byId} />}
-          {g.phase === "calm" && <Calm />}
-          {g.phase === "finalIntro" && <FinalIntro g={g} players={players} />}
-          {(g.phase === "finalRound" || g.phase === "finalReveal") && <Escape g={g} players={players} byId={byId} />}
-        </motion.div>
-      </AnimatePresence>
+      <motion.div key={stageKey(g)} {...phaseIn} className="flex flex-1 flex-col">
+        {g.phase === "intro" && <Intro />}
+        {(g.phase === "question" || g.phase === "reveal") && <Question g={g} byId={byId} />}
+        {g.phase === "trialIntro" && <TrialIntro g={g} byId={byId} />}
+        {g.phase === "trial" && <TrialStage g={g} byId={byId} />}
+        {g.phase === "trialResult" && <TrialResult g={g} byId={byId} />}
+        {g.phase === "calm" && <Calm />}
+        {g.phase === "finalIntro" && <FinalIntro g={g} players={players} />}
+        {(g.phase === "finalRound" || g.phase === "finalReveal") && <Escape g={g} players={players} byId={byId} />}
+      </motion.div>
       {g.phase !== "finalRound" && g.phase !== "finalReveal" && g.phase !== "finalIntro" && <Company g={g} players={players} />}
     </div>
   );

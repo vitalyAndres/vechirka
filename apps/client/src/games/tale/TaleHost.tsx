@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
+import { phaseIn } from "../../lib/phase";
 import type { TaleLineResult, TalePublic, TaleStoryView } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { speak, useNarration } from "../../lib/speech";
@@ -35,25 +36,16 @@ export function TaleHost({ room, state, players }: HostGameProps) {
           {g.multiplier > 1 && <Chip className="-rotate-3 bg-buoy text-white">🔥 Очки ×{g.multiplier}</Chip>}
         </div>
       )}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={`${g.phase}-${g.round}-${g.phase === "read" ? g.readIndex : ""}`}
-          initial={{ opacity: 0, y: 40, scale: 0.97 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -40, scale: 0.97 }}
-          transition={{ duration: 0.3 }}
-          className="flex flex-1 flex-col"
-        >
-          {g.phase === "intro" && <Intro g={g} />}
-          {g.phase === "roundIntro" && <RoundIntro g={g} />}
-          {g.phase === "write" && <Write g={g} players={players} />}
-          {g.phase === "read" && <Read g={g} />}
-          {g.phase === "vote" && <Vote g={g} players={players} />}
-          {g.phase === "result" && <Result g={g} byId={byId} />}
-          {g.phase === "scores" && <Scores gained={g.gained} players={players} title={`Рахунок після раунду ${g.round} 📊`} />}
-          {g.phase === "final" && <FinalHost players={players} room={room} awards={g.awards} />}
-        </motion.div>
-      </AnimatePresence>
+      <motion.div key={`${g.phase}-${g.round}-${g.phase === "read" ? g.readIndex : ""}`} {...phaseIn} className="flex flex-1 flex-col">
+        {g.phase === "intro" && <Intro g={g} />}
+        {g.phase === "roundIntro" && <RoundIntro g={g} />}
+        {g.phase === "write" && <Write g={g} players={players} />}
+        {g.phase === "read" && <Read g={g} />}
+        {g.phase === "vote" && <Vote g={g} players={players} />}
+        {g.phase === "result" && <Result g={g} byId={byId} />}
+        {g.phase === "scores" && <Scores gained={g.gained} players={players} title={`Рахунок після раунду ${g.round} 📊`} />}
+        {g.phase === "final" && <FinalHost players={players} room={room} awards={g.awards} />}
+      </motion.div>
     </div>
   );
 }

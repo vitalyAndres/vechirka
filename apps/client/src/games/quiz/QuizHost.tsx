@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
+import { phaseIn } from "../../lib/phase";
 import { QUIZ_BETS, QUIZ_JOKERS, QUIZ_OPTION_STYLES, QUIZ_TWISTS, type QuizPublic, type QuizTwist } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
@@ -27,25 +28,16 @@ export function QuizHost({ room, state, players }: HostGameProps) {
   return (
     <div className="flex flex-1 flex-col gap-5">
       {(g.phase === "question" || g.phase === "reveal" || g.phase === "trap" || g.phase === "trapReveal") && <Header g={g} byId={byId} />}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={stageKey(g)}
-          initial={{ opacity: 0, y: 30, scale: 0.97 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -30, scale: 0.97 }}
-          transition={{ duration: 0.25 }}
-          className="flex flex-1 flex-col"
-        >
-          {g.phase === "intro" && <Intro />}
-          {g.phase === "roundIntro" && <RoundIntro g={g} />}
-          {g.phase === "twist" && g.twist && <TwistCard twist={g.twist} />}
-          {g.phase === "bet" && <Bet g={g} players={players} />}
-          {(g.phase === "question" || g.phase === "reveal") && <Question g={g} players={players} byId={byId} />}
-          {g.phase === "trap" && <Trap g={g} players={players} />}
-          {g.phase === "trapReveal" && <TrapReveal g={g} byId={byId} />}
-          {g.phase === "scores" && <Scores gained={g.gained} players={players} title="Рахунок 📊" />}
-        </motion.div>
-      </AnimatePresence>
+      <motion.div key={stageKey(g)} {...phaseIn} className="flex flex-1 flex-col">
+        {g.phase === "intro" && <Intro />}
+        {g.phase === "roundIntro" && <RoundIntro g={g} />}
+        {g.phase === "twist" && g.twist && <TwistCard twist={g.twist} />}
+        {g.phase === "bet" && <Bet g={g} players={players} />}
+        {(g.phase === "question" || g.phase === "reveal") && <Question g={g} players={players} byId={byId} />}
+        {g.phase === "trap" && <Trap g={g} players={players} />}
+        {g.phase === "trapReveal" && <TrapReveal g={g} byId={byId} />}
+        {g.phase === "scores" && <Scores gained={g.gained} players={players} title="Рахунок 📊" />}
+      </motion.div>
     </div>
   );
 }

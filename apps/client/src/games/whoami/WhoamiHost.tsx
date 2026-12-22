@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { phaseIn } from "../../lib/phase";
 import { WHO_VERDICT_TEXT, type WhoLogItem, type WhoVerdict, type WhoVote, type WhoamiPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
@@ -56,42 +57,24 @@ export function WhoamiHost({ room, state, players }: HostGameProps) {
         <div className="grid min-h-0 flex-1 grid-cols-[340px_minmax(0,1fr)_360px] gap-6">
           <Chair g={g} p={guesser} />
           <div className="flex min-h-0 flex-col">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={`${g.phase}-${g.turn}-${g.log.length}`}
-                initial={{ opacity: 0, y: 30 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -30 }}
-                transition={{ duration: 0.25 }}
-                className="flex flex-1 flex-col"
-              >
-                {g.phase === "turnIntro" && <TurnIntro g={g} p={guesser} />}
-                {g.phase === "ask" && <Asking g={g} p={guesser} byId={byId} />}
-                {g.phase === "answer" && <Question g={g} players={players} />}
-                {g.phase === "answered" && <Answered g={g} byId={byId} />}
-                {g.phase === "judge" && <Judge g={g} players={players} p={guesser} />}
-                {g.phase === "reveal" && <Reveal g={g} p={guesser} byId={byId} />}
-              </motion.div>
-            </AnimatePresence>
+            <motion.div key={`${g.phase}-${g.turn}-${g.log.length}`} {...phaseIn} className="flex flex-1 flex-col">
+              {g.phase === "turnIntro" && <TurnIntro g={g} p={guesser} />}
+              {g.phase === "ask" && <Asking g={g} p={guesser} byId={byId} />}
+              {g.phase === "answer" && <Question g={g} players={players} />}
+              {g.phase === "answered" && <Answered g={g} byId={byId} />}
+              {g.phase === "judge" && <Judge g={g} players={players} p={guesser} />}
+              {g.phase === "reveal" && <Reveal g={g} p={guesser} byId={byId} />}
+            </motion.div>
           </div>
           <Dossier g={g} byId={byId} />
         </div>
       ) : (
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={g.phase}
-            initial={{ opacity: 0, y: 40, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -40, scale: 0.97 }}
-            transition={{ duration: 0.3 }}
-            className="flex flex-1 flex-col"
-          >
-            {g.phase === "intro" && <Intro g={g} />}
-            {g.phase === "write" && <Write g={g} players={players} />}
-            {g.phase === "scores" && <Scores gained={g.gained} players={players} title="Усі побували в кріслі 📊" />}
-            {g.phase === "final" && <FinalHost players={players} room={room} awards={g.awards} />}
-          </motion.div>
-        </AnimatePresence>
+        <motion.div key={g.phase} {...phaseIn} className="flex flex-1 flex-col">
+          {g.phase === "intro" && <Intro g={g} />}
+          {g.phase === "write" && <Write g={g} players={players} />}
+          {g.phase === "scores" && <Scores gained={g.gained} players={players} title="Усі побували в кріслі 📊" />}
+          {g.phase === "final" && <FinalHost players={players} room={room} awards={g.awards} />}
+        </motion.div>
       )}
     </div>
   );

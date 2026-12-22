@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { phaseIn } from "../../lib/phase";
 import { ALIAS_LEVELS, ALIAS_MODE_ORDER, ALIAS_MODES, type AliasPublic } from "@vechirka/shared";
 import { useCountdown, useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
@@ -23,19 +24,11 @@ export function AliasHost({ room, state, players }: HostGameProps) {
   if (g.phase === "scores") return <Scores gained={g.gained} players={players} title={`Раунд ${g.round?.number}: підсумки`} />;
 
   return (
-    <AnimatePresence mode="wait">
-      <motion.div
-        key={g.phase === "word" || g.phase === "reveal" ? "play" : g.phase}
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -20 }}
-        className="flex min-h-0 flex-1 flex-col"
-      >
-        {g.phase === "intro" && <Intro g={g} byId={byId} />}
-        {g.phase === "roundIntro" && <RoundIntro g={g} />}
-        {(g.phase === "word" || g.phase === "reveal") && <Play g={g} players={players} byId={byId} />}
-      </motion.div>
-    </AnimatePresence>
+    <motion.div key={g.phase === "word" || g.phase === "reveal" ? "play" : g.phase} {...phaseIn} className="flex min-h-0 flex-1 flex-col">
+      {g.phase === "intro" && <Intro g={g} byId={byId} />}
+      {g.phase === "roundIntro" && <RoundIntro g={g} />}
+      {(g.phase === "word" || g.phase === "reveal") && <Play g={g} players={players} byId={byId} />}
+    </motion.div>
   );
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { phaseIn } from "../../lib/phase";
 import { CLOSER_MODES, CLOSER_TWISTS, formatNumber, formatWithUnit, isYearUnit, type CloserMode, type CloserPublic, type CloserTwist } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
@@ -24,21 +25,13 @@ export function CloserHost({ room, state, players }: HostGameProps) {
   if (g.phase === "scores") return <Scores gained={g.gained} players={players} title={`Рахунок після ${g.index} з ${g.total} питань`} />;
 
   return (
-    <AnimatePresence mode="wait">
-      <motion.div
-        key={g.phase === "question" || g.phase === "reveal" ? `q${g.index}` : `${g.phase}-${g.index}`}
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -20 }}
-        className="flex min-h-0 flex-1 flex-col"
-      >
-        {g.phase === "intro" && <Intro g={g} />}
-        {g.phase === "vote" && <Vote g={g} byId={byId} />}
-        {g.phase === "twist" && g.twist && <TwistCard twist={g.twist} />}
-        {g.phase === "sabotage" && <Sabotage g={g} byId={byId} />}
-        {(g.phase === "question" || g.phase === "reveal") && <Play g={g} players={players} byId={byId} />}
-      </motion.div>
-    </AnimatePresence>
+    <motion.div key={g.phase === "question" || g.phase === "reveal" ? `q${g.index}` : `${g.phase}-${g.index}`} {...phaseIn} className="flex min-h-0 flex-1 flex-col">
+      {g.phase === "intro" && <Intro g={g} />}
+      {g.phase === "vote" && <Vote g={g} byId={byId} />}
+      {g.phase === "twist" && g.twist && <TwistCard twist={g.twist} />}
+      {g.phase === "sabotage" && <Sabotage g={g} byId={byId} />}
+      {(g.phase === "question" || g.phase === "reveal") && <Play g={g} players={players} byId={byId} />}
+    </motion.div>
   );
 }
 

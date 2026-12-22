@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { phaseIn } from "../../lib/phase";
 import { duelRule, type DuelMatchupView, type DuelPublic, type DuelShowdownStep } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
@@ -43,32 +44,23 @@ export function DuelHost({ room, state, players }: HostGameProps) {
         </div>
       )}
 
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={g.phase === "showdownReveal" ? "sdr" : g.matchup ? `m-${g.round}-${g.matchup.index}` : `${g.phase}-${g.round}`}
-          initial={{ opacity: 0, y: 40, scale: 0.97 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -40, scale: 0.97 }}
-          transition={{ duration: 0.3 }}
-          className="flex flex-1 flex-col"
-        >
-          {g.phase === "intro" && <Intro g={g} />}
-          {g.phase === "roundIntro" && <RoundIntro g={g} />}
-          {g.phase === "write" && <Write g={g} actors={actors} />}
-          {(g.phase === "vote" || g.phase === "result") && g.matchup && <Matchup g={g} m={g.matchup} byId={byId} actors={actors} />}
-          {g.phase === "scores" && (
-            <Scores
-              gained={g.gained}
-              players={players}
-              title={g.round === g.totalRounds ? "Підсумок фіналу 📊" : `Рахунок після раунду ${g.round} 📊`}
-            />
-          )}
-          {g.phase === "showdownWrite" && <ShowdownWrite g={g} actors={actors} />}
-          {g.phase === "showdownVote" && <ShowdownVote g={g} actors={actors} />}
-          {g.phase === "showdownReveal" && <ShowdownReveal g={g} byId={byId} />}
-          {g.phase === "final" && <FinalHost players={players} room={room} awards={g.awards} />}
-        </motion.div>
-      </AnimatePresence>
+      <motion.div key={g.phase === "showdownReveal" ? "sdr" : g.matchup ? `m-${g.round}-${g.matchup.index}` : `${g.phase}-${g.round}`} {...phaseIn} className="flex flex-1 flex-col">
+        {g.phase === "intro" && <Intro g={g} />}
+        {g.phase === "roundIntro" && <RoundIntro g={g} />}
+        {g.phase === "write" && <Write g={g} actors={actors} />}
+        {(g.phase === "vote" || g.phase === "result") && g.matchup && <Matchup g={g} m={g.matchup} byId={byId} actors={actors} />}
+        {g.phase === "scores" && (
+          <Scores
+            gained={g.gained}
+            players={players}
+            title={g.round === g.totalRounds ? "Підсумок фіналу 📊" : `Рахунок після раунду ${g.round} 📊`}
+          />
+        )}
+        {g.phase === "showdownWrite" && <ShowdownWrite g={g} actors={actors} />}
+        {g.phase === "showdownVote" && <ShowdownVote g={g} actors={actors} />}
+        {g.phase === "showdownReveal" && <ShowdownReveal g={g} byId={byId} />}
+        {g.phase === "final" && <FinalHost players={players} room={room} awards={g.awards} />}
+      </motion.div>
     </div>
   );
 }
