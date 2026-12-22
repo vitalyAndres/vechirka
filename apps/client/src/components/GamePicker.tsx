@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import { GAMES, GAME_CATEGORIES, resolveMode, type GameCategoryId, type GameInfo } from "@vechirka/shared";
 import { sfx } from "../lib/sfx";
 import { plural } from "./GameCard";
-import { useStrict } from "../lib/theme";
+import { Poster } from "./covers/Cover";
 
 /** Колір розділу каталогу */
 export const CATEGORY_COLORS: Record<GameCategoryId, string> = {
@@ -12,8 +12,6 @@ export const CATEGORY_COLORS: Record<GameCategoryId, string> = {
   words: "var(--color-sky)",
   joystick: "var(--color-mint)",
 };
-
-export const gameColor = (g: GameInfo) => CATEGORY_COLORS[g.category];
 
 /** Чи можна грати цією компанією */
 export const fits = (g: GameInfo, count: number) => g.available && count >= g.minPlayers && count <= g.maxPlayers;
@@ -31,7 +29,7 @@ export function CategoryTabs({ value, onChange, count, fitOnly, size = "tv" }: {
   const n = (c: Tab) => GAMES.filter((g) => (c === "all" || g.category === c) && (!fitOnly || fits(g, count))).length;
   const tabs: { id: Tab; emoji: string; title: string }[] = [{ id: "all", emoji: "✨", title: "Усі" }, ...GAME_CATEGORIES.map((c) => ({ id: c.id, emoji: c.emoji, title: c.title }))];
   return (
-    <div className={`flex gap-2 ${size === "phone" ? "-mx-4 overflow-x-auto px-4 pb-1" : "flex-wrap"}`} role="tablist">
+    <div className={`flex gap-2 ${size === "phone" ? "no-scrollbar -mx-4 overflow-x-auto px-4 pb-1.5" : "flex-wrap"}`} role="tablist">
       {tabs.map((t) => {
         const on = value === t.id;
         const color = t.id === "all" ? "var(--color-cream)" : CATEGORY_COLORS[t.id];
@@ -47,13 +45,13 @@ export function CategoryTabs({ value, onChange, count, fitOnly, size = "tv" }: {
               onChange(t.id);
             }}
             style={on ? { background: color } : undefined}
-            className={`sticker-sm flex shrink-0 items-center gap-1.5 font-black whitespace-nowrap transition ${size === "phone" ? "px-3 py-1.5 text-sm" : "px-4 py-2 text-base"} ${
+            className={`sticker-sm flex shrink-0 items-center gap-1.5 font-black whitespace-nowrap transition ${size === "phone" ? "px-3 py-1.5 text-sm" : "px-3 py-1.5 text-[15px]"} ${
               on ? `text-ink ${t.id === "all" ? "tab-all-on" : ""}` : "bg-night-2 text-cream/80 hover:bg-night-3"
             }`}
           >
-            <span className={`deco ${size === "phone" ? "text-base" : "text-xl"}`}>{t.emoji}</span>
-            {size === "phone" && t.id !== "all" ? t.title.split(" ")[0] : t.title}
-            <span className={`rounded-full px-1.5 text-xs ${on ? "bg-ink/15" : "bg-black/25"}`}>{n(t.id)}</span>
+            {size === "phone" && <span className="deco text-base">{t.emoji}</span>}
+            {t.title.split(" ")[0].replace("Телефон-джойстик", "Джойстик")}
+            <span className={`rounded-full px-1.5 text-xs ${size === "tv" ? "hidden min-[1500px]:inline" : ""} ${on ? "bg-ink/15" : "bg-black/25"}`}>{n(t.id)}</span>
           </button>
         );
       })}
@@ -61,13 +59,14 @@ export function CategoryTabs({ value, onChange, count, fitOnly, size = "tv" }: {
   );
 }
 
-export function GameTile({
+/** Постер-кнопка: на полиці ТВ і в каталозі телефона */
+export function PosterButton({
   game,
   count,
   selected,
   flash,
   onSelect,
-  size = "tv",
+  className = "",
 }: {
   game: GameInfo;
   count: number;
@@ -75,56 +74,32 @@ export function GameTile({
   /** Підсвітка під час «🎲 Навмання» */
   flash?: boolean;
   onSelect?: () => void;
-  size?: "tv" | "phone";
+  className?: string;
 }) {
-  const color = gameColor(game);
-  const ok = fits(game, count);
+  // Поки зайшло менше двох, рано казати «не підходить»: полиця лишається яскравою
+  const ok = count < 2 || fits(game, count);
   const lit = selected || flash;
-  const strict = useStrict();
   return (
-    <motion.button
-      layout="position"
+    <button
       type="button"
       onClick={onSelect}
       disabled={!onSelect}
       data-game={game.id}
-      animate={{ scale: flash ? 1.06 : selected ? 1.03 : 1 }}
-      transition={{ type: "spring", stiffness: 400, damping: 22 }}
-      style={{ background: lit ? color : undefined }}
-      className={`sticker group relative flex w-full flex-col gap-2 text-left ${size === "phone" ? "p-3" : "p-4"} ${
-        lit ? "z-10 text-ink" : "bg-night-2 text-cream hover:-translate-y-1 hover:bg-night-3"
-      } ${ok || lit ? "" : "opacity-55"} ${onSelect ? "cursor-pointer" : "cursor-default"}`}
+      aria-pressed={selected}
+      aria-label={`${game.title}. ${game.tagline}`}
+      className={`poster group/poster relative aspect-[3/4] shrink-0 text-left ${lit ? "poster-lit" : ""} ${className}`}
     >
-      {selected && <span className="sticker-sm absolute -top-3 -left-2 -rotate-6 bg-cream px-2 py-0.5 text-xs font-black text-ink">✔ ОБРАНО</span>}
-      {game.fresh && !selected && (
-        <motion.span
-          animate={strict ? undefined : { rotate: [6, -4, 6] }}
-          transition={{ repeat: Infinity, duration: 2.4 }}
-          className="sticker-sm absolute -top-3 -right-2 bg-buoy px-2 py-0.5 text-xs font-black text-white"
-        >
-          НОВЕ
-        </motion.span>
+      <span className={`sticker poster-frame block h-full w-full overflow-hidden ${ok || lit ? "" : "poster-off"}`}>
+        <Poster game={game} />
+      </span>
+      {selected ? (
+        <span className="sticker-sm absolute -top-2 left-1/2 -translate-x-1/2 bg-sun px-2 py-0.5 text-[11px] font-black whitespace-nowrap text-ink">✔ ОБРАНО</span>
+      ) : !ok ? (
+        <span className="sticker-sm absolute top-1.5 left-1.5 bg-night-2 px-2 py-0.5 text-[11px] font-black whitespace-nowrap text-cream">{unfitText(game, count)}</span>
+      ) : (
+        game.fresh && <span className="sticker-sm absolute top-1.5 left-1.5 -rotate-6 bg-buoy px-2 py-0.5 text-[11px] font-black text-white">НОВЕ</span>
       )}
-      <div className="flex items-center gap-3">
-        <span
-          className={`flex shrink-0 items-center justify-center rounded-2xl border-[3px] border-ink transition group-hover:rotate-[-8deg] ${size === "phone" ? "h-12 w-12 text-3xl" : "h-14 w-14 text-4xl"}`}
-          style={{ background: lit ? "var(--color-cream)" : color }}
-        >
-          {game.emoji}
-        </span>
-        <div className="min-w-0">
-          <div className={`font-display leading-tight font-black ${size === "phone" ? "text-base" : "text-lg"}`}>{game.title}</div>
-          <div className={`text-sm leading-snug ${lit ? "text-ink/70" : "text-cream/60"} ${size === "phone" ? "line-clamp-1" : "line-clamp-2"}`}>{game.tagline}</div>
-        </div>
-      </div>
-      <div className={`mt-auto flex flex-wrap gap-1.5 text-xs font-bold ${lit ? "text-ink/80" : "text-cream/60"}`}>
-        <span className="rounded-full bg-black/15 px-2 py-0.5">
-          👥 {game.minPlayers}–{game.maxPlayers}
-        </span>
-        <span className="rounded-full bg-black/15 px-2 py-0.5">⏱ ~{game.minutes} хв</span>
-        {!ok && <span className={`rounded-full px-2 py-0.5 ${lit ? "bg-ink/15" : "bg-buoy/80 text-white"}`}>{unfitText(game, count)}</span>}
-      </div>
-    </motion.button>
+    </button>
   );
 }
 
@@ -163,81 +138,70 @@ export function useRandomPick(count: number, onPick: (id: string) => void) {
   return { flash, spin, spinning: !!flash };
 }
 
-/** Каталог: вкладки, «лише для нас», навмання і плитки, згруповані за розділами */
-export function GameCatalog({
-  selected,
-  count,
-  onSelect,
-  extra,
-  size = "tv",
-}: {
-  selected: string;
-  count: number;
-  onSelect?: (id: string) => void;
-  /** Додаткові перемикачі праворуч (18+) */
-  extra?: React.ReactNode;
-  size?: "tv" | "phone";
-}) {
+/** Перемикачі над іграми: «лише для нас» і «навмання» */
+export function PickerTools({ count, fitOnly, setFitOnly, spin, spinning, extra }: { count: number; fitOnly: boolean; setFitOnly: (v: boolean) => void; spin?: () => void; spinning: boolean; extra?: React.ReactNode }) {
+  return (
+    <>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={fitOnly}
+        data-testid="fit-only"
+        onClick={() => setFitOnly(!fitOnly)}
+        className={`sticker-sm px-3 py-1.5 text-sm font-black whitespace-nowrap transition ${fitOnly ? "bg-mint text-ink" : "bg-night-2 text-cream/70 hover:bg-night-3"}`}
+      >
+        👥 Лише для {count || 1}
+      </button>
+      {spin && (
+        <motion.button
+          type="button"
+          data-testid="random-game"
+          disabled={spinning}
+          onClick={spin}
+          whileTap={{ scale: 0.9 }}
+          className="sticker-sm bg-grape px-3 py-1.5 text-sm font-black whitespace-nowrap text-white disabled:opacity-60"
+        >
+          <motion.span className="deco inline-block" animate={spinning ? { rotate: 360 } : { rotate: 0 }} transition={spinning ? { repeat: Infinity, duration: 0.5, ease: "linear" } : {}}>
+            🎲
+          </motion.span>{" "}
+          Навмання
+        </motion.button>
+      )}
+      {extra}
+    </>
+  );
+}
+
+/** Каталог на телефоні: вкладки й полиці постерів, що гортаються вбік */
+export function GameCatalog({ selected, count, onSelect }: { selected: string; count: number; onSelect: (id: string) => void }) {
   const [tab, setTab] = useState<Tab>("all");
   const [fitOnly, setFitOnly] = useState(false);
-  const { flash, spin, spinning } = useRandomPick(count, (id) => onSelect?.(id));
+  const { flash, spin, spinning } = useRandomPick(count, onSelect);
   const visible = (c: GameCategoryId) => GAMES.filter((g) => g.category === c && (!fitOnly || fits(g, count)));
   const cats = GAME_CATEGORIES.filter((c) => (tab === "all" || tab === c.id) && visible(c.id).length);
-  const phone = size === "phone";
+  const poster = (g: GameInfo, className: string) => (
+    <PosterButton key={g.id} game={g} count={count} selected={selected === g.id} flash={flash === g.id} onSelect={spinning ? undefined : () => onSelect(g.id)} className={className} />
+  );
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className={`flex gap-3 ${phone ? "flex-col" : "flex-wrap items-center justify-between"}`}>
-        <CategoryTabs value={tab} onChange={setTab} count={count} fitOnly={fitOnly} size={size} />
-        <div className={`flex items-center gap-2 ${phone ? "justify-between" : ""}`}>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={fitOnly}
-            data-testid="fit-only"
-            onClick={() => setFitOnly((v) => !v)}
-            className={`sticker-sm px-3 py-1.5 text-sm font-black transition ${fitOnly ? "bg-mint text-ink" : "bg-night-2 text-cream/70 hover:bg-night-3"}`}
-          >
-            👥 Лише для {count || 1}
-          </button>
-          {onSelect && (
-            <motion.button
-              type="button"
-              data-testid="random-game"
-              disabled={spinning}
-              onClick={() => spin(GAMES.filter((g) => tab === "all" || g.category === tab))}
-              whileTap={{ scale: 0.9 }}
-              className="sticker-sm bg-grape px-3 py-1.5 text-sm font-black text-cream disabled:opacity-60"
-            >
-              <motion.span className="deco inline-block" animate={spinning ? { rotate: 360 } : { rotate: 0 }} transition={spinning ? { repeat: Infinity, duration: 0.5, ease: "linear" } : {}}>
-                🎲
-              </motion.span>{" "}
-              Навмання
-            </motion.button>
-          )}
-          {extra}
-        </div>
+    <div className="flex flex-col gap-3">
+      <CategoryTabs value={tab} onChange={setTab} count={count} fitOnly={fitOnly} size="phone" />
+      <div className="flex items-center justify-between gap-2">
+        <PickerTools count={count} fitOnly={fitOnly} setFitOnly={setFitOnly} spinning={spinning} spin={() => spin(GAMES.filter((g) => tab === "all" || g.category === tab))} />
       </div>
-      <AnimatePresence initial={false}>
-        {cats.map((c) => (
-          <motion.section key={c.id} layout="position" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="flex flex-col gap-3">
-            <div className="flex items-baseline gap-3">
-              <h3 className={`font-display flex items-center gap-2 font-black ${phone ? "text-base" : "text-xl"}`}>
-                <span className="grid h-8 w-8 place-items-center rounded-xl border-2 border-ink text-lg" style={{ background: CATEGORY_COLORS[c.id] }}>
-                  {c.emoji}
-                </span>
-                {c.title}
-              </h3>
-              {!phone && <span className="text-sm font-bold text-cream/50">{c.blurb}</span>}
-            </div>
-            <div className={`grid gap-4 ${phone ? "grid-cols-1 gap-3" : "grid-cols-2 xl:grid-cols-3"}`}>
-              {visible(c.id).map((g) => (
-                <GameTile key={g.id} game={g} count={count} size={size} selected={selected === g.id} flash={flash === g.id} onSelect={onSelect && !spinning ? () => onSelect(g.id) : undefined} />
-              ))}
-            </div>
-          </motion.section>
-        ))}
-      </AnimatePresence>
+      {cats.map((c) => (
+        <section key={c.id} className="flex flex-col gap-1">
+          <h3 className="font-display flex items-center gap-2 text-base font-black">
+            <span className="h-4 w-4 rounded-full border-2 border-ink" style={{ background: CATEGORY_COLORS[c.id] }} />
+            {c.title}
+          </h3>
+          {tab === "all" ? (
+            <div className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pt-3 pb-3">{visible(c.id).map((g) => poster(g, "w-32 snap-center"))}</div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3 pt-3">{visible(c.id).map((g) => poster(g, "w-full"))}</div>
+          )}
+        </section>
+      ))}
       {!cats.length && <div className="py-8 text-center font-bold text-cream/50">Для такої компанії тут нічого немає — гляньте інші розділи 🙂</div>}
     </div>
   );
@@ -249,11 +213,14 @@ export function ModePicker({
   mode,
   onPick,
   size = "tv",
+  bare = false,
 }: {
   game: GameInfo;
   mode: string | undefined;
   onPick?: (id: string) => void;
   size?: "tv" | "phone";
+  /** Лише рядок кнопок, без пояснення */
+  bare?: boolean;
 }) {
   const modes = game.modes ?? [];
   if (modes.length < 2) return null;
@@ -262,7 +229,7 @@ export function ModePicker({
   const tv = size === "tv";
   return (
     <div className="flex flex-col gap-1.5" data-testid="mode-picker">
-      <div className={`flex flex-wrap gap-2 ${tv ? "" : "justify-center"}`} role="radiogroup" aria-label="Режим гри">
+      <div className={bare ? "no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-0.5" : `flex flex-wrap gap-2 ${tv ? "" : "justify-center"}`} role="radiogroup" aria-label="Режим гри">
         {modes.map((m) => {
           const on = m.id === current;
           return (
@@ -274,7 +241,7 @@ export function ModePicker({
               disabled={!onPick}
               data-testid={`mode-${m.id}`}
               onClick={() => onPick?.(m.id)}
-              className={`rounded-full border-[3px] border-ink font-black transition-transform ${tv ? "px-3 py-1 text-sm" : "px-3 py-1.5 text-sm"} ${
+              className={`shrink-0 rounded-full border-[3px] border-ink font-black whitespace-nowrap transition-transform ${tv ? "px-3 py-1 text-sm" : "px-3 py-1.5 text-sm"} ${
                 on ? "scale-105 bg-sun text-ink" : "bg-night-3 text-cream/70"
               } ${onPick ? "cursor-pointer active:scale-95" : "cursor-default"}`}
             >
@@ -283,7 +250,7 @@ export function ModePicker({
           );
         })}
       </div>
-      <span className={`text-sm leading-snug text-cream/70 ${tv ? "" : "text-center"}`}>{active.text}</span>
+      {!bare && <span className={`text-sm leading-snug text-cream/70 ${tv ? "" : "text-center"}`}>{active.text}</span>}
     </div>
   );
 }

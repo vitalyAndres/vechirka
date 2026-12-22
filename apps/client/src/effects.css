@@ -327,6 +327,17 @@
 :root[data-vt] .vt-screen {
   view-transition-name: screen;
 }
+/* Заставка гри лежить поверх екрана й під час переходу: інакше гра «просвічує» крізь неї */
+:root[data-vt] [data-testid="game-bumper"] {
+  view-transition-name: bumper;
+}
+::view-transition-old(bumper) {
+  display: none;
+}
+::view-transition-group(bumper),
+::view-transition-new(bumper) {
+  animation: none;
+}
 /* Під час переходу сторінка лишається клікабельною — анімація не з'їдає дотики */
 ::view-transition {
   pointer-events: none;
@@ -399,4 +410,114 @@
     opacity: 0;
     transform: translateY(10px);
   }
+}
+
+/* ---------- Обкладинки ігор: рух лише на великій афіші (.cover-live) ---------- */
+@keyframes cv-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
+@keyframes cv-hop { 0%, 60%, 100% { transform: translateY(0) scale(1, 1); } 30% { transform: translateY(-26px) scale(0.98, 1.03); } 66% { transform: scale(1.04, 0.95); } }
+@keyframes cv-sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes cv-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.09); } }
+@keyframes cv-stretch { 0%, 55%, 100% { transform: scaleX(1); } 30% { transform: scaleX(0.62); } }
+@keyframes cv-flash { 0%, 45%, 55%, 100% { filter: brightness(1); } 50% { filter: brightness(0.72); } 60% { filter: brightness(1.25); } }
+@keyframes cv-dash { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(12px, -3px); } }
+@keyframes cv-wave { from { transform: translateX(0); } to { transform: translateX(-120px); } }
+@keyframes cv-wobble { 0%, 70%, 100% { transform: rotate(0); } 76% { transform: rotate(5deg); } 82% { transform: rotate(-4deg); } 88% { transform: rotate(2deg); } }
+@keyframes cv-flag { 0%, 100% { transform: skewY(0) scaleX(1); } 50% { transform: skewY(5deg) scaleX(0.93); } }
+@keyframes cv-thump { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.13); } 30% { transform: scale(1); } }
+@keyframes cv-clap { 0%, 62%, 100% { transform: rotate(0); } 80% { transform: rotate(-12deg); } 88% { transform: rotate(3deg); } }
+@keyframes cv-flap { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(16deg); } }
+@keyframes cv-flapR { 0%, 100% { transform: rotate(12deg); } 50% { transform: rotate(-16deg); } }
+@keyframes cv-road { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 72; } }
+@keyframes cv-aim { 0%, 100% { transform: translate(0, 0); } 35% { transform: translate(-70px, 44px); } 65% { transform: translate(-22px, 66px); } }
+@keyframes cv-ring { 0%, 50%, 100% { transform: rotate(0); } 56%, 68%, 80% { transform: rotate(-5deg) translateY(-6px); } 62%, 74%, 86% { transform: rotate(5deg) translateY(-6px); } }
+@keyframes cv-recoil { 0%, 70%, 100% { transform: translateX(0); } 74% { transform: translateX(-16px); } }
+@keyframes cv-flipL { 0%, 62%, 100% { transform: rotate(0); } 68%, 76% { transform: rotate(-38deg); } }
+@keyframes cv-flipR { 0%, 12%, 100% { transform: rotate(0); } 18%, 26% { transform: rotate(38deg); } }
+@keyframes cv-bounce { 0%, 100% { transform: translateY(26px); } 50% { transform: translateY(-34px); } }
+@keyframes cv-spin { 0% { transform: rotate(0); } 60%, 100% { transform: rotate(720deg); } }
+@keyframes cv-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes cv-launch { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(14px, -14px); } }
+@keyframes cv-teeter { 0%, 100% { transform: rotate(-2.2deg); } 50% { transform: rotate(2.4deg); } }
+.cover-live .cv-float { animation: cv-bob 3s ease-in-out infinite; }
+.cover-live .cv-hop { animation: cv-hop 1.5s ease-in-out infinite; }
+.cover-live .cv-sway { animation: cv-sway 2.6s ease-in-out infinite; }
+.cover-live .cv-sway.cv-rev { animation-direction: reverse; }
+.cover-live .cv-pulse { animation: cv-pulse 1.5s ease-in-out infinite; }
+.cover-live .cv-stretch { animation: cv-stretch 4s ease-in-out infinite; }
+.cover-live .cv-flash { animation: cv-flash 1.9s linear infinite; }
+.cover-live .cv-flicker { animation: cv-flash 3.1s linear infinite; }
+.cover-live .cv-dash { animation: cv-dash 0.9s ease-in-out infinite; }
+.cover-live .cv-wave { animation: cv-wave 5s linear infinite; }
+.cover-live .cv-wave.cv-rev { animation-direction: reverse; animation-duration: 7s; }
+.cover-live .cv-wobble { animation: cv-wobble 3s ease-out infinite; }
+.cover-live .cv-flag { animation: cv-flag 1.3s ease-in-out infinite; }
+.cover-live .cv-thump { animation: cv-thump 0.6s ease-out infinite; }
+.cover-live .cv-clap { animation: cv-clap 2.6s ease-in infinite; }
+.cover-live .cv-flap { animation: cv-flap 0.42s ease-in-out infinite; }
+.cover-live .cv-flap.cv-rev { animation-name: cv-flapR; }
+.cover-live .cv-road { animation: cv-road 0.55s linear infinite; }
+.cover-live .cv-aim { animation: cv-aim 6s ease-in-out infinite; }
+.cover-live .cv-ring { animation: cv-ring 2.2s linear infinite; }
+.cover-live .cv-recoil { animation: cv-recoil 2.2s ease-out infinite; }
+.cover-live .cv-flipL { animation: cv-flipL 2s ease-out infinite; }
+.cover-live .cv-flipR { animation: cv-flipR 2s ease-out infinite; }
+.cover-live .cv-bounce { animation: cv-bounce 1s cubic-bezier(0.4, 0, 0.6, 1) infinite alternate; }
+.cover-live .cv-spin { animation: cv-spin 6s cubic-bezier(0.12, 0.7, 0.2, 1) infinite; }
+.cover-live .cv-twinkle { animation: cv-twinkle 1.8s ease-in-out infinite; }
+.cover-live .cv-launch { animation: cv-launch 1.6s ease-in-out infinite; }
+.cover-live .cv-rise { animation: cv-bob 4s ease-in-out infinite; }
+.cover-live .cv-rock, .cover-live .cv-crow { animation: cv-sway 4s ease-in-out infinite; }
+.cover-live .cv-teeter { animation: cv-teeter 2.4s ease-in-out infinite; }
+.cover-live .cv-shake { animation: shake 0.35s ease-in-out infinite; }
+
+/* ---------- Постери ігор ---------- */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.poster {
+  transition: transform 0.28s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.2s;
+}
+.poster:disabled { cursor: default; }
+@media (hover: hover) {
+  .poster:not(:disabled):hover { transform: translateY(-6px) scale(1.04); z-index: 5; }
+}
+.poster:focus-visible { outline: none; transform: translateY(-6px) scale(1.05); z-index: 6; }
+.poster:focus-visible .poster-frame { outline: 4px solid var(--color-sky); outline-offset: 2px; }
+.poster:active { transform: scale(0.97); }
+.poster-lit { transform: translateY(-5px) scale(1.05); z-index: 5; }
+.poster-lit .poster-frame { outline: 4px solid var(--color-sun); outline-offset: 0; }
+.shelf-rail {
+  --fade-l: 0px;
+  --fade-r: 0px;
+  mask-image: linear-gradient(90deg, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent);
+}
+.shelf-rail[data-left="true"] { --fade-l: 90px; }
+.shelf-rail[data-right="true"] { --fade-r: 90px; }
+.poster-off { filter: saturate(0.35) brightness(0.62); }
+:root[data-ui="strict"] .poster { transition-timing-function: ease-out; }
+/* Панель старту на телефоні: суцільна, щоб список під нею не просвічував */
+.start-dock {
+  background: var(--color-night-2);
+  border-top: var(--ui-bw) solid var(--ui-line);
+}
+/* Код у вузькій колонці лобі */
+.flap-lobby { gap: clamp(5px, 0.5vw, 10px); }
+.flap-lobby .flap {
+  width: clamp(44px, 3.5vw, 68px);
+  height: clamp(56px, 4.7vw, 88px);
+  font-size: clamp(2rem, 2.6vw, 3.3rem);
+}
+
+/* Стіна афіш на стартовій сторінці */
+@keyframes wall-scroll { from { transform: translateY(0); } to { transform: translateY(calc(-50% - 0.625rem)); } }
+.wall { transform: translateY(-50%) rotate(-9deg); }
+.wall-col { animation: wall-scroll 70s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .wall-col, .cover-live * { animation: none !important; }
+}
+/* Афіша в лобі: розміри всередині — від її власної висоти */
+.hero { container: hero / size; }
+.hero-short { display: none; }
+@container hero (max-height: 430px) {
+  .hero-full { display: none; }
+  .hero-short { display: inline; }
 }

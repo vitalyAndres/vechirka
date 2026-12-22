@@ -11,17 +11,18 @@ export function ConnectionBanner({ status }: { status: ConnStatus }) {
   );
 }
 
-export function Toast({ text }: { text: string | null }) {
+export function Toast({ text, place = "bottom" }: { text: string | null; place?: "top" | "bottom" }) {
   const strict = useStrict();
+  const from = place === "top" ? -60 : 60;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
+    <div className={`pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4 ${place === "top" ? "top-4" : "bottom-6"}`}>
       <AnimatePresence>
         {text && (
           <motion.div
             key={text}
-            initial={{ y: 60, opacity: 0, rotate: -4 }}
+            initial={{ y: from, opacity: 0, rotate: -4 }}
             animate={{ y: 0, opacity: 1, rotate: strict ? 0 : -1 }}
-            exit={{ y: 60, opacity: 0 }}
+            exit={{ y: from, opacity: 0 }}
             className="sticker bg-cream px-6 py-3 text-lg font-black text-ink"
           >
             {text}

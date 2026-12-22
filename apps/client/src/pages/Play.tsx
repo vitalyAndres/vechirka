@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Room } from "@colyseus/sdk";
 import { AnimatePresence, motion, useAnimationControls } from "framer-motion";
-import { AVATARS, MAX_PLAYERS, Msg, ServerMsg, getGame, THEMES } from "@vechirka/shared";
+import { AVATARS, MAX_PLAYERS, Msg, ServerMsg, getGame, THEMES, resolveMode } from "@vechirka/shared";
 import { client, joinErrorText } from "../lib/colyseus";
 import { getPlayerId, playerSession } from "../lib/storage";
 import { takePendingRoom } from "../lib/session";
@@ -12,7 +12,8 @@ import { sortedPlayers } from "../lib/types";
 import { Avatar } from "../components/Avatar";
 import { ConnectionBanner, Toast } from "../components/Banner";
 import { startBlocker } from "../components/GameCard";
-import { GameCatalog, GameTile, ModePicker } from "../components/GamePicker";
+import { GameCatalog, ModePicker } from "../components/GamePicker";
+import { CoverBanner, Poster } from "../components/covers/Cover";
 import { Buoy } from "../components/Logo";
 import { Backdrop } from "../components/Backdrop";
 import { ReactionBar } from "../components/Reactions";
@@ -189,15 +190,17 @@ export default function Play() {
               initial={{ scale: 0.6, rotate: -8, opacity: 0 }}
               animate={{ scale: 1, rotate: strict ? 0 : -1, opacity: 1 }}
               transition={{ type: "spring", stiffness: 200, damping: 12 }}
-              className="card flex flex-col items-center gap-2 text-center"
+              className="card flex items-center gap-4 p-4"
             >
-              <button onClick={() => setShowAvatars(true)} className="active:scale-90">
-                <Avatar avatar={me.avatar} size={110} vip={me.isVip} bob />
+              <button onClick={() => setShowAvatars(true)} className="shrink-0 active:scale-90">
+                <Avatar avatar={me.avatar} size={84} vip={me.isVip} bob />
               </button>
-              <div className="font-display mt-2 text-3xl font-black">
-                Ти в грі! <span className="deco inline-block animate-wiggle">🎉</span>
+              <div>
+                <div className="font-display text-2xl font-black">
+                  Ти в грі! <span className="deco inline-block animate-wiggle">🎉</span>
+                </div>
+                <p className="mt-1 text-sm leading-snug text-cream/60">Тицьни на аватарку, щоб змінити персонажа</p>
               </div>
-              <p className="text-cream/60">Тицьни на аватарку, щоб змінити персонажа</p>
             </motion.section>
           )}
 
@@ -212,7 +215,6 @@ export default function Play() {
             <section className="flex flex-col gap-4">
               <h2 className="font-display text-center text-sm font-black tracking-wider text-sun uppercase">👑 Ти VIP — обирай гру</h2>
               <GameCatalog
-                size="phone"
                 selected={state.selectedGame}
                 count={players.length}
                 onSelect={(id) => {
@@ -220,14 +222,6 @@ export default function Play() {
                   room!.send(Msg.SelectGame, id);
                 }}
               />
-              {game?.modes && game.modes.length > 1 && (
-                <section className="card p-3">
-                  <ModePicker game={game} mode={state.gameMode} size="phone" onPick={(id) => {
-                buzz(15);
-                room!.send(Msg.SetMode, id);
-              }} />
-                </section>
-              )}
               <section className="card flex flex-col gap-3 p-3">
                 <span className="text-center text-xs font-black tracking-wider text-cream/60 uppercase">⚙️ Налаштування вечірки</span>
                 {players.length < MAX_PLAYERS && (
@@ -277,20 +271,49 @@ export default function Play() {
                   </div>
                 </div>
               </section>
-              {/* Кнопка старту завжди під пальцем */}
-              <div className="sticky bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-20">
-                <button className="btn-primary font-display flex w-full items-center justify-center gap-2 text-lg shadow-xl" disabled={!!blocker} onClick={() => room!.send(Msg.StartGame)}>
-                  {game && <span className="text-2xl">{game.emoji}</span>}
-                  <span className="min-w-0 truncate">{blocker ?? "Всі в зборі — почати! ▶"}</span>
-                </button>
-              </div>
+              {/* Обрана гра, режим і старт завжди під пальцем; поки гри немає — панелі теж немає */}
+              <AnimatePresence>
+                {game && (
+                  <motion.div
+                    key="start"
+                    initial={{ y: 120, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    exit={{ y: 120, opacity: 0 }}
+                    transition={{ type: "spring", stiffness: 320, damping: 28 }}
+                    className="start-dock sticky bottom-0 z-20 -mx-4 flex flex-col gap-2.5 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="sticker-sm block h-14 w-14 shrink-0 overflow-hidden">
+                        <Poster game={game} title={false} />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="font-display line-clamp-1 block text-base leading-tight font-black">{game.title}</span>
+                        <span className="line-clamp-2 text-xs leading-snug text-cream/65">{game.modes?.find((m) => m.id === resolveMode(game, state.gameMode))?.text ?? game.description}</span>
+                      </span>
+                    </div>
+                    <ModePicker
+                      game={game}
+                      mode={state.gameMode}
+                      size="phone"
+                      bare
+                      onPick={(id) => {
+                        buzz(15);
+                        room!.send(Msg.SetMode, id);
+                      }}
+                    />
+                    <button className="btn-primary font-display w-full py-3.5 text-lg" disabled={!!blocker} onClick={() => room!.send(Msg.StartGame)}>
+                      {blocker ?? "Всі в зборі — почати! ▶"}
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </section>
           ) : (
             <section className="flex flex-col gap-3">
               {game && (
                 <>
                   <span className="text-center text-xs font-black tracking-wider text-cream/60 uppercase">Зараз гратимемо</span>
-                  <GameTile game={game} count={players.length} selected={false} size="phone" />
+                  <CoverBanner key={game.id} game={game} live className="min-h-40" />
                   <p className="text-center text-sm leading-snug text-cream/70">{game.description}</p>
                   <ModePicker game={game} mode={state.gameMode} size="phone" />
                 </>

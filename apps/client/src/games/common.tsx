@@ -1,6 +1,7 @@
 /** Спільні елементи ігрових екранів (ТВ і телефон) */
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { AVATARS } from "@vechirka/shared";
 import type { Room } from "@colyseus/sdk";
 import type { PlayerView } from "../lib/types";
 import { Avatar } from "../components/Avatar";
@@ -84,6 +85,9 @@ export function Scores({ gained, players, title = "Рахунок 📊" }: { gai
     (a, b) => b.score - (gained[b.id] ?? 0) - (a.score - (gained[a.id] ?? 0)) || a.joinedAt - b.joinedAt,
   );
   const leader = now[0];
+  const top = Math.max(1, leader?.score ?? 0);
+  // Смуга під рядком росте від старого рахунку до нового: видно, хто наздоганяє
+  const bar = (score: number) => `${Math.max(0, Math.min(100, (score / top) * 100))}%`;
   return (
     <div className="flex flex-1 flex-col items-center gap-6">
       <motion.h2
@@ -103,8 +107,18 @@ export function Scores({ gained, players, title = "Рахунок 📊" }: { gai
               initial={{ x: -80, opacity: 0 }}
               animate={{ x: 0, opacity: 1, rotate: i === 0 ? -0.8 : 0 }}
               transition={{ delay: i * 0.08 }}
-              className={`sticker flex items-center gap-4 px-6 py-3 ${i === 0 ? "bg-sun text-ink" : "bg-night-2"}`}
+              className={`sticker relative flex items-center gap-4 overflow-hidden px-6 py-3 [&>*]:relative ${i === 0 && p.score > 0 ? "bg-sun text-ink" : "bg-night-2"}`}
             >
+              {i > 0 && p.score > 0 && (
+                <motion.i
+                  aria-hidden
+                  className="!absolute inset-y-0 left-0 opacity-45"
+                  style={{ background: AVATARS[p.avatar]?.color ?? "var(--color-grape)" }}
+                  initial={{ width: bar(p.score - g) }}
+                  animate={{ width: bar(p.score) }}
+                  transition={{ delay: 0.5, duration: 0.9, ease: [0.3, 0, 0.2, 1] }}
+                />
+              )}
               <span className="font-display w-10 text-3xl font-black opacity-50">{i + 1}</span>
               <Avatar avatar={p.avatar} size={56} offline={!p.connected} vip={p.id === leader?.id && p.score > 0} />
               <span className="font-display flex-1 truncate text-3xl font-black">{p.name}</span>

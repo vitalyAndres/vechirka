@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { AVATARS, NAME_MAX_LENGTH, ROOM_CODE_LENGTH } from "@vechirka/shared";
+import { AVATARS, GAMES, NAME_MAX_LENGTH, ROOM_CODE_LENGTH } from "@vechirka/shared";
 import { AnimatePresence, motion, useAnimationControls } from "framer-motion";
 import { Logo } from "../components/Logo";
 import { Avatar } from "../components/Avatar";
@@ -9,6 +9,7 @@ import { client, joinErrorText } from "../lib/colyseus";
 import { getPlayerId, lastName, playerSession } from "../lib/storage";
 import { setPendingRoom } from "../lib/session";
 import { useStrict } from "../lib/theme";
+import { Poster } from "../components/covers/Cover";
 import { CodeInput } from "../components/CodeInput";
 
 export default function Home() {
@@ -56,14 +57,15 @@ export default function Home() {
   }, []);
 
   return (
-    <main className="mx-auto flex min-h-full max-w-md flex-col gap-6 px-5 pt-[max(2rem,env(safe-area-inset-top))] pb-8">
+    <main className="mx-auto flex min-h-full max-w-md flex-col gap-6 px-5 pt-[max(2rem,env(safe-area-inset-top))] pb-8 lg:mr-[min(52vw,calc(100vw-34rem))] lg:justify-center lg:gap-7">
       <Backdrop />
+      <PosterWall />
       <div className="relative flex justify-center pt-2">
         <Logo size="md" />
-        <div className="deco absolute -top-1 -left-1 -rotate-12">
+        <div className="deco absolute -top-1 -left-1 -rotate-12 lg:hidden">
           <Avatar avatar={0} size={34} bob />
         </div>
-        <div className="deco absolute top-10 -right-1 rotate-12">
+        <div className="deco absolute top-10 -right-1 rotate-12 lg:hidden">
           <Avatar avatar={3} size={30} bob seed={5} />
         </div>
       </div>
@@ -148,7 +150,19 @@ export default function Home() {
         </motion.button>
       </form>
 
-      <div className="mt-auto flex flex-col items-center gap-2 text-center">
+      {/* На телефоні — рядок обкладинок під формою */}
+      <div aria-hidden className="no-scrollbar -mx-5 flex gap-2.5 overflow-hidden px-5 py-1 lg:hidden">
+        {GAMES.filter((g) => g.fresh)
+          .concat(GAMES.filter((g) => !g.fresh))
+          .slice(0, 8)
+          .map((g, i) => (
+            <span key={g.id} className={`sticker-sm h-20 w-[3.75rem] shrink-0 overflow-hidden ${i % 2 ? "rotate-2" : "-rotate-2"}`}>
+              <Poster game={g} title={false} />
+            </span>
+          ))}
+      </div>
+
+      <div className="mt-auto flex flex-col items-center gap-2 text-center lg:mt-0">
         <span className="text-sm text-cream/50">Ви ведучий? Відкрийте на ТВ або ноутбуці:</span>
         <Link to="/host" className="btn-ghost underline decoration-dotted underline-offset-4">
           📺 Створити кімнату
@@ -159,6 +173,41 @@ export default function Home() {
       </div>
     </main>
   );
+}
+
+/** Стіна афіш праворуч від форми — лише на широкому екрані */
+function PosterWall() {
+  const wide = useMediaQuery("(min-width: 1024px)");
+  if (!wide) return null;
+  const cols = [0, 1, 2, 3].map((k) => GAMES.filter((_, i) => i % 4 === k));
+  return (
+    <div aria-hidden className="pointer-events-none fixed inset-y-0 right-0 -z-10 w-[56vw] overflow-hidden" style={{ maskImage: "linear-gradient(90deg, transparent, #000 22%)" }}>
+      <div className="wall absolute top-1/2 left-[4%] flex h-[150vh] w-[64vw] gap-5">
+        {cols.map((games, k) => (
+          <div key={k} className="min-w-0 flex-1 overflow-visible">
+            <div className="wall-col flex flex-col gap-5" style={{ animationDirection: k % 2 ? "reverse" : "normal", animationDuration: `${64 + k * 9}s` }}>
+              {[...games, ...games].map((g, i) => (
+                <span key={i} className="sticker block aspect-[3/4] w-full shrink-0 overflow-hidden">
+                  <Poster game={g} />
+                </span>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function useMediaQuery(query: string) {
+  const [match, setMatch] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const m = matchMedia(query);
+    const on = () => setMatch(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, [query]);
+  return match;
 }
 
 const AVATAR_KEY = "vk.avatar";

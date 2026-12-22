@@ -1,0 +1,810 @@
+import type { ReactNode } from "react";
+
+/**
+ * Обкладинки ігор: плакатні ілюстрації, намальовані кодом (без картинок і без емодзі).
+ * Сцена 400×400; головне — у центральних 300 по ширині й не нижче 300: на вузькому постері
+ * боки обрізаються, а низ займає назва. Класи cv-* рухаються лише всередині .cover-live (велика афіша).
+ */
+
+const INK = "#1a1030";
+const CREAM = "#fff4df";
+
+export type Pattern = "rays" | "dots" | "stripes" | "grid" | "waves" | "rings" | "checks" | "plain";
+
+export interface CoverArt {
+  /** Тло */
+  bg: string;
+  /** Другий колір тла — візерунок */
+  bg2: string;
+  /** Темний тон для плашки з назвою */
+  deep: string;
+  pattern: Pattern;
+  art: ReactNode;
+}
+
+/** Група з фірмовим темним контуром */
+const O = ({ children, w = 7, ...rest }: { children: ReactNode; w?: number } & React.SVGProps<SVGGElement>) => (
+  <g stroke={INK} strokeWidth={w} strokeLinejoin="round" strokeLinecap="round" {...rest}>
+    {children}
+  </g>
+);
+
+const polar = (cx: number, cy: number, r: number, deg: number) => {
+  const a = (deg * Math.PI) / 180;
+  return `${(cx + Math.cos(a) * r).toFixed(1)} ${(cy + Math.sin(a) * r).toFixed(1)}`;
+};
+const wedge = (cx: number, cy: number, r: number, a: number, b: number) => `M${cx} ${cy}L${polar(cx, cy, r, a)}A${r} ${r} 0 0 1 ${polar(cx, cy, r, b)}Z`;
+const star = (cx: number, cy: number, r1: number, r2: number, n: number) =>
+  Array.from({ length: n * 2 }, (_, i) => polar(cx, cy, i % 2 ? r2 : r1, (i * 180) / n - 90))
+    .map((p, i) => (i ? "L" : "M") + p)
+    .join("") + "Z";
+
+const Letter = ({ x, y, ch, size = 40, fill = INK }: { x: number; y: number; ch: string; size?: number; fill?: string }) => (
+  <text x={x} y={y} fontSize={size} fontWeight={900} textAnchor="middle" dominantBaseline="central" fill={fill} stroke="none" fontFamily="'Unbounded Variable', sans-serif">
+    {ch}
+  </text>
+);
+
+export const COVERS: Record<string, CoverArt> = {
+  // Вигадай! — брехун, у якого росте ніс
+  bluff: {
+    bg: "#ffb81f",
+    bg2: "#ff9b16",
+    deep: "#7a2d00",
+    pattern: "rays",
+    art: (
+      <O>
+        <path d="M86 300c0-56 30-86 84-86s84 30 84 86z" fill="#7d3cf0" />
+        <path d="M150 214l20 34 20-34" fill={CREAM} />
+        <ellipse cx="168" cy="146" rx="80" ry="84" fill="#ffd9a8" />
+        <path d="M88 132c-8-62 40-92 86-90 48 2 86 34 76 84-26-6-40-26-46-46-22 34-70 46-116 52z" fill="#c2371f" />
+        <path d="M120 124q14-14 28 0M190 118q14-14 28 0" fill="none" />
+        <circle cx="135" cy="142" r="8" fill={INK} />
+        <circle cx="204" cy="138" r="8" fill={INK} />
+        <path d="M134 194q34 22 66-6" fill="none" />
+        <g className="cv-stretch" style={{ transformOrigin: "172px 162px" }}>
+          <path d="M170 150l150-26q20-2 20 14t-18 16l-150 20q-14-12-2-24z" fill="#ffbe85" />
+          <path d="M300 126c4-26 22-34 40-32-2 20-14 34-34 34z" fill="#42c96b" />
+          <path d="M318 128c14-14 30-14 42-4-10 12-26 16-40 10z" fill="#2ea653" />
+        </g>
+      </O>
+    ),
+  },
+
+  // Хто смішніше? — два мікрофони й регіт
+  duel: {
+    bg: "#ff5c9e",
+    bg2: "#ff7fb6",
+    deep: "#6b0f3d",
+    pattern: "rays",
+    art: (
+      <O>
+        <g className="cv-sway" style={{ transformOrigin: "200px 260px" }}>
+          <g transform="rotate(-38 200 210)">
+            <path d="M182 150h36l-8 150h-20z" fill="#3b2a78" />
+            <circle cx="200" cy="112" r="46" fill="#ffc83d" />
+            <path d="M160 98h80M156 118h88M182 72v82M218 72v82" fill="none" strokeWidth={4} />
+            <rect x="172" y="146" width="56" height="18" rx="6" fill={CREAM} />
+          </g>
+        </g>
+        <g className="cv-sway cv-rev" style={{ transformOrigin: "200px 260px" }}>
+          <g transform="rotate(38 200 210)">
+            <path d="M182 150h36l-8 150h-20z" fill="#12355f" />
+            <circle cx="200" cy="112" r="46" fill="#3fd0c4" />
+            <path d="M160 98h80M156 118h88M182 72v82M218 72v82" fill="none" strokeWidth={4} />
+            <rect x="172" y="146" width="56" height="18" rx="6" fill={CREAM} />
+          </g>
+        </g>
+        <path d="M124 214q76 34 152 0-6 84-76 84t-76-84z" fill="#7a1030" />
+        <path d="M134 218q66 26 132 0l-4 22q-62 20-124 0z" fill="#fff" />
+        <path d="M160 282q40-34 80 0-40 28-80 0z" fill="#ff8aa6" />
+      </O>
+    ),
+  },
+
+  // Аерохокей — шайба між двома битами
+  hockey: {
+    bg: "#1fb6ff",
+    bg2: "#4cc8ff",
+    deep: "#06345e",
+    pattern: "plain",
+    art: (
+      <O>
+        <path d="M200 -400V800" stroke="#fff" strokeWidth={8} opacity={0.75} />
+        <circle cx="200" cy="170" r="104" fill="none" stroke="#fff" strokeWidth={8} opacity={0.75} />
+        <g stroke="#fff" strokeWidth={9} opacity={0.9}>
+          <path d="M150 226l-46 40M174 244l-34 34M130 200l-34 24" />
+        </g>
+        <g className="cv-dash">
+          <ellipse cx="206" cy="184" rx="50" ry="44" fill="#141027" />
+          <ellipse cx="206" cy="172" rx="50" ry="40" fill="#ffcf3a" />
+          <ellipse cx="206" cy="170" rx="28" ry="21" fill="none" strokeWidth={5} />
+        </g>
+        <ellipse cx="102" cy="100" rx="62" ry="56" fill="#b51d32" />
+        <ellipse cx="102" cy="86" rx="62" ry="54" fill="#ff4d5e" />
+        <ellipse cx="102" cy="74" rx="26" ry="22" fill="#ff9aa3" />
+        <ellipse cx="302" cy="268" rx="62" ry="56" fill="#0f7a4f" />
+        <ellipse cx="302" cy="254" rx="62" ry="54" fill="#27d18a" />
+        <ellipse cx="302" cy="242" rx="26" ry="22" fill="#9df2cb" />
+      </O>
+    ),
+  },
+
+  // Бліц-квіз — лампа-блискавка
+  quiz: {
+    bg: "#5b2ee6",
+    bg2: "#6f45f0",
+    deep: "#1f0b66",
+    pattern: "rays",
+    art: (
+      <O>
+        <circle cx="200" cy="146" r="122" fill="#fff" opacity={0.12} stroke="none" className="cv-pulse" style={{ transformOrigin: "200px 146px" }} />
+        <path d="M200 44c60 0 98 42 98 94 0 38-22 58-38 80-6 10-8 18-8 28H148c0-10-2-18-8-28-16-22-38-42-38-80 0-52 38-94 98-94z" fill="#ffd23f" />
+        <path d="M132 120c4-26 22-42 44-46" fill="none" stroke="#fff" strokeWidth={10} />
+        <path d="M150 248h100v22q0 22-22 26h-56q-22-4-22-26z" fill="#c9c4e8" />
+        <path d="M150 268h100" fill="none" />
+        <g className="cv-flash">
+          <path d="M222 72l-66 82h38l-18 70 70-90h-40z" fill="#fff" />
+        </g>
+        <path d="M58 86l26 12M46 158h28M342 86l-26 12M354 158h-28" stroke="#ffd23f" strokeWidth={10} />
+      </O>
+    ),
+  },
+
+  // Чапаєв — шашки летять із дошки
+  chapaev: {
+    bg: "#d9462f",
+    bg2: "#e65b41",
+    deep: "#4d1208",
+    pattern: "stripes",
+    art: (
+      <O>
+        <path d="M200 150L372 240 200 330 28 240z" fill="#8a5427" />
+        <path d="M200 134L372 224 200 314 28 224z" fill="#ffdca6" />
+        {[0, 1, 2, 3].flatMap((r) =>
+          [0, 1, 2, 3].map((c) => {
+            if ((r + c) % 2) return null;
+            const x = 200 + (c - r) * 43;
+            const y = 134 + (c + r) * 22.5;
+            return <path key={`${r}${c}`} d={`M${x} ${y}l43 22.5-43 22.5-43-22.5z`} fill="#6e3a17" stroke="none" />;
+          }),
+        )}
+        <path d="M200 134L372 224 200 314 28 224z" fill="none" />
+        <g>
+          <path d="M92 216v16a34 18 0 0 0 68 0v-16z" fill="#c9bfae" />
+          <ellipse cx="126" cy="216" rx="34" ry="18" fill={CREAM} />
+        </g>
+        <g className="cv-dash">
+          <path d="M218 168v18a38 20 0 0 0 76 0v-18z" fill="#0d0a1c" />
+          <ellipse cx="256" cy="168" rx="38" ry="20" fill="#3c3560" />
+          <ellipse cx="256" cy="167" rx="20" ry="10" fill="none" strokeWidth={4} />
+        </g>
+        <g className="cv-float">
+          <g transform="rotate(-34 270 76)">
+            <path d="M232 70v20a38 20 0 0 0 76 0V70z" fill="#0d0a1c" />
+            <ellipse cx="270" cy="70" rx="38" ry="20" fill="#3c3560" />
+          </g>
+          <g transform="rotate(28 122 84)">
+            <path d="M90 80v16a32 17 0 0 0 64 0V80z" fill="#0d0a1c" />
+            <ellipse cx="122" cy="80" rx="32" ry="17" fill="#3c3560" />
+          </g>
+        </g>
+        <path d="M170 210h38" stroke="#fff" strokeWidth={9} />
+      </O>
+    ),
+  },
+
+  // Австралійський еліас — кенгуру зі словом у сумці
+  alias: {
+    bg: "#ff8a2b",
+    bg2: "#ffa04d",
+    deep: "#5a2200",
+    pattern: "rays",
+    art: (
+      <O>
+        <circle cx="200" cy="170" r="118" fill="#ffd34d" />
+        <g className="cv-hop">
+          <path d="M150 268q-60 10-92-34 40 14 82-14z" fill="#a4561f" />
+          <path d="M142 288c-20-60 8-126 62-140 48 10 66 62 54 140z" fill="#c26a29" />
+          <path d="M206 160c-10-56-2-88 32-92 40-2 66 30 62 46-4 18-34 16-44 18 2 18-4 30-14 42z" fill="#c26a29" />
+          <path d="M228 76c-20-24-22-50-10-60 18 6 28 28 28 54zM254 70c-4-28 6-48 20-52 10 16 4 40-8 58z" fill="#e08a45" />
+          <circle cx="258" cy="98" r="7" fill={INK} />
+          <path d="M290 108q10 2 10 8" fill="none" />
+          <path d="M160 226q40 20 86-2l-6 48q-36 18-72 0z" fill="#e9a768" />
+          <g transform="rotate(-8 204 206)">
+            <rect x="168" y="178" width="72" height="50" rx="8" fill="#fff" />
+            <Letter x={204} y={204} ch="?!" size={28} fill="#d9462f" />
+          </g>
+          <path d="M156 236q44 22 92 0l-6 40q-40 18-80 0z" fill="#e9a768" />
+          <path d="M120 292h72M212 292h64" strokeWidth={16} />
+          <path d="M120 292h72M212 292h64" stroke="#a4561f" strokeWidth={6} />
+        </g>
+      </O>
+    ),
+  },
+
+  // Ближче до правди — мішень
+  closer: {
+    bg: "#12a594",
+    bg2: "#1fb9a7",
+    deep: "#03403a",
+    pattern: "rings",
+    art: (
+      <O>
+        <path d="M130 254l-34 56M270 254l34 56" strokeWidth={18} />
+        <circle cx="200" cy="160" r="118" fill="#fff" />
+        <circle cx="200" cy="160" r="90" fill="#ff4d5e" />
+        <circle cx="200" cy="160" r="62" fill="#fff" />
+        <circle cx="200" cy="160" r="34" fill="#ff4d5e" />
+        <circle cx="200" cy="160" r="10" fill="#ffd23f" />
+        <g className="cv-wobble" style={{ transformOrigin: "212px 150px" }}>
+          <path d="M212 150L330 52" strokeWidth={13} />
+          <path d="M212 150L330 52" stroke="#ffd23f" strokeWidth={5} />
+          <path d="M312 66l6-42 26-18 2 34 34 6-22 24z" fill="#7d3cf0" />
+        </g>
+        <g transform="rotate(-24 128 214)">
+          <path d="M128 214l-60 34" strokeWidth={11} />
+          <path d="M80 240l-30-2-20 18 26 12 10 24 18-24z" fill="#ffb81f" />
+        </g>
+      </O>
+    ),
+  },
+
+  // Цитати мудреців Водопоя — бегемот-філософ
+  wisdom: {
+    bg: "#3fa7d6",
+    bg2: "#5fb9e2",
+    deep: "#0b3552",
+    pattern: "waves",
+    art: (
+      <O>
+        <circle cx="200" cy="120" r="96" fill="#ffe08a" stroke="none" />
+        <path d="M118 96c-22-10-30-36-14-46s38 8 38 30zM282 96c22-10 30-36 14-46s-38 8-38 30z" fill="#8d7bb0" />
+        <path d="M108 150c0-64 36-96 92-96s92 32 92 96v60H108z" fill="#a792cc" />
+        <path d="M74 214c0-46 50-66 126-66s126 20 126 66-46 70-126 70-126-24-126-70z" fill="#bda9de" />
+        <ellipse cx="150" cy="188" rx="13" ry="9" fill={INK} />
+        <ellipse cx="250" cy="188" rx="13" ry="9" fill={INK} />
+        <path d="M116 232q84 38 168 0" fill="none" />
+        <path d="M150 246v20h22v-14M250 246v20h-22v-14" fill="#fff" />
+        <circle cx="158" cy="116" r="30" fill="#fff" fillOpacity={0.85} />
+        <circle cx="242" cy="116" r="30" fill="#fff" fillOpacity={0.85} />
+        <path d="M188 114q12-10 24 0" fill="none" />
+        <circle cx="163" cy="120" r="8" fill={INK} />
+        <circle cx="237" cy="120" r="8" fill={INK} />
+        <path d="M130 74q22-16 44-6M226 68q22-10 44 6" fill="none" stroke="#fff" strokeWidth={11} />
+        <path className="cv-wave" d="M-920 286q30-24 60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0v600H-920z" fill="#1f78ab" />
+        <path className="cv-wave cv-rev" d="M-920 312q30-20 60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0v600H-920z" fill="#155a85" />
+      </O>
+    ),
+  },
+
+  // Міні-гольф — острівець із лункою
+  golf: {
+    bg: "#6bd0ff",
+    bg2: "#8bdcff",
+    deep: "#0b4a2a",
+    pattern: "dots",
+    art: (
+      <O>
+        <ellipse cx="200" cy="262" rx="156" ry="58" fill="#8a5427" />
+        <path d="M44 236c0-36 70-58 156-58s156 22 156 58-70 58-156 58S44 272 44 236z" fill="#37c871" />
+        <path d="M96 218q40-24 96-26" fill="none" stroke="#8ff0b4" strokeWidth={9} />
+        <ellipse cx="244" cy="226" rx="30" ry="12" fill="#0d3a22" />
+        <path d="M244 224V54" strokeWidth={12} />
+        <path d="M244 224V54" stroke="#fff" strokeWidth={4} />
+        <path className="cv-flag" style={{ transformOrigin: "250px 88px" }} d="M250 52c30-12 48 14 86 2l-14 34 14 32c-34 12-54-14-86-2z" fill="#ff4d5e" />
+        <path d="M84 132q36-70 82-10 20 28 46 92" fill="none" stroke="#fff" strokeWidth={8} strokeDasharray="2 18" />
+        <g className="cv-float">
+          <circle cx="98" cy="118" r="30" fill="#fff" />
+          <path d="M88 106h.1M104 104h.1M94 122h.1M110 120h.1M102 134h.1" strokeWidth={7} stroke="#b8c4d8" />
+        </g>
+      </O>
+    ),
+  },
+
+  // Енімем — бумбокс із золотим ланцюгом
+  rap: {
+    bg: "#26213f",
+    bg2: "#332c57",
+    deep: "#0c0918",
+    pattern: "stripes",
+    art: (
+      <O>
+        <path d="M118 96V60q0-18 18-18h128q18 0 18 18v36" fill="none" stroke="#c9c4e8" strokeWidth={20} />
+        <path d="M118 96V60q0-18 18-18h128q18 0 18 18v36" fill="none" />
+        <rect x="58" y="92" width="284" height="164" rx="20" fill="#ff3d81" />
+        <rect x="148" y="112" width="104" height="54" rx="8" fill="#ffd23f" />
+        <circle cx="176" cy="139" r="13" fill={CREAM} />
+        <circle cx="224" cy="139" r="13" fill={CREAM} />
+        <path d="M176 139h48" />
+        <g className="cv-thump" style={{ transformOrigin: "108px 184px" }}>
+          <circle cx="108" cy="184" r="40" fill="#241a4a" />
+          <circle cx="108" cy="184" r="20" fill="#43d9c8" />
+        </g>
+        <g className="cv-thump" style={{ transformOrigin: "292px 184px" }}>
+          <circle cx="292" cy="184" r="40" fill="#241a4a" />
+          <circle cx="292" cy="184" r="20" fill="#43d9c8" />
+        </g>
+        <path d="M160 188h80M160 206h80" stroke={CREAM} />
+        <path d="M112 250q88 86 176 0" fill="none" strokeWidth={20} />
+        <path d="M112 250q88 86 176 0" fill="none" stroke="#ffc21a" strokeWidth={11} strokeDasharray="10 9" />
+        <circle cx="200" cy="292" r="30" fill="#ffc21a" />
+        <Letter x={200} y={293} ch="Є" size={32} />
+      </O>
+    ),
+  },
+
+  // Емодзі-кіно — хлопавка зі смайлами
+  emoji: {
+    bg: "#ff6b4a",
+    bg2: "#ff8364",
+    deep: "#5c140a",
+    pattern: "dots",
+    art: (
+      <O>
+        <g className="cv-clap" style={{ transformOrigin: "84px 124px" }}>
+          <g transform="rotate(-14 84 124)">
+            <path d="M76 82h258v42H76z" fill="#fff" />
+            <path d="M104 82l-28 42h34l28-42zM172 82l-28 42h34l28-42zM240 82l-28 42h34l28-42zM308 82l-28 42h34l20-30V82z" fill={INK} stroke="none" />
+            <path d="M76 82h258v42H76z" fill="none" />
+          </g>
+        </g>
+        <path d="M76 126h258v156q0 14-14 14H90q-14 0-14-14z" fill="#2f2856" />
+        <path d="M76 126h258v36H76z" fill="#fff" />
+        <path d="M76 162l28-36h34l-28 36zM144 162l28-36h34l-28 36zM212 162l28-36h34l-28 36zM280 162l28-36h26v10l-20 26z" fill={INK} stroke="none" />
+        <path d="M76 126h258v36H76z" fill="none" />
+        <circle cx="136" cy="226" r="38" fill="#ffd23f" />
+        <path d="M122 216v6M150 216v6M118 236q18 20 36 0" fill="none" />
+        <circle cx="236" cy="226" r="38" fill="#ffd23f" />
+        <path d="M214 218h18M240 218h18" />
+        <circle cx="236" cy="242" r="9" fill="#7a1030" />
+        <path d="M292 208l22-18v72l-22-18z" fill="#43d9c8" />
+      </O>
+    ),
+  },
+
+  // Абсурдна інструкція — креслення тостера з крилами
+  manual: {
+    bg: "#1c55c4",
+    bg2: "#2f69d9",
+    deep: "#07215c",
+    pattern: "grid",
+    art: (
+      <g fill="none" stroke="#fff" strokeWidth={6} strokeLinejoin="round" strokeLinecap="round">
+        <g className="cv-float">
+          <path d="M116 156q0-22 22-22h124q22 0 22 22v88q0 14-14 14H130q-14 0-14-14z" fill="#ff5c7a" stroke={INK} strokeWidth={7} />
+          <path d="M140 136V92q0-18 20-18h20q20 0 20 18v44zM204 136V84q0-18 20-18h16q20 0 20 18v52z" fill="#f2b05e" stroke={INK} strokeWidth={7} />
+          <path d="M136 256v20M264 256v20" stroke={INK} strokeWidth={14} />
+          <circle cx="172" cy="188" r="13" fill="#fff" stroke={INK} strokeWidth={6} />
+          <circle cx="228" cy="188" r="13" fill="#fff" stroke={INK} strokeWidth={6} />
+          <path d="M176 222q24 18 48 0" stroke={INK} strokeWidth={7} />
+          <g className="cv-flap" style={{ transformOrigin: "116px 180px" }}>
+            <path d="M116 180C84 150 60 140 38 146c4 20 14 30 26 34-10 6-14 14-12 24 24 8 44 4 64-10z" fill="#fff" stroke={INK} strokeWidth={7} />
+          </g>
+          <g className="cv-flap cv-rev" style={{ transformOrigin: "284px 180px" }}>
+            <path d="M284 180c32-30 56-40 78-34-4 20-14 30-26 34 10 6 14 14 12 24-24 8-44 4-64-10z" fill="#fff" stroke={INK} strokeWidth={7} />
+          </g>
+        </g>
+        <path d="M92 296h216M92 286v20M308 286v20" strokeWidth={4} />
+        <path d="M300 92l34-34h28" strokeWidth={4} />
+        <circle cx="300" cy="92" r="4" fill="#fff" />
+        <path d="M86 84l-26-26H34" strokeWidth={4} />
+        <circle cx="86" cy="84" r="4" fill="#fff" />
+        <Letter x={76} y={40} ch="1" size={26} fill="#ffd23f" />
+        <Letter x={330} y={38} ch="2" size={26} fill="#ffd23f" />
+      </g>
+    ),
+  },
+
+  // Склади казку — замок із книжки
+  tale: {
+    bg: "#7a3fd0",
+    bg2: "#8d55e0",
+    deep: "#2b0d5c",
+    pattern: "dots",
+    art: (
+      <O>
+        <circle cx="284" cy="78" r="34" fill="#ffe9a3" />
+        <g className="cv-rise">
+          <path d="M126 236v-96h34v96zM240 236v-96h34v96z" fill="#ff9ec4" />
+          <path d="M118 142l25-52 25 52zM232 142l25-52 25 52z" fill="#43d9c8" />
+          <path d="M160 236v-122h80v122z" fill="#ffc7dd" />
+          <path d="M150 118l50-72 50 72z" fill="#ff5c7a" />
+          <path d="M200 46V22l24 9-24 9" fill="#ffd23f" />
+          <path d="M184 236v-34q16-20 32 0v34z" fill="#5b2a14" />
+          <path d="M194 150h12v18h-12zM138 160h10v14h-10zM252 160h10v14h-10z" fill="#5a2aa0" />
+        </g>
+        <path d="M200 252c-40-26-96-30-154-18v62c58-12 114-8 154 18z" fill="#fff" />
+        <path d="M200 252c40-26 96-30 154-18v62c-58-12-114-8-154 18z" fill={CREAM} />
+        <path d="M70 254c36-4 72 0 104 14M330 254c-36-4-72 0-104 14M70 274c36-4 72 0 104 14M330 274c-36-4-72 0-104 14" fill="none" strokeWidth={4} opacity={0.55} />
+        <g fill="#ffd23f" className="cv-twinkle">
+          <path d={star(76, 92, 20, 7, 4)} />
+          <path d={star(326, 176, 16, 6, 4)} />
+          <path d={star(96, 184, 13, 5, 4)} />
+        </g>
+      </O>
+    ),
+  },
+
+  // Абсурдна реклама — телевізор кричить «ВАУ!»
+  ad: {
+    bg: "#ffd21f",
+    bg2: "#ffc000",
+    deep: "#7a1800",
+    pattern: "rays",
+    art: (
+      <O>
+        <path d="M158 70L118 22M242 70l40-48" />
+        <circle cx="118" cy="22" r="9" fill="#ff4d5e" />
+        <circle cx="282" cy="22" r="9" fill="#ff4d5e" />
+        <path d="M120 270l-18 34M280 270l18 34" strokeWidth={16} />
+        <rect x="56" y="68" width="288" height="206" rx="28" fill="#7a3fd0" />
+        <rect x="78" y="90" width="204" height="162" rx="22" fill="#25d0c0" />
+        <circle cx="314" cy="118" r="13" fill="#ffd21f" />
+        <circle cx="314" cy="158" r="13" fill={CREAM} />
+        <path d="M302 196h24M302 212h24M302 228h24" strokeWidth={5} />
+        <g className="cv-pulse" style={{ transformOrigin: "180px 170px" }}>
+          <path d={star(180, 170, 92, 62, 12)} fill="#ff3d5a" />
+          <Letter x={180} y={172} ch="ВАУ!" size={38} fill="#fff" />
+        </g>
+      </O>
+    ),
+  },
+
+  // Перегони слів — літери на колесах
+  words: {
+    bg: "#21c17a",
+    bg2: "#37d08d",
+    deep: "#04482a",
+    pattern: "stripes",
+    art: (
+      <O>
+        <path d="M-900 262h2200v500H-900z" fill="#3a3558" />
+        <path className="cv-road" d="M-900 300h2200" stroke="#ffd23f" strokeWidth={9} strokeDasharray="42 30" />
+        <g className="cv-dash">
+          {[
+            ["С", 98, 196, "#ffd23f", -7],
+            ["Л", 170, 176, "#ff5c7a", 4],
+            ["О", 242, 176, "#43c8ff", -4],
+            ["В", 312, 196, "#fff", 7],
+          ].map(([ch, x, y, c, r]) => (
+            <g key={ch as string} transform={`rotate(${r} ${x} ${y})`}>
+              <rect x={(x as number) - 33} y={(y as number) - 34} width="66" height="68" rx="13" fill={c as string} />
+              <Letter x={x as number} y={(y as number) + 1} ch={ch as string} size={40} />
+            </g>
+          ))}
+          <path d="M66 240h276" strokeWidth={16} />
+          <circle cx="112" cy="254" r="24" fill="#1a1030" />
+          <circle cx="112" cy="254" r="9" fill="#fff" />
+          <circle cx="300" cy="254" r="24" fill="#1a1030" />
+          <circle cx="300" cy="254" r="9" fill="#fff" />
+        </g>
+        <path d="M46 150H18M52 184H8M44 218H20" stroke="#fff" strokeWidth={9} />
+        <path d="M276 134V38" strokeWidth={9} />
+        <g className="cv-flag" style={{ transformOrigin: "280px 66px" }}>
+          <path d="M280 40h72v52h-72z" fill="#fff" />
+          <path d="M280 40h24v26h-24zM328 40h24v26h-24zM304 66h24v26h-24z" fill={INK} stroke="none" />
+          <path d="M280 40h72v52h-72z" fill="none" />
+        </g>
+      </O>
+    ),
+  },
+
+  // До перших півнів — хата відьми вночі
+  night: {
+    bg: "#172a5c",
+    bg2: "#21397a",
+    deep: "#060d26",
+    pattern: "dots",
+    art: (
+      <O>
+        <circle cx="258" cy="112" r="84" fill="#ffe08a" />
+        <circle cx="282" cy="84" r="13" fill="#f2c861" stroke="none" />
+        <circle cx="232" cy="136" r="18" fill="#f2c861" stroke="none" />
+        <path d="M-900 330q500-40 880-52q110-58 220-24t220-10q400-30 880 40v500H-900z" fill="#0d1838" />
+        <path d="M108 290l6-104h140l6 104z" fill="#6e4a2f" />
+        <path d="M82 194q46-30 60-86h86q14 56 60 86-104 22-206 0z" fill="#c9963d" />
+        <path d="M110 184l14-22M146 192l8-28M184 194v-30M222 192l-8-28M258 184l-14-22" strokeWidth={5} />
+        <g className="cv-flicker">
+          <path d="M130 214h40v36h-40z" fill="#ffc83d" />
+          <path d="M150 214v36M130 232h40" strokeWidth={5} />
+        </g>
+        <path d="M196 290v-66h40v66z" fill="#3a2415" />
+        <g className="cv-crow" style={{ transformOrigin: "188px 108px" }}>
+          <path d="M156 106c-22-2-32-22-30-44 12 12 22 12 34 8 4-22 20-36 40-34 12 2 18 14 14 26 2 28-18 46-58 44z" fill="#ff5c3d" />
+          <path d="M214 48l18 4-16 10z" fill="#ffd23f" />
+          <path d="M188 38c-4-14 6-18 10-10 4-10 14-6 12 6" fill="#e0203f" />
+          <circle cx="202" cy="50" r="3" fill={INK} />
+        </g>
+        <path d="M68 104l10-12M58 62h.1M334 214h.1M46 168h.1" stroke="#fff" strokeWidth={8} />
+      </O>
+    ),
+  },
+
+  // Морський бій — корабель у прицілі
+  sea: {
+    bg: "#0e86c7",
+    bg2: "#2598d6",
+    deep: "#032c4a",
+    pattern: "waves",
+    art: (
+      <O>
+        <g className="cv-rock" style={{ transformOrigin: "200px 260px" }}>
+          <path d="M196 152V60" strokeWidth={11} />
+          <path d="M200 62h52l-16 16 16 16h-52z" fill="#ff4d5e" />
+          <path d="M140 200v-46h96v46z" fill="#fff" />
+          <path d="M156 154v-28h54v28z" fill="#ffd23f" />
+          <circle cx="164" cy="178" r="8" fill="#0e86c7" />
+          <circle cx="190" cy="178" r="8" fill="#0e86c7" />
+          <circle cx="216" cy="178" r="8" fill="#0e86c7" />
+          <path d="M236 176l64-22" strokeWidth={18} />
+          <path d="M236 176l64-22" stroke="#8a94b8" strokeWidth={8} />
+          <path d="M64 200h278l-38 78H102z" fill="#5b6794" />
+          <path d="M80 232h240" stroke="#ff4d5e" strokeWidth={10} />
+        </g>
+        <path className="cv-wave" d="M-920 270q30-26 60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0v600H-920z" fill="#38c6f0" />
+        <path className="cv-wave cv-rev" d="M-920 300q30-22 60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0t60 0v600H-920z" fill="#0a6aa3" />
+        <g className="cv-aim" stroke="#ffd23f" strokeWidth={8} fill="none">
+          <circle cx="296" cy="112" r="42" />
+          <path d="M296 54v34M296 136v34M238 112h34M320 112h34" />
+        </g>
+      </O>
+    ),
+  },
+
+  // Паверпоінтер — графік, що пробив екран
+  powerpointer: {
+    bg: "#e8eefc",
+    bg2: "#d7e1fa",
+    deep: "#2b1c6b",
+    pattern: "grid",
+    art: (
+      <O>
+        <path d="M200 270v40M200 268l-56 48M200 268l56 48" strokeWidth={13} />
+        <rect x="46" y="50" width="308" height="18" rx="9" fill="#7a3fd0" />
+        <rect x="62" y="68" width="276" height="196" fill="#fff" />
+        <path d="M92 236v-44h36v44zM144 236v-78h36v78z" fill="#43c8ff" />
+        <path d="M196 236V122h36v114z" fill="#ffc83d" />
+        <path d="M80 238h240" />
+        <path d="M94 168l52-32 46 6 54-54 50-54" fill="none" stroke="#ff4d5e" strokeWidth={13} />
+        <g className="cv-launch">
+          <g transform="rotate(42 306 32)">
+            <path d="M284 60V22q22-44 44 0v38z" fill="#fff" />
+            <path d="M284 60V22q22-44 44 0z" fill="#ff4d5e" />
+            <circle cx="306" cy="34" r="8" fill="#43c8ff" />
+            <path d="M284 44l-14 24h14zM328 44l14 24h-14z" fill="#7a3fd0" />
+            <path d="M294 64l12 34 12-34z" fill="#ffc83d" />
+          </g>
+        </g>
+        <circle cx="274" cy="196" r="28" fill="#ffd23f" />
+        <path d="M264 190v5M284 190v5M262 206q12-10 24 0" fill="none" strokeWidth={5} />
+      </O>
+    ),
+  },
+
+  // Зіпсований телефон — слухавка й каляка
+  telephone: {
+    bg: "#ff8fb8",
+    bg2: "#ffa5c7",
+    deep: "#5c1036",
+    pattern: "dots",
+    art: (
+      <O>
+        <path d="M118 176h164l34 92q4 24-20 24H104q-24 0-20-24z" fill="#1fb6a6" />
+        <circle cx="200" cy="230" r="46" fill={CREAM} />
+        {Array.from({ length: 8 }, (_, i) => {
+          const [x, y] = polar(200, 230, 30, i * 45).split(" ").map(Number);
+          return <circle key={i} cx={x} cy={y} r="6" fill={INK} stroke="none" />;
+        })}
+        <circle cx="200" cy="230" r="12" fill="#ff4d5e" />
+        <path d="M150 176v-20M250 176v-20" strokeWidth={14} />
+        <g className="cv-ring" style={{ transformOrigin: "200px 130px" }}>
+          <path d="M66 150c-6-32 18-68 134-68s140 36 134 68q-2 18-22 18h-38q-18 0-20-22-54-14-108 0-2 22-20 22H88q-20 0-22-18z" fill="#13877b" />
+        </g>
+        <g className="cv-draw">
+          <path d="M118 62c6-40 52-38 46-10s-44 18-28-8 60-30 58 0-34 22-20-2 54-26 54 2c0 20-20 24-20 8 0-20 46-32 62-6" fill="none" stroke="#fff" strokeWidth={14} />
+          <path d="M118 62c6-40 52-38 46-10s-44 18-28-8 60-30 58 0-34 22-20-2 54-26 54 2c0 20-20 24-20 8 0-20 46-32 62-6" fill="none" stroke="#7a3fd0" strokeWidth={7} />
+        </g>
+      </O>
+    ),
+  },
+
+  // Танчики — рикошет у лабіринті
+  tanks: {
+    bg: "#c9a24a",
+    bg2: "#d6b05a",
+    deep: "#3d2a05",
+    pattern: "grid",
+    art: (
+      <O>
+        <path d="M30 40h26v150H30zM56 40h140v26H56zM330 120h26v170h-26z" fill="#7d5a2a" />
+        <path d="M244 118L330 176 252 262" fill="none" stroke="#fff" strokeWidth={8} strokeDasharray="4 18" />
+        <g className="cv-dash">
+          <circle cx="330" cy="176" r="1" fill="none" stroke="none" />
+          <path d={star(326, 178, 34, 15, 8)} fill="#ffd23f" />
+        </g>
+        <g transform="rotate(34 170 170)">
+          <rect x="86" y="94" width="168" height="38" rx="12" fill="#2f4d2a" />
+          <rect x="86" y="212" width="168" height="38" rx="12" fill="#2f4d2a" />
+          <path d="M104 94v38M130 94v38M156 94v38M182 94v38M208 94v38M234 94v38M104 212v38M130 212v38M156 212v38M182 212v38M208 212v38M234 212v38" strokeWidth={4} />
+          <rect x="98" y="120" width="146" height="104" rx="14" fill="#58a644" />
+          <g className="cv-recoil">
+            <rect x="196" y="158" width="122" height="28" rx="6" fill="#3f8030" />
+            <rect x="300" y="150" width="26" height="44" rx="6" fill="#2f4d2a" />
+          </g>
+          <circle cx="170" cy="172" r="42" fill="#7fce62" />
+          <circle cx="164" cy="166" r="19" fill="#3f8030" />
+        </g>
+        <g className="cv-float">
+          <ellipse cx="252" cy="262" rx="15" ry="15" fill={INK} />
+        </g>
+      </O>
+    ),
+  },
+
+  // Пінбол — фліпери й кулька
+  pinball: {
+    bg: "#3d1a78",
+    bg2: "#4d2690",
+    deep: "#170536",
+    pattern: "rings",
+    art: (
+      <O>
+        <g className="cv-pulse" style={{ transformOrigin: "122px 92px" }}>
+          <circle cx="122" cy="92" r="46" fill="#ff3d81" />
+          <circle cx="122" cy="92" r="26" fill="#fff" />
+          <path d={star(122, 92, 19, 8, 5)} fill="#ff3d81" strokeWidth={4} />
+        </g>
+        <circle cx="284" cy="92" r="46" fill="#ffc21a" />
+        <circle cx="284" cy="92" r="26" fill="#fff" />
+        <Letter x={284} y={93} ch="50" size={22} />
+        <circle cx="204" cy="42" r="26" fill="#25d0c0" />
+        <circle cx="204" cy="42" r="11" fill="#fff" />
+        <path d="M30 170l72 62-16 18-56-44zM370 170l-72 62 16 18 56-44z" fill="#25d0c0" />
+        <g className="cv-flipL" style={{ transformOrigin: "112px 254px" }}>
+          <path d="M106 230a26 26 0 0 1 24 4l62 34q10 8 2 18-6 6-14 4l-72-12a25 25 0 0 1-2-48z" fill="#ff3d81" />
+          <circle cx="112" cy="254" r="9" fill="#fff" />
+        </g>
+        <g className="cv-flipR" style={{ transformOrigin: "288px 254px" }}>
+          <path d="M294 230a26 26 0 0 0-24 4l-62 34q-10 8-2 18 6 6 14 4l72-12a25 25 0 0 0 2-48z" fill="#ff3d81" />
+          <circle cx="288" cy="254" r="9" fill="#fff" />
+        </g>
+        <path d="M168 232q-26-50 0-92" fill="none" stroke="#fff" strokeWidth={7} strokeDasharray="2 16" />
+        <g className="cv-bounce">
+          <circle cx="202" cy="184" r="36" fill="#cfd6ea" />
+          <path d="M182 174q4-14 18-16" fill="none" stroke="#fff" strokeWidth={9} />
+        </g>
+      </O>
+    ),
+  },
+
+  // Збудуй міст — вежа з мотлоху
+  junk: {
+    bg: "#8bd3f7",
+    bg2: "#a3defa",
+    deep: "#4a2508",
+    pattern: "plain",
+    art: (
+      <O>
+        <path d="M44 74q4-26 30-22 12-24 38-12 28-6 26 20 22 2 18 20H46q-10-2-2-6zM272 120q4-20 24-18 12-18 32-6 26 0 24 22H276z" fill="#fff" />
+        <path d="M-900 288h2200v500H-900z" fill="#59b85a" />
+        <g className="cv-teeter" style={{ transformOrigin: "200px 290px" }}>
+          <rect x="112" y="226" width="82" height="64" fill="#d98b3a" />
+          <path d="M112 226l82 64M194 226l-82 64" strokeWidth={6} />
+          <circle cx="246" cy="250" r="40" fill="#2b2740" />
+          <circle cx="246" cy="250" r="18" fill="#8bd3f7" />
+          <g transform="rotate(-5 200 206)">
+            <rect x="84" y="194" width="232" height="22" rx="4" fill="#b56a28" />
+          </g>
+          <g transform="rotate(7 158 160)">
+            <rect x="120" y="126" width="70" height="66" rx="8" fill="#7a3fd0" />
+            <circle cx="155" cy="159" r="18" fill="#ffd23f" />
+          </g>
+          <path d="M232 190l8-16-20-10 26-12-24-12 24-10-8-14" fill="none" stroke="#ff4d5e" strokeWidth={9} />
+          <g transform="rotate(12 214 104)">
+            <rect x="124" y="96" width="172" height="20" rx="4" fill="#d98b3a" />
+          </g>
+          <path d="M186 88l6-46h56l-4 58z" fill="#25d0c0" />
+          <path d="M248 56q28-4 24 14t-26 12" fill="none" strokeWidth={9} />
+          <path d="M218 42V20" />
+          <path d="M218 20h30l-9 9 9 9h-30z" fill="#ff4d5e" />
+        </g>
+      </O>
+    ),
+  },
+
+  // Крути-верти — барабан
+  wheel: {
+    bg: "#ff4d6d",
+    bg2: "#ff6884",
+    deep: "#5e0320",
+    pattern: "rays",
+    art: (
+      <O>
+        <path d="M150 282h100l22 32H128z" fill="#7a3fd0" />
+        <circle cx="200" cy="164" r="134" fill="#ffc21a" />
+        <g className="cv-spin" style={{ transformOrigin: "200px 164px" }}>
+          {["#7a3fd0", "#fff4df", "#25d0c0", "#ff8a2b", "#1c55c4", "#fff4df", "#21c17a", "#ff3d81"].map((c, i) => (
+            <path key={i} d={wedge(200, 164, 114, i * 45, i * 45 + 45)} fill={c} strokeWidth={5} />
+          ))}
+          {["500", "Ї", "×2", "Щ", "300", "Ґ", "+1", "Є"].map((t, i) => {
+            const [x, y] = polar(200, 164, 78, i * 45 + 22.5).split(" ").map(Number);
+            return (
+              <g key={t} transform={`rotate(${i * 45 + 112.5} ${x} ${y})`}>
+                <Letter x={x} y={y} ch={t} size={t.length > 2 ? 21 : 29} fill={i === 1 || i === 5 ? INK : "#fff"} />
+              </g>
+            );
+          })}
+        </g>
+        <circle cx="200" cy="164" r="26" fill="#fff" />
+        <circle cx="200" cy="164" r="9" fill={INK} />
+        {Array.from({ length: 12 }, (_, i) => {
+          const [x, y] = polar(200, 164, 124, i * 30).split(" ").map(Number);
+          return <circle key={i} cx={x} cy={y} r="5.5" fill="#fff" stroke="none" />;
+        })}
+        <path d="M180 12h40l-20 50z" fill="#fff" />
+      </O>
+    ),
+  },
+
+  // Хто я? — силует із карткою на чолі
+  whoami: {
+    bg: "#1fb39a",
+    bg2: "#33c4ab",
+    deep: "#043c33",
+    pattern: "rings",
+    art: (
+      <O>
+        <path d="M66 312c0-52 48-78 134-78s134 26 134 78z" fill="#ff5c7a" />
+        <path d="M168 214h64v40q-32 24-64 0z" fill="#e8a876" />
+        <path d="M112 148c0-64 34-100 88-100s88 36 88 100-36 92-88 92-88-28-88-92z" fill="#ffc596" />
+        <path d="M104 142c-6-70 36-114 98-114s104 40 94 112c-18-14-24-34-26-52-46 16-96 14-134 4-4 20-14 38-32 50z" fill="#2f2856" />
+        <circle cx="166" cy="172" r="7" fill={INK} />
+        <circle cx="234" cy="172" r="7" fill={INK} />
+        <path d="M150 154q14-12 28-2M222 152q14-10 28 2" fill="none" />
+        <ellipse cx="200" cy="212" rx="12" ry="9" fill="#7a1030" />
+        <g className="cv-sway" style={{ transformOrigin: "200px 60px" }}>
+          <g transform="rotate(-6 200 92)">
+            <rect x="142" y="50" width="116" height="84" rx="12" fill="#ffd23f" />
+            <Letter x={200} y={94} ch="?" size={66} />
+          </g>
+        </g>
+        <path d="M330 86q26-4 26 20-2 16-18 20v12M338 160h.1M62 112q-24-8-20 18 2 14 16 18l-2 12M56 180h.1" fill="none" stroke="#fff" strokeWidth={10} />
+      </O>
+    ),
+  },
+
+  // Пиріг із сюрпризом — петарда з-під скоринки
+  pie: {
+    bg: "#ff6f9f",
+    bg2: "#ff86af",
+    deep: "#5c0a2b",
+    pattern: "checks",
+    art: (
+      <O>
+        <g className="cv-shake" style={{ transformOrigin: "214px 190px" }}>
+          <g transform="rotate(16 214 130)">
+            <rect x="186" y="66" width="58" height="140" rx="8" fill="#e5203f" />
+            <path d="M186 96h58M186 120h58" stroke="#ffd23f" strokeWidth={11} />
+            <path d="M186 90h58M186 126h58" strokeWidth={4} />
+            <path d="M190 66q25-18 50 0" fill="#ff7a8d" />
+            <path d="M215 56q-4-26 20-30" fill="none" strokeWidth={8} />
+          </g>
+          <g className="cv-flash">
+            <path d={star(254, 32, 34, 13, 8)} fill="#ffd23f" />
+            <circle cx="254" cy="32" r="8" fill="#fff" stroke="none" />
+          </g>
+        </g>
+        <path d="M64 218h272l-30 74q-6 14-20 14H114q-14 0-20-14z" fill="#8f9bd0" />
+        <path d="M100 240l18 58M150 240l8 60M200 240v60M250 240l-8 60M300 240l-18 58" strokeWidth={5} opacity={0.5} />
+        <path d="M60 208c10-46 66-72 140-72s130 26 140 72z" fill="#e9a23f" />
+        <path d="M164 150l20 32-14 26M250 146l-10 32 20 30" fill="none" strokeWidth={6} />
+        <path d="M104 178q14-16 32-20M292 188q-8-14-20-20" fill="none" stroke="#ffd994" strokeWidth={9} />
+        <path d="M186 182q14 10 34 2l-6 24h-24z" fill="#b81c43" />
+        {Array.from({ length: 9 }, (_, i) => (
+          <circle key={i} cx={64 + i * 34} cy="214" r="20" fill="#ffc566" />
+        ))}
+      </O>
+    ),
+  },
+};

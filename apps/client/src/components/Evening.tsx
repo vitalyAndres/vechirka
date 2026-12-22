@@ -48,8 +48,27 @@ const gamesWord = (n: number) => `${n} ${plural(n, "гра", "гри", "ігор
 const cupsWord = (n: number) => `${n} ${plural(n, "кубок", "кубки", "кубків")}`;
 
 /** Смужка «Вечір» у лобі: скільки зіграли, хто лідирує, кнопка підсумків */
-export function EveningStrip({ summary, room, compact = false }: { summary: EveningSummary; room: Room; compact?: boolean }) {
+export function EveningStrip({ summary, room, compact = false, dock = false }: { summary: EveningSummary; room: Room; compact?: boolean; dock?: boolean }) {
   const top = summary.table.slice(0, 3);
+  // У лобі на ТВ — компактно в нижній смузі: трійка лідерів і кнопка
+  if (dock)
+    return (
+      <div className="flex shrink-0 items-center gap-4 border-l-2 border-cream/15 pl-[1.4vw]" data-testid="evening-strip">
+        <div className="hidden flex-col gap-1 xl:flex">
+          <span className="text-xs font-bold text-cream/60">Лідери вечора</span>
+          <div className="flex gap-1.5">
+            {top.map((r) => (
+              <span key={r.playerId} title={`${r.name}: ${cupsWord(r.cups)}`}>
+                <Avatar avatar={r.avatar} size={34} />
+              </span>
+            ))}
+          </div>
+        </div>
+        <button className="btn-secondary font-display px-4 py-3 text-base" data-testid="evening-open" onClick={() => room.send(Msg.ShowEvening, true)}>
+          Підсумки вечора
+        </button>
+      </div>
+    );
   return (
     <section className={`card flex items-center gap-4 ${compact ? "flex-col items-stretch p-4" : "p-4 px-5"}`} data-testid="evening-strip">
       <div className="flex min-w-0 flex-1 items-center gap-4">

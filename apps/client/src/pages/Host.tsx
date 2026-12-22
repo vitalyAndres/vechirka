@@ -2,21 +2,22 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Room } from "@colyseus/sdk";
 import { QRCodeSVG } from "qrcode.react";
 import { AnimatePresence, motion } from "framer-motion";
-import { AVATARS, GAME_CATEGORIES, GameMsg, MAX_PLAYERS, Msg, ServerMsg, getGame, type GameInfo } from "@vechirka/shared";
+import { AVATARS, GameMsg, MAX_PLAYERS, Msg, ServerMsg, getGame } from "@vechirka/shared";
 import { GAME_VIEWS } from "../games";
 import { client } from "../lib/colyseus";
 import { hostSession } from "../lib/storage";
 import { useJoinBase } from "../lib/joinBase";
 import { useRoom, useWakeLock } from "../lib/useRoom";
-import { sortedPlayers, type PlayerView } from "../lib/types";
+import { sortedPlayers, type PartyView, type PlayerView } from "../lib/types";
 import { sfx } from "../lib/sfx";
-import { JOIN_LINES, LOBBY_WAITING, TIPS, pick } from "../lib/quips";
+import { JOIN_LINES, LOBBY_WAITING, pick } from "../lib/quips";
 import { Logo } from "../components/Logo";
 import { Avatar } from "../components/Avatar";
 import { Backdrop } from "../components/Backdrop";
 import { ConnectionBanner, Toast } from "../components/Banner";
 import { startBlocker } from "../components/GameCard";
-import { GameCatalog, ModePicker, gameColor } from "../components/GamePicker";
+import { useRandomPick } from "../components/GamePicker";
+import { Hero, Shelf, useAttract } from "../components/LobbyStage";
 import { MuteButton } from "../components/MuteButton";
 import { MusicButton } from "../components/MusicButton";
 import { useBackgroundMusic } from "../lib/music";
@@ -169,12 +170,12 @@ export default function Host() {
   }
 
   return (
-    <div className="flex min-h-full flex-col gap-6 p-6 lg:px-12 lg:py-8">
+    <Lobby>
       <Backdrop dense />
       <ReactionLayer room={room} players={players} />
       <ConnectionBanner status={status} />
-      <header className="flex items-center justify-between">
-        <Logo size="md" />
+      <header className="flex items-center justify-between gap-4">
+        <Logo size="sm" />
         <div className="flex items-center gap-3">
           <SoundUnlockHint />
           <ThemeButton room={room} />
@@ -184,43 +185,58 @@ export default function Host() {
         </div>
       </header>
 
-      <div className="vt-screen grid flex-1 gap-8 lg:grid-cols-[minmax(320px,380px)_1fr]">
-        <JoinPanel code={state.code} />
-
-        <div className="flex min-w-0 flex-col gap-6">
-          <PartyRow
-            players={players}
-            onKick={(p) => (p.bot || confirm(`Прибрати ${p.name} з кімнати?`)) && room.send(Msg.Kick, p.id)}
-            onAddBot={() => room.send(Msg.AddBot)}
-          />
-          {evening && <EveningStrip summary={evening} room={room} />}
-
-          <section className="flex flex-col gap-4">
-            <h2 className="font-display text-3xl font-black">
-              Що граємо? <span className="deco inline-block animate-wiggle">🎲</span>
-            </h2>
-            <GameCatalog
-              selected={state.selectedGame}
-              count={players.length}
-              onSelect={(id) => room.send(Msg.SelectGame, id)}
-              extra={state.adultAvailable && <AdultSwitch on={state.adult} onChange={(v) => room.send(Msg.SetAdult, v)} />}
-            />
-          </section>
-
-          <SelectedBill
-            game={game}
-            count={players.length}
-            adult={state.adult}
-            mode={state.gameMode}
-            onMode={(id) => room.send(Msg.SetMode, id)}
-            blocker={startBlocker(game, players.length)}
-            onStart={() => room.send(Msg.StartGame)}
-          />
+      <div className="vt-screen flex min-h-0 flex-1 flex-col gap-[1.6vh]">
+        <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[clamp(250px,19vw,350px)_minmax(0,1fr)]">
+          <JoinPanel code={state.code} />
+          <LobbyGames room={room} state={state} count={players.length} />
         </div>
+        <PartyDock
+          players={players}
+          evening={evening}
+          room={room}
+          onKick={(p) => (p.bot || confirm(`Прибрати ${p.name} з кімнати?`)) && room.send(Msg.Kick, p.id)}
+          onAddBot={() => room.send(Msg.AddBot)}
+        />
       </div>
-      <TipsTicker />
       <AnimatePresence>{state.showEvening && evening && <EveningHost key="evening" summary={evening} room={room} />}</AnimatePresence>
-      <Toast text={toast} />
+      <Toast text={toast} place="top" />
+    </Lobby>
+  );
+}
+
+/** Лобі займає рівно один екран: на ТВ нічого не треба гортати. На вузькому вікні — звичайна сторінка */
+function Lobby({ children }: { children: React.ReactNode }) {
+  return <div className="flex min-h-full flex-col gap-[1.6vh] p-5 lg:h-dvh lg:min-h-[640px] lg:overflow-hidden lg:px-[2.4vw] lg:py-[2vh]">{children}</div>;
+}
+
+/** Афіша й полиця: спільний «Навмання» і показ ігор, поки нічого не обрано */
+function LobbyGames({ room, state, count }: { room: Room; state: PartyView; count: number }) {
+  const select = (id: string) => room.send(Msg.SelectGame, id);
+  const random = useRandomPick(count, select);
+  const picked = getGame(state.selectedGame);
+  const teaser = useAttract(!picked && !random.spinning, count);
+  const flashed = random.flash ? getGame(random.flash) : undefined;
+  const game = flashed ?? picked ?? teaser;
+  return (
+    <div className="flex min-h-0 min-w-0 flex-col gap-[1.4vh] [&>section:first-child]:flex-1">
+      <Hero
+        game={game}
+        status={flashed && flashed.id !== picked?.id ? "spin" : picked ? "picked" : "idle"}
+        count={count}
+        adult={state.adult}
+        mode={state.gameMode}
+        blocker={startBlocker(game, count)}
+        onMode={(id) => room.send(Msg.SetMode, id)}
+        onStart={() => room.send(Msg.StartGame)}
+        onPick={() => select(game.id)}
+      />
+      <Shelf
+        selected={state.selectedGame}
+        count={count}
+        onSelect={select}
+        random={random}
+        extra={state.adultAvailable && <AdultSwitch on={state.adult} onChange={(v) => room.send(Msg.SetAdult, v)} />}
+      />
     </div>
   );
 }
@@ -229,30 +245,29 @@ function JoinPanel({ code }: { code: string }) {
   const base = useJoinBase();
   const host = base.replace(/^https?:\/\//, "");
   const joinUrl = `${base}/?code=${code}`;
-  // На великому екрані панель «приклеєна»: QR і код видно, навіть коли список ігор прокручено
   return (
-    <section className="card relative flex flex-col items-center justify-center gap-6 bg-night-2/90 text-center lg:sticky lg:top-6 lg:h-[calc(100dvh-8rem)] lg:self-start lg:overflow-y-auto">
-      <div className="font-display text-3xl font-black">
-        Заходьте <span className="text-sun">з телефонів</span> <span className="deco">📱</span>
+    <section className="card relative flex min-h-0 flex-col items-center justify-evenly gap-[1.4vh] bg-night-2/90 p-[1.2vw] text-center">
+      <div className="font-display text-[clamp(1.2rem,1.7vw,2rem)] leading-tight font-black">
+        Заходьте <span className="text-sun">з телефонів</span>
       </div>
       <div className="relative -rotate-2">
-        <div className="sticker bg-cream p-4">
-          <QRCodeSVG value={joinUrl} size={210} bgColor="#FFF8EC" fgColor="#0D0720" level="M" />
+        <div className="sticker bg-cream p-[0.8vw]">
+          <QRCodeSVG value={joinUrl} size={400} bgColor="#FFFFFF" fgColor="#0D0720" level="M" className="h-auto w-[clamp(140px,min(13.5vw,30vh),280px)]" />
         </div>
-        <span className="deco sticker-sm absolute -top-4 -right-6 rotate-12 bg-buoy px-3 py-1 font-display text-sm font-black text-white">
-          Скануй!
-        </span>
+        <span className="deco sticker-sm absolute -top-4 -right-5 rotate-12 bg-buoy px-3 py-1 font-display text-sm font-black text-white">Скануй!</span>
       </div>
-      <div className="text-xl text-cream/70">
-        або відкрийте <span className="font-bold text-cream underline decoration-sun decoration-wavy underline-offset-4">{host}</span>
-        <br />і введіть код:
+      <div className="text-[clamp(0.9rem,1.1vw,1.25rem)] leading-snug text-cream/70">
+        або відкрийте
+        <br />
+        <span className="font-bold break-all text-cream underline decoration-sun decoration-wavy underline-offset-4">{host}</span>
+        <br />і введіть код
       </div>
-      <SplitFlapCode code={code} />
+      <SplitFlapCode code={code} className="flap-lobby" />
     </section>
   );
 }
 
-/** Настрій вечірки — росте з кожним гравцем */
+/** Напис про настрій — теплішає з кожним гравцем */
 const MOODS = [
   { at: 0, text: "Тиша…", emoji: "🦗" },
   { at: 2, text: "Розігріваємось", emoji: "🔥" },
@@ -268,73 +283,58 @@ const MOODS = [
 const seenPlayers = new Set<string>();
 let seenPrimed = false;
 
-function PartyRow({ players, onKick, onAddBot }: { players: PlayerView[]; onKick: (p: PlayerView) => void; onAddBot: () => void }) {
+/** Нижня смуга: хто вже тут, вільні місця, бот і табло вечора */
+function PartyDock({ players, evening, room, onKick, onAddBot }: { players: PlayerView[]; evening: ReturnType<typeof useEvening>; room: Room; onKick: (p: PlayerView) => void; onAddBot: () => void }) {
   const strict = useStrict();
   if (!seenPrimed) {
     for (const p of players) seenPlayers.add(p.id);
     seenPrimed = true;
   }
   const mood = [...MOODS].reverse().find((m) => players.length >= m.at)!;
-  const fill = players.length / MAX_PLAYERS;
   return (
-    <section className="card flex flex-col gap-3 bg-night-2/90 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-        <h2 className="font-display text-2xl font-black">
+    <section className="card relative flex items-center gap-[1.6vw] overflow-visible bg-night-2/90 px-5 py-[1.3vh]">
+      <div className="w-[clamp(150px,13vw,230px)] shrink-0">
+        <h2 className="font-display text-2xl leading-none font-black">
           Гравці <span className="text-sun">{players.length}</span>
           <span className="text-cream/40">/{MAX_PLAYERS}</span>
         </h2>
-        <WaitingLine count={players.length} />
-        {players.length < MAX_PLAYERS && (
-          <button type="button" className="sticker-sm bg-night-3 px-3 py-1 text-sm font-black hover:bg-mint hover:text-ink" onClick={onAddBot} data-testid="add-bot">
-            🤖 Додати бота
-          </button>
-        )}
-        <div className="flex min-w-[240px] flex-1 items-center gap-3" title="Настрій вечірки">
-          <div className="relative h-5 flex-1 overflow-hidden rounded-full border-[3px] border-ink bg-night-3">
-            <motion.div
-              className="mood-fill absolute inset-y-0 left-0 rounded-full"
-              style={{ background: "linear-gradient(90deg, var(--color-mint), var(--color-sun), var(--color-pink))" }}
-              animate={{ width: `${Math.max(6, fill * 100)}%` }}
-              transition={{ type: "spring", stiffness: 120, damping: 16 }}
-            />
-          </div>
-          <AnimatePresence mode="wait">
-            <motion.span key={mood.text} initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ opacity: 0 }} className="font-black whitespace-nowrap">
+        <div className="mt-1.5 text-sm leading-tight font-bold text-cream/60">
+          {players.length < 2 ? (
+            <WaitingLine />
+          ) : (
+            <>
               {mood.text} <span className="deco">{mood.emoji}</span>
-            </motion.span>
-          </AnimatePresence>
+            </>
+          )}
         </div>
       </div>
-      <div className="grid grid-cols-8 gap-3">
-        <AnimatePresence>
-          {Array.from({ length: MAX_PLAYERS }, (_, i) => players[i]).map((p, i) =>
-            p ? (
-              <PlayerSticker key={p.id} p={p} tilt={strict ? 0 : TILTS[i]} onKick={() => onKick(p)} />
-            ) : (
-              <div key={`empty-${i}`} className="flex min-h-[112px] flex-col items-center justify-center gap-1 rounded-3xl border-[3px] border-dashed border-cream/15 text-cream/25">
-                {i === players.length ? (
-                  <>
-                    <span className="animate-bob text-3xl">❔</span>
-                    <span className="text-xs font-bold">Чекаємо…</span>
-                  </>
-                ) : i === players.length + 1 ? (
-                  <button type="button" className="flex flex-col items-center gap-1 text-cream/35 hover:text-mint" onClick={onAddBot} title="Додати бота">
-                    <span className="text-2xl">🤖</span>
-                    <span className="text-xs font-bold">+ бот</span>
-                  </button>
-                ) : (
-                  <span className="text-2xl">·</span>
-                )}
-              </div>
-            ),
-          )}
+      <div className="flex min-w-0 flex-1 items-center gap-[0.9vw]">
+        <AnimatePresence mode="popLayout">
+          {players.map((p, i) => (
+            <DockPlayer key={p.id} p={p} tilt={strict ? 0 : TILTS[i]} onKick={() => onKick(p)} />
+          ))}
         </AnimatePresence>
+        {players.length < MAX_PLAYERS && (
+          <button
+            type="button"
+            onClick={onAddBot}
+            data-testid="add-bot"
+            className="flex h-[4.6rem] min-w-24 flex-col items-center justify-center rounded-2xl border-[3px] border-dashed border-cream/25 px-3 text-cream/60 transition hover:border-mint hover:text-mint"
+          >
+            <span className="text-2xl leading-none font-black">+</span>
+            <span className="text-xs font-black whitespace-nowrap">Додати бота</span>
+          </button>
+        )}
+        {Array.from({ length: Math.max(0, MAX_PLAYERS - 1 - players.length) }, (_, i) => (
+          <span key={i} aria-hidden className="hidden h-11 w-11 shrink-0 rounded-full border-[3px] border-dashed border-cream/15 xl:block" />
+        ))}
       </div>
+      {evening && <EveningStrip summary={evening} room={room} dock />}
     </section>
   );
 }
 
-function PlayerSticker({ p, tilt, onKick }: { p: PlayerView; tilt: number; onKick: () => void }) {
+function DockPlayer({ p, tilt, onKick, ref }: { p: PlayerView; tilt: number; onKick: () => void; ref?: React.Ref<HTMLDivElement> }) {
   const strict = useStrict();
   const [fresh] = useState(() => {
     const isNew = seenPrimed && !seenPlayers.has(p.id);
@@ -344,36 +344,37 @@ function PlayerSticker({ p, tilt, onKick }: { p: PlayerView; tilt: number; onKic
   const color = AVATARS[p.avatar]?.color ?? "var(--color-sun)";
   return (
     <motion.div
+      ref={ref}
       layout
-      initial={fresh ? (strict ? { y: -16, opacity: 0 } : { y: -150, scale: 0.75, rotate: -28, opacity: 0 }) : { scale: 0, rotate: -30 }}
+      initial={fresh ? (strict ? { y: -16, opacity: 0 } : { y: -260, scale: 1.5, rotate: -28, opacity: 0 }) : { scale: 0 }}
       animate={{ y: 0, scale: 1, rotate: tilt, opacity: 1 }}
       exit={{ scale: 0, rotate: 30, opacity: 0 }}
-      transition={{ type: "spring", stiffness: 260, damping: 14 }}
-      className="sticker group relative flex min-h-[112px] flex-col items-center justify-center gap-1 bg-night-3 p-2"
+      transition={{ type: "spring", stiffness: 260, damping: 15 }}
+      className="group relative flex w-[clamp(84px,7.4vw,128px)] min-w-0 flex-col items-center gap-1"
     >
       {fresh &&
         [0, 1].map((k) => (
           <motion.span
             key={k}
             aria-hidden
-            className="pointer-events-none absolute -inset-[3px] rounded-[inherit] border-[3px]"
+            className="pointer-events-none absolute top-0 h-14 w-14 rounded-full border-[4px]"
             style={{ borderColor: color }}
             initial={{ scale: 1, opacity: 0 }}
-            animate={{ scale: [1, 1.55], opacity: [0.95, 0] }}
+            animate={{ scale: [1, 2.6], opacity: [0.95, 0] }}
             transition={{ duration: 1.1, ease: "easeOut", delay: 0.32 + k * 0.28 }}
           />
         ))}
-      <Avatar avatar={p.avatar} size={56} vip={p.isVip} offline={!p.connected} bob seed={p.joinedAt} />
-      <div className="font-display w-full truncate text-center text-sm font-black">{p.name}</div>
+      <Avatar avatar={p.avatar} size={54} vip={p.isVip} offline={!p.connected} bob seed={p.joinedAt} />
+      <div className="font-display w-full truncate text-center text-sm leading-tight font-black">{p.name}</div>
       {p.bot && (
-        <span className="absolute -top-2 -left-2 rounded-full border-2 border-ink bg-mint px-1.5 text-sm" title="Бот">
+        <span className="absolute top-8 right-1 rounded-full border-2 border-ink bg-mint px-1 text-xs" title="Бот">
           🤖
         </span>
       )}
-      {p.isVip && <span className="absolute -bottom-3 rounded-full border-2 border-ink bg-sun px-2 text-xs font-black text-ink">VIP</span>}
       <button
-        className="sticker-sm absolute -top-3 -right-3 hidden h-8 w-8 items-center justify-center bg-buoy font-black text-white group-hover:flex"
+        className="sticker-sm absolute -top-2 right-0 z-10 hidden h-8 w-8 items-center justify-center bg-buoy font-black text-white group-hover:flex"
         title="Прибрати з кімнати"
+        aria-label={`Прибрати з кімнати: ${p.name}`}
         onClick={onKick}
       >
         ✕
@@ -382,26 +383,13 @@ function PlayerSticker({ p, tilt, onKick }: { p: PlayerView; tilt: number; onKic
   );
 }
 
-function WaitingLine({ count }: { count: number }) {
+function WaitingLine() {
   const [i, setI] = useState(0);
   useEffect(() => {
     const t = setInterval(() => setI((x) => x + 1), 4000);
     return () => clearInterval(t);
   }, []);
-  if (count >= MAX_PLAYERS) return <span className="font-bold text-mint">Повний склад! 🎉</span>;
-  return (
-    <AnimatePresence mode="wait">
-      <motion.span
-        key={i}
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -8 }}
-        className="text-cream/50"
-      >
-        {pick(LOBBY_WAITING, i)}
-      </motion.span>
-    </AnimatePresence>
-  );
+  return <span className="line-clamp-2">{pick(LOBBY_WAITING, i)}</span>;
 }
 
 function AdultSwitch({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
@@ -416,108 +404,6 @@ function AdultSwitch({ on, onChange }: { on: boolean; onChange: (v: boolean) => 
     >
       🔞 18+ {on ? "увімкнено" : "вимкнено"}
     </button>
-  );
-}
-
-/** Афіша обраної гри: опис, склад і кнопка старту — завжди перед очима внизу */
-function SelectedBill({
-  game,
-  count,
-  adult,
-  mode,
-  onMode,
-  blocker,
-  onStart,
-}: {
-  game: GameInfo | undefined;
-  count: number;
-  adult: boolean;
-  mode: string | undefined;
-  onMode: (id: string) => void;
-  blocker: string | null;
-  onStart: () => void;
-}) {
-  const strict = useStrict();
-  if (!game) return null;
-  const cat = GAME_CATEGORIES.find((c) => c.id === game.category);
-  const color = gameColor(game);
-  return (
-    <div className="sticky bottom-4 z-20 mt-auto">
-      {/* popLayout: нова гра з'являється одразу, стара відлітає паралельно — кнопка «Почати» не зникає */}
-      <AnimatePresence mode="popLayout" initial={false}>
-        <motion.div
-          key={game.id}
-          initial={{ y: 40, opacity: 0, rotate: -1 }}
-          animate={{ y: 0, opacity: 1, rotate: 0 }}
-          exit={{ y: -20, opacity: 0, transition: { duration: 0.18 } }}
-          transition={{ type: "spring", stiffness: 260, damping: 20 }}
-          className="sticker relative flex items-center gap-5 overflow-hidden bg-night-2 p-4 pr-5"
-          data-testid="selected-bill"
-        >
-          <div className="pointer-events-none absolute inset-0 opacity-25" style={{ background: `radial-gradient(circle at 8% 50%, ${color}, transparent 55%)` }} />
-          <motion.span
-            animate={strict ? {} : { rotate: [-6, 6, -6], y: [0, -4, 0] }}
-            transition={{ repeat: Infinity, duration: 2.4 }}
-            className="relative grid h-24 w-24 shrink-0 place-items-center rounded-3xl border-[3px] border-ink text-6xl"
-            style={{ background: color }}
-          >
-            {game.emoji}
-          </motion.span>
-          <div className="relative min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-black">
-              {cat && (
-                <span className="rounded-full border-2 border-ink px-2 py-0.5 text-ink" style={{ background: color }}>
-                  {cat.emoji} {cat.title}
-                </span>
-              )}
-              <span className="rounded-full bg-black/25 px-2 py-0.5">
-                👥 {game.minPlayers}–{game.maxPlayers}
-              </span>
-              <span className="rounded-full bg-black/25 px-2 py-0.5">⏱ ~{game.minutes} хв</span>
-              {adult && <span className="rounded-full bg-buoy px-2 py-0.5 text-white">🔞 18+</span>}
-            </div>
-            <div className="font-display mt-1 text-3xl leading-tight font-black">{game.title}</div>
-            <p className="line-clamp-2 text-base leading-snug text-cream/75">{game.description}</p>
-            {game.modes && game.modes.length > 1 && (
-              <div className="mt-2">
-                <ModePicker game={game} mode={mode} onPick={onMode} />
-              </div>
-            )}
-          </div>
-          <div className="relative flex shrink-0 flex-col items-end gap-2">
-            {blocker ? (
-              <span className="max-w-[220px] text-right text-sm font-bold text-cream/70">{blocker}</span>
-            ) : (
-              <span className="text-sm font-bold text-mint">{count} в зборі — можна починати!</span>
-            )}
-            <motion.button
-              className="btn-primary font-display px-8 py-4 text-2xl"
-              disabled={!!blocker}
-              onClick={onStart}
-              animate={blocker ? {} : { scale: [1, 1.05, 1] }}
-              transition={{ repeat: Infinity, duration: 1.6 }}
-            >
-              Почати гру ▶
-            </motion.button>
-          </div>
-        </motion.div>
-      </AnimatePresence>
-    </div>
-  );
-}
-
-function TipsTicker() {
-  const text = TIPS.join("     ✦     ");
-  return (
-    <div className="sticker-sm -mx-1 overflow-hidden bg-sun py-2 font-bold whitespace-nowrap text-ink">
-      <motion.div
-        className="inline-block"
-        animate={{ x: ["0%", "-50%"] }}
-        transition={{ repeat: Infinity, duration: 45, ease: "linear" }}
-      >
-        {text}     ✦     {text}     ✦     
-      </motion.div>
-    </div>
   );
 }
 

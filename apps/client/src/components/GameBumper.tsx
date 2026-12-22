@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { GAME_CATEGORIES, getGame, resolveMode, type GameInfo } from "@vechirka/shared";
 import type { PartyView, PlayerView } from "../lib/types";
-import { CATEGORY_COLORS } from "./GamePicker";
+import { CoverScene, coverOf, patternCss } from "./covers/Cover";
 import { Avatar } from "./Avatar";
 import { buzz, sfx } from "../lib/sfx";
 import { useStrict } from "../lib/theme";
@@ -67,14 +67,14 @@ const wipeIn = (slant: number) => ({
 function Bumper({ game, run, modeId, players, mode }: { game: GameInfo; run: number; modeId: string; players: PlayerView[]; mode: "tv" | "phone" }) {
   const strict = useStrict();
   const tv = mode === "tv";
-  const color = CATEGORY_COLORS[game.category];
+  const art = coverOf(game);
   const cat = GAME_CATEGORIES.find((c) => c.id === game.category);
   const gameMode = game.modes?.find((m) => m.id === modeId);
   const slant = strict ? 0 : 18;
   const w = wipeIn(slant);
   return (
     <motion.div className="pointer-events-none fixed inset-0 z-[80] overflow-hidden" data-testid="game-bumper" exit={{ transition: { duration: 0.6 } }}>
-      {/* Шторка 1 — темна, шторка 2 — колір категорії */}
+      {/* Шторка 1 — темна, шторка 2 — обкладинка гри */}
       <motion.div
         className="absolute inset-0 bg-night"
         initial={w.initial}
@@ -84,52 +84,49 @@ function Bumper({ game, run, modeId, players, mode }: { game: GameInfo; run: num
       />
       <motion.div
         className="absolute inset-0"
-        style={{ background: color }}
+        style={{ background: art.bg }}
         initial={w.initial}
         animate={w.animate}
         exit={{ ...w.exit, transition: { duration: 0.5, ease: EASE } }}
         transition={{ duration: 0.5, ease: EASE, delay: 0.12 }}
       >
-        {!strict && <Stripes />}
-        {!strict && tv && cat && <Marquee text={cat.title} />}
+        {/* Обкладинка гри на весь екран: на ТВ — праворуч, на телефоні — згори */}
+        <div className="absolute inset-0" style={patternCss(art.pattern, art.bg2, tv ? "74% 50%" : "50% 30%")} />
+        <motion.div
+          className={tv ? "absolute inset-y-0 right-0 flex w-1/2 items-center" : "absolute inset-x-0 top-[4%] h-[52%]"}
+          initial={strict ? { opacity: 0 } : { scale: 0.4, y: 120 }}
+          animate={strict ? { opacity: 1 } : { scale: 1, y: 0 }}
+          transition={strict ? { delay: 0.4, duration: 0.4 } : { delay: 0.36, type: "spring", stiffness: 180, damping: 13 }}
+        >
+          <CoverScene game={game} live fit="meet" className="h-full w-full overflow-visible" />
+        </motion.div>
+        <div
+          className="absolute inset-0"
+          style={{ background: tv ? `linear-gradient(98deg, ${art.deep} 38%, color-mix(in srgb, ${art.deep} 70%, transparent) 50%, transparent 66%)` : `linear-gradient(to top, ${art.deep} 44%, transparent 64%)` }}
+        />
       </motion.div>
 
       {/* Вміст */}
       <motion.div
-        className={`absolute inset-0 flex flex-col items-center justify-center text-center text-ink ${tv ? "gap-6 px-16" : "gap-4 px-6"}`}
+        className={`absolute inset-0 flex flex-col text-[#fff8ec] ${tv ? "w-[58%] items-start justify-center gap-6 pl-[6vw] text-left" : "items-center justify-end gap-3 px-6 pb-[max(3rem,8vh)] text-center"}`}
         exit={{ opacity: 0, scale: strict ? 1 : 1.04, transition: { duration: 0.2 } }}
       >
         <motion.div
-          className={`flex items-center gap-3 font-black tracking-[0.35em] uppercase ${tv ? "text-xl" : "text-xs"}`}
+          className={`flex items-center gap-3 font-black ${tv ? "text-2xl" : "text-sm"}`}
           initial={{ opacity: 0, y: -12 }}
-          animate={{ opacity: 0.7, y: 0 }}
+          animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.5 }}
         >
-          <span>Гра №{run}</span>
-          {cat && (
-            <>
-              <span className="h-1.5 w-1.5 rounded-full bg-ink" />
-              <span>{cat.title}</span>
-            </>
-          )}
-        </motion.div>
-
-        <motion.div
-          className={`grid place-items-center rounded-full border-[length:var(--ui-bw)] border-[color:var(--ui-line)] bg-cream ${tv ? "h-44 w-44 text-[6.5rem]" : "h-28 w-28 text-6xl"}`}
-          style={{ boxShadow: strict ? undefined : "var(--ui-shadow)" }}
-          initial={strict ? { opacity: 0, scale: 0.9 } : { scale: 0, rotate: -40 }}
-          animate={strict ? { opacity: 1, scale: 1 } : { scale: 1, rotate: 0 }}
-          transition={strict ? { delay: 0.45, duration: 0.35 } : { delay: 0.45, type: "spring", stiffness: 260, damping: 14 }}
-        >
-          <span className="leading-none">{game.emoji}</span>
+          <span className="rounded-full border-2 border-ink bg-sun px-3 py-0.5 text-ink">Гра №{run}</span>
+          {cat && <span className="opacity-80">{cat.title}</span>}
         </motion.div>
 
         <Title text={game.title} tv={tv} strict={strict} />
 
         <motion.p
-          className={`max-w-4xl font-bold opacity-75 ${tv ? "text-3xl" : "text-lg leading-snug"}`}
+          className={`max-w-[34ch] leading-snug font-semibold ${tv ? "text-3xl" : "text-lg"}`}
           initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 0.8, y: 0 }}
+          animate={{ opacity: 0.85, y: 0 }}
           transition={{ delay: 1.05 }}
         >
           {game.tagline}
@@ -137,7 +134,7 @@ function Bumper({ game, run, modeId, players, mode }: { game: GameInfo; run: num
 
         {gameMode && (
           <motion.span
-            className={`sticker-sm bg-cream font-black ${tv ? "px-4 py-1.5 text-xl" : "px-3 py-1 text-sm"}`}
+            className={`sticker-sm bg-[#fff8ec] font-black text-[#1a1030] ${tv ? "px-4 py-1.5 text-xl" : "px-3 py-1 text-sm"}`}
             initial={{ opacity: 0, scale: 0.8 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ delay: 1.2 }}
@@ -147,7 +144,7 @@ function Bumper({ game, run, modeId, players, mode }: { game: GameInfo; run: num
         )}
 
         {tv ? (
-          <div className="mt-4 flex flex-wrap justify-center gap-5">
+          <div className="mt-2 flex flex-wrap gap-4">
             {players.map((p, i) => (
               <motion.div
                 key={p.id}
@@ -178,12 +175,12 @@ function Bumper({ game, run, modeId, players, mode }: { game: GameInfo; run: num
 
 /** Назва гри: у святкових темах літери «падають» по одній, у строгих — слова виринають */
 function Title({ text, tv, strict }: { text: string; tv: boolean; strict: boolean }) {
-  const size = tv ? (text.length > 18 ? "text-[5.5rem]" : "text-[7.5rem]") : text.length > 14 ? "text-4xl" : "text-5xl";
+  const size = tv ? (text.length > 22 ? "text-[4rem]" : text.length > 11 ? "text-[5rem]" : "text-[6.5rem]") : text.length > 14 ? "text-4xl" : "text-5xl";
   if (strict) {
     return (
       <h1 className={`font-display leading-[0.95] font-black ${size}`} aria-label={text}>
         {text.split(" ").map((word, i) => (
-          <span key={i} className="inline-block overflow-hidden align-bottom">
+          <span key={i} className="inline-block overflow-hidden pb-[0.16em] align-bottom">
             <motion.span
               aria-hidden
               className="inline-block"
@@ -201,7 +198,7 @@ function Title({ text, tv, strict }: { text: string; tv: boolean; strict: boolea
   }
   let k = 0;
   return (
-    <h1 className={`font-display flex flex-wrap justify-center leading-[0.95] font-black ${size}`} aria-label={text}>
+    <h1 className={`font-display flex flex-wrap leading-[0.95] font-black ${size} ${tv ? "" : "justify-center"}`} aria-label={text}>
       {text.split(" ").map((word, wi) => (
         <span key={wi} className="inline-flex whitespace-nowrap">
           {[...word].map((ch) => {
@@ -223,37 +220,5 @@ function Title({ text, tv, strict }: { text: string; tv: boolean; strict: boolea
         </span>
       ))}
     </h1>
-  );
-}
-
-/** Діагональні смуги, що повільно їдуть */
-function Stripes() {
-  return (
-    <motion.div
-      aria-hidden
-      className="absolute -inset-y-[10%] -left-[10%] w-[180%] opacity-[0.08]"
-      style={{ backgroundImage: "repeating-linear-gradient(115deg, var(--color-ink) 0 28px, transparent 28px 84px)" }}
-      // Зсув на два періоди смуг уздовж осі x (84 / sin 115° ≈ 92.7 px) — цикл без стрибка
-      animate={{ x: [0, -185.4] }}
-      transition={{ repeat: Infinity, duration: 3, ease: "linear" }}
-    />
-  );
-}
-
-/** Величезна контурна назва категорії, що пливе на тлі */
-function Marquee({ text }: { text: string }) {
-  const line = `${text} · `.repeat(6);
-  return (
-    <div aria-hidden className="absolute inset-x-0 top-1/2 -translate-y-1/2 overflow-hidden opacity-[0.12]">
-      <motion.div
-        className="font-display text-[16rem] leading-none font-black whitespace-nowrap text-transparent uppercase"
-        style={{ WebkitTextStroke: "3px var(--color-ink)" }}
-        initial={{ x: "0%" }}
-        animate={{ x: "-30%" }}
-        transition={{ duration: 6, ease: "linear" }}
-      >
-        {line}
-      </motion.div>
-    </div>
   );
 }
