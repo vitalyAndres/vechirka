@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import type { Room } from "@colyseus/sdk";
-import { GOLF, GOLF_TWISTS, GameMsg, golfCourse, spinnerAngles, type GolfBall, type GolfCourse, type GolfPublic, type GolfTrack, type GolfTwist } from "@vechirka/shared";
+import { GOLF, GOLF_TRICKS, GOLF_TWISTS, GameMsg, golfCourse, spinnerAngles, type GolfBall, type GolfCourse, type GolfPublic, type GolfTrack, type GolfTwist } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import { golfLine } from "../narration";
@@ -235,6 +235,14 @@ function Field({ room, g, players, course, dim }: { room: Room; g: GolfPublic; p
       {g.balls.map((b, i) => (
         <g key={b.id} ref={(el) => void (ballRefs.current[i] = el)} transform={`translate(${b.x} ${b.y})`} data-ball={b.id} data-alb={`golf-ball-${b.id}`}>
           <BallArt color={b.color} avatar={avatars.get(b.id) ?? -1} halo />
+          {g.tricks[b.id] && (
+            <g transform={`translate(0 ${-GOLF.ballR - 22})`} data-testid="golf-trick">
+              <circle r={19} fill="#ffc53d" stroke="#0d0720" strokeWidth={4} />
+              <text y={2} fontSize={22} textAnchor="middle" dominantBaseline="middle">
+                {GOLF_TRICKS[g.tricks[b.id]].emoji}
+              </text>
+            </g>
+          )}
           {showAims && b.shot && !b.done && (
             <g transform="translate(20 -26)">
               <circle r={14} fill="#73d13d" stroke="#0d0720" strokeWidth={3} />
@@ -371,6 +379,13 @@ function Intro() {
         <li>💥 Коли всі вдарили — м'ячі летять разом і штовхають один одного.</li>
         <li>🏖️ Пісок гальмує, вода — штрафний удар, портали переносять, пагорби зносять.</li>
         <li>🏆 Менше ударів — більше балів. Не більше {GOLF.maxStrokes} ударів на лунку, фінальна лунка — ×2.</li>
+        <li>
+          🎒 У кожного по одному прийому на гру:{" "}
+          {Object.values(GOLF_TRICKS)
+            .map((t) => `${t.emoji} ${t.title.toLowerCase()}`)
+            .join(", ")}
+          . Обирай на телефоні перед ударом.
+        </li>
         <li>😈 Іноді — лід, вітер, магніт і підлянки для лідера.</li>
       </ul>
     </Card>

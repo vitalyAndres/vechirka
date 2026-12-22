@@ -655,6 +655,9 @@ export const BRAINS: Record<string, Brain> = {
       const size = pub.size as number;
       const own = new Set((priv.ships as { cells: number[] }[]).flatMap((s) => s.cells));
       const free = (i: number) => i >= 0 && i < cells.length && cells[i] === "" && !own.has(i);
+      // Іноді тікаємо: цілий корабель, біля якого вже стріляли
+      const scared = (priv.ships as { cells: number[]; hits: number[] }[]).find((s) => !s.hits.length && s.cells.some((c) => [c - 1, c + 1, c - size, c + size].some((x) => cells[x] === "m")));
+      if (scared && priv.moves > 0 && v.rnd() < 0.15) return { type: "move", cell: scared.cells[0], dir: Math.floor(v.rnd() * 4) };
       // Добиваємо підбиті кораблі: сусіди влучань — у пріоритеті
       const near = cells
         .map((c, i) => (c === "h" ? i : -1))
@@ -734,12 +737,17 @@ export const BRAINS: Record<string, Brain> = {
     const angle = Math.atan2(hy - b.y, hx - b.x) + (v.rnd() - 0.5) * 0.25;
     // Швидкість, з якою м'яч докотиться до лунки на траві: v² = 2·тертя·відстань
     const speed = Math.sqrt(2 * GOLF.friction * dist) * (0.95 + v.rnd() * 0.3);
-    return { t: "shoot", dx: Math.cos(angle), dy: Math.sin(angle), power: Math.min(1, Math.max(0.2, speed / GOLF.maxSpeed)) };
+    const left = (pub.tricksLeft?.[v.me] ?? []) as string[];
+    // Далеко — турбо, близько — магніт, решта — під настрій
+    const trick = v.rnd() < 0.25 ? (dist > 900 && left.includes("turbo") ? "turbo" : dist < 420 && left.includes("magnet") ? "magnet" : pick(v, left.filter((t) => t === "ghost" || t === "heavy"))) : undefined;
+    return { t: "shoot", dx: Math.cos(angle), dy: Math.sin(angle), power: Math.min(1, Math.max(0.2, speed / GOLF.maxSpeed)), trick };
   },
 
   chapaev(v) {
     const { pub } = v;
-    if (pub.phase !== "aim" || pub.turn !== v.me || !ready(v, 0.1, 0.35)) return null;
+    const volley = pub.phase === "volley" && !pub.volley?.includes(v.me);
+    if (!volley && (pub.phase !== "aim" || pub.turn !== v.me)) return null;
+    if (!ready(v, 0.1, 0.35)) return null;
     const discs = (pub.discs as { id: number; owner: string; x: number; y: number; alive: boolean }[]).filter((d) => d.alive);
     let best: { d: (typeof discs)[0]; f: (typeof discs)[0]; dist: number } | null = null;
     for (const d of discs.filter((d) => d.owner === v.me))
@@ -754,6 +762,7 @@ export const BRAINS: Record<string, Brain> = {
 
   junk(v) {
     const { pub, priv } = v;
+    if (pub.phase === "sim" && priv?.tape && v.rnd() < 0.08) return { t: "tape" };
     if (pub.phase !== "build" || !priv || priv.ready || !ready(v, 0.15, 0.45)) return null;
     const key = `${pub.round}-${pub.attempt}`;
     if (v.mem.junkKey !== key) {
@@ -849,7 +858,7 @@ function junkPlacement(v: BotView) {
   const items = v.pub.items;
   const [x0, y0, x1, y1] = level.view as [number, number, number, number];
   const hand = v.priv.hand as string[];
-  const kind = hand.includes("beam") ? "beam" : hand[0];
+  const kind = hand.includes("beam") ? "beam" : hand.includes("balloon") ? "balloon" : hand[0];
   const anchors: [number, number][] = [
     ...(level.bolts as [number, number][]),
     ...(items as { a: [number, number]; b?: [number, number] }[]).flatMap((it) => (it.b ? [it.a, it.b] : [it.a])),

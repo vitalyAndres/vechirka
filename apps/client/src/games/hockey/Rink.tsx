@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { Room } from "@colyseus/sdk";
-import { AVATARS, FRAME, GameMsg, HOCKEY_EVENT, RINK, RINK_PAD, type HockeyFrame } from "@vechirka/shared";
+import { AVATARS, FRAME, GameMsg, HOCKEY_BONUSES, HOCKEY_BONUS_LIST, HOCKEY_BONUS_R, HOCKEY_EVENT, HOCKEY_FX, RINK, RINK_PAD, type HockeyFrame } from "@vechirka/shared";
 import { sfx } from "../../lib/sfx";
 
 const { w: W, h: H, puckR: PR, paddleR: R, goal: G } = RINK;
@@ -40,7 +40,8 @@ function useFrameBuffer(room: Room) {
       if (e) {
         events.current.push({ t: f[FRAME.t], e, x: f[FRAME.puck], y: f[FRAME.puck + 1] });
         const speed = Math.hypot(f[FRAME.puck + 2], f[FRAME.puck + 3]);
-        if (e & (HOCKEY_EVENT.hitLeft | HOCKEY_EVENT.hitRight)) sfx.puck(Math.min(1, speed / 2500));
+        if (e & HOCKEY_EVENT.bonus) sfx.ding();
+        else if (e & (HOCKEY_EVENT.hitLeft | HOCKEY_EVENT.hitRight)) sfx.puck(Math.min(1, speed / 2500));
         else if (e & HOCKEY_EVENT.post) sfx.post();
         else if (e & HOCKEY_EVENT.wall) sfx.wall();
       }
@@ -95,6 +96,8 @@ export function RinkCanvas({
     const g = el.getContext("2d")!;
     let raf = 0;
     const trail: Vec[] = [];
+    // Плавний ріст «Велетня»
+    const size = { left: 1, right: 1 };
     const sparks: { x: number; y: number; born: number; color: string }[] = [];
 
     const draw = () => {
@@ -124,7 +127,11 @@ export function RinkCanvas({
         sparks.push({ x: ev.x, y: ev.y, born: now, color });
       }
 
+      const lastFrame = list.length ? list[list.length - 1].f : null;
+      const fx = lastFrame?.[FRAME.fx] ?? 0;
       drawRink(g);
+      drawWalls(g, fx);
+      if (lastFrame?.[FRAME.item]) drawItem(g, lastFrame[FRAME.item] - 1, lastFrame[FRAME.item + 1], lastFrame[FRAME.item + 2], now);
       if (puck) {
         trail.push({ ...puck });
         if (trail.length > 10) trail.shift();
@@ -133,7 +140,7 @@ export function RinkCanvas({
       if (fast) {
         for (let i = 0; i < trail.length - 1; i++) {
           g.globalAlpha = (i / trail.length) * 0.35;
-          g.fillStyle = "#3b2873";
+          g.fillStyle = fx & HOCKEY_FX.turbo ? "#ff7a45" : "#3b2873";
           g.beginPath();
           g.arc(trail[i].x, trail[i].y, PR * (0.5 + (i / trail.length) * 0.5), 0, Math.PI * 2);
           g.fill();
@@ -155,9 +162,11 @@ export function RinkCanvas({
         g.stroke();
       }
       g.globalAlpha = 1;
-      if (left) drawPaddle(g, left, SIDE_COLOR.left, props.current.leftAvatar);
-      if (right) drawPaddle(g, right, SIDE_COLOR.right, props.current.rightAvatar);
-      if (puck) drawPuck(g, puck);
+      size.left += ((fx & HOCKEY_FX.bigLeft ? 1.55 : 1) - size.left) * 0.2;
+      size.right += ((fx & HOCKEY_FX.bigRight ? 1.55 : 1) - size.right) * 0.2;
+      if (left) drawPaddle(g, left, SIDE_COLOR.left, props.current.leftAvatar, R * size.left, !!(fx & HOCKEY_FX.iceLeft));
+      if (right) drawPaddle(g, right, SIDE_COLOR.right, props.current.rightAvatar, R * size.right, !!(fx & HOCKEY_FX.iceRight));
+      if (puck) drawPuck(g, puck, !!(fx & HOCKEY_FX.turbo), now);
       if (props.current.dim) {
         g.fillStyle = "rgba(13,7,32,0.5)";
         roundRect(g, -8, -8, W + 16, H + 16, 66);
@@ -252,7 +261,52 @@ function drawRink(g: CanvasRenderingContext2D) {
   }
 }
 
-function drawPaddle(g: CanvasRenderingContext2D, p: Vec, color: string, avatar: number | null) {
+const EMOJI_FONT = `"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+
+/** «Мур» у воротах */
+function drawWalls(g: CanvasRenderingContext2D, fx: number) {
+  for (const [bit, x] of [
+    [HOCKEY_FX.wallLeft, -26],
+    [HOCKEY_FX.wallRight, W - 6],
+  ] as const) {
+    if (!(fx & bit)) continue;
+    const rows = 8;
+    for (let i = 0; i < rows; i++) {
+      g.fillStyle = i % 2 ? "#d4572a" : "#ec7a45";
+      g.strokeStyle = "#0d0720";
+      g.lineWidth = 4;
+      g.beginPath();
+      g.roundRect(x, GOAL_TOP + (i * G) / rows, 32, G / rows, 5);
+      g.fill();
+      g.stroke();
+    }
+  }
+}
+
+/** Бонус на льоду: гойдається й світиться */
+function drawItem(g: CanvasRenderingContext2D, index: number, x: number, y: number, now: number) {
+  const b = HOCKEY_BONUSES[HOCKEY_BONUS_LIST[index]];
+  if (!b) return;
+  const k = 1 + Math.sin(now / 260) * 0.07;
+  g.fillStyle = b.color + "33";
+  g.beginPath();
+  g.arc(x, y, HOCKEY_BONUS_R * 1.45 * k, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = b.color;
+  g.strokeStyle = "#0d0720";
+  g.lineWidth = 6;
+  g.beginPath();
+  g.arc(x, y, HOCKEY_BONUS_R * k, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  g.fillStyle = "#0d0720";
+  g.font = `${HOCKEY_BONUS_R * 1.15}px ${EMOJI_FONT}`;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(b.emoji, x, y + 4);
+}
+
+function drawPaddle(g: CanvasRenderingContext2D, p: Vec, color: string, avatar: number | null, R: number, frozen: boolean) {
   g.fillStyle = "rgba(13,7,32,0.25)";
   g.beginPath();
   g.arc(p.x + 6, p.y + 10, R, 0, Math.PI * 2);
@@ -275,9 +329,26 @@ function drawPaddle(g: CanvasRenderingContext2D, p: Vec, color: string, avatar: 
     g.textBaseline = "middle";
     g.fillText(AVATARS[avatar]?.emoji ?? "", p.x, p.y + 3);
   }
+  if (frozen) {
+    g.fillStyle = "rgba(105,192,255,0.55)";
+    g.beginPath();
+    g.arc(p.x, p.y, R, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "#0d0720";
+    g.font = `${R}px ${EMOJI_FONT}`;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText("❄️", p.x, p.y + 3);
+  }
 }
 
-function drawPuck(g: CanvasRenderingContext2D, p: Vec) {
+function drawPuck(g: CanvasRenderingContext2D, p: Vec, fire: boolean, now: number) {
+  if (fire) {
+    g.fillStyle = "rgba(255,122,69,0.45)";
+    g.beginPath();
+    g.arc(p.x, p.y, PR * (1.55 + Math.sin(now / 60) * 0.12), 0, Math.PI * 2);
+    g.fill();
+  }
   g.fillStyle = "rgba(13,7,32,0.25)";
   g.beginPath();
   g.arc(p.x + 4, p.y + 7, PR, 0, Math.PI * 2);
@@ -286,7 +357,7 @@ function drawPuck(g: CanvasRenderingContext2D, p: Vec) {
   g.beginPath();
   g.arc(p.x, p.y, PR, 0, Math.PI * 2);
   g.fill();
-  g.strokeStyle = "#ffc53d";
+  g.strokeStyle = fire ? "#ff4d4f" : "#ffc53d";
   g.lineWidth = 5;
   g.beginPath();
   g.arc(p.x, p.y, PR * 0.6, 0, Math.PI * 2);

@@ -353,6 +353,37 @@ export function drawFan(g: CanvasRenderingContext2D, x: number, y: number, dir: 
 }
 
 /** Предмет у позиції з будівництва */
+/** Кулька з гелієм над вузлом (x, y), до якого прив'язана */
+export function drawBalloon(g: CanvasRenderingContext2D, x: number, y: number, color: string, now: number, alpha = 1) {
+  const sway = Math.sin(now / 700 + x) * 0.12;
+  const cy = y + 1.75;
+  g.save();
+  g.globalAlpha = alpha;
+  g.strokeStyle = "#0d0720";
+  g.lineWidth = 0.06;
+  g.beginPath();
+  g.moveTo(x, y);
+  g.quadraticCurveTo(x - sway, y + 0.6, x + sway, cy - 0.7);
+  g.stroke();
+  g.fillStyle = color;
+  g.lineWidth = 0.08;
+  g.beginPath();
+  g.ellipse(x + sway, cy, 0.55, 0.68, 0, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  g.beginPath();
+  g.moveTo(x + sway - 0.12, cy - 0.8);
+  g.lineTo(x + sway + 0.12, cy - 0.8);
+  g.lineTo(x + sway, cy - 0.66);
+  g.closePath();
+  g.fill();
+  g.fillStyle = "rgba(255,255,255,0.45)";
+  g.beginPath();
+  g.ellipse(x + sway - 0.2, cy + 0.25, 0.1, 0.2, -0.4, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+}
+
 export function drawItemStatic(g: CanvasRenderingContext2D, it: Pick<JkItem, "kind" | "a" | "b" | "angle">, color: string, now: number, alpha = 1) {
   switch (it.kind) {
     case "beam": {
@@ -372,6 +403,9 @@ export function drawItemStatic(g: CanvasRenderingContext2D, it: Pick<JkItem, "ki
       return;
     case "fan":
       drawFan(g, it.a[0], it.a[1], it.angle ?? 0, color, now, false, alpha);
+      return;
+    case "balloon":
+      drawBalloon(g, it.a[0], it.a[1], color, now, alpha);
   }
 }
 
@@ -396,6 +430,9 @@ export function drawItemLive(g: CanvasRenderingContext2D, it: JkItem, o: number[
       return;
     case "fan":
       drawFan(g, v[0], v[1], v[2], color, now, true);
+      return;
+    case "balloon":
+      drawBalloon(g, v[0], v[1], color, now);
   }
 }
 

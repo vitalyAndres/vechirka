@@ -5,6 +5,7 @@ import {
   PB_COOP_BALLS,
   PB_LIVES,
   PB_MAX_MULT,
+  PB_MISSIONS,
   PB_ARENAS,
   PB_NUDGE,
   PB_POINTS,
@@ -16,6 +17,8 @@ import {
   type PbPowerId,
   type PbAward,
   type PbFrame,
+  type PbMission,
+  type PbMissionKind,
   type PbMode,
   type PbNote,
   type PbPhase,
@@ -41,6 +44,12 @@ export const PB_TIMING = {
   powerJitter: 4000,
   /** Цеглини повертаються після повної стіни */
   bricks: 3000,
+  /** Місії: перша після старту, скільки триває, пауза перед наступною */
+  missionFirst: 9000,
+  mission: 28_000,
+  missionPause: 9000,
+  /** Останні секунди гри — усі очки ×2 і ще одна кулька */
+  frenzy: 30_000,
   over: 7000,
 };
 
@@ -92,6 +101,11 @@ export class PinballGame implements GameInstance {
   private balls = PB_COOP_BALLS;
   private team = 0;
   private mult = 1;
+  private mission: PbMission | null = null;
+  private missionId = 0;
+  private nextMission = 0;
+  private lastMission: PbMissionKind | null = null;
+  private frenzy = false;
   private notes: PbNote[] = [];
   private noteId = 0;
   private result: PbPublic["result"] = null;
@@ -207,6 +221,8 @@ export class PinballGame implements GameInstance {
     this.mult = 1;
     this.team = 0;
     this.live = false;
+    this.mission = null;
+    this.frenzy = false;
     const limit = this.mode === "coop" ? PB_TIMING.coop : PB_TIMING.versus;
     this.enter("play", PB_TIMING.ready + limit, () => this.endGame());
     this.timer = { endsAt: this.ctx.now() + PB_TIMING.ready + limit, duration: limit };
@@ -215,6 +231,7 @@ export class PinballGame implements GameInstance {
       if (this.phase !== "play") return;
       this.live = true;
       this.nextPower = this.ctx.now() + PB_TIMING.powerFirst;
+      this.nextMission = this.ctx.now() + PB_TIMING.missionFirst;
       this.table!.launch();
       this.note("launch", null);
       this.publish();
@@ -232,6 +249,7 @@ export class PinballGame implements GameInstance {
     if (this.phase === "play" && this.live) {
       this.updateEffects(now);
       this.maybeSpawnPower(now);
+      this.driveMissions(now);
       this.driveGhosts(now);
       for (const h of table.step(dt)) this.onHit(h);
     }
@@ -263,7 +281,65 @@ export class PinballGame implements GameInstance {
     this.ctx.stream(frame);
   }
 
+  // ---------- Місії й шалений фінал ----------
+
+  private driveMissions(now: number) {
+    if (!this.frenzy && this.timer && this.timer.endsAt - now <= PB_TIMING.frenzy) {
+      this.frenzy = true;
+      if (this.table!.balls.length < PINBALL.maxBalls) this.table!.launch();
+      this.note("frenzy", null);
+    }
+    if (this.mission && now >= this.mission.until) this.closeMission(now);
+    if (this.mission || now < this.nextMission) return;
+    const { extras, bumpers, targets } = this.geometry;
+    const has: Record<PbMissionKind, boolean> = {
+      bumper: bumpers.length + extras.movers.length > 0,
+      target: targets.length > 0,
+      power: true,
+      hole: !!extras.hole,
+      brick: extras.bricks.length > 0,
+      portal: extras.portals.length > 0,
+    };
+    const pool = (Object.keys(PB_MISSIONS) as PbMissionKind[]).filter((k) => has[k] && k !== this.lastMission);
+    const kind = pool[Math.floor(this.ctx.random() * pool.length)];
+    this.lastMission = kind;
+    this.mission = { id: ++this.missionId, kind, goal: PB_MISSIONS[kind].goal[this.mode === "coop" ? 0 : 1], until: now + PB_TIMING.mission, progress: {} };
+    this.note("mission", null, undefined, { mission: kind });
+  }
+
+  private closeMission(now: number) {
+    this.mission = null;
+    this.nextMission = now + PB_TIMING.missionPause;
+    this.dirty = true;
+  }
+
+  private advance(kind: PbMissionKind, toucher: number | null) {
+    const m = this.mission;
+    if (!m || m.kind !== kind) return;
+    const who = this.human(toucher);
+    const key = this.mode === "coop" ? "team" : who;
+    if (!key) return;
+    m.progress = { ...m.progress, [key]: (m.progress[key] ?? 0) + 1 };
+    this.dirty = true;
+    if (m.progress[key] < m.goal) return;
+    this.closeMission(this.ctx.now());
+    this.score(toucher, PB_POINTS.mission);
+    // Нагорода: кулька команді або життя гравцеві — якщо є що поповнити
+    let extra = false;
+    if (this.mode === "coop" && this.balls < PB_COOP_BALLS) {
+      this.balls++;
+      extra = true;
+    } else if (this.mode === "versus" && who && (this.lives.get(who) ?? 0) < PB_LIVES) {
+      this.lives.set(who, this.lives.get(who)! + 1);
+      extra = true;
+      this.sendPrivate(who);
+    }
+    this.note("missionDone", who, undefined, { mission: kind, extra });
+  }
+
   private onHit(h: TableHit) {
+    if (h.kind === "bumper" || h.kind === "target" || h.kind === "hole" || h.kind === "brick" || h.kind === "portal" || h.kind === "power") this.advance(h.kind, h.ball.toucher);
+    if (this.phase !== "play") return;
     const st = (sector: number | null) => (sector === null ? null : this.stats.get(this.ids[sector]) ?? null);
     switch (h.kind) {
       case "touch":
@@ -461,7 +537,7 @@ export class PinballGame implements GameInstance {
 
   /** Множник бустерів: вогняна кулька ×3, подвійні очки ×2 */
   private boost(sector: number | null) {
-    let k = this.table?.fire ? 3 : 1;
+    let k = (this.table?.fire ? 3 : 1) * (this.frenzy ? 2 : 1);
     if (this.effects.some((e) => e.kind === "double" && (e.sector === null || e.sector === sector))) k *= 2;
     return k;
   }
@@ -538,14 +614,16 @@ export class PinballGame implements GameInstance {
     return this.ctx.players().some((p) => p.id === id && p.connected);
   }
 
-  private note(kind: PbNote["kind"], who: string | null, power?: PbPowerId) {
-    this.notes = [...this.notes, { id: ++this.noteId, kind, who, ...(power ? { power } : {}) }].slice(-6);
+  private note(kind: PbNote["kind"], who: string | null, power?: PbPowerId, more: Pick<PbNote, "mission" | "extra"> = {}) {
+    this.notes = [...this.notes, { id: ++this.noteId, kind, who, ...(power ? { power } : {}), ...more }].slice(-6);
     this.dirty = true;
   }
 
   private endGame() {
     if (this.phase !== "play") return;
     this.live = false;
+    this.mission = null;
+    this.frenzy = false;
     this.table!.balls = [];
     let winner: string | null = null;
     if (this.mode === "versus") {
@@ -624,6 +702,8 @@ export class PinballGame implements GameInstance {
       balls: this.balls,
       team: this.team,
       mult: this.mult,
+      mission: this.mission,
+      frenzy: this.frenzy,
       notes: this.notes,
       result: this.result,
       awards: this.awards,

@@ -27,6 +27,8 @@ export interface BoardProps {
   seats: ChapaevSeat[];
   avatars: Record<string, number>;
   turn: string | null;
+  /** «Залп»: номери над усіма шашками */
+  volley?: boolean;
   aim: ChapaevAim | null;
   dim?: boolean;
   /** Фішечка на поточний удар (лід, вітер — видно на дошці) */
@@ -66,7 +68,7 @@ export function BoardCanvas(props: BoardProps) {
       g.clearRect(-BOARD_PAD, -BOARD_PAD, S + BOARD_PAD * 2, S + BOARD_PAD * 2);
       drawBoard(g);
 
-      const { discs, seats, avatars, turn, aim, dim, twist } = current.current;
+      const { discs, seats, avatars, turn, aim, dim, twist, volley } = current.current;
       if (twist?.kind === "ice") drawIce(g);
       const seatOf = new Map(seats.map((s) => [s.id, s]));
       const now = performance.now();
@@ -124,7 +126,8 @@ export function BoardCanvas(props: BoardProps) {
       const pulse = 0.5 + 0.5 * Math.sin(now / 220);
       // Номери шашок того, хто б'є, — такі самі, як кнопки на його телефоні
       const numbers = new Map<number, number>();
-      if (!pos && turn) discs.filter((d) => d.owner === turn).sort((a, b) => a.id - b.id).forEach((d, k) => numbers.set(d.id, k + 1));
+      for (const id of pos ? [] : volley ? seats.map((s) => s.id) : turn ? [turn] : [])
+        discs.filter((d) => d.owner === id).sort((a, b) => a.id - b.id).forEach((d, k) => numbers.set(d.id, k + 1));
       for (const d of discs) {
         const i = d.id;
         const seat = seatOf.get(d.owner);
@@ -134,7 +137,7 @@ export function BoardCanvas(props: BoardProps) {
         if (!at) continue;
         // Шашку, збиту ще до цього удару, не малюємо
         if (pos && !d.alive && (p?.track.out[i] ?? -1) < 0) continue;
-        const active = !pos && turn === d.owner && d.alive;
+        const active = !pos && (volley || turn === d.owner) && d.alive;
         drawDisc(g, at.x, at.y, at.scale, seatColor(seat), avatars[d.owner] ?? null, active ? pulse : 0);
         if (active && numbers.has(i)) drawNumber(g, at.x, at.y, numbers.get(i)!, aim?.disc === i, seatColor(seat));
       }

@@ -1,4 +1,4 @@
-import { ALB_CONTACT_MS, TANKS_PAD, type AlbPlan } from "@vechirka/shared";
+import { ALB_CONTACT_MS, TANKS_BLAST, TANKS_MODES, TANKS_MODE_FX, TANKS_MODE_LIST, TANKS_PAD, type AlbPlan, type TanksMode, type TanksWeapon } from "@vechirka/shared";
 import {
   TANKS,
   TANKS_BOT_NAMES,
@@ -26,6 +26,8 @@ export const TANKS_TIMING = {
   intro: 9000,
   /** Відлік перед раундом (танки вже на полі, але стояти) */
   ready: 3000,
+  /** Додатково, щоб прочитати умови раунду */
+  mode: 2500,
   round: 30_000,
   /** Лишився один — ще трохи чекаємо: раптом його доб'є власний рикошет */
   lastStand: 1800,
@@ -65,6 +67,8 @@ export class TanksGame implements GameInstance {
   private bots: TanksBot[] = [];
   private brains: TankBot[] = [];
   private round = 0;
+  /** Умови по раундах (перший — звичайний, останній — подвійні бали) */
+  private modes: (TanksMode | null)[] = [];
   private cols = 8;
   private rows = 5;
   arena: Arena | null = null;
@@ -99,6 +103,10 @@ export class TanksGame implements GameInstance {
     this.tankIds = [...this.ids, ...this.bots.map((b) => b.id)];
     for (const id of this.tankIds) this.wins.set(id, 0);
     ({ cols: this.cols, rows: this.rows } = mazeSize(this.tankIds.length));
+    // TANKS_MODES=none — без умов, TANKS_MODES=night,mines — лише ці (для перевірок)
+    const env = process.env.TANKS_MODES?.split(",").filter((m): m is TanksMode => m in TANKS_MODES);
+    const bag = shuffle(env ?? TANKS_MODE_LIST, () => this.ctx.random());
+    this.modes = Array.from({ length: TANKS_ROUNDS }, (_, i) => (i === 0 || i > (env ? TANKS_ROUNDS : bag.length) || !bag.length ? null : bag[(i - 1) % bag.length]));
     this.startedAt = this.ctx.now();
     this.newArena();
     this.enter("intro", TANKS_TIMING.intro, () => this.nextRound());
@@ -123,7 +131,7 @@ export class TanksGame implements GameInstance {
       const k = m > 1 ? 1 / m : 1;
       t.joy = { x: x * k, y: y * k };
     } else if (a.t === "fire" && this.live) {
-      if (this.arena!.fire(playerId)) this.sendPrivate(playerId);
+      if (t.alive ? this.arena!.fire(playerId) : this.arena!.dropBomb(playerId)) this.sendPrivate(playerId);
     }
   }
 
@@ -172,9 +180,19 @@ export class TanksGame implements GameInstance {
       // Дулом до центру поля
       arena.addTank(id, i, x, y, Math.atan2(arena.h / 2 - y, arena.w / 2 - x));
     });
+    arena.mode = this.mode;
+    if (this.mode === "mines") arena.scatterMines(TANKS_MODE_FX.mines, () => this.ctx.random(), this.cols, this.rows);
     this.arena = arena;
     this.walls = walls;
     for (const b of this.brains) b.reset();
+  }
+
+  private get mode(): TanksMode | null {
+    return this.modes[this.round - 1] ?? null;
+  }
+
+  private get mult() {
+    return this.round >= TANKS_ROUNDS ? TANKS_POINTS.finalMult : 1;
   }
 
   private nextRound() {
@@ -185,9 +203,10 @@ export class TanksGame implements GameInstance {
     this.live = false;
     this.lastStandAt = null;
     // Відлік: танки видно, але рушити ще не можна
-    this.enter("round", TANKS_TIMING.ready + TANKS_TIMING.round, () => this.endRound());
-    this.timer = { endsAt: this.ctx.now() + TANKS_TIMING.ready + TANKS_TIMING.round, duration: TANKS_TIMING.round };
-    this.ctx.schedule(TANKS_TIMING.ready, () => {
+    const ready = TANKS_TIMING.ready + (this.mode ? TANKS_TIMING.mode : 0);
+    this.enter("round", ready + TANKS_TIMING.round, () => this.endRound());
+    this.timer = { endsAt: this.ctx.now() + ready + TANKS_TIMING.round, duration: TANKS_TIMING.round };
+    this.ctx.schedule(ready, () => {
       if (this.phase !== "round") return;
       this.live = true;
       this.crateAt = this.ctx.now() + TANKS_TIMING.crate / 2;
@@ -204,12 +223,19 @@ export class TanksGame implements GameInstance {
     if (!arena) return;
     if (this.live) {
       for (const t of arena.tanks.values()) if (!this.isOnline(t.id)) t.joy = { x: 0, y: 0 };
-      for (const b of this.brains) if (b.update(arena, now)) arena.fire(b.id);
+      for (const b of this.brains) {
+        if (b.update(arena, now)) arena.fire(b.id);
+        if (b.fly(arena)) arena.dropBomb(b.id);
+      }
       const hits = arena.step(dt);
-      for (const h of hits) this.onHit(h.bullet.owner, h.victim, h.bullet.bounces, h.shielded);
-      if (now >= this.crateAt && arena.crates.length < 2) {
+      for (const h of hits) this.onHit(h.bullet.owner, h.victim, h.bullet.bounces, h.shielded, h.how);
+      if (arena.cracked) {
+        arena.cracked = false;
+        this.publish();
+      }
+      if (now >= this.crateAt && arena.crates.length < (this.mode === "crates" ? TANKS_MODE_FX.crateMax : 2)) {
         arena.dropCrate(() => this.ctx.random(), this.cols, this.rows);
-        this.crateAt = now + TANKS_TIMING.crate;
+        this.crateAt = now + TANKS_TIMING.crate * (this.mode === "crates" ? TANKS_MODE_FX.crateEvery : 1);
       }
       if (this.lastStandAt !== null && now >= this.lastStandAt) this.endRound();
     }
@@ -222,6 +248,9 @@ export class TanksGame implements GameInstance {
       k: [...arena.tanks.values()].map((t) => [t.color, r(t.x), r(t.y), r(t.a * 100), (t.alive ? 1 : 0) | (t.shield ? 2 : 0) | (t.turbo > 0 ? 4 : 0)]),
       b: arena.bullets.map((b) => [b.id, r(b.x), r(b.y), b.r, arena.tanks.get(b.owner)?.color ?? -1]),
       c: arena.crates.map((c) => [c.x, c.y, TANKS_POWER_LIST.indexOf(c.power)]),
+      m: arena.mines.map((m) => [r(m.x), r(m.y), m.age >= TANKS_BLAST.mineArm ? 1 : 0]),
+      d: [...arena.tanks.values()].flatMap((t) => (t.drone ? [[t.color, r(t.drone.x), r(t.drone.y)]] : [])),
+      s: arena.bombs.map((b) => [r(b.x), r(b.y), r((b.left / TANKS_BLAST.bombFuse) * 100)]),
       e: arena.readEvents(),
     };
     this.ctx.stream(frame);
@@ -237,11 +266,13 @@ export class TanksGame implements GameInstance {
     return this.ctx.players().some((p) => p.id === id && p.connected);
   }
 
-  private onHit(owner: string, victim: string, bounces: number, shielded: boolean) {
+  private onHit(owner: string, victim: string, bounces: number, shielded: boolean, how?: TanksWeapon) {
     if (shielded) return this.sendPrivate(victim);
     const self = owner === victim;
     const killer = this.tankIds.includes(owner) ? owner : null;
-    const kill: TanksKill = { killer: self ? null : killer, victim, self, bounces };
+    const kill: TanksKill = { killer: self ? null : killer, victim, self, bounces, how };
+    // Підбитий гравець не нудьгує: піднімає дрон з однією бомбою
+    if (this.ids.includes(victim)) this.arena!.launchDrone(victim);
     // Боти коментують
     const say = (by: string, lines: string[]) => (kill.quip = { by, text: lines[Math.floor(this.ctx.random() * lines.length)] });
     if (self && this.isBot(victim)) say(victim, TANKS_BOT_QUIPS.self);
@@ -256,11 +287,12 @@ export class TanksGame implements GameInstance {
     if (!self && killer && !this.isBot(killer)) {
       const st = this.stats.get(killer)!;
       st.kills++;
-      let pts = TANKS_POINTS.kill;
+      let pts: number = TANKS_POINTS.kill;
       if (bounces >= 2) {
         st.tricks++;
         pts += TANKS_POINTS.trick;
       }
+      pts *= this.mult;
       this.ctx.addScore(killer, pts);
       this.gain(killer, pts);
     }
@@ -295,13 +327,13 @@ export class TanksGame implements GameInstance {
       this.wins.set(winner, (this.wins.get(winner) ?? 0) + 1);
       if (!this.isBot(winner)) {
         this.stats.get(winner)!.wins++;
-        this.ctx.addScore(winner, TANKS_POINTS.win);
-        this.gain(winner, TANKS_POINTS.win);
+        this.ctx.addScore(winner, TANKS_POINTS.win * this.mult);
+        this.gain(winner, TANKS_POINTS.win * this.mult);
       }
     } else
       for (const id of survivors.filter((x) => !this.isBot(x))) {
-        this.ctx.addScore(id, TANKS_POINTS.survive);
-        this.gain(id, TANKS_POINTS.survive);
+        this.ctx.addScore(id, TANKS_POINTS.survive * this.mult);
+        this.gain(id, TANKS_POINTS.survive * this.mult);
       }
     this.result = { winner, survivors, gained: Object.fromEntries(this.gained) };
     this.gained = new Map();
@@ -350,6 +382,7 @@ export class TanksGame implements GameInstance {
       timer: this.timer,
       round: this.round,
       rounds: TANKS_ROUNDS,
+      mode: this.mode,
       live: this.live,
       w: a?.w ?? 0,
       h: a?.h ?? 0,
@@ -367,13 +400,14 @@ export class TanksGame implements GameInstance {
   /** Приватний стан шлемо лише коли він змінився (кадри йдуть 30 разів на секунду) */
   private sendPrivate(id: string) {
     const t = this.arena?.tanks.get(id);
-    if (!t) return;
+    if (!t || !this.ids.includes(id)) return;
     const view: TanksPrivate = {
       color: t.color,
       alive: t.alive,
       power: t.power,
       shield: t.shield,
       ammo: this.arena!.ammo(id),
+      drone: !!t.drone && this.live,
     };
     const key = JSON.stringify(view);
     if (this.sentPriv.get(id) === key) return;

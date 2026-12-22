@@ -46,6 +46,7 @@ const TAG = N === 2 ? 'duo' : 'ffa';
   let resultShown = false;
   let roundEnds = 0;
   let bonuses = 0;
+  let volleys = 0;
   const twists = new Set();
   const deadline = Date.now() + 600_000;
   while (Date.now() < deadline) {
@@ -72,7 +73,13 @@ const TAG = N === 2 ? 'duo' : 'ffa';
     let shooter = null;
     for (const p of phones) if (await p.locator('[data-disc-btn]:not([disabled])').count()) shooter = p;
     const g = await hostState(host);
-    if (!shooter || !g || g.phase !== 'aim') {
+    const volley = g?.phase === 'volley';
+    if (volley && !volleys++) {
+      await host.waitForTimeout(300);
+      await host.screenshot({ path: `${S}/chapaev-${TAG}-09-volley.png` });
+      if (shooter) await shooter.screenshot({ path: `${S}/chapaev-${TAG}-09-phone-volley.png` });
+    }
+    if (!shooter || !g || (g.phase !== 'aim' && !volley)) {
       await host.waitForTimeout(150);
       continue;
     }

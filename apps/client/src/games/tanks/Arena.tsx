@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { Room } from "@colyseus/sdk";
-import { AVATARS, GameMsg, TANKS, TANKS_EVENT, TANKS_PAD, TANKS_POWERS, TANKS_POWER_LIST, TANK_COLORS, type TanksFrame, type TanksWall } from "@vechirka/shared";
+import { AVATARS, GameMsg, TANKS, TANKS_BLAST, TANKS_EVENT, TANKS_PAD, TANKS_POWERS, TANKS_POWER_LIST, TANK_COLORS, type TanksFrame, type TanksMode, type TanksWall } from "@vechirka/shared";
 import { sfx } from "../../lib/sfx";
 
 /** Затримка відмальовування: буфер згладжує нерівномірний Wi-Fi */
@@ -92,6 +92,7 @@ export function ArenaCanvas({
   h,
   walls,
   tanks,
+  mode,
   dim,
 }: {
   room: Room;
@@ -99,13 +100,14 @@ export function ArenaCanvas({
   h: number;
   walls: TanksWall[];
   tanks: ArenaTank[];
+  mode?: TanksMode | null;
   /** Притемнити поле (заставки поверх) */
   dim?: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { buf, offset, events } = useFrames(room);
-  const props = useRef({ w, h, walls, tanks, dim });
-  props.current = { w, h, walls, tanks, dim };
+  const props = useRef({ w, h, walls, tanks, mode, dim });
+  props.current = { w, h, walls, tanks, mode, dim };
 
   useEffect(() => {
     const el = canvas.current!;
@@ -115,11 +117,13 @@ export function ArenaCanvas({
     const rings: Ring[] = [];
     const trails = new Map<number, { x: number; y: number }[]>();
     let lastRicochet = 0;
+    // «Темна ніч»: окреме полотно з дірками від фар
+    const dark = document.createElement("canvas");
     let floor: { key: string; img: HTMLCanvasElement } | null = null;
 
     const draw = () => {
       raf = requestAnimationFrame(draw);
-      const { w: W, h: H, walls, tanks, dim } = props.current;
+      const { w: W, h: H, walls, tanks, mode, dim } = props.current;
       if (!W || !H) return;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const cw = el.clientWidth;
@@ -154,6 +158,7 @@ export function ArenaCanvas({
         const { a, b, k } = fr;
         // Ящики з бонусами
         for (const [x, y, p] of b.c) drawCrate(g, x, y, p, now);
+        for (const [x, y, armed] of b.m ?? []) drawMine(g, x, y, !!armed, now);
         // Танки: спершу підбиті (під живими)
         const list = b.k.map((kb, i) => {
           const ka = a.k[i] && a.k[i][0] === kb[0] ? a.k[i] : kb;
@@ -184,6 +189,37 @@ export function ArenaCanvas({
           drawBullet(g, x, y, bb[3], tr, TANK_COLORS[bb[4]] ?? "#1b1035");
         }
         for (const id of trails.keys()) if (!seen.has(id)) trails.delete(id);
+        if (mode === "night" && !dim) {
+          dark.width = el.width;
+          dark.height = el.height;
+          const n = dark.getContext("2d")!;
+          n.fillStyle = "rgba(10,6,28,0.95)";
+          n.fillRect(0, 0, dark.width, dark.height);
+          n.globalCompositeOperation = "destination-out";
+          n.setTransform(scale, 0, 0, scale, ARENA_PAD * scale, ARENA_PAD * scale);
+          const hole = (x: number, y: number, r: number) => {
+            const gr = n.createRadialGradient(x, y, r * 0.35, x, y, r);
+            gr.addColorStop(0, "#000");
+            gr.addColorStop(1, "transparent");
+            n.fillStyle = gr;
+            n.beginPath();
+            n.arc(x, y, r, 0, Math.PI * 2);
+            n.fill();
+          };
+          for (const tk of list) {
+            if (!(tk.flags & 1)) continue;
+            hole(tk.x, tk.y, 80);
+            hole(tk.x + Math.cos(tk.a) * 70, tk.y + Math.sin(tk.a) * 70, 75);
+          }
+          for (const bb of b.b) hole(bb[1], bb[2], 34);
+          for (const r of rings) hole(r.x, r.y, r.to * 1.6);
+          g.save();
+          g.setTransform(1, 0, 0, 1, 0, 0);
+          g.drawImage(dark, 0, 0);
+          g.restore();
+        }
+        for (const [x, y, left] of b.s ?? []) drawBomb(g, x, y, left / 100, now);
+        for (const [color, x, y] of b.d ?? []) drawDrone(g, x, y, TANK_COLORS[color] ?? "#fff", now);
         // Імена над танками
         for (const tk of list) if (tk.flags & 1) drawTag(g, tk.x, tk.y, tanks.find((x) => x.color === tk.color));
       }
@@ -256,6 +292,10 @@ export function ArenaCanvas({
         case TANKS_EVENT.shield:
           sfx.shieldHit();
           rings.push({ x: ev.x, y: ev.y, born: now, life: 450, color: "#5cdbd3", from: TANKS.tankR + 4, to: TANKS.tankR + 30, width: 8 });
+          break;
+        case TANKS_EVENT.crack:
+          sfx.wall();
+          burstOf(16, ["#2b1d52", "#8d7cc4", "#fff8ec"], 170, 700, 5);
           break;
         case TANKS_EVENT.pickup:
           sfx.pickup();
@@ -475,6 +515,79 @@ function drawBullet(g: CanvasRenderingContext2D, x: number, y: number, r: number
   g.arc(x, y, r, 0, Math.PI * 2);
   g.fill();
   g.stroke();
+}
+
+function drawMine(g: CanvasRenderingContext2D, x: number, y: number, armed: boolean, now: number) {
+  g.fillStyle = "rgba(60,36,8,0.25)";
+  g.beginPath();
+  g.ellipse(x + 2, y + 4, 13, 11, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = "#3b2873";
+  g.strokeStyle = "#1b1035";
+  g.lineWidth = 3;
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3;
+    g.beginPath();
+    g.moveTo(x + Math.cos(a) * 9, y + Math.sin(a) * 9);
+    g.lineTo(x + Math.cos(a) * 15, y + Math.sin(a) * 15);
+    g.stroke();
+  }
+  g.beginPath();
+  g.arc(x, y, 11, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  g.fillStyle = armed && Math.sin(now / 130 + x) > 0 ? "#ff4d4f" : "#7a2a2c";
+  g.beginPath();
+  g.arc(x, y, 4, 0, Math.PI * 2);
+  g.fill();
+}
+
+/** Бомба з дрона: коло влучання стискається до вибуху */
+function drawBomb(g: CanvasRenderingContext2D, x: number, y: number, left: number, now: number) {
+  const R = TANKS_BLAST.bombR;
+  g.fillStyle = `rgba(255,77,79,${0.16 + 0.14 * Math.sin(now / 60)})`;
+  g.strokeStyle = "#ff4d4f";
+  g.lineWidth = 4;
+  g.beginPath();
+  g.arc(x, y, R, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  g.beginPath();
+  g.arc(x, y, R * left, 0, Math.PI * 2);
+  g.stroke();
+  g.font = `${18 + left * 26}px ${EMOJI_FONT}`;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = "#1b1035";
+  g.fillText("💣", x, y);
+}
+
+/** Дрон підбитого гравця — приціл його кольору */
+function drawDrone(g: CanvasRenderingContext2D, x: number, y: number, color: string, now: number) {
+  g.save();
+  g.translate(x, y);
+  g.globalAlpha = 0.95;
+  for (const [w, c] of [
+    [7, "#1b1035"],
+    [3.5, color],
+  ] as const) {
+    g.strokeStyle = c;
+    g.lineWidth = w;
+    g.beginPath();
+    g.arc(0, 0, 20, 0, Math.PI * 2);
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 + now / 900;
+      g.moveTo(Math.cos(a) * 13, Math.sin(a) * 13);
+      g.lineTo(Math.cos(a) * 28, Math.sin(a) * 28);
+    }
+    g.stroke();
+  }
+  g.fillStyle = "#1b1035";
+  g.font = `17px ${EMOJI_FONT}`;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText("🛸", 0, 1);
+  g.restore();
 }
 
 function drawCrate(g: CanvasRenderingContext2D, x: number, y: number, p: number, now: number) {

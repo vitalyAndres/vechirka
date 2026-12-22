@@ -5,6 +5,7 @@ import {
   CHAPAEV_COMEBACK_GAP,
   CHAPAEV_POINTS,
   CHAPAEV_TWIST_FX,
+  CHAPAEV_VOLLEY,
   CHAPAEV_TWISTS,
   getGame,
   type ChapaevTwist,
@@ -30,6 +31,8 @@ export const CHAPAEV_TIMING = {
   twist: 5000,
   /** Час на приціл */
   aim: 25_000,
+  /** «Залп»: усі цілять одночасно */
+  volley: 16_000,
   /** Пауза після зупинки шашок */
   result: 1800,
   roundEnd: 5000,
@@ -111,6 +114,9 @@ export class ChapaevGame implements GameInstance {
   private roundKnocks = new Map<string, number>();
   /** Бали за гру — щоб знати лідера */
   private points = new Map<string, number>();
+  /** «Залп»: скільки ударів має минути до наступного й хто вже зарядив */
+  private volleyAt = Infinity;
+  private volley: Map<string, { disc: number; dx: number; dy: number; power: number }> | null = null;
   private twist: ChapaevTwist | null = null;
   private twistAt = new Set<number>();
   private usedTwists = new Set<ChapaevTwistKind>();
@@ -140,7 +146,8 @@ export class ChapaevGame implements GameInstance {
   }
 
   onAction(playerId: string, raw: unknown) {
-    if (this.phase !== "aim" || playerId !== this.turn || !raw || typeof raw !== "object") return;
+    const volley = this.phase === "volley" && !!this.volley;
+    if ((!volley && (this.phase !== "aim" || playerId !== this.turn)) || !raw || typeof raw !== "object") return;
     const a = raw as { t?: unknown; disc?: unknown; dx?: unknown; dy?: unknown; power?: unknown };
     const disc = Number(a.disc);
     const d = this.discs[disc];
@@ -158,6 +165,13 @@ export class ChapaevGame implements GameInstance {
     }
     const cap = this.twist?.kind === "weak" ? CHAPAEV_TWIST_FX.weak : 1;
     const power = Math.min(cap, Math.max(0, Number(a.power) || 0));
+    if (volley) {
+      // У залпі приціли таємні: на ТВ видно лише, хто вже зарядив
+      if (a.t !== "shoot" || power < MIN_POWER || this.volley!.has(playerId)) return;
+      this.volley!.set(playerId, { disc, dx, dy, power });
+      this.publish();
+      return this.checkVolley();
+    }
     if (a.t === "aim") {
       this.aim = { disc, dx: round3(dx), dy: round3(dy), power: round3(power) };
       this.publish();
@@ -167,6 +181,7 @@ export class ChapaevGame implements GameInstance {
   }
 
   onConnectionChange(playerId: string) {
+    if (this.phase === "volley") return this.checkVolley();
     const p = this.ctx.players().find((pl) => pl.id === playerId);
     if (p && !p.connected && this.phase === "aim" && this.turn === playerId) {
       this.enter("aim", CHAPAEV_TIMING.skipOffline, () => this.skipTurn());
@@ -197,6 +212,8 @@ export class ChapaevGame implements GameInstance {
     this.aim = null;
     this.twist = null;
     this.bonus = false;
+    this.volley = null;
+    this.volleyAt = process.env.CHAPAEV_VOLLEY === "off" ? Infinity : this.volleyStep;
     this.twistAt = new Set(planChapaevTwists(this.plan.shots, ids.length, this.ctx.random, this.forcedTwists.join(",")));
     this.turnIdx = first;
     // На заставці раунду вже видно, хто починає
@@ -250,7 +267,106 @@ export class ChapaevGame implements GameInstance {
     return out;
   }
 
+  // ---------- «Залп» ----------
+
+  private get volleyStep() {
+    return this.plan.mode === "duo" ? CHAPAEV_VOLLEY.duoShots : this.order.length * CHAPAEV_VOLLEY.laps;
+  }
+
+  private startVolley() {
+    this.volleyAt = this.plan.shots - this.shotsLeft + this.volleyStep;
+    this.volley = new Map();
+    this.turn = null;
+    this.aim = null;
+    this.twist = null;
+    this.bonus = false;
+    this.enter("volley", CHAPAEV_TIMING.volley, () => this.fireVolley());
+  }
+
+  /** Усі, хто на зв'язку й ще з шашками, зарядили — вогонь */
+  private checkVolley() {
+    const online = new Set(this.ctx.players().filter((p) => p.connected).map((p) => p.id));
+    const waiting = this.seats.filter((s) => s.discs > 0 && online.has(s.id) && !this.volley!.has(s.id));
+    if (waiting.length || !this.volley!.size) return;
+    this.cancelTimer?.();
+    this.cancelTimer = this.ctx.schedule(CHAPAEV_TIMING.skipOffline / 2, () => this.fireVolley());
+  }
+
+  private fireVolley() {
+    const shots = [...(this.volley ?? [])];
+    this.volley = null;
+    this.shotsLeft--;
+    if (!shots.length) return this.beginTurn(this.nextAlive());
+    const launch = shots.map(([, s]) => ({ disc: s.disc, vx: s.dx * s.power * BOARD.maxSpeed, vy: s.dy * s.power * BOARD.maxSpeed }));
+    const [first, ...also] = launch;
+    const res = simulateShot(this.discs, first.disc, first.vx, first.vy, { also });
+    this.shotNo++;
+    this.ctx.stream({ shot: this.shotNo, step: TRACK_STEP, frames: res.frames, out: res.out, hits: res.hits } satisfies ChapaevTrack);
+    const tally = new Map(shots.map(([id]) => [id, { id, knocked: 0, lost: 0, points: 0 }]));
+    for (const i of res.fell) {
+      const d = this.discs[i];
+      d.alive = false;
+      this.seats.find((s) => s.id === d.owner)!.discs--;
+      const by = res.mover[i] >= 0 ? this.discs[res.mover[i]].owner : d.owner;
+      const row = tally.get(by);
+      if (!row) continue;
+      if (by === d.owner) row.lost++;
+      else row.knocked++;
+    }
+    this.settle(res.bodies);
+    for (const row of tally.values()) {
+      const st = this.stats.get(row.id)!;
+      st.knocked += row.knocked;
+      st.lost += row.lost;
+      st.bestShot = Math.max(st.bestShot, row.knocked);
+      this.roundKnocks.set(row.id, (this.roundKnocks.get(row.id) ?? 0) + row.knocked);
+      row.points = row.knocked * CHAPAEV_POINTS.knock;
+      if (row.points) this.award(row.id, row.points);
+    }
+    const volley = [...tally.values()].sort((a, b) => b.knocked - a.knocked);
+    this.last = { by: "", disc: first.disc, knocked: volley.reduce((n, r) => n + r.knocked, 0), lost: 0, twist: null, eliminated: this.findEliminated(), points: 0, volley };
+    this.enter("rolling", res.duration + 150, () => this.afterShot());
+  }
+
+  /** Шашки лишаються там, де зупинились */
+  private settle(bodies: { x: number; y: number }[]) {
+    for (const d of this.discs) {
+      if (!d.alive) continue;
+      d.x = Math.round(bodies[d.id].x);
+      d.y = Math.round(bodies[d.id].y);
+    }
+  }
+
+  private findEliminated(): string[] {
+    const gone = new Set(this.outOrder.flat());
+    const eliminated = this.seats.filter((s) => s.discs === 0 && !gone.has(s.id)).map((s) => s.id);
+    if (eliminated.length) this.outOrder.push(eliminated);
+    return eliminated;
+  }
+
+  /** Ставка залу на кожен удар: скільки шашок злетить */
+  wager() {
+    const by = this.phase === "aim" ? this.turn : this.last && !this.last.volley && this.last.disc >= 0 ? this.last.by : null;
+    if (!by || !["aim", "rolling", "result"].includes(this.phase)) return null;
+    const n = this.last?.knocked ?? 0;
+    return {
+      key: `chapaev-${this.roundNo}-${this.phase === "aim" ? this.shotNo + 1 : this.shotNo}`,
+      title: `${this.ctx.players().find((p) => p.id === by)?.name ?? "?"}: скільки зіб'є?`,
+      options: [
+        { id: "0", label: "Мимо", emoji: "💨" },
+        { id: "1", label: "Одну", emoji: "🎯" },
+        { id: "2", label: "Дві й більше", emoji: "🔥" },
+      ],
+      bettors: this.seats.map((s) => s.id).filter((id) => id !== by),
+      points: CHAPAEV_POINTS.bet,
+      open: this.phase === "aim",
+      timer: null,
+      result: this.phase === "result" ? [String(Math.min(2, n))] : null,
+    };
+  }
+
   private beginTurn(id: string) {
+    if (!this.bonus && this.plan.shots - this.shotsLeft >= this.volleyAt) return this.startVolley();
     this.turn = id;
     this.turnIdx = this.seats.findIndex((s) => s.id === id);
     this.aim = null;
@@ -363,7 +479,7 @@ export class ChapaevGame implements GameInstance {
 
   /** Час вийшов або гравця нема — хід переходить далі */
   private skipTurn() {
-    this.last = { by: this.turn!, disc: -1, knocked: 0, lost: 0, twist: this.twist?.kind ?? null, eliminated: [], points: 0 };
+    this.last = { by: this.turn!, disc: -1, knocked: 0, lost: 0, twist: this.twist?.kind ?? null, eliminated: [], points: 0, volley: null };
     this.shotsLeft--;
     this.afterShot();
   }
@@ -393,11 +509,7 @@ export class ChapaevGame implements GameInstance {
       else knocked++;
       this.seats.find((s) => s.id === d.owner)!.discs--;
     }
-    for (const d of this.discs) {
-      if (!d.alive) continue;
-      d.x = Math.round(res.bodies[d.id].x);
-      d.y = Math.round(res.bodies[d.id].y);
-    }
+    this.settle(res.bodies);
     const st = this.stats.get(by)!;
     st.knocked += knocked;
     st.lost += lost;
@@ -406,10 +518,8 @@ export class ChapaevGame implements GameInstance {
     const points = knocked * CHAPAEV_POINTS.knock * (tw === "golden" ? CHAPAEV_TWIST_FX.golden : 1);
     if (points) this.award(by, points);
 
-    const gone = new Set(this.outOrder.flat());
-    const eliminated = this.seats.filter((s) => s.discs === 0 && !gone.has(s.id)).map((s) => s.id);
-    if (eliminated.length) this.outOrder.push(eliminated);
-    this.last = { by, disc, knocked, lost, twist: tw ?? null, eliminated, points };
+    const eliminated = this.findEliminated();
+    this.last = { by, disc, knocked, lost, twist: tw ?? null, eliminated, points, volley: null };
 
     // Поки шашки котяться, на ТВ іде траєкторія; потім — підсумок. Хід завжди переходить далі.
     this.aim = null;
@@ -540,6 +650,7 @@ export class ChapaevGame implements GameInstance {
       turn: this.turn,
       bonus: this.bonus && this.turn !== null,
       shot: this.shotNo,
+      volley: this.phase === "volley" && this.volley ? [...this.volley.keys()] : null,
       aim: this.aim,
       last: this.last,
       twist: this.twist,

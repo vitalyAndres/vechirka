@@ -1,4 +1,4 @@
-import { GOLF, GOLF_TWIST_FX, pointInPoly, spinnerAngles, type GolfCourse, type GolfSpinner } from "@vechirka/shared";
+import { GOLF, GOLF_TRICK_FX, GOLF_TWIST_FX, pointInPoly, spinnerAngles, type GolfCourse, type GolfSpinner, type GolfTrick } from "@vechirka/shared";
 
 export interface StrokeBall {
   x: number;
@@ -7,6 +7,8 @@ export interface StrokeBall {
   active: boolean;
   vx: number;
   vy: number;
+  /** Прийом цього удару */
+  trick?: GolfTrick;
 }
 
 export interface StrokeOptions {
@@ -52,14 +54,14 @@ interface Seg {
   t: number;
 }
 
-export function courseSegments(c: GolfCourse): Seg[] {
+export function courseSegments(c: GolfCourse, withWalls = true): Seg[] {
   const segs: Seg[] = [];
   for (let i = 0; i < c.shape.length; i++) {
     const [x1, y1] = c.shape[i];
     const [x2, y2] = c.shape[(i + 1) % c.shape.length];
     segs.push({ x1, y1, x2, y2, t: 0 });
   }
-  for (const [x1, y1, x2, y2] of c.walls ?? []) segs.push({ x1, y1, x2, y2, t: WALL_T });
+  if (withWalls) for (const [x1, y1, x2, y2] of c.walls ?? []) segs.push({ x1, y1, x2, y2, t: WALL_T });
   return segs;
 }
 
@@ -118,6 +120,7 @@ export function simulateStroke(course: GolfCourse, start: StrokeBall[], opts: St
   const balls = start.map((b) => ({ ...b }));
   const n = balls.length;
   const segs = courseSegments(course);
+  const border = courseSegments(course, false);
   const holed = balls.map(() => -1);
   const water = balls.map(() => -1);
   const rams = balls.map(() => 0);
@@ -140,6 +143,7 @@ export function simulateStroke(course: GolfCourse, start: StrokeBall[], opts: St
     for (let i = 0; i < n; i++) {
       const b = balls[i];
       if (!b.active) continue;
+      const ghost = b.trick === "ghost";
       let v = Math.hypot(b.vx, b.vy);
       if (v <= REST) {
         b.vx = b.vy = 0;
@@ -162,10 +166,11 @@ export function simulateStroke(course: GolfCourse, start: StrokeBall[], opts: St
         ax += opts.wind.x;
         ay += opts.wind.y;
       }
-      if (opts.magnet) {
+      if (opts.magnet || b.trick === "magnet") {
+        const { magnetR, magnetA } = b.trick === "magnet" ? GOLF_TRICK_FX : GOLF_TWIST_FX;
         const d = Math.hypot(hx - b.x, hy - b.y);
-        if (d < GOLF_TWIST_FX.magnetR && d > 1) {
-          const k = GOLF_TWIST_FX.magnetA * (1 - d / GOLF_TWIST_FX.magnetR) * 2;
+        if (d < magnetR && d > 1) {
+          const k = magnetA * (1 - d / magnetR) * 2;
           ax += ((hx - b.x) / d) * k;
           ay += ((hy - b.y) / d) * k;
         }
@@ -224,7 +229,7 @@ export function simulateStroke(course: GolfCourse, start: StrokeBall[], opts: St
         }
       if (!near) portalCool[i] = false;
       // Стіни
-      for (const s of segs) {
+      for (const s of ghost ? border : segs) {
         const { d, cx, cy } = segDist(s, b.x, b.y);
         const min = R + s.t;
         if (d >= min || d === 0) continue;
@@ -240,12 +245,12 @@ export function simulateStroke(course: GolfCourse, start: StrokeBall[], opts: St
         }
       }
       // Млини
-      for (const sp of spinners) {
+      for (const sp of ghost ? [] : spinners) {
         const h = spinnerHit(b, sp, now);
         if (h >= 0) hits.push([frame, h, 0]);
       }
       // Бампери
-      for (const bp of course.bumpers ?? []) {
+      for (const bp of ghost ? [] : (course.bumpers ?? [])) {
         const dx = b.x - bp.x;
         const dy = b.y - bp.y;
         const d = Math.hypot(dx, dy);
@@ -268,13 +273,13 @@ export function simulateStroke(course: GolfCourse, start: StrokeBall[], opts: St
         }
       }
     }
-    // М'ячі між собою: рівні маси, пружно
+    // М'ячі між собою: пружно; маси рівні, лише «Чавун» важчий
     for (let i = 0; i < n; i++) {
       const a = balls[i];
-      if (!a.active) continue;
+      if (!a.active || a.trick === "ghost") continue;
       for (let j = i + 1; j < n; j++) {
         const b = balls[j];
-        if (!b.active) continue;
+        if (!b.active || b.trick === "ghost") continue;
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const d2 = dx * dx + dy * dy;
@@ -282,20 +287,24 @@ export function simulateStroke(course: GolfCourse, start: StrokeBall[], opts: St
         const d = Math.sqrt(d2);
         const nx = dx / d;
         const ny = dy / d;
-        const push = (2 * R - d) / 2;
-        a.x -= nx * push;
-        a.y -= ny * push;
-        b.x += nx * push;
-        b.y += ny * push;
+        const ma = a.trick === "heavy" ? GOLF_TRICK_FX.heavyMass : 1;
+        const mb = b.trick === "heavy" ? GOLF_TRICK_FX.heavyMass : 1;
+        const ka = mb / (ma + mb);
+        const kb = ma / (ma + mb);
+        const push = 2 * R - d;
+        a.x -= nx * push * ka;
+        a.y -= ny * push * ka;
+        b.x += nx * push * kb;
+        b.y += ny * push * kb;
         const rel = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
         if (rel <= 0) continue;
-        const jn = ((1 + 0.92) / 2) * rel;
+        const jn = (1 + 0.92) * rel;
         if (Math.hypot(a.vx, a.vy) >= Math.hypot(b.vx, b.vy)) rams[i]++;
         else rams[j]++;
-        a.vx -= jn * nx;
-        a.vy -= jn * ny;
-        b.vx += jn * nx;
-        b.vy += jn * ny;
+        a.vx -= jn * ka * nx;
+        a.vy -= jn * ka * ny;
+        b.vx += jn * kb * nx;
+        b.vy += jn * kb * ny;
         hits.push([Math.ceil(step / EVERY), Math.min(1, rel / GOLF.maxSpeed), 1]);
         moving = true;
       }

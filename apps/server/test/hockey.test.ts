@@ -105,7 +105,7 @@ test("двоє: 3 матчі до 5 голів, очки за голи і пер
   assert.deepEqual(f.pub.match?.score, [5, 0]);
   assert.equal(f.scores.p0, 5 * 100 + 400);
   assert.ok(f.frames.length > 10);
-  assert.equal((f.frames.at(-1) as number[]).length, 14);
+  assert.equal((f.frames.at(-1) as number[]).length, 18);
   // Матч 2: переможець лишається зліва
   f.until("matchIntro");
   assert.equal(f.pub.match?.number, 2);

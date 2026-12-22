@@ -2,7 +2,10 @@ import { ALB_CONTACT_MS, type AlbPlan } from "@vechirka/shared";
 import {
   GOLF,
   GOLF_COURSES,
+  GOLF_BET_POINTS,
   GOLF_HOLES_PER_GAME,
+  GOLF_TRICK_FX,
+  GOLF_TRICK_LIST,
   GOLF_TWISTS,
   GOLF_TWIST_FX,
   getGame,
@@ -16,6 +19,7 @@ import {
   type GolfPublic,
   type GolfStrokeResult,
   type GolfTrack,
+  type GolfTrick,
   type GolfTwist,
   type GolfTwistKind,
 } from "@vechirka/shared";
@@ -92,6 +96,8 @@ export class GolfGame implements GameInstance {
   private stroke = 0;
   private shots = new Map<string, GolfAim>();
   private aims: Record<string, GolfAim> = {};
+  private tricks = new Map<string, GolfTrick>();
+  private tricksLeft = new Map<string, GolfTrick[]>();
   private shotNo = 0;
   private last: GolfStrokeResult | null = null;
   private twist: GolfTwist | null = null;
@@ -109,6 +115,7 @@ export class GolfGame implements GameInstance {
     this.order = this.ctx.players().map((p) => p.id);
     for (const id of this.order) {
       this.card[id] = [];
+      this.tricksLeft.set(id, [...GOLF_TRICK_LIST]);
       this.stats.set(id, { aces: 0, water: 0, rams: 0, holed: 0 });
     }
     this.courses = pickGolfCourses(this.ctx.random, this.ctx.usedContent);
@@ -134,7 +141,7 @@ export class GolfGame implements GameInstance {
     if (this.phase !== "aim" || !raw || typeof raw !== "object") return;
     const ball = this.balls.find((b) => b.id === playerId);
     if (!ball || ball.done || ball.shot) return;
-    const a = raw as { t?: unknown; dx?: unknown; dy?: unknown; power?: unknown };
+    const a = raw as { t?: unknown; dx?: unknown; dy?: unknown; power?: unknown; trick?: unknown };
     let dx = Number(a.dx);
     let dy = Number(a.dy);
     const len = Math.hypot(dx, dy);
@@ -154,6 +161,11 @@ export class GolfGame implements GameInstance {
       this.publishSoon();
     } else if (a.t === "shoot" && power >= MIN_POWER) {
       this.shots.set(playerId, aim);
+      const left = this.tricksLeft.get(playerId) ?? [];
+      if (typeof a.trick === "string" && left.includes(a.trick as GolfTrick)) {
+        this.tricks.set(playerId, a.trick as GolfTrick);
+        this.tricksLeft.set(playerId, left.filter((t) => t !== a.trick));
+      }
       this.aims[playerId] = aim;
       ball.shot = true;
       this.publish();
@@ -193,6 +205,7 @@ export class GolfGame implements GameInstance {
     if (!this.balls.some((b) => !b.done && this.online(b.id))) return this.endHole();
     this.stroke++;
     this.shots.clear();
+    this.tricks.clear();
     this.aims = {};
     this.twist = null;
     for (const b of this.balls) b.shot = false;
@@ -233,6 +246,28 @@ export class GolfGame implements GameInstance {
       el: `golf-ball-${b.id}`,
       pecks: 1,
       say: `${who}, Западліст штурхає ваш м'ячик дзьобом! Доведеться цілитися заново.`,
+    };
+  }
+
+  /** Хто вже в лунці, ставить на решту: хто влучить цим ударом? */
+  wager() {
+    if (!["aim", "rolling", "result"].includes(this.phase)) return null;
+    const holedNow = this.phase === "result" ? (this.last?.holed ?? []) : [];
+    const playing = this.balls.filter((b) => !b.done || (this.phase !== "aim" && this.shots.has(b.id)));
+    const bettors = this.balls.filter((b) => !playing.includes(b)).map((b) => b.id);
+    if (!bettors.length || !playing.length) return null;
+    return {
+      key: `golf-${this.holeIdx}-${this.stroke}`,
+      title: "Хто влучить цим ударом?",
+      options: [
+        ...playing.map((b) => ({ id: b.id, label: this.ctx.players().find((p) => p.id === b.id)?.name ?? "?", playerId: b.id })),
+        { id: "none", label: "Ніхто", emoji: "🙈" },
+      ],
+      bettors,
+      points: GOLF_BET_POINTS,
+      open: this.phase === "aim",
+      timer: null,
+      result: this.phase === "result" ? (holedNow.length ? holedNow : ["none"]) : null,
     };
   }
 
@@ -301,8 +336,9 @@ export class GolfGame implements GameInstance {
     if (this.shots.size) {
       const start = this.balls.map((b) => {
         const s = this.shots.get(b.id);
-        const v = (s?.power ?? 0) * GOLF.maxSpeed;
-        return { x: b.x, y: b.y, active: !b.holed, vx: (s?.dx ?? 0) * v, vy: (s?.dy ?? 0) * v };
+        const trick = this.tricks.get(b.id);
+        const v = (s?.power ?? 0) * GOLF.maxSpeed * (trick === "turbo" ? GOLF_TRICK_FX.turbo : 1);
+        return { x: b.x, y: b.y, active: !b.holed, vx: (s?.dx ?? 0) * v, vy: (s?.dy ?? 0) * v, trick };
       });
       const out = simulateStroke(this.course, start, opts);
       this.shotNo++;
@@ -423,6 +459,8 @@ export class GolfGame implements GameInstance {
       stroke: this.stroke,
       balls: this.balls.map((b) => ({ ...b })),
       aims: { ...this.aims },
+      tricks: this.phase === "rolling" || this.phase === "result" ? Object.fromEntries(this.tricks) : {},
+      tricksLeft: Object.fromEntries(this.tricksLeft),
       shotNo: this.shotNo,
       last: this.last,
       twist: this.twist,

@@ -61,7 +61,21 @@ export const SEA_POINTS = {
   survivor: 100,
   /** Останній флот на плаву */
   lastAfloat: 500,
+  /** Серія: влучання кілька раундів поспіль — за кожен крок, до максимуму */
+  streak: 50,
+  streakMax: 200,
 };
+
+/** «Маневр»: замість пострілу перевести цілий корабель на кілька клітинок; скільки разів за гру */
+export const SEA_MOVES = 2;
+export const SEA_MOVE_STEPS = 2;
+/** Напрями маневру: угору, праворуч, униз, ліворуч */
+export const SEA_DIRS = [
+  { emoji: "⬆️", title: "Угору", dr: -1, dc: 0 },
+  { emoji: "➡️", title: "Праворуч", dr: 0, dc: 1 },
+  { emoji: "⬇️", title: "Униз", dr: 1, dc: 0 },
+  { emoji: "⬅️", title: "Ліворуч", dr: 0, dc: -1 },
+] as const;
 
 export const SEA_COLORS = ["#ff4d4f", "#40a9ff", "#ffc53d", "#73d13d", "#b37feb", "#ff85c0", "#36cfc9", "#ff9c3d"] as const;
 
@@ -87,6 +101,10 @@ export interface SeaShotView {
   points: number;
   /** Абордаж: що вкрали */
   stolen?: SeaCardKind | null;
+  /** «Маневр» замість пострілу */
+  move?: boolean;
+  /** Серія влучань поспіль (від двох) */
+  streak?: number;
 }
 
 export interface SeaAward {
@@ -143,6 +161,10 @@ export interface SeaPrivate {
   ready: boolean;
   /** Ціль цього раунду (якщо вже обрано) */
   aim: { cells: number[]; card: SeaCardKind | null; target: string | null } | null;
+  /** Скільки маневрів лишилось; обраний цього раунду маневр і чим закінчився попередній */
+  moves: number;
+  move: { cell: number; dir: number } | null;
+  moved: { steps: number; found: SeaCardKind | null; mine: boolean } | null;
   /** Чорнило: море не видно */
   inked: boolean;
   /** Результати радара: центр і скільки палуб у 3×3 */
@@ -153,6 +175,7 @@ export type SeaAction =
   | { type: "reroll" }
   | { type: "ready" }
   | { type: "mode"; mode: SeaMode }
+  | { type: "move"; cell: number; dir: number }
   | { type: "aim"; cell: number; card?: SeaCardKind; cell2?: number; vertical?: boolean; target?: string };
 
 /** Клітинки, у які б'є постріл із фішечкою (без торпеди — вона пливе) */

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { GameMsg, RINK, type HockeyPrivate, type HockeyPublic, type HockeySide } from "@vechirka/shared";
+import { GameMsg, HOCKEY_BONUSES, RINK, type HockeyBonus, type HockeyPrivate, type HockeyPublic, type HockeySide } from "@vechirka/shared";
 import type { Room } from "@colyseus/sdk";
 import { useGamePublic } from "../../lib/useGame";
 import type { PlayerView } from "../../lib/types";
@@ -57,6 +57,7 @@ export function HockeyPlayer({ room, state, players, me, priv }: PlayerGameProps
       me={me}
       side={side}
       hits={priv?.hits ?? 0}
+      effects={priv?.effects ?? []}
       mode={mode}
       setMode={setMode}
       tilt={tilt}
@@ -110,6 +111,7 @@ function Controller({
   me,
   side,
   hits,
+  effects,
   mode,
   setMode,
   tilt,
@@ -121,6 +123,7 @@ function Controller({
   me: PlayerView;
   side: HockeySide;
   hits: number;
+  effects: HockeyBonus[];
   mode: Mode;
   setMode: (m: Mode) => void;
   tilt: ReturnType<typeof useTilt>;
@@ -134,6 +137,10 @@ function Controller({
     if (hits > lastHits.current) buzz(25);
     lastHits.current = hits;
   }, [hits]);
+  const fxKey = effects.join();
+  useEffect(() => {
+    if (fxKey) buzz([30, 30, 60]);
+  }, [fxKey]);
   // Вібрація на гол
   const goalKey = g.phase === "goal" || g.phase === "matchEnd" ? `${g.match?.number}-${g.match?.score.join(":")}` : "";
   useEffect(() => {
@@ -181,6 +188,15 @@ function Controller({
           )
         ) : (
           <TiltPad tilt={tilt} side={side} />
+        )}
+        {effects.length > 0 && !banner && (
+          <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap justify-center gap-2">
+            {effects.map((e) => (
+              <span key={e} className="sticker-sm px-3 py-1 font-black text-ink" style={{ background: HOCKEY_BONUSES[e].color }}>
+                {HOCKEY_BONUSES[e].emoji} {e === "ice" ? "Тебе приморозило!" : HOCKEY_BONUSES[e].title}
+              </span>
+            ))}
+          </div>
         )}
         <AnimatePresence>
           {banner && (

@@ -125,6 +125,7 @@ function Intro({ g }: { g: SeaPublic }) {
     <>📱 Щораунду всі одночасно обирають клітинку. Влучання — 100, потоплення — ще по 100 за палубу.</>,
     <>🎁 У морі — скарби з фішечками: 💣 бомба, 🔥 залп, 🎯 подвійний, 🚀 торпеда, 📡 радар, 🛡️ щит.</>,
     <>😈 І падлянки для суперників: 🦑 чорнило, 🪝 абордаж, 🌀 вир. Обережно: 💥 міни!</>,
+    <>⛵ Двічі за гру замість пострілу можна зробити маневр: перевести цілий корабель. Влучання кілька раундів поспіль — серія, +50 за крок.</>,
     <>⛈️ Море теж грає: туман, шторм, кракен, течія, магнітна буря. Останній раунд — бали ×2.</>,
     <>🗳️ Режим обираєте на телефонах: ⏱️ 12 раундів або 🔥 «До талого» — поки на плаву не лишиться один флот.</>,
   ];
@@ -240,11 +241,12 @@ function Fleets({ g, players }: { g: SeaPublic; players: PlayerView[] }) {
 
 function shotLine(s: SeaShotView, g: SeaPublic, byId: ById) {
   const who = byId.get(s.by)?.name ?? "";
+  if (s.move) return `${who}: ⛵ маневр — кудись пливе корабель`;
   const card = s.card ? `${SEA_CARDS[s.card].emoji} ` : "";
   if (s.card === "radar") return `${who}: 📡 радар біля ${cellName(g.size, s.aimed[4] ?? s.aimed[0])}`;
   const parts = s.cells.map((c, i) => `${cellName(g.size, c)} ${RESULT_EMOJI[s.results[i]]}`).join(" · ");
   const nasty = s.target ? ` → ${SEA_CARDS[s.card!].emoji} ${byId.get(s.target)?.name}${s.card === "hook" ? (s.stolen ? ` (вкрадено ${SEA_CARDS[s.stolen].emoji})` : " (порожньо)") : ""}` : "";
-  return `${who}: ${s.target ? "" : card}${parts}${nasty}${s.found ? ` · знахідка ${SEA_CARDS[s.found].emoji}` : ""}`;
+  return `${who}: ${s.target ? "" : card}${parts}${nasty}${s.found ? ` · знахідка ${SEA_CARDS[s.found].emoji}` : ""}${s.streak ? ` · 🔥×${s.streak}` : ""}`;
 }
 
 function Feed({ g, byId }: { g: SeaPublic; byId: ById }) {

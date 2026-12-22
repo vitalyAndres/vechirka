@@ -52,7 +52,31 @@ export const PB_POINTS = {
   bank: 250,
   /** Останній, хто лишився з життями (режим «Кожен за себе») */
   survivor: 300,
+  /** Виконана місія (і ще кулька команді або життя гравцеві, якщо бракує) */
+  mission: 300,
 };
+
+// ---------- Місії ----------
+
+export type PbMissionKind = "bumper" | "target" | "power" | "hole" | "brick" | "portal";
+/** goal — скільки разів: команді й одному гравцеві */
+export const PB_MISSIONS: Record<PbMissionKind, { emoji: string; title: string; goal: [number, number] }> = {
+  bumper: { emoji: "🔟", title: "Влучай у бампери", goal: [14, 7] },
+  target: { emoji: "⭐", title: "Засвічуй вогники", goal: [4, 2] },
+  power: { emoji: "🎁", title: "Лови бустери", goal: [2, 1] },
+  hole: { emoji: "🕳️", title: "Нагодуй чорну діру", goal: [2, 1] },
+  brick: { emoji: "🧱", title: "Ламай мур", goal: [6, 3] },
+  portal: { emoji: "🌀", title: "Пірнай у портали", goal: [4, 2] },
+};
+
+export interface PbMission {
+  id: number;
+  kind: PbMissionKind;
+  goal: number;
+  until: number;
+  /** «Разом» — спільний лічильник під ключем team; «Кожен за себе» — у кожного свій */
+  progress: Record<string, number>;
+}
 
 /** Життя в режимі «Кожен за себе» і кульки команди в режимі «Разом» */
 export const PB_LIVES = 3;
@@ -167,7 +191,10 @@ export const PB_PICKUP_R = 24;
 export interface PbNote {
   id: number;
   /** ghost — кульку проковтнув Злий дух у секторі гравця, що вибув */
-  kind: "drain" | "save" | "bank" | "multiball" | "out" | "launch" | "ghost" | "power" | "wall" | "hole" | "tilt";
+  kind: "drain" | "save" | "bank" | "multiball" | "out" | "launch" | "ghost" | "power" | "wall" | "hole" | "tilt" | "mission" | "missionDone" | "frenzy";
+  /** Для місій — яка саме й чи дала кульку / життя */
+  mission?: PbMissionKind;
+  extra?: boolean;
   /** Для power — який бустер */
   power?: PbPowerId;
   /** Чий сектор / хто відзначився */
@@ -214,6 +241,9 @@ export interface PbPublic {
   balls: number;
   team: number;
   mult: number;
+  mission: PbMission | null;
+  /** Шалений фінал: очки ×2 */
+  frenzy: boolean;
   /** Останні події для стрічки на ТВ */
   notes: PbNote[];
   result: { winner: string | null; team: number } | null;

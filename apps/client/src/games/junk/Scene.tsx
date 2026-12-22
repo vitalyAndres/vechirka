@@ -148,6 +148,17 @@ export function JunkScene({ room, g }: { room: Room; g: JkPublic }) {
         ctx.restore();
       });
 
+      // Найслабший вузол: що ближче до межі, то червоніше — саме час для «Скотчу»
+      const st = g.phase === "sim" ? fr?.b.s : undefined;
+      if (st && st[2] > 35) {
+        const hot = Math.min(1, (st[2] - 35) / 55);
+        ctx.strokeStyle = `rgba(255,${Math.round(197 * (1 - hot))},${Math.round(61 * (1 - hot))},${0.55 + 0.45 * Math.sin(now / (160 - hot * 90))})`;
+        ctx.lineWidth = 0.12 + hot * 0.14;
+        ctx.beginPath();
+        ctx.arc(st[0] / 100, st[1] / 100, 0.6 + hot * 0.35, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
       // Вантаж
       if (fr) {
         const c = fr.b.c.map((v, i) => mix(fr.a.c[i], v, fr.k).map((n) => n / 100));
@@ -193,6 +204,10 @@ export function JunkScene({ room, g }: { room: Room; g: JkPublic }) {
         case JK_EVENT.crack:
           sfx.crack();
           spray(ev.x, ev.y, 14, "#c8874a", 4, 0.22);
+          break;
+        case JK_EVENT.tape:
+          sfx.clank();
+          spray(ev.x, ev.y, 18, "#d9d9d9", 3, 0.24);
           break;
         case JK_EVENT.splash:
           sfx.splash();

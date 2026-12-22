@@ -6,7 +6,7 @@
  */
 
 export type JkPhase = "intro" | "level" | "build" | "sim" | "result" | "over" | "final";
-export type JkKind = "beam" | "spring" | "crate" | "tyre" | "fan";
+export type JkKind = "beam" | "spring" | "crate" | "tyre" | "fan" | "balloon";
 export type JkPt = [number, number];
 
 export const JUNK = {
@@ -22,6 +22,10 @@ export const JUNK = {
   /** Вентилятор: дальність і половина кута струменя */
   fanRange: 7,
   fanHalf: 0.5,
+  /** Кулька з гелієм: підіймальна сила, Н (балка в 6 м важить близько 400) */
+  balloonLift: 520,
+  /** «Скотч»: у скільки разів міцніший обмотаний вузол */
+  tape: 2.2,
   /** Скільки секунд утримувати сейф */
   hold: 10,
   /** Межа часу фізики для мосту, с */
@@ -34,6 +38,7 @@ export const JK_KINDS: Record<JkKind, { emoji: string; title: string; hint: stri
   crate: { emoji: "📦", title: "Ящик з цеглою", hint: "Важкий. Торкнись, куди поставити; можна повернути." },
   tyre: { emoji: "🛞", title: "Стара шина", hint: "Котиться й пружинить. Торкнись, куди покласти." },
   fan: { emoji: "🌬️", title: "Вентилятор", hint: "Висить у повітрі й дме у вибраний бік: штовхає все, що поруч." },
+  balloon: { emoji: "🎈", title: "Кулька з гелієм", hint: "Тягне вгору. Торкнись кінця балки, щоб прив'язати: одна кулька тримає приблизно одну довгу балку." },
 };
 
 export const JK_COLORS = ["#ff4d4f", "#2f80ff", "#52c41a", "#ffc53d", "#9254de", "#ff9c3a", "#13c2c2", "#f759ab"];
@@ -628,6 +633,8 @@ export interface JkHand {
   left: number;
   total: number;
   ready: boolean;
+  /** «Скотч» ще є (під час перевірки) */
+  tape: boolean;
 }
 
 export interface JkOutcome {
@@ -673,12 +680,15 @@ export interface JkPrivate {
   ready: boolean;
   /** Остання помилка розміщення: id — щоб показати її ще раз */
   error: { id: number; text: string } | null;
+  /** «Скотч»: одне рятівне підсилення під час перевірки ще не витрачено */
+  tape: boolean;
   color: string;
 }
 
 export type JkAction =
   | { t: "place"; kind: JkKind; a: JkPt; b?: JkPt; angle?: number }
   | { t: "undo" }
+  | { t: "tape" }
   | { t: "ready"; on: boolean };
 
 /** Кадр фізики: x, y ×100; кут ×100 */
@@ -696,10 +706,12 @@ export interface JkFrame {
   w?: number;
   /** Міст і доставка: прогрес ×100; вежа: скільки секунд ще тримати ×10 (-1 — сейф ще падає); укриття: скільки каменів ще впаде */
   p: number;
+  /** Найбільш навантажений вузол: x, y ×100 і навантаження у відсотках від межі */
+  s?: [number, number, number];
   e: [number, number, number][];
 }
 
-export const JK_EVENT = { crack: 1, splash: 2, thud: 3, win: 4, smash: 5 } as const;
+export const JK_EVENT = { crack: 1, splash: 2, thud: 3, win: 4, smash: 5, tape: 6 } as const;
 
 /** Скільки деталей у руці на рівень: що більше гравців, то менше в кожного */
 export function jkHandSize(players: number) {
@@ -804,6 +816,11 @@ export function jkPrepare(
       if (inKeepOut(level, [A.p[0] + (B.p[0] - A.p[0]) * (k / 10), A.p[1] + (B.p[1] - A.p[1]) * (k / 10)], 0.2))
         return { error: "Не чіпайте кошик з яйцями" };
     return { item: { kind: d.kind, a: A.p, b: B.p }, snaps: [A.snapped, B.snapped] };
+  }
+  if (d.kind === "balloon") {
+    const s = jkSnap(items.flatMap((it) => (it.kind === "beam" && it.b ? [it.a, it.b] : [])), d.a);
+    if (!s.snapped) return { error: "Прив'яжи кульку до кінця балки" };
+    return { item: { kind: d.kind, a: s.p }, snaps: [true, false] };
   }
   const a: JkPt = [r2(d.a[0]), r2(d.a[1])];
   if (!inView(level, a)) return { error: "За межами будмайданчика" };

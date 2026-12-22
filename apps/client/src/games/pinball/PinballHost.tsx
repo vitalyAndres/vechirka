@@ -6,6 +6,7 @@ import {
   PB_COOP_BALLS,
   PB_GHOST,
   PB_LIVES,
+  PB_MISSIONS,
   PB_MODES,
   PB_POINTS,
   PB_POWERS,
@@ -78,12 +79,13 @@ function TopBar({ g }: { g: PbPublic }) {
   return (
     <div className="flex items-center gap-4">
       <h1 className="font-display text-outline text-4xl font-black text-sun">🕹️ Пінбол</h1>
-      {m && (
+      {m && !(g.phase === "play" && g.live) && (
         <Chip>
           {m.emoji} {m.title}
         </Chip>
       )}
-      {g.arena && g.phase !== "intro" && g.phase !== "vote" && (
+      {g.phase === "play" && g.live && <MissionCard g={g} />}
+      {g.arena && !(g.phase === "play" && g.live) && g.phase !== "intro" && g.phase !== "vote" && (
         <Chip>
           {PB_ARENAS[g.arena].emoji} {PB_ARENAS[g.arena].title}
         </Chip>
@@ -102,6 +104,28 @@ function TopBar({ g }: { g: PbPublic }) {
         </>
       )}
       <div className="ml-auto">{g.phase === "play" && g.live && <Timer timer={g.timer} serverNow={g.serverNow} size={68} sound />}</div>
+    </div>
+  );
+}
+
+/** Місія, що триває: що робити, скільки зроблено (командою) і скільки лишилось часу */
+function MissionCard({ g }: { g: PbPublic }) {
+  const now = useServerNow(g);
+  const m = g.mission;
+  if (!m && !g.frenzy) return null;
+  const left = m ? Math.max(0, Math.ceil((m.until - now) / 1000)) : 0;
+  const done = m?.progress.team ?? 0;
+  return (
+    <div className="flex items-center gap-2">
+      {g.frenzy && <Chip className="animate-pulse bg-buoy text-white">🔥 Фінал: очки ×2</Chip>}
+      {m && (
+        <motion.div key={m.id} initial={{ y: -30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="sticker-sm relative overflow-hidden bg-grape px-4 py-1.5 font-black text-cream" data-testid="pb-mission">
+          {g.mode === "coop" && <span className="absolute inset-y-0 left-0 bg-mint/50 transition-all" style={{ width: `${Math.min(100, (done / m.goal) * 100)}%` }} />}
+          <span className="relative">
+            {PB_MISSIONS[m.kind].emoji} {PB_MISSIONS[m.kind].title}: {g.mode === "coop" ? `${done}/${m.goal}` : `хто перший ×${m.goal}`} · {left} с
+          </span>
+        </motion.div>
+      )}
     </div>
   );
 }
@@ -197,6 +221,11 @@ function SectorCard({ g, i, p }: { g: PbPublic; i: number; p?: PlayerView }) {
             {(g.phase === "intro" || g.phase === "vote") && (voted ? `голос: ${PB_MODES[voted].emoji}` : "обирає режим…")}
             {g.mode === "versus" && g.phase !== "vote" && g.phase !== "intro" && (out ? (ghost ? `${PB_GHOST.emoji} грає ${PB_GHOST.name}` : "🔒 вибуває") : "❤️".repeat(lives) + "🖤".repeat(PB_LIVES - lives))}
             {g.mode === "versus" && g.phase !== "vote" && g.phase !== "intro" && <span className="ml-2 font-display text-sun">{(g.points[p?.id ?? ""] ?? 0).toLocaleString("uk")}</span>}
+            {g.mission && g.mode === "versus" && !out && (
+              <span className="ml-2">
+                {PB_MISSIONS[g.mission.kind].emoji} {g.mission.progress[p?.id ?? ""] ?? 0}/{g.mission.goal}
+              </span>
+            )}
             {g.mode === "coop" && g.phase !== "vote" && "🤝 команда"}
           </div>
         </div>
@@ -220,6 +249,9 @@ const NOTE_TEXT: Record<PbNote["kind"], (who: string, n: PbNote) => { text: stri
   },
   wall: (who) => ({ text: `🧱 Стіну зруйновано!${who ? ` Таран: ${who}` : ""} +${PB_POINTS.wall}`, className: "bg-sun text-ink" }),
   hole: (who) => ({ text: `🕳️ Чорна діра ковтає кульку…${who ? ` (${who})` : ""} і випльовує!`, className: "bg-grape text-white" }),
+  mission: (_, n) => (n.mission ? { text: `🎯 Місія! ${PB_MISSIONS[n.mission].emoji} ${PB_MISSIONS[n.mission].title}`, className: "bg-grape text-cream" } : null),
+  missionDone: (who, n) => ({ text: `🏅 Місію виконано!${who ? ` ${who}:` : ""} +${PB_POINTS.mission}${n.extra ? " і ще один шанс" : ""}`, className: "bg-sun text-ink" }),
+  frenzy: () => ({ text: "🔥 ШАЛЕНИЙ ФІНАЛ! Усі очки ×2", className: "bg-buoy text-white" }),
   tilt: (who) => ({ text: `⚠️ TILT! ${who} трусить надто часто — фліпери заблоковано`, className: "bg-buoy text-white" }),
 };
 
@@ -271,6 +303,7 @@ function Intro() {
         <li>🎁 На полі з'являються бустери: мультибол, щит, великі фліпери, вогняна кулька, подвійні очки… Влуч кулькою — і він твій.</li>
         <li>🫨 Кнопка «Трусонути стіл» підкидає кульку у твоєму секторі. Але трусиш надто часто — TILT!</li>
         <li>🗺️ Арена щоразу інша: цирк, космос із чорною дірою, замок зі стіною чи лабіринт порталів.</li>
+        <li>🎯 Місії: виконай завдання вчасно — +{PB_POINTS.mission} і втрачена кулька чи життя повертається. Останні 30 секунд — очки ×2.</li>
         <li>🛟 Перші секунди після запуску кулька застрахована.</li>
         <li>🗳️ Зараз оберете режим: разом чи кожен за себе.</li>
       </ul>

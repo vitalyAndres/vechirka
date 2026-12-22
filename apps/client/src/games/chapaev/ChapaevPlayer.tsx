@@ -16,9 +16,10 @@ import { AimPad } from "../AimPad";
 export function ChapaevPlayer({ room, state, players, me }: PlayerGameProps) {
   const g = useGamePublic<ChapaevPublic>(state);
   useWakeLock();
-  const myTurn = g?.phase === "aim" && g.turn === me.id;
+  const volley = g?.phase === "volley" && !g.volley?.includes(me.id) && !!g.seats.find((s) => s.id === me.id)?.discs;
+  const myTurn = volley || (g?.phase === "aim" && g.turn === me.id);
   // Вібрація: твій хід
-  const turnKey = myTurn ? `${g!.shot}-${g!.round?.number}` : "";
+  const turnKey = myTurn ? `${g!.shot}-${g!.round?.number}-${g!.phase}` : "";
   useEffect(() => {
     if (turnKey) buzz([40, 60, 40]);
   }, [turnKey]);
@@ -48,7 +49,7 @@ export function ChapaevPlayer({ room, state, players, me }: PlayerGameProps) {
 }
 
 function Banner({ g, me, byId, seat }: { g: ChapaevPublic; me: PlayerView; byId: Map<string, PlayerView>; seat: ChapaevSeat }) {
-  const { seconds } = useCountdown(g.phase === "aim" ? g.timer : null, g.serverNow);
+  const { seconds } = useCountdown(g.phase === "aim" || g.phase === "volley" ? g.timer : null, g.serverNow);
   const turn = byId.get(g.turn ?? "");
   let text = "";
   let cls = "bg-night-2 text-cream";
@@ -59,13 +60,20 @@ function Banner({ g, me, byId, seat }: { g: ChapaevPublic; me: PlayerView; byId:
     const t = CHAPAEV_TWISTS[g.twist.kind];
     text = g.twist.player === me.id ? `${t.emoji} ${t.sneaky ? "Підлянка" : "Фішечка"} для тебе: ${t.title}!` : `${t.emoji} ${t.title}! Б'є ${turn?.name ?? "…"}`;
     cls = t.sneaky ? "bg-buoy text-white" : "bg-grape text-cream";
+  } else if (g.phase === "volley") {
+    text = !seat.discs ? "🎺 Залп! Дивись на екран" : g.volley?.includes(me.id) ? "🎺 Заряджено! Чекаємо решту…" : `🎺 Залп! Цілься потай · ${seconds} с`;
+    cls = "bg-buoy text-white";
   } else if (g.phase === "aim" && g.turn === me.id) {
     const t = g.twist ? CHAPAEV_TWISTS[g.twist.kind] : null;
     text = `${t ? `${t.emoji} ${t.title} · ` : g.bonus ? "💨 Друге дихання — бий ще раз! " : "Твій хід! "}${seconds} с`;
     cls = "bg-sun text-ink";
   } else if (g.phase === "aim") text = g.bonus ? `💨 Друге дихання: ${turn?.name ?? "…"} б'є ще раз` : `Б'є ${turn?.name ?? "…"}`;
   else if (g.phase === "rolling") text = g.last?.by === me.id ? "💨 Летить — дивись на екран!" : "💨 Дивись на екран!";
-  else if (g.phase === "result" && g.last) {
+  else if (g.phase === "result" && g.last?.volley) {
+    const r = g.last.volley.find((x) => x.id === me.id);
+    text = r?.knocked ? `🎯 Залп удався! +${r.points}` : r?.lost ? "🙃 Своя ж шашка за бортом" : "💨 Залп мимо";
+    cls = r?.knocked ? "bg-mint text-ink" : "bg-night-3 text-cream";
+  } else if (g.phase === "result" && g.last) {
     if (g.last.by === me.id) {
       text = g.last.knocked ? `🎯 Влучно! +${g.last.points}` : g.last.lost ? "🙃 Шашка за бортом" : "💨 Мимо";
       cls = g.last.knocked ? "bg-mint text-ink" : "bg-night-3 text-cream";
@@ -154,7 +162,8 @@ function Controller({ room, g, me, seat, myTurn }: { room: Room; g: ChapaevPubli
           ))}
         </div>
       </div>
-      {chosen && (
+      {!myTurn && (g.phase === "aim" || g.phase === "volley") && <div className="py-4 text-center text-lg font-bold text-cream/60">{g.phase === "volley" ? "🤫 Нікому не кажи, куди ціль" : "Поки не твій хід — постав на чужий удар 👇"}</div>}
+      {chosen && (myTurn || (g.phase !== "aim" && g.phase !== "volley")) && (
         <AimPad
           color={seatColor(seat)}
           label={AVATARS[me.avatar]?.emoji}

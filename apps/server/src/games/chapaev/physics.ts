@@ -21,9 +21,19 @@ export interface ShotOutcome {
   duration: number;
   /** Вибух бомби: [кадр, x, y] */
   boom?: [number, number, number];
+  /** Чия шашка-снаряд останньою рухала цю (індекс шашки або -1) — кому зарахувати збиту */
+  mover: number[];
+}
+
+export interface Launch {
+  disc: number;
+  vx: number;
+  vy: number;
 }
 
 export interface ShotOptions {
+  /** «Залп»: ще шашки, що стартують тієї ж миті */
+  also?: Launch[];
   /** Множник тертя (лід < 1) */
   friction?: number;
   /** Вітер: прискорення рухомих шашок, од/с² */
@@ -51,8 +61,12 @@ const onBoard = (b: Body) => b.x >= 0 && b.x <= BOARD.size && b.y >= 0 && b.y <=
  */
 export function simulateShot(start: { x: number; y: number; alive: boolean }[], disc: number, vx: number, vy: number, opts: ShotOptions = {}): ShotOutcome {
   const bodies: Body[] = start.map((d) => ({ x: d.x, y: d.y, vx: 0, vy: 0, live: d.alive }));
-  bodies[disc].vx = vx;
-  bodies[disc].vy = vy;
+  const mover = start.map(() => -1);
+  for (const l of [{ disc, vx, vy }, ...(opts.also ?? [])]) {
+    bodies[l.disc].vx = l.vx;
+    bodies[l.disc].vy = l.vy;
+    mover[l.disc] = l.disc;
+  }
   const fallingSince = new Map<number, number>();
   const out = start.map(() => -1);
   const hits: [number, number][] = [];
@@ -126,6 +140,9 @@ export function simulateShot(start: { x: number; y: number; alive: boolean }[], 
         b.y += ny * push;
         const rel = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
         if (rel <= 0) continue;
+        // Швидша штовхає повільнішу — їй і рахуємо, що буде далі
+        const [from, to] = Math.hypot(a.vx, a.vy) >= Math.hypot(b.vx, b.vy) ? [i, j] : [j, i];
+        if (mover[from] >= 0) mover[to] = mover[from];
         const jn = ((1 + BOUNCE) / 2) * rel;
         a.vx -= jn * nx;
         a.vy -= jn * ny;
@@ -141,7 +158,7 @@ export function simulateShot(start: { x: number; y: number; alive: boolean }[], 
   if (step % EVERY !== 0) frames.push(snapshot(bodies));
   for (const b of bodies) b.vx = b.vy = 0;
   const fell = out.flatMap((f, i) => (f >= 0 ? [i] : []));
-  return { bodies, fell, frames, out, hits, duration: frames.length * TRACK_STEP, boom };
+  return { bodies, fell, frames, out, hits, duration: frames.length * TRACK_STEP, boom, mover };
 }
 
 /** Вибух: шашка зупиняється, сусідів розкидає від неї тим сильніше, чим ближче */

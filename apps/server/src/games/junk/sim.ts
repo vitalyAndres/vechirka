@@ -21,6 +21,8 @@ interface Part {
   body: Body | null;
   /** Пружина: до чого причеплені кінці */
   ends?: [{ body: Body; local: Vec2 }, { body: Body; local: Vec2 }];
+  /** Кулька: до чого прив'язана */
+  hold?: { body: Body; local: Vec2 };
 }
 
 interface Bond {
@@ -31,6 +33,8 @@ interface Bond {
   /** Згладжене навантаження: удари на мить не ламають вузол, а тривала вага — так */
   f: number;
   t: number;
+  /** Обмотано скотчем */
+  taped?: boolean;
   part?: Part;
 }
 
@@ -173,6 +177,13 @@ export class JunkSim {
       }
     }
 
+    // Кульки: тягнуть угору балку, до кінця якої прив'язані
+    for (const part of this.parts) {
+      if (part.item.kind !== "balloon") continue;
+      const body = nodes.get(key(part.item.a))?.bodies.find((b) => b.body !== this.ground)?.body;
+      if (body) part.hold = { body, local: body.getLocalPoint(new Vec2(...part.item.a)) };
+    }
+
     // Пружини: між тілами у вузлах на кінцях
     for (const part of this.parts) {
       const it = part.item;
@@ -290,6 +301,8 @@ export class JunkSim {
   }
 
   private applyFans() {
+    for (const p of this.parts)
+      if (p.hold) p.hold.body.applyForce(new Vec2(0, JUNK.balloonLift), p.hold.body.getWorldPoint(p.hold.local), true);
     for (const p of this.parts) {
       if (p.item.kind !== "fan") continue;
       const [fx, fy] = p.item.a;
@@ -312,13 +325,43 @@ export class JunkSim {
     }
   }
 
+  /** Навантаження вузла: 1 — межа, далі тріщить */
+  private load(b: Bond) {
+    const k = b.taped ? JUNK.tape : 1;
+    return Math.max(b.f / (JK_STRENGTH.force * k), b.t / (JK_STRENGTH.torque * k));
+  }
+
+  private weakest(fresh = false): Bond | null {
+    let best: Bond | null = null;
+    for (const b of this.bonds) if (b.kind === "weld" && !(fresh && b.taped) && (!best || this.load(b) > this.load(best))) best = b;
+    return best;
+  }
+
+  /** «Скотч»: обмотує найбільш навантажений вузол — він стає вдвічі міцнішим */
+  tape(): boolean {
+    const b = this.outcome ? null : this.weakest(true);
+    if (!b) return false;
+    b.taped = true;
+    const a = b.joint.getAnchorA();
+    this.events.push([JK_EVENT.tape, Math.round(a.x * 100), Math.round(a.y * 100)]);
+    return true;
+  }
+
+  /** Найслабше місце для ТВ */
+  stress(): [number, number, number] | undefined {
+    const b = this.weakest();
+    if (!b) return undefined;
+    const a = b.joint.getAnchorA();
+    return [Math.round(a.x * 100), Math.round(a.y * 100), Math.min(100, Math.round(this.load(b) * 100))];
+  }
+
   private checkBonds(invDt: number) {
     for (let i = this.bonds.length - 1; i >= 0; i--) {
       const bond = this.bonds[i];
       if (bond.kind !== "weld") continue;
       bond.f += (bond.joint.getReactionForce(invDt).length() - bond.f) * JK_STRENGTH.smooth;
       bond.t += (Math.abs(bond.joint.getReactionTorque(invDt)) - bond.t) * JK_STRENGTH.smooth;
-      if (bond.f > JK_STRENGTH.force || bond.t > JK_STRENGTH.torque) {
+      if (this.load(bond) > 1) {
         this.world.destroyJoint(bond.joint);
         this.bonds.splice(i, 1);
         if (this.weak === null && bond.owner) this.weak = bond.owner;
@@ -348,6 +391,7 @@ export class JunkSim {
       if (r.isActive() && r.getPosition().y < -3) r.setActive(false);
     for (const p of this.parts) {
       if (p.body && p.body.getPosition().y < -3) {
+        for (const q of this.parts) if (q.hold?.body === p.body) q.hold = undefined;
         this.world.destroyBody(p.body);
         p.body = null;
       }
@@ -494,6 +538,11 @@ export class JunkSim {
         return [r(a.x), r(a.y), r(b.x), r(b.y)];
       }
       if (p.item.kind === "fan") return [r(p.item.a[0]), r(p.item.a[1]), r(p.item.angle ?? 0)];
+      if (p.item.kind === "balloon") {
+        if (!p.hold) return [];
+        const at = p.hold.body.getWorldPoint(p.hold.local);
+        return [r(at.x), r(at.y), 0];
+      }
       if (!p.body) return [];
       const pos = p.body.getPosition();
       return [r(pos.x), r(pos.y), r(p.body.getAngle())];
@@ -517,6 +566,7 @@ export class JunkSim {
     for (const p of this.parts) {
       if (p.item.owner !== owner) continue;
       if (p.item.kind === "fan") n++;
+      else if (p.item.kind === "balloon") n += p.hold ? 1 : 0;
       else if (p.item.kind === "spring") n += p.ends ? 1 : 0;
       else if (p.body && p.body.getPosition().y > -1) n++;
     }

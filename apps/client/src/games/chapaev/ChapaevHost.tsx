@@ -32,7 +32,7 @@ export function ChapaevHost({ room, state, players }: HostGameProps) {
   return (
     <div className="flex min-h-0 flex-1 gap-6">
       <FitSquare>
-        <BoardCanvas room={room} discs={g.discs} seats={g.seats} avatars={avatars} turn={g.phase === "aim" ? g.turn : null} aim={g.phase === "aim" ? g.aim : null} dim={dim} twist={g.twist} />
+        <BoardCanvas room={room} discs={g.discs} seats={g.seats} avatars={avatars} turn={g.phase === "aim" ? g.turn : null} volley={g.phase === "volley"} aim={g.phase === "aim" ? g.aim : null} dim={dim} twist={g.twist} />
         <AnimatePresence mode="wait">
           <motion.div
             key={overlayKey}
@@ -91,6 +91,7 @@ function useHostSounds(g: ChapaevPublic | null) {
     if (key === prev.current) return;
     prev.current = key;
     if (g.phase === "roundIntro") sfx.gong();
+    if (g.phase === "volley") sfx.drumroll();
     if (g.phase === "twist") {
       if (g.twist && CHAPAEV_TWISTS[g.twist.kind].sneaky) sfx.boing();
       else sfx.drumroll();
@@ -147,6 +148,16 @@ function SidePanel({ g, byId }: { g: ChapaevPublic; byId: Map<string, PlayerView
             <Timer timer={g.timer} serverNow={g.serverNow} size={72} />
           </motion.div>
         )}
+        {g.phase === "volley" && (
+          <motion.div key="volley" initial={{ x: 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ opacity: 0 }} className="sticker flex items-center gap-4 bg-buoy p-4 text-white" data-testid="volley">
+            <span className="text-5xl">🎺</span>
+            <div className="min-w-0 flex-1">
+              <div className="font-display text-3xl font-black">Залп!</div>
+              <div className="text-base leading-tight font-bold">Усі цілять потай і б'ють одночасно</div>
+            </div>
+            <Timer timer={g.timer} serverNow={g.serverNow} size={72} />
+          </motion.div>
+        )}
       </AnimatePresence>
       <AnimatePresence>
         {g.twist && (g.phase === "aim" || g.phase === "rolling") && (
@@ -170,14 +181,14 @@ function SidePanel({ g, byId }: { g: ChapaevPublic; byId: Map<string, PlayerView
 
       <div className="flex flex-col gap-2">
         {seats.map((s) => (
-          <SeatRow key={s.id} seat={s} p={byId.get(s.id)} wins={g.wins[s.id] ?? 0} active={g.turn === s.id && g.phase === "aim"} duo={r?.mode === "duo"} />
+          <SeatRow key={s.id} seat={s} p={byId.get(s.id)} wins={g.wins[s.id] ?? 0} active={g.turn === s.id && g.phase === "aim"} loaded={!!g.volley?.includes(s.id)} duo={r?.mode === "duo"} />
         ))}
       </div>
     </div>
   );
 }
 
-function SeatRow({ seat, p, wins, active, duo }: { seat: ChapaevSeat; p?: PlayerView; wins: number; active: boolean; duo: boolean }) {
+function SeatRow({ seat, p, wins, active, loaded, duo }: { loaded: boolean; seat: ChapaevSeat; p?: PlayerView; wins: number; active: boolean; duo: boolean }) {
   if (!p) return null;
   const color = seatColor(seat);
   const out = seat.discs === 0;
@@ -200,6 +211,7 @@ function SeatRow({ seat, p, wins, active, duo }: { seat: ChapaevSeat; p?: Player
           )}
         </div>
       </div>
+      {loaded && <span className="text-xl">🎯</span>}
       {wins > 0 && <span className="font-display text-lg font-black text-sun">{duo ? "🏆".repeat(wins) : `🏆${wins}`}</span>}
     </motion.div>
   );
@@ -225,6 +237,7 @@ function Intro({ g, count }: { g: ChapaevPublic; count: number }) {
         ) : (
           <li>🌀 Усі проти всіх, по {g.discs.length ? Math.round(g.discs.length / count) : count <= 4 ? 5 : count <= 6 ? 4 : 3} шашки. Останній на дошці виграє раунд.</li>
         )}
+        <li>🎺 Час від часу лунає «Залп»: усі цілять потай і б'ють одночасно. А на чужий удар можна поставити.</li>
         <li>😈 Іноді перед ударом трапляються фішечки й підлянки: лід, протяг, бомба…</li>
         <li>⏱ Ударів у раунді обмаль — якщо скінчаться, перемагає той, у кого більше шашок.</li>
       </ul>
@@ -253,6 +266,20 @@ function RoundIntro({ g, byId }: { g: ChapaevPublic; byId: Map<string, PlayerVie
 function ShotToast({ g, byId }: { g: ChapaevPublic; byId: Map<string, PlayerView> }) {
   const l = g.last;
   if (!l) return null;
+  if (l.volley)
+    return (
+      <motion.div initial={{ y: 40 }} animate={{ y: 0 }} className="flex flex-col items-center gap-2 self-end" data-testid="volley-result">
+        <div className="sticker bg-sun px-6 py-2 text-3xl font-black text-ink">🎺 Залп: збито шашок — {l.knocked}</div>
+        <div className="flex flex-wrap justify-center gap-2">
+          {l.volley.map((r) => (
+            <span key={r.id} className={`sticker-sm px-3 py-1 text-xl font-black ${r.knocked ? "bg-mint text-ink" : "bg-night-3"}`}>
+              {byId.get(r.id)?.name}: {r.knocked ? `${r.knocked} · +${r.points}` : r.lost ? "сам собі ворог" : "мимо"}
+            </span>
+          ))}
+        </div>
+        {l.eliminated.length > 0 && <div className="sticker-sm bg-night-3 px-4 py-2 text-xl font-black">☠️ Вибуває: {l.eliminated.map((id) => byId.get(id)?.name).join(", ")}</div>}
+      </motion.div>
+    );
   const who = byId.get(l.by)?.name ?? "";
   const out = l.eliminated.map((id) => byId.get(id)?.name).filter(Boolean);
   let text: string;

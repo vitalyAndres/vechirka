@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { RINK, type HockeyPublic, type HockeySide } from "@vechirka/shared";
+import { HOCKEY_BONUSES, RINK, type HockeyPublic, type HockeySide } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import { hockeyLine } from "../narration";
@@ -35,6 +35,7 @@ export function HockeyHost({ room, state, players }: HostGameProps) {
       <Scoreboard g={g} left={left} right={right} />
       <FitBox>
         <RinkCanvas room={room} leftAvatar={left?.avatar ?? null} rightAvatar={right?.avatar ?? null} dim={dim} />
+        <BonusToast g={g} byId={byId} />
         <AnimatePresence mode="wait">
           <motion.div
             key={`${g.phase}-${m?.number}-${m?.score.join(":")}`}
@@ -206,6 +207,39 @@ function QueueBar({ g, byId }: { g: HockeyPublic; byId: Map<string, PlayerView> 
   );
 }
 
+/** Щойно підібраний бонус — коротка плашка вгорі поля */
+function BonusToast({ g, byId }: { g: HockeyPublic; byId: Map<string, PlayerView> }) {
+  const [shown, setShown] = useState<HockeyPublic["bonus"]>(null);
+  const seen = useRef(g.bonus?.n ?? 0);
+  useEffect(() => {
+    if (!g.bonus || g.bonus.n <= seen.current) return;
+    seen.current = g.bonus.n;
+    setShown(g.bonus);
+    const id = setTimeout(() => setShown(null), 2200);
+    return () => clearTimeout(id);
+  }, [g.bonus?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  const b = shown && HOCKEY_BONUSES[shown.kind];
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-4 z-10 flex justify-center">
+      <AnimatePresence>
+        {b && g.phase === "play" && (
+          <motion.div
+            key={shown.n}
+            initial={{ y: -60, opacity: 0, scale: 0.7 }}
+            animate={{ y: 0, opacity: 1, scale: 1 }}
+            exit={{ y: -40, opacity: 0 }}
+            className="sticker px-5 py-2 text-2xl font-black text-ink"
+            style={{ background: b.color }}
+            data-testid="hockey-bonus"
+          >
+            {b.emoji} {b.title}! {byId.get(shown.by)?.name}: {b.text}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <div className={`card max-w-3xl p-8 text-center ${className}`}>{children}</div>;
 }
@@ -218,6 +252,7 @@ function Intro({ g }: { g: HockeyPublic }) {
       <h1 className="font-display text-outline mb-5 text-5xl font-black text-sun">Аерохокей</h1>
       <ul className="flex flex-col gap-3 text-left text-xl font-bold">
         <li>👆 Керуй битою з телефона: веди пальцем по полю або 📱 нахиляй телефон, як тацю з кулькою.</li>
+        <li>🦍 Проведи шайбу крізь бонус на льоду — він твій: велетенська бита, мур у воротах, мороз чи вогняна шайба.</li>
         <li>🥅 Заганяй шайбу у ворота суперника. Матч — до {duo ? 5 : 3} голів або поки не скінчиться час.</li>
         {duo ? (
           <li>🔁 Три матчі. Перемога поспіль приносить бонус!</li>

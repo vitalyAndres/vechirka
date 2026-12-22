@@ -1,4 +1,4 @@
-import { TANKS, TANKS_EVENT, TANKS_POWER_LIST, type TanksPower, type TanksWall } from "@vechirka/shared";
+import { TANKS, TANKS_BLAST, TANKS_EVENT, TANKS_MODE_FX, TANKS_POWER_LIST, type TanksMode, type TanksPower, type TanksWall, type TanksWeapon } from "@vechirka/shared";
 import { shuffle } from "../util.ts";
 
 const { cell: C, wall: WT } = TANKS;
@@ -99,6 +99,22 @@ export interface Tank {
   power: TanksPower | null;
   shield: boolean;
   turbo: number;
+  /** Дрон підбитого гравця: де він і скільки ще злітає */
+  drone: { x: number; y: number; wait: number } | null;
+}
+
+export interface Mine {
+  x: number;
+  y: number;
+  owner: string;
+  age: number;
+}
+
+export interface Bomb {
+  x: number;
+  y: number;
+  owner: string;
+  left: number;
 }
 
 export interface Bullet {
@@ -115,7 +131,7 @@ export interface Bullet {
   bounces: number;
   /** Вже вилетів за корпус власника (до того власника не зачіпає) */
   armed: boolean;
-  kind: "shell" | "pellet" | "big";
+  kind: "shell" | "pellet" | "big" | "rocket";
 }
 
 export interface Crate {
@@ -125,7 +141,9 @@ export interface Crate {
 }
 
 export interface Hit {
-  bullet: Bullet;
+  /** Снаряд (для мін і бомб — лише чиї) */
+  bullet: Pick<Bullet, "owner" | "bounces">;
+  how?: TanksWeapon;
   victim: string;
   /** Влучання в щит — танк живий */
   shielded: boolean;
@@ -170,6 +188,12 @@ export class Arena {
   tanks = new Map<string, Tank>();
   bullets: Bullet[] = [];
   crates: Crate[] = [];
+  mines: Mine[] = [];
+  bombs: Bomb[] = [];
+  /** Умови раунду */
+  mode: TanksMode | null = null;
+  /** «Крихкі стіни»: щось проламали з минулого кроку */
+  cracked = false;
   events: number[][] = [];
   private nextBullet = 1;
 
@@ -180,7 +204,7 @@ export class Arena {
   ) {}
 
   addTank(id: string, color: number, x: number, y: number, a: number) {
-    this.tanks.set(id, { id, color, x, y, a, alive: true, joy: { x: 0, y: 0 }, cooldown: 0, power: null, shield: false, turbo: 0 });
+    this.tanks.set(id, { id, color, x, y, a, alive: true, joy: { x: 0, y: 0 }, cooldown: 0, power: null, shield: false, turbo: 0, drone: null });
   }
 
   ammo(id: string): number {
@@ -191,14 +215,20 @@ export class Arena {
   fire(id: string): boolean {
     const t = this.tanks.get(id);
     if (!t || !t.alive || t.cooldown > 0) return false;
-    const power = t.power === "shotgun" || t.power === "big" ? t.power : null;
+    if (t.power === "mine") {
+      t.power = null;
+      t.cooldown = TANKS.cooldown;
+      this.mines.push({ x: t.x, y: t.y, owner: id, age: 0 });
+      return true;
+    }
+    const power = t.power === "shotgun" || t.power === "big" || t.power === "rocket" ? t.power : null;
     if (!power && this.ammo(id) <= 0) return false;
     t.cooldown = TANKS.cooldown;
     const dirs = power === "shotgun" ? [-0.36, -0.24, -0.12, 0, 0.12, 0.24, 0.36] : [0];
-    const kind = power === "shotgun" ? "pellet" : power === "big" ? "big" : "shell";
-    const r = kind === "big" ? TANKS.bigR : kind === "pellet" ? TANKS.pelletR : TANKS.bulletR;
-    const life = kind === "big" ? TANKS.bigLife : kind === "pellet" ? TANKS.pelletLife : TANKS.bulletLife;
-    const speed = TANKS.bulletSpeed * (kind === "big" ? 0.75 : kind === "pellet" ? 1.15 : 1);
+    const kind = power === "shotgun" ? "pellet" : power === "big" ? "big" : power === "rocket" ? "rocket" : "shell";
+    const r = kind === "big" ? TANKS.bigR : kind === "pellet" ? TANKS.pelletR : kind === "rocket" ? TANKS.bulletR + 2 : TANKS.bulletR;
+    const life = kind === "big" ? TANKS.bigLife : kind === "pellet" ? TANKS.pelletLife : kind === "rocket" ? 6 : TANKS.bulletLife;
+    const speed = TANKS.bulletSpeed * (kind === "big" ? 0.75 : kind === "pellet" ? 1.15 : kind === "rocket" ? 0.8 : 1) * (this.mode === "turbo" ? TANKS_MODE_FX.turboBullet : 1);
     for (const d of dirs) {
       const a = t.a + d;
       // Снаряд з'являється біля дула; якщо дуло в стіні — у центрі танка (тоді він одразу відскочить)
@@ -231,7 +261,7 @@ export class Arena {
         const turn = TANKS.turnRate * dt;
         t.a += Math.abs(diff) <= turn ? diff : Math.sign(diff) * turn;
         const forward = Math.max(0, Math.cos(diff));
-        const v = TANKS.tankSpeed * (t.turbo > 0 ? 1.6 : 1) * m * forward * forward;
+        const v = TANKS.tankSpeed * (t.turbo > 0 ? 1.6 : 1) * (this.mode === "turbo" ? TANKS_MODE_FX.turboTank : 1) * m * forward * forward;
         t.x += Math.cos(t.a) * v * dt;
         t.y += Math.sin(t.a) * v * dt;
       }
@@ -275,11 +305,13 @@ export class Arena {
 
     // Снаряди: дрібні підкроки, щоб не пролітали крізь стіни
     const hits: Hit[] = [];
+    this.stepBlasts(dt, hits);
     const survivors: Bullet[] = [];
     for (const b of this.bullets) {
       b.life -= dt;
       b.age += dt;
       let dead = b.life <= 0;
+      if (b.kind === "rocket") this.home(b, dt);
       const sub = Math.max(1, Math.ceil((Math.hypot(b.vx, b.vy) * dt) / 3));
       for (let s = 0; s < sub && !dead; s++) {
         b.x += (b.vx * dt) / sub;
@@ -293,9 +325,18 @@ export class Arena {
           if (b.vx * p.nx + b.vy * p.ny < 0) {
             [b.vx, b.vy] = reflect(b.vx, b.vy, p.nx, p.ny);
             b.bounces++;
+            // «Крихкі стіни»: внутрішня стінка (перші чотири — рамка) падає разом зі снарядом
+            if (this.mode === "fragile" && b.kind !== "pellet" && this.walls.indexOf(w) >= 4) {
+              this.walls.splice(this.walls.indexOf(w), 1);
+              this.cracked = true;
+              dead = b.kind !== "big";
+              this.events.push([TANKS_EVENT.crack, Math.round(w[0] + w[2] / 2), Math.round(w[1] + w[3] / 2)]);
+              break;
+            }
             if (b.kind !== "pellet") this.events.push([TANKS_EVENT.bounce, Math.round(b.x), Math.round(b.y)]);
           }
         }
+        if (dead) break;
         for (const t of this.tanks.values()) {
           if (!t.alive) continue;
           const d = Math.hypot(t.x - b.x, t.y - b.y);
@@ -307,15 +348,7 @@ export class Arena {
           }
           if (d > TANKS.tankR + b.r) continue;
           dead = true;
-          if (t.shield) {
-            t.shield = false;
-            hits.push({ bullet: b, victim: t.id, shielded: true });
-            this.events.push([TANKS_EVENT.shield, Math.round(t.x), Math.round(t.y)]);
-          } else {
-            t.alive = false;
-            hits.push({ bullet: b, victim: t.id, shielded: false });
-            this.events.push([TANKS_EVENT.boom, Math.round(t.x), Math.round(t.y)]);
-          }
+          this.hurt(t, { bullet: b, how: b.kind === "rocket" ? "rocket" : undefined }, hits);
           break;
         }
       }
@@ -323,6 +356,88 @@ export class Arena {
     }
     this.bullets = survivors;
     return hits;
+  }
+
+  private hurt(t: Tank, by: Pick<Hit, "bullet" | "how">, hits: Hit[]) {
+    const shielded = t.shield;
+    if (shielded) t.shield = false;
+    else t.alive = false;
+    hits.push({ ...by, victim: t.id, shielded });
+    this.events.push([shielded ? TANKS_EVENT.shield : TANKS_EVENT.boom, Math.round(t.x), Math.round(t.y)]);
+  }
+
+  /** Ракета плавно повертає до найближчого чужого танка */
+  private home(b: Bullet, dt: number) {
+    let best: Tank | null = null;
+    let bestD = Infinity;
+    for (const t of this.tanks.values()) {
+      const d = Math.hypot(t.x - b.x, t.y - b.y);
+      if (t.alive && t.id !== b.owner && d < bestD) [best, bestD] = [t, d];
+    }
+    if (!best) return;
+    const v = Math.hypot(b.vx, b.vy);
+    const a = Math.atan2(b.vy, b.vx);
+    const want = Math.atan2(best.y - b.y, best.x - b.x) - a;
+    const diff = Math.atan2(Math.sin(want), Math.cos(want));
+    const turn = Math.sign(diff) * Math.min(Math.abs(diff), 2.6 * dt);
+    b.vx = Math.cos(a + turn) * v;
+    b.vy = Math.sin(a + turn) * v;
+  }
+
+  /** Міни, дрони підбитих і бомби, що падають */
+  private stepBlasts(dt: number, hits: Hit[]) {
+    const blast = (x: number, y: number, r: number, owner: string, how: TanksWeapon) => {
+      this.events.push([TANKS_EVENT.boom, Math.round(x), Math.round(y)]);
+      for (const t of this.tanks.values())
+        if (t.alive && Math.hypot(t.x - x, t.y - y) < r + TANKS.tankR * 0.5) this.hurt(t, { bullet: { owner, bounces: 0 }, how }, hits);
+    };
+    this.mines = this.mines.filter((m) => {
+      m.age += dt;
+      if (m.age < TANKS_BLAST.mineArm) return true;
+      if (![...this.tanks.values()].some((t) => t.alive && Math.hypot(t.x - m.x, t.y - m.y) < TANKS.tankR + TANKS_BLAST.mineTrigger)) return true;
+      blast(m.x, m.y, TANKS_BLAST.mineR, m.owner, "mine");
+      return false;
+    });
+    this.bombs = this.bombs.filter((b) => {
+      b.left -= dt;
+      if (b.left > 0) return true;
+      blast(b.x, b.y, TANKS_BLAST.bombR, b.owner, "bomb");
+      return false;
+    });
+    for (const t of this.tanks.values()) {
+      if (!t.drone) continue;
+      t.drone.wait = Math.max(0, t.drone.wait - dt);
+      t.drone.x = Math.max(0, Math.min(this.w, t.drone.x + t.joy.x * TANKS_BLAST.droneSpeed * dt));
+      t.drone.y = Math.max(0, Math.min(this.h, t.drone.y + t.joy.y * TANKS_BLAST.droneSpeed * dt));
+    }
+  }
+
+  /** Підбитий гравець піднімає дрон там, де згорів танк */
+  launchDrone(id: string) {
+    const t = this.tanks.get(id);
+    if (t && !t.alive) {
+      t.joy = { x: 0, y: 0 };
+      t.drone = { x: t.x, y: t.y, wait: TANKS_BLAST.droneDelay };
+    }
+  }
+
+  /** Єдина бомба дрона; впаде за мить — танки ще встигнуть втекти */
+  dropBomb(id: string): boolean {
+    const t = this.tanks.get(id);
+    if (!t?.drone || t.drone.wait > 0) return false;
+    this.bombs.push({ x: t.drone.x, y: t.drone.y, owner: id, left: TANKS_BLAST.bombFuse });
+    t.drone = null;
+    return true;
+  }
+
+  /** «Мінне поле»: нічийні міни у вільних клітинках */
+  scatterMines(n: number, random: () => number, cols: number, rows: number) {
+    for (let i = 0; i < n * 20 && this.mines.length < n; i++) {
+      const x = (Math.floor(random() * cols) + 0.5) * C;
+      const y = (Math.floor(random() * rows) + 0.5) * C;
+      if ([...this.tanks.values()].some((t) => Math.hypot(t.x - x, t.y - y) < C) || this.mines.some((m) => m.x === x && m.y === y)) continue;
+      this.mines.push({ x, y, owner: "", age: TANKS_BLAST.mineArm });
+    }
   }
 
   /**

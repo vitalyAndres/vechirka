@@ -1,4 +1,4 @@
-import { HOCKEY_EVENT, RINK, type HockeySide } from "@vechirka/shared";
+import { HOCKEY_BONUS_R, HOCKEY_EVENT, RINK, type HockeyBonus, type HockeySide } from "@vechirka/shared";
 
 export interface Body {
   x: number;
@@ -32,6 +32,12 @@ export const PHYS = {
   joyTimeout: 400,
   /** Шайба майже стоїть стільки мс — вкидання заново */
   stallMs: 6000,
+  /** «Велетень»: у скільки разів ширша бита; «Мороз»: яка частка швидкості лишається */
+  bigScale: 1.55,
+  iceScale: 0.28,
+  /** «Вогняна шайба»: межа швидкості й розгін, 1/с */
+  turboMax: 4000,
+  turboAccel: 0.55,
 };
 
 const { w: W, h: H, puckR: PR, paddleR: R, goal: G } = RINK;
@@ -58,6 +64,15 @@ export class Rink {
     right: { ...HOME.right, vx: 0, vy: 0 },
   };
   inputs: Record<HockeySide, PaddleInput | null> = { left: null, right: null };
+  /** Діючі бонуси */
+  fx: Record<HockeySide, { big: boolean; wall: boolean; ice: boolean }> = {
+    left: { big: false, wall: false, ice: false },
+    right: { big: false, wall: false, ice: false },
+  };
+  turbo = false;
+  /** Бонус, що лежить на полі, і хто його щойно взяв */
+  item: { kind: HockeyBonus; x: number; y: number } | null = null;
+  taken: { kind: HockeyBonus; side: HockeySide } | null = null;
   /** Бітова маска подій з моменту останнього readEvents() */
   private events = 0;
   /** Хто торкався шайби останнім */
@@ -66,6 +81,10 @@ export class Rink {
   hits: Record<HockeySide, number> = { left: 0, right: 0 };
   private lastHitAt: Record<HockeySide, number> = { left: -1e9, right: -1e9 };
   private stallFor = 0;
+  radius(side: HockeySide) {
+    return this.fx[side].big ? R * PHYS.bigScale : R;
+  }
+
   /** Шайбу тримає Западліст: до stealAt лежить, потім зникає в дзьобі, у heldUntil падає в центр */
   private heldUntil = 0;
   private stealAt = 0;
@@ -146,7 +165,7 @@ export class Rink {
       const dx = inp.x - p.x;
       const dy = inp.y - p.y;
       const d = Math.hypot(dx, dy);
-      const max = PHYS.paddleSpeed * h;
+      const max = PHYS.paddleSpeed * (this.fx[side].ice ? PHYS.iceScale : 1) * h;
       if (d <= max) {
         p.x = inp.x;
         p.y = inp.y;
@@ -155,8 +174,9 @@ export class Rink {
         p.y += (dy / d) * max;
       }
     } else if (inp?.mode === "joy" && now - inp.at < PHYS.joyTimeout) {
-      p.x += inp.x * PHYS.joySpeed * h;
-      p.y += inp.y * PHYS.joySpeed * h;
+      const v = PHYS.joySpeed * (this.fx[side].ice ? PHYS.iceScale : 1) * h;
+      p.x += inp.x * v;
+      p.y += inp.y * v;
     }
     this.clampPaddle(side, p);
     p.vx = (p.x - ox) / h;
@@ -164,16 +184,17 @@ export class Rink {
   }
 
   private clampPaddle(side: HockeySide, p: Body) {
-    const [lo, hi] = side === "left" ? [R, W / 2 - R] : [W / 2 + R, W - R];
+    const r = this.radius(side);
+    const [lo, hi] = side === "left" ? [r, W / 2 - r] : [W / 2 + r, W - r];
     p.x = clamp(p.x, lo, hi);
-    p.y = clamp(p.y, R, H - R);
+    p.y = clamp(p.y, r, H - r);
   }
 
   private movePuck(h: number, now: number): HockeySide | null {
     const b = this.puck;
     b.x += b.vx * h;
     b.y += b.vy * h;
-    const damp = Math.exp(-PHYS.friction * h);
+    const damp = Math.exp((this.turbo ? PHYS.turboAccel : -PHYS.friction) * h);
     b.vx *= damp;
     b.vy *= damp;
 
@@ -186,17 +207,26 @@ export class Rink {
       const dx = p.x - b.x;
       const dy = p.y - b.y;
       const d = Math.hypot(dx, dy);
-      if (d < PR + R && d > 0) {
-        p.x = b.x + (dx / d) * (PR + R);
-        p.y = b.y + (dy / d) * (PR + R);
+      const r = this.radius(side);
+      if (d < PR + r && d > 0) {
+        p.x = b.x + (dx / d) * (PR + r);
+        p.y = b.y + (dy / d) * (PR + r);
         this.clampPaddle(side, p);
       }
     }
 
     const speed = Math.hypot(b.vx, b.vy);
-    if (speed > PHYS.puckMax) {
-      b.vx *= PHYS.puckMax / speed;
-      b.vy *= PHYS.puckMax / speed;
+    const max = this.turbo ? PHYS.turboMax : PHYS.puckMax;
+    if (speed > max) {
+      b.vx *= max / speed;
+      b.vy *= max / speed;
+    }
+
+    const it = this.item;
+    if (it && this.lastTouch && Math.hypot(b.x - it.x, b.y - it.y) < PR + HOCKEY_BONUS_R) {
+      this.taken = { kind: it.kind, side: this.lastTouch };
+      this.item = null;
+      this.events |= HOCKEY_EVENT.bonus;
     }
 
     if (b.x < -PR) return "right";
@@ -210,7 +240,8 @@ export class Rink {
     let dx = b.x - p.x;
     let dy = b.y - p.y;
     let d = Math.hypot(dx, dy);
-    if (d >= PR + R) return;
+    const r = this.radius(side);
+    if (d >= PR + r) return;
     if (d === 0) {
       dx = side === "left" ? 1 : -1;
       dy = 0;
@@ -218,8 +249,8 @@ export class Rink {
     }
     const nx = dx / d;
     const ny = dy / d;
-    b.x = p.x + nx * (PR + R);
-    b.y = p.y + ny * (PR + R);
+    b.x = p.x + nx * (PR + r);
+    b.y = p.y + ny * (PR + r);
     // Біта «нескінченно важка»: відбиваємо відносну швидкість
     const rvx = b.vx - p.vx;
     const rvy = b.vy - p.vy;
@@ -248,7 +279,9 @@ export class Rink {
       if (b.vy > 0) b.vy = -b.vy * PHYS.wallBounce;
       if (loud) this.events |= HOCKEY_EVENT.wall;
     }
-    const inMouth = b.y > GOAL_TOP && b.y < GOAL_BOTTOM;
+    // «Мур»: ворота замуровано — шайба відскакує, як від борту
+    const walled = b.x < W / 2 ? this.fx.left.wall : this.fx.right.wall;
+    const inMouth = b.y > GOAL_TOP && b.y < GOAL_BOTTOM && !walled;
     if (!inMouth) {
       if (b.x < PR) {
         b.x = PR;

@@ -72,6 +72,8 @@ export class JunkGame implements GameInstance {
   private ready = new Set<string>();
   private errors = new Map<string, { id: number; text: string }>();
   private errorId = 0;
+  /** Хто вже витратив «Скотч» цієї спроби */
+  private taped = new Set<string>();
   private outcome: JkOutcome | null = null;
   private history: JkPublic["history"] = [];
   private awards: JkAward[] = [];
@@ -120,6 +122,12 @@ export class JunkGame implements GameInstance {
   onAction(playerId: string, raw: unknown) {
     if (!raw || typeof raw !== "object" || !this.ids.includes(playerId)) return;
     const a = raw as { t?: unknown; kind?: unknown; a?: unknown; b?: unknown; angle?: unknown; on?: unknown };
+    if (a.t === "tape" && this.phase === "sim" && !this.taped.has(playerId) && this.sim?.tape()) {
+      this.taped.add(playerId);
+      this.sendPrivate(playerId);
+      this.publish();
+      return;
+    }
     if (this.phase !== "build") return;
     if (a.t === "place") this.place(playerId, a);
     else if (a.t === "undo") this.undo(playerId);
@@ -160,6 +168,7 @@ export class JunkGame implements GameInstance {
       ["crate", bridge ? 1 : 2.5],
       ["tyre", 1],
       ["fan", 1],
+      ["balloon", 1.2],
     ];
     const sum = pool.reduce((s, [, w]) => s + w, 0);
     for (const id of this.ids) {
@@ -273,6 +282,7 @@ export class JunkGame implements GameInstance {
     if (this.phase !== "build") return;
     this.sim = new JunkSim(this.level, this.items, () => this.ctx.random());
     this.simStarted = this.ctx.now();
+    this.taped.clear();
     this.enter("sim", JK_TIMING.simMax, () => this.finishSim({ ok: false, progress: 0, weak: this.sim?.weak ?? null, reason: "time" }));
     this.timer = null;
     this.publish();
@@ -308,6 +318,7 @@ export class JunkGame implements GameInstance {
       q: Math.round(sim.quakeOffset() * 100),
       w: Math.round(sim.windNow() * 10),
       p: sim.status(),
+      s: sim.stress(),
       e: sim.readEvents(),
     };
     this.ctx.stream(frame);
@@ -389,7 +400,7 @@ export class JunkGame implements GameInstance {
   private publish() {
     const hands: Record<string, JkHand> = {};
     for (const id of this.ids)
-      hands[id] = { left: this.hands.get(id)?.length ?? 0, total: this.totals.get(id) ?? 0, ready: this.ready.has(id) };
+      hands[id] = { left: this.hands.get(id)?.length ?? 0, total: this.totals.get(id) ?? 0, ready: this.ready.has(id), tape: this.phase === "sim" && !this.taped.has(id) };
     this.ctx.setPublic({
       phase: this.phase,
       serverNow: this.ctx.now(),
@@ -420,6 +431,7 @@ export class JunkGame implements GameInstance {
       hand: [...(this.hands.get(id) ?? [])],
       ready: this.ready.has(id),
       error: this.errors.get(id) ?? null,
+      tape: this.phase === "sim" && !this.taped.has(id),
       color: JK_COLORS[i % JK_COLORS.length],
     };
     const key = JSON.stringify(view);

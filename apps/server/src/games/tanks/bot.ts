@@ -86,6 +86,18 @@ export class TankBot {
     return false;
   }
 
+  /** Бот-гравець без танка веде дрон до найближчого суперника; true — час скидати */
+  fly(arena: Arena): boolean {
+    const t = arena.tanks.get(this.id);
+    if (!t?.drone) return false;
+    const { x, y } = t.drone;
+    const near = [...arena.tanks.values()].filter((o) => o.alive).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+    if (!near) return false;
+    const d = Math.hypot(near.x - x, near.y - y);
+    t.joy = d < 8 ? { x: 0, y: 0 } : { x: (near.x - x) / d, y: (near.y - y) / d };
+    return d < 25;
+  }
+
   private think(arena: Arena, t: Tank, now: number) {
     this.thinkAt = now + THINK[0] + this.random() * (THINK[1] - THINK[0]);
     const enemies = [...arena.tanks.values()].filter((o) => o.alive && o.id !== this.id);
@@ -113,8 +125,14 @@ export class TankBot {
       }
     }
 
+    // Міну лишаємо, щойно хтось поруч
+    if (t.power === "mine" && !this.aim && enemies.some((o) => Math.hypot(o.x - t.x, o.y - t.y) < C * 2)) {
+      this.aim = { a: t.a, fireAt: now };
+      return;
+    }
+
     // 2. Шукаємо постріл
-    const canShoot = arena.ammo(this.id) > 0 || t.power === "shotgun" || t.power === "big";
+    const canShoot = arena.ammo(this.id) > 0 || (t.power !== null && t.power !== "mine");
     if (canShoot && !this.aim) {
       // Нервовий постріл навмання — рідко, але саме з них найсмішніші самострели
       if (this.random() < 0.04 * (1.3 - this.skill)) {

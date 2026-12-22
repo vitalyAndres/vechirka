@@ -10,6 +10,9 @@ import {
   CLOSER_MODES,
   CLOSER_TWISTS,
   CHAPAEV_TWISTS,
+  HOCKEY_BONUSES,
+  TANKS_MODES,
+  PB_MISSIONS,
   GOLF_TWISTS,
   type GolfPublic,
   golfCourse,
@@ -189,6 +192,8 @@ export function hockeyLine(g: HockeyPublic, byId: Names): Line | null {
     case "matchIntro":
       if (!m || m.score[0] + m.score[1] > 0) return null;
       return { key: `match-${m.number}`, text: `${name(byId, m.left)} проти ${name(byId, m.right)}!` };
+    case "play":
+      return g.bonus && m ? { key: `bonus-${g.bonus.n}`, text: `${HOCKEY_BONUSES[g.bonus.kind].title}!` } : null;
     case "goal": {
       const goal = g.lastGoal;
       if (!goal || !m) return null;
@@ -220,6 +225,8 @@ export function chapaevLine(g: ChapaevPublic, byId: Names): Line | null {
       const t = CHAPAEV_TWISTS[tw.kind];
       return { key: `twist-${g.shot}-${tw.kind}`, text: `${t.sneaky ? "Підлянка" : "Фішечка"}! ${t.title}. ${t.text}` };
     }
+    case "volley":
+      return { key: `volley-${g.shot}`, text: pick(["Залп! Усі цілять і б'ють одночасно!", "Залп! Кожен сам за себе, цільтеся потай!"]) };
     case "aim": {
       // Після оголошення фішечки не повторюємось
       if (g.twist) return null;
@@ -230,6 +237,10 @@ export function chapaevLine(g: ChapaevPublic, byId: Names): Line | null {
     case "result": {
       const l = g.last;
       if (!l || !l.knocked) return null;
+      if (l.volley) {
+        const best = l.volley[0];
+        return { key: `result-${g.shot}`, text: `Оце залп! Збито ${l.knocked}. Найвлучніше — ${name(byId, best.id)}.${l.eliminated.length ? ` Вибуває ${list(byId, l.eliminated)}.` : ""}` };
+      }
       const out = l.eliminated.length ? ` Вибуває ${list(byId, l.eliminated)}.` : "";
       return { key: `result-${g.shot}`, text: `${l.knocked >= 3 ? "Неймовірно! Стільки одним ударом!" : l.knocked === 2 ? pick(["Дуплет!", "Двох одним ударом!"]) : pick(["Влучно!", "Є!", "Чисто!", "Красиво!", "Збито!"])}${out}` };
     }
@@ -725,6 +736,7 @@ export function seaLine(g: SeaPublic, byId: Names): Line | null {
         } else if (s.results.includes("own")) parts.push(`${who} стріляє по своєму кораблю!`);
         else if (s.results.includes("mine")) parts.push(`${who} — на міні!`);
         else if (s.found) parts.push(`${who} знаходить скарб.`);
+        else if ((s.streak ?? 0) >= 3) parts.push(`${who} — серія: ${s.streak} влучань поспіль!`);
       }
       if (!parts.length) {
         const hits = g.shots.reduce((n, s) => n + s.results.filter((r) => r === "hit").length, 0);
@@ -821,6 +833,7 @@ export function tanksLine(g: TanksPublic, byId: Names): Line | null {
           (g.bots.length ? ` А ще з вами воюють боти: ${g.bots.map((b) => b.name).join(", ")}.` : ""),
       };
     case "round": {
+      if (!g.live && g.mode) return { key: `ready-${g.round}`, text: `Раунд ${g.round}: ${TANKS_MODES[g.mode].title}! ${TANKS_MODES[g.mode].text}.` };
       if (!g.live) return { key: `ready-${g.round}`, text: g.round === g.rounds ? "Останній раунд! На позиції!" : pick([`Раунд ${g.round}. На позиції!`, `Раунд ${g.round}! Заряджай!`]) };
       const k = g.kills[g.kills.length - 1];
       if (!k) return null;
@@ -828,6 +841,8 @@ export function tanksLine(g: TanksPublic, byId: Names): Line | null {
       // Бот коментує влучання — читаємо його репліку
       if (k.quip) return { key, text: `${name(byId, k.quip.by)}: ${k.quip.text}` };
       if (k.self) return { key, text: pick([`Ой! ${name(byId, k.victim)} — власним снарядом!`, "Рикошет повернувся додому!", `${name(byId, k.victim)}, це був твій снаряд!`]) };
+      if (k.how === "bomb") return { key, text: pick([`Привіт із неба! Бомбу скидає ${name(byId, k.killer)}.`, `Бомба з дрона! Працює ${name(byId, k.killer)}.`]) };
+      if (k.how === "mine") return { key, text: pick([`${name(byId, k.victim)} — на міні!`, "Хтось не дивився під гусениці!"]) };
       if (k.bounces >= 2) return { key, text: pick([`Рикошет! ${name(byId, k.killer)} влучає через стіни!`, `Яка траєкторія! Влучає ${name(byId, k.killer)}.`]) };
       return null;
     }
@@ -891,6 +906,12 @@ export function pinballLine(g: PbPublic, byId: Names): Line | null {
           return { key, text: n.who ? pick([`Стіну знесено! ${who} — справжній таран.`, `Бабах! ${who} розносить замок по цеглині.`]) : "Стіну знесено!" };
         case "hole":
           return { key, text: pick(["Чорна діра ковтає кульку…", "Кульку засмоктало! Зараз виплюне.", "Ням. Космос голодний."]) };
+        case "mission":
+          return n.mission ? { key, text: `Місія! ${PB_MISSIONS[n.mission].title}.` } : null;
+        case "missionDone":
+          return { key, text: n.who ? pick([`Місію виконано! ${who} забирає приз.`, `Є! Приз отримує ${who}.`]) : "Місію виконано! Так тримати." };
+        case "frenzy":
+          return { key, text: "Шалений фінал! Усі очки подвоєно!" };
         case "tilt":
           return { key, text: pick([`TILT! ${who} трусить стіл, як автомат із застряглим батончиком.`, `${who} — тілт! Руки геть від столу.`, `Тілт! Хтось тут забагато нервує — ${who}.`]) };
         default:

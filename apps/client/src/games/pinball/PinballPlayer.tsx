@@ -7,7 +7,7 @@ import {
   PB_COOP_BALLS,
   PB_GHOST,
   PB_LIVES,
-  PB_MODES,
+  PB_MISSIONS, PB_MODES,
   PB_NUDGE,
   PB_POWERS,
   type PbMode,
@@ -94,7 +94,7 @@ function Flippers({ room, g, priv, where, color, meId }: { room: Room; g: PbPubl
     if (!last || last.id <= seen.current) return;
     seen.current = last.id;
     if (last.kind === "drain" && last.who === meId) buzz([200, 80, 200]);
-    if (last.kind === "multiball" || last.kind === "bank" || last.kind === "wall") buzz([30, 40, 30]);
+    if (last.kind === "multiball" || last.kind === "bank" || last.kind === "wall" || last.kind === "missionDone" || last.kind === "frenzy") buzz([30, 40, 30]);
     if (last.kind === "power") buzz(last.who === meId ? [40, 30, 40, 30, 80] : 30);
     if (last.kind === "tilt" && last.who === meId) buzz([300, 100, 300]);
   }, [last, meId]);
@@ -124,6 +124,11 @@ function Flippers({ room, g, priv, where, color, meId }: { room: Room; g: PbPubl
         <div className="text-center font-display text-2xl font-black text-sun">{(g.points[meId] ?? 0).toLocaleString("uk")} очок</div>
       ) : (
         <div className="text-center font-display text-2xl font-black text-sun">Команда: {g.team.toLocaleString("uk")}</div>
+      )}
+      {g.mission && g.live && (
+        <div className="sticker-sm bg-grape px-3 py-1.5 text-center font-black text-cream" data-testid="pb-mission">
+          🎯 {PB_MISSIONS[g.mission.kind].title}: {g.mission.progress[g.mode === "coop" ? "team" : meId] ?? 0}/{g.mission.goal} · {Math.max(0, Math.ceil((g.mission.until - now) / 1000))} с
+        </div>
       )}
       {!g.live && <div className="sticker bg-cream px-4 py-2 text-center font-display text-xl font-black text-ink">Приготуйся… кулька вже летить!</div>}
       {mine.length > 0 && (

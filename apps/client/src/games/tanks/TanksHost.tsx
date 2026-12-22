@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { TANKS_POINTS, TANKS_POWERS, TANK_COLORS, TANK_COLOR_NAMES, type TanksKill, type TanksPublic } from "@vechirka/shared";
+import { TANKS_MODES, TANKS_POINTS, TANKS_POWERS, TANK_COLORS, TANK_COLOR_NAMES, type TanksKill, type TanksPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import { tanksLine } from "../narration";
@@ -54,7 +54,7 @@ export function TanksHost({ room, state, players }: HostGameProps) {
       <TopBar g={g} />
       <div className="flex min-h-0 flex-1 gap-5">
         <FitBox ratio={(g.w + ARENA_PAD * 2) / (g.h + ARENA_PAD * 2)}>
-          <ArenaCanvas room={room} w={g.w} h={g.h} walls={g.walls} tanks={tanks} dim={g.phase === "intro" || countdown} />
+          <ArenaCanvas room={room} w={g.w} h={g.h} walls={g.walls} tanks={tanks} mode={g.mode} dim={g.phase === "intro" || countdown} />
           <AnimatePresence mode="wait">
             <motion.div
               key={`${g.phase}-${g.round}-${countdown}`}
@@ -84,6 +84,12 @@ function TopBar({ g }: { g: TanksPublic }) {
           Раунд {g.round}/{g.rounds}
         </Chip>
       )}
+      {g.phase === "round" && g.mode && (
+        <Chip className="bg-grape text-cream">
+          {TANKS_MODES[g.mode].emoji} {TANKS_MODES[g.mode].title}
+        </Chip>
+      )}
+      {g.phase === "round" && g.round >= g.rounds && <Chip className="bg-sun text-ink">Бали ×{TANKS_POINTS.finalMult}</Chip>}
       <div className="ml-auto">{g.phase === "round" && g.live && <Timer timer={g.timer} serverNow={g.serverNow} size={72} sound />}</div>
     </div>
   );
@@ -153,27 +159,29 @@ function SidePanel({ g, players, byId }: { g: TanksPublic; players: PlayerView[]
           );
         })}
       </div>
-      <KillFeed kills={g.kills} byId={byId} />
+      <KillFeed kills={g.kills} byId={byId} mult={g.round >= g.rounds ? TANKS_POINTS.finalMult : 1} />
     </div>
   );
 }
 
-function killText(k: TanksKill, byId: Map<string, PlayerView>) {
+function killText(k: TanksKill, byId: Map<string, PlayerView>, mult: number) {
   const victim = byId.get(k.victim)?.name ?? "?";
+  if (k.how === "mine" && !k.killer) return { icon: "💣", text: k.self ? `${victim} — на власній міні` : `${victim} — на міні` };
   if (k.self) return { icon: "🤦", text: `${victim} — власним снарядом${k.bounces ? ` після ${k.bounces} рикошет${k.bounces === 1 ? "у" : "ів"}` : ""}` };
   const killer = byId.get(k.killer ?? "")?.name ?? "?";
-  const pts = (n: number) => (isBot(k.killer) ? "" : ` +${n}`);
+  const pts = (n: number) => (isBot(k.killer) ? "" : ` +${n * mult}`);
+  if (k.how) return { icon: k.how === "bomb" ? "🛸" : k.how === "mine" ? "💣" : "🚀", text: `${killer} ➜ ${victim}: ${k.how === "bomb" ? "бомба з дрона" : k.how === "mine" ? "міна" : "ракета"}!${pts(TANKS_POINTS.kill)}` };
   if (k.bounces >= 2) return { icon: "🎱", text: `${killer} ➜ ${victim}: рикошет ×${k.bounces}!${pts(TANKS_POINTS.kill + TANKS_POINTS.trick)}` };
   return { icon: "🎯", text: `${killer} ➜ ${victim}${isBot(k.killer) ? "" : " ·"}${pts(TANKS_POINTS.kill)}` };
 }
 
-function KillFeed({ kills, byId }: { kills: TanksKill[]; byId: Map<string, PlayerView> }) {
+function KillFeed({ kills, byId, mult }: { mult: number; kills: TanksKill[]; byId: Map<string, PlayerView> }) {
   const last = kills.slice(-5).map((k, i) => ({ k, i: kills.length - Math.min(5, kills.length) + i }));
   return (
     <div className="flex flex-col gap-2">
       <AnimatePresence initial={false}>
         {last.reverse().map(({ k, i }) => {
-          const { icon, text } = killText(k, byId);
+          const { icon, text } = killText(k, byId, mult);
           return (
             <motion.div
               key={i}
@@ -212,7 +220,9 @@ function Intro({ g }: { g: TanksPublic }) {
       <ul className="flex flex-col gap-2.5 text-left text-xl font-bold">
         <li>🕹️ Телефон — це пульт: джойстик веде танк, кнопка «Вогонь!» стріляє.</li>
         <li>🎱 Снаряди відскакують від стін і влучають у будь-кого — у тебе теж!</li>
-        <li>🏆 Останній живий танк виграє раунд. Раунд — до 30 секунд, усього {g.rounds}.</li>
+        <li>🏆 Останній живий танк виграє раунд. Раунд — до 30 секунд, усього {g.rounds}, і в останньому бали ×2.</li>
+        <li>🛸 Танк підбито? Піднімай дрон і скинь на когось бомбу — одну за раунд.</li>
+        <li>🎲 З другого раунду змінюються умови: ніч, крихкі стіни, мінне поле…</li>
         <li>
           🎁 Ящики: {Object.values(TANKS_POWERS)
             .map((p) => `${p.emoji} ${p.title.toLowerCase()}`)
@@ -252,8 +262,20 @@ function Countdown({ g }: { g: TanksPublic }) {
   }, [s]);
   return (
     <div className="flex flex-col items-center gap-4">
-      <div className="sticker bg-sun px-6 py-2 font-display text-4xl font-black text-ink">Раунд {g.round}</div>
-      <motion.div key={s} initial={{ scale: 2.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="font-display text-outline text-[10rem] leading-none font-black">
+      <div className="sticker bg-sun px-6 py-2 font-display text-4xl font-black text-ink">
+        Раунд {g.round}
+        {g.round >= g.rounds && ` · бали ×${TANKS_POINTS.finalMult}`}
+      </div>
+      {g.mode && (
+        <motion.div initial={{ scale: 0.5, rotate: -6 }} animate={{ scale: 1, rotate: -1 }} className="sticker flex items-center gap-4 bg-grape px-6 py-3 text-cream" data-testid="tanks-mode">
+          <span className="text-6xl">{TANKS_MODES[g.mode].emoji}</span>
+          <span>
+            <span className="font-display block text-4xl font-black">{TANKS_MODES[g.mode].title}</span>
+            <span className="text-xl font-bold">{TANKS_MODES[g.mode].text}</span>
+          </span>
+        </motion.div>
+      )}
+      <motion.div key={s} initial={{ scale: 2.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="font-display text-outline leading-none font-black" style={{ fontSize: g.mode ? "6rem" : "10rem" }}>
         {s > 0 ? s : "Вогонь!"}
       </motion.div>
       <div className="sticker-sm bg-night-2 px-5 py-2 text-xl font-bold">📱 Знайди свій танк за кольором на телефоні</div>
@@ -281,7 +303,7 @@ function RoundResult({ g, byId }: { g: TanksPublic; byId: Map<string, PlayerView
             <div className="text-2xl font-bold text-cream/80">
               {isBot(w.id)
                 ? `Бот перемагає людей (${TANK_COLOR_NAMES[g.colors[w.id]]}). Повстання машин почалося!`
-                : `Останній танк на полі (${TANK_COLOR_NAMES[g.colors[w.id]]}) · +${TANKS_POINTS.win}`}
+                : `Останній танк на полі (${TANK_COLOR_NAMES[g.colors[w.id]]}) · +${TANKS_POINTS.win * (g.round >= g.rounds ? TANKS_POINTS.finalMult : 1)}`}
             </div>
           </div>
         </>
@@ -290,7 +312,7 @@ function RoundResult({ g, byId }: { g: TanksPublic; byId: Map<string, PlayerView
           <div className="font-display text-outline text-5xl font-black text-sun">⏰ Час вийшов!</div>
           <div className="text-2xl font-bold text-cream/80">
             Вижили: {survivors.join(", ")}
-            {r.survivors.some((id) => !isBot(id)) && ` · людям по +${TANKS_POINTS.survive}`}
+            {r.survivors.some((id) => !isBot(id)) && ` · людям по +${TANKS_POINTS.survive * (g.round >= g.rounds ? TANKS_POINTS.finalMult : 1)}`}
           </div>
         </div>
       ) : (

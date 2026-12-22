@@ -30,13 +30,31 @@ export const TANKS = {
   cooldown: 0.32,
 };
 
-export type TanksPower = "shotgun" | "big" | "shield" | "speed";
+export type TanksPower = "shotgun" | "big" | "shield" | "speed" | "rocket" | "mine";
+
+/** Умови раунду: у першому — звичайний бій, далі щоразу щось нове */
+export type TanksMode = "night" | "turbo" | "fragile" | "crates" | "mines";
+export const TANKS_MODES: Record<TanksMode, { emoji: string; title: string; text: string }> = {
+  night: { emoji: "🌙", title: "Темна ніч", text: "Лабіринт у темряві — видно лише те, що у світлі фар" },
+  turbo: { emoji: "⚡", title: "Турбодень", text: "Усі танки й снаряди вдвічі нервовіші" },
+  fragile: { emoji: "🧱", title: "Крихкі стіни", text: "Снаряди проламують внутрішні стінки" },
+  crates: { emoji: "🎁", title: "Щедрий склад", text: "Ящики з бонусами сиплються один за одним" },
+  mines: { emoji: "💣", title: "Мінне поле", text: "На полі повно мін — дивись, куди їдеш" },
+};
+export const TANKS_MODE_LIST = Object.keys(TANKS_MODES) as TanksMode[];
+export const TANKS_MODE_FX = { turboTank: 1.45, turboBullet: 1.35, mines: 7, crateEvery: 0.3, crateMax: 6 } as const;
+/** Міна й бомба з дрона: радіуси та затримки, с */
+export const TANKS_BLAST = { mineArm: 1.2, mineTrigger: 12, mineR: 52, bombFuse: 1.4, bombR: 48, droneSpeed: 280, droneDelay: 1.2 } as const;
+/** Чим підбито, якщо не снарядом */
+export type TanksWeapon = "mine" | "bomb" | "rocket";
 
 export const TANKS_POWERS: Record<TanksPower, { emoji: string; title: string; text: string }> = {
   shotgun: { emoji: "💥", title: "Дріб", text: "Наступний постріл — віялом із семи дробинок" },
   big: { emoji: "🎳", title: "Ядро", text: "Велетенське ядро, яке довго скаче лабіринтом" },
   shield: { emoji: "🛡️", title: "Щит", text: "Витримує одне влучання" },
   speed: { emoji: "⚡", title: "Турбо", text: "Танк їде швидше 8 секунд" },
+  rocket: { emoji: "🚀", title: "Ракета", text: "Сама повертає до найближчого суперника" },
+  mine: { emoji: "💣", title: "Міна", text: "Лишається там, де стоїть танк, і чекає на гостей" },
 };
 export const TANKS_POWER_LIST = Object.keys(TANKS_POWERS) as TanksPower[];
 
@@ -54,6 +72,7 @@ export interface TanksKill {
   self: boolean;
   /** Скільки разів снаряд відбився перед влучанням */
   bounces: number;
+  how?: TanksWeapon;
   /** Репліка бота з приводу цього влучання */
   quip?: { by: string; text: string };
 }
@@ -136,6 +155,8 @@ export interface TanksPublic {
   timer: { endsAt: number; duration: number } | null;
   round: number;
   rounds: number;
+  /** Умови раунду */
+  mode: TanksMode | null;
   /** Танки вже можуть їхати (false — відлік перед раундом) */
   live: boolean;
   /** Розмір поля */
@@ -163,6 +184,8 @@ export interface TanksPrivate {
   shield: boolean;
   /** Скільки звичайних снарядів ще можна випустити */
   ammo: number;
+  /** Підбитий гравець керує дроном і має одну бомбу на раунд */
+  drone: boolean;
 }
 
 export type TanksAction = { t: "joy"; x: number; y: number } | { t: "fire" };
@@ -173,6 +196,9 @@ export type TanksAction = { t: "joy"; x: number; y: number } | { t: "fire" };
  * k — танки: [колір, x, y, кут×100, прапорці (1 — живий, 2 — щит, 4 — турбо)];
  * b — снаряди: [id, x, y, радіус, колір танка, що вистрілив];
  * c — ящики з бонусами: [x, y, індекс бонусу];
+ * m — міни: [x, y, 1 — вже зведена];
+ * d — дрони підбитих: [колір, x, y];
+ * s — бомби, що падають: [x, y, скільки лишилось, 0…100];
  * e — події: [тип, x, y].
  */
 export interface TanksFrame {
@@ -180,10 +206,13 @@ export interface TanksFrame {
   k: number[][];
   b: number[][];
   c: number[][];
+  m: number[][];
+  d: number[][];
+  s: number[][];
   e: number[][];
 }
 
-export const TANKS_EVENT = { fire: 1, bounce: 2, boom: 3, shield: 4, pickup: 5 } as const;
+export const TANKS_EVENT = { fire: 1, bounce: 2, boom: 3, shield: 4, pickup: 5, crack: 6 } as const;
 
 export const TANKS_POINTS = {
   kill: 100,
@@ -193,4 +222,6 @@ export const TANKS_POINTS = {
   win: 150,
   /** Дожив до кінця часу (коли живих кілька) */
   survive: 50,
+  /** Останній раунд — подвійний */
+  finalMult: 2,
 };

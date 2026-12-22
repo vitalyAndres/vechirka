@@ -488,6 +488,19 @@ export interface GolfStrokeResult {
   out: string[];
 }
 
+/** Прийоми: у кожного по одному на гру, вмикаються перед своїм ударом */
+export type GolfTrick = "turbo" | "magnet" | "heavy" | "ghost";
+export const GOLF_TRICKS: Record<GolfTrick, { emoji: string; title: string; text: string }> = {
+  turbo: { emoji: "🚀", title: "Турбо", text: "Удар у півтора раза сильніший" },
+  magnet: { emoji: "🧲", title: "Магніт", text: "Лунка тягне твій м'яч здалеку" },
+  heavy: { emoji: "🎳", title: "Чавун", text: "Важкий м'яч: розкидає чужі й не збивається з курсу" },
+  ghost: { emoji: "👻", title: "Привид", text: "Крізь стінки, бампери, млини й чужі м'ячі" },
+};
+export const GOLF_TRICK_LIST = Object.keys(GOLF_TRICKS) as GolfTrick[];
+export const GOLF_TRICK_FX = { turbo: 1.5, heavyMass: 7, magnetR: 460, magnetA: 900 } as const;
+/** Ставка тих, хто вже в лунці: хто влучить цим ударом */
+export const GOLF_BET_POINTS = 75;
+
 export type GolfTwistKind = "ice" | "wind" | "bigHole" | "tinyHole" | "magnet" | "mirror" | "weak" | "swap";
 
 export const GOLF_TWISTS: Record<GolfTwistKind, { emoji: string; title: string; text: string; sneaky: boolean; personal: boolean }> = {
@@ -541,6 +554,9 @@ export interface GolfPublic {
   balls: GolfBall[];
   /** Хто куди цілиться зараз (наживо) */
   aims: Record<string, GolfAim>;
+  /** Прийоми цього удару (видно, коли м'ячі вже летять) і що в кого лишилось */
+  tricks: Record<string, GolfTrick>;
+  tricksLeft: Record<string, GolfTrick[]>;
   /** Номер удару в грі — ключ траєкторії */
   shotNo: number;
   last: GolfStrokeResult | null;
@@ -554,7 +570,7 @@ export interface GolfPublic {
   clock: number;
 }
 
-export type GolfAction = { t: "aim"; dx: number; dy: number; power: number } | { t: "shoot"; dx: number; dy: number; power: number };
+export type GolfAction = { t: "aim"; dx: number; dy: number; power: number } | { t: "shoot"; dx: number; dy: number; power: number; trick?: GolfTrick };
 
 /**
  * Траєкторія удару (сервер → ТВ). frames[i] = [x0, y0, x1, y1, …] для всіх м'ячів, крок step мс.

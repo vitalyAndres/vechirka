@@ -1,11 +1,17 @@
 import { ALB_CONTACT_MS, RINK_PAD, type AlbPlan } from "@vechirka/shared";
 import {
+  HOCKEY_BET_POINTS,
+  HOCKEY_BONUSES,
+  HOCKEY_BONUS_LIST,
+  HOCKEY_BONUS_POINTS,
+  HOCKEY_FX,
   HOCKEY_GOAL_POINTS,
   HOCKEY_STREAK_BONUS,
   HOCKEY_WIN_POINTS,
   RINK,
   getGame,
   type HockeyAward,
+  type HockeyBonus,
   type HockeyFrame,
   type HockeyGoalView,
   type HockeyPhase,
@@ -29,6 +35,9 @@ export const HOCKEY_TIMING = {
   /** Тривалість матчу: двоє / компанія */
   matchDuo: 150_000,
   matchParty: 120_000,
+  /** Бонус на полі: перший — невдовзі після початку гри, далі — після паузи */
+  bonusFirst: 6000,
+  bonusEvery: 9000,
 };
 
 const speed = Number(process.env.GAME_SPEED) || 1;
@@ -76,6 +85,14 @@ export class HockeyGame implements GameInstance {
   private awards: HockeyAward[] = [];
 
   private rink = new Rink();
+  /** Коли покласти наступний бонус; до якого часу діє кожен з узятих */
+  private bonusAt = 0;
+  private effects: { kind: HockeyBonus; side: HockeySide; until: number }[] = [];
+  private bonus: HockeyPublic["bonus"] = null;
+  /** HOCKEY_BONUS=none — без бонусів, HOCKEY_BONUS=wall,ice — лише ці (для перевірок) */
+  private kinds = process.env.HOCKEY_BONUS
+    ? process.env.HOCKEY_BONUS.split(",").filter((k): k is HockeyBonus => k in HOCKEY_BONUSES)
+    : HOCKEY_BONUS_LIST;
   private startedAt = 0;
   private lastTick = 0;
   private sentHits = { left: -1, right: -1 };
@@ -165,6 +182,9 @@ export class HockeyGame implements GameInstance {
     this.clockStartedAt = null;
     this.rink = new Rink();
     this.sentHits = { left: -1, right: -1 };
+    this.effects = [];
+    this.applyEffects();
+    this.rink.item = this.rink.taken = null;
     this.rink.faceoff(null, this.ctx.random);
     this.startLoop();
     this.enter("matchIntro", HOCKEY_TIMING.matchIntro, () => this.play());
@@ -172,7 +192,75 @@ export class HockeyGame implements GameInstance {
 
   private play() {
     this.clockStartedAt = this.ctx.now();
+    if (!this.rink.item) this.bonusAt = this.ctx.now() + HOCKEY_TIMING.bonusFirst;
     this.enter("play", null);
+  }
+
+  // ---------- Бонуси ----------
+
+  private driveBonuses(now: number) {
+    const taken = this.rink.taken;
+    if (taken) {
+      this.rink.taken = null;
+      const m = this.match!;
+      const by = taken.side === "left" ? m.left : m.right;
+      const until = now + HOCKEY_BONUSES[taken.kind].ms / speed;
+      const side = taken.kind === "ice" ? other(taken.side) : taken.side;
+      this.effects = [...this.effects.filter((e) => e.kind !== taken.kind || e.side !== side), { kind: taken.kind, side, until }];
+      this.bonus = { n: (this.bonus?.n ?? 0) + 1, kind: taken.kind, by };
+      this.bonusAt = now + HOCKEY_TIMING.bonusEvery;
+      this.ctx.addScore(by, HOCKEY_BONUS_POINTS);
+      this.applyEffects();
+      this.publish();
+      this.sendPrivates();
+    }
+    if (this.effects.some((e) => now >= e.until)) {
+      this.effects = this.effects.filter((e) => now < e.until);
+      this.applyEffects();
+      this.sendPrivates();
+    }
+    if (!this.rink.item && !this.rink.held && now >= this.bonusAt && this.kinds.length) {
+      // Ближче до середини, щоб обом було однаково далеко
+      const kind = this.kinds[Math.floor(this.ctx.random() * this.kinds.length)];
+      const x = Math.round(RINK.w * (0.36 + this.ctx.random() * 0.28));
+      const y = Math.round(RINK.h * (0.16 + this.ctx.random() * 0.68));
+      // Не просто під шайбою
+      if (Math.hypot(this.rink.puck.x - x, this.rink.puck.y - y) > 200) this.rink.item = { kind, x, y };
+    }
+  }
+
+  private applyEffects() {
+    const on = (kind: HockeyBonus, side: HockeySide) => this.effects.some((e) => e.kind === kind && e.side === side);
+    for (const side of ["left", "right"] as const) this.rink.fx[side] = { big: on("big", side), wall: on("wall", side), ice: on("ice", side) };
+    this.rink.turbo = this.effects.some((e) => e.kind === "turbo");
+  }
+
+  private fxMask() {
+    const { left, right } = this.rink.fx;
+    const F = HOCKEY_FX;
+    return (
+      (left.big ? F.bigLeft : 0) | (right.big ? F.bigRight : 0) | (left.wall ? F.wallLeft : 0) | (right.wall ? F.wallRight : 0) |
+      (left.ice ? F.iceLeft : 0) | (right.ice ? F.iceRight : 0) | (this.rink.turbo ? F.turbo : 0)
+    );
+  }
+
+  /** Черга ставить на переможця матчу */
+  wager() {
+    const m = this.match;
+    if (!m || this.phase === "final" || this.forfeit) return null;
+    const bettors = this.queue.filter((id) => id !== m.left && id !== m.right);
+    if (!bettors.length) return null;
+    const opt = (id: string) => ({ id, label: this.ctx.players().find((p) => p.id === id)?.name ?? "?", playerId: id });
+    return {
+      key: `hockey-${m.number}`,
+      title: "Хто виграє матч?",
+      options: [opt(m.left), opt(m.right)],
+      bettors,
+      points: HOCKEY_BET_POINTS,
+      open: this.phase === "matchIntro" && m.score[0] + m.score[1] === 0,
+      timer: this.phase === "matchIntro" ? this.timer : null,
+      result: this.phase === "matchEnd" && this.winner ? [this.winner] : null,
+    };
   }
 
   private startLoop() {
@@ -190,6 +278,7 @@ export class HockeyGame implements GameInstance {
     const active = this.phase === "play";
     const frozen = this.phase === "paused" || this.phase === "final";
     if (!frozen) this.driveBots(now);
+    if (active) this.driveBonuses(now);
     const scored = frozen ? null : this.rink.step(dt, now, active);
 
     const { puck: b, paddles } = this.rink;
@@ -200,6 +289,8 @@ export class HockeyGame implements GameInstance {
       r(paddles.left.x), r(paddles.left.y), r(paddles.left.vx), r(paddles.left.vy),
       r(paddles.right.x), r(paddles.right.y), r(paddles.right.vx), r(paddles.right.vy),
       this.rink.readEvents(),
+      this.rink.item ? HOCKEY_BONUS_LIST.indexOf(this.rink.item.kind) + 1 : 0, this.rink.item?.x ?? 0, this.rink.item?.y ?? 0,
+      this.fxMask(),
     ];
     this.ctx.stream(frame);
 
@@ -260,6 +351,9 @@ export class HockeyGame implements GameInstance {
       this.stats.get(scorerId)!.goals++;
       this.ctx.addScore(scorerId, HOCKEY_GOAL_POINTS);
     }
+    // Після гола поле чисте: дії бонусів скінчились
+    this.effects = [];
+    this.applyEffects();
     this.lastGoal = { side, scorer: own ? null : scorerId, against: againstId, own };
 
     const won = m.score[idx] >= this.plan.target || m.goldenGoal;
@@ -420,6 +514,7 @@ export class HockeyGame implements GameInstance {
         : null,
       queue: [...this.queue],
       lastGoal: this.lastGoal,
+      bonus: this.bonus,
       winner: this.winner,
       forfeit: this.forfeit,
       waitingFor: this.waitingFor,
@@ -437,6 +532,7 @@ export class HockeyGame implements GameInstance {
       this.ctx.setPrivate(p.id, {
         side,
         queuePos: side || pos < 0 || this.phase === "final" ? 0 : pos + 1,
+        effects: side ? this.effects.filter((e) => e.side === side || e.kind === "turbo").map((e) => e.kind) : [],
         hits: side ? this.rink.hits[side] : 0,
       });
     }

@@ -127,6 +127,7 @@ function PlayerCard({ g, id, p }: { g: JkPublic; id: string; p?: PlayerView }) {
             🧰 {h.left} з {h.total} {building && h.ready && <span className="text-lime">· ✅ готово</span>}
           </div>
         )}
+        {h && g.phase === "sim" && <div className="text-sm font-bold text-cream/80">{h.tape ? "🩹 скотч напоготові" : "🩹 вже обмотано"}</div>}
       </div>
     </motion.div>
   );
@@ -144,10 +145,11 @@ function Intro() {
       <ul className="flex flex-col gap-2.5 text-left text-xl font-bold">
         <li>📱 Усі будують одночасно: у кожного на телефоні свій набір мотлоху.</li>
         <li>
-          {(Object.keys(JK_KINDS) as JkKind[]).map((k) => JK_KINDS[k].emoji).join(" ")} Балки, пружини, ящики, шини й вентилятори.
+          {(Object.keys(JK_KINDS) as JkKind[]).map((k) => JK_KINDS[k].emoji).join(" ")} Балки, пружини, ящики, шини, вентилятори й кульки з гелієм.
           Кінці балок прилипають до болтів і одна до одної.
         </li>
         <li>🌉 Міст має провезти візок з А в Б. 🗼 Вежа — утримати сейф над лінією {JUNK.hold} секунд.</li>
+        <li>🩹 Під час перевірки не сиди склавши руки: у кожного є скотч — обмотай вузол, що ось-ось трісне.</li>
         <li>🔧 Розвалилося? Буде друга спроба: конструкція лишається, а деталей додається.</li>
         <li>🔺 Підказка: трикутники — найміцніші!</li>
       </ul>

@@ -22,7 +22,7 @@ export const BOARD_PAD = 46;
 /** Кольори гравців (індекс — порядок за столом) */
 export const CHAPAEV_COLORS = ["#ff4d4f", "#40a9ff", "#ffc53d", "#73d13d", "#b37feb", "#ff85c0", "#36cfc9", "#ff9c3d"] as const;
 
-export type ChapaevPhase = "intro" | "roundIntro" | "twist" | "aim" | "rolling" | "result" | "roundEnd" | "final";
+export type ChapaevPhase = "intro" | "roundIntro" | "twist" | "aim" | "volley" | "rolling" | "result" | "roundEnd" | "final";
 
 export interface ChapaevDisc {
   /** Індекс у масиві — постійний упродовж раунду */
@@ -75,6 +75,8 @@ export interface ChapaevShotResult {
   /** Хто вибув цим ударом */
   eliminated: string[];
   points: number;
+  /** «Залп»: підсумок кожного (null — звичайний удар) */
+  volley: { id: string; knocked: number; lost: number; points: number }[] | null;
 }
 
 export interface ChapaevStats {
@@ -106,6 +108,8 @@ export interface ChapaevPublic {
   bonus: boolean;
   /** Номер удару в грі — ключ для траєкторії */
   shot: number;
+  /** «Залп»: хто вже зарядив (null — звичайний хід) */
+  volley: string[] | null;
   /** Приціл гравця, що б'є (для ТВ) */
   aim: ChapaevAim | null;
   last: ChapaevShotResult | null;
@@ -140,8 +144,13 @@ export interface ChapaevTrack {
 /** «Друге дихання»: на скільки шашок треба відставати від лідера, щоб бити ще раз */
 export const CHAPAEV_COMEBACK_GAP = 2;
 
+/** «Залп»: через скільки повних кіл (у дуелі — ударів) усі б'ють одночасно */
+export const CHAPAEV_VOLLEY = { laps: 2, duoShots: 8 } as const;
+
 export const CHAPAEV_POINTS = {
   knock: 100,
+  /** Ставка залу: скільки шашок зіб'є удар */
+  bet: 75,
   roundWin: 400,
   /** Друге місце у раунді «усі проти всіх» */
   second: 150,

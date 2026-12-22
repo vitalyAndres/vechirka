@@ -1,6 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { AVATARS, GOLF_TWISTS, GOLF_TWIST_FX, GameMsg, golfCourse, type GolfBall, type GolfPublic } from "@vechirka/shared";
+import { AVATARS, GOLF_TRICKS, GOLF_TRICK_LIST, GOLF_TWISTS, GOLF_TWIST_FX, GameMsg, golfCourse, type GolfBall, type GolfPublic, type GolfTrick } from "@vechirka/shared";
 import { useGamePublic, useCountdown } from "../../lib/useGame";
 import type { PlayerView } from "../../lib/types";
 import { buzz } from "../../lib/sfx";
@@ -22,6 +22,8 @@ export function GolfPlayer({ room, state, players, me }: PlayerGameProps) {
   useEffect(() => {
     if (turnKey) buzz([40, 60, 40]);
   }, [turnKey]);
+  const [trick, setTrick] = useState<GolfTrick | null>(null);
+  useEffect(() => setTrick(null), [turnKey]);
 
   if (!g) return null;
   if (g.phase === "final") return <FinalPlayer players={players} me={me} room={room} awards={g.awards} />;
@@ -49,8 +51,33 @@ export function GolfPlayer({ room, state, players, me }: PlayerGameProps) {
           flip={mineTwist === "mirror"}
           maxPower={mineTwist === "weak" ? GOLF_TWIST_FX.weak : 1}
           onAim={(a) => room.send(GameMsg.Action, { t: "aim", dx: a.dx, dy: a.dy, power: a.power })}
-          onShoot={(a) => room.send(GameMsg.Action, { t: "shoot", dx: a.dx, dy: a.dy, power: a.power })}
+          onShoot={(a) => room.send(GameMsg.Action, { t: "shoot", dx: a.dx, dy: a.dy, power: a.power, trick: trick ?? undefined })}
         />
+        {canShoot && (
+          <div className="mt-2 w-full max-w-[340px]" data-testid="golf-tricks">
+            <div className="flex gap-2">
+              {GOLF_TRICK_LIST.map((t) => {
+                const left = g.tricksLeft[me.id]?.includes(t);
+                return (
+                  <button
+                    key={t}
+                    disabled={!left}
+                    aria-pressed={trick === t}
+                    onClick={() => {
+                      buzz(20);
+                      setTrick(trick === t ? null : t);
+                    }}
+                    className={`sticker-sm flex min-w-0 flex-1 flex-col items-center py-1 text-xs font-black transition active:scale-95 ${trick === t ? "bg-sun text-ink" : left ? "bg-night-2" : "bg-night-3 opacity-35 grayscale"}`}
+                  >
+                    <span className="text-2xl">{GOLF_TRICKS[t].emoji}</span>
+                    {GOLF_TRICKS[t].title}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1 min-h-5 text-center text-sm font-bold text-sun">{trick ? GOLF_TRICKS[trick].text : <span className="text-cream/60">Прийоми: кожен — раз на гру</span>}</p>
+          </div>
+        )}
         <p className="mt-2 text-center text-sm font-bold text-cream/60">
           {mineTwist === "mirror" ? "🙃 Цього разу м'яч полетить навпаки — стрілка показує, куди насправді" : "Свій м'яч шукай на ТВ за кольором і аватаркою"}
         </p>

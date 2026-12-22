@@ -18,7 +18,7 @@ import { Watch } from "../common";
 import type { PlayerGameProps } from "../types";
 import { colorOf, drawBuildZone, drawCargoIdle, drawGround, drawItemStatic, drawSky, drawWater, setView } from "./draw";
 
-const KIND_ORDER: JkKind[] = ["beam", "spring", "crate", "tyre", "fan"];
+const KIND_ORDER: JkKind[] = ["beam", "spring", "crate", "tyre", "fan", "balloon"];
 const STEP: Partial<Record<JkKind, number>> = { crate: Math.PI / 12, fan: Math.PI / 4 };
 
 export function JunkPlayer({ room, state, players, me, priv }: PlayerGameProps<JkPrivate>) {
@@ -48,7 +48,25 @@ export function JunkPlayer({ room, state, players, me, priv }: PlayerGameProps<J
     case "build":
       return <Builder room={room} g={g} priv={priv} />;
     case "sim":
-      return <Watch room={room} emoji="👀" title="Перевірка!" text={WATCH[g.level.kind]} />;
+      return (
+        <Watch room={room} emoji="👀" title="Перевірка!" text={WATCH[g.level.kind]}>
+          <button
+            data-testid="jk-tape"
+            disabled={!priv.tape}
+            onClick={() => {
+              buzz([30, 30, 60]);
+              sfx.clank();
+              room.send(GameMsg.Action, { t: "tape" });
+            }}
+            className={`sticker w-full px-4 py-6 font-display text-3xl font-black transition active:scale-95 ${priv.tape ? "bg-sun text-ink" : "bg-night-3 opacity-60"}`}
+          >
+            🩹 {priv.tape ? "Скотч!" : "Скотч скінчився"}
+          </button>
+          <p className="text-center text-base font-bold text-cream/70">
+            {priv.tape ? "Один раз за перевірку: обмотує вузол, що на екрані блимає колом. Він стане вдвічі міцнішим." : "Вузол обмотано. Далі — лише надія."}
+          </p>
+        </Watch>
+      );
     case "result": {
       const o = g.outcome;
       const mine = o?.weak === me.id;
@@ -258,8 +276,8 @@ function BuildCanvas({
 
       // Точки прилипання для балок і пружин
       const two = sel === "beam" || sel === "spring";
-      if (two) {
-        const nodes = jkNodes(g.level, g.items);
+      if (two || sel === "balloon") {
+        const nodes = two ? jkNodes(g.level, g.items) : g.items.flatMap((it) => (it.kind === "beam" && it.b ? [it.a, it.b] : []));
         ctx.strokeStyle = "rgba(255,255,255,0.7)";
         ctx.lineWidth = 2 / s;
         for (const [x, y] of nodes) {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import type { Room } from "@colyseus/sdk";
-import { GameMsg, TANKS, TANKS_POWERS, TANK_COLORS, TANK_COLOR_NAMES, type TanksPrivate, type TanksPublic } from "@vechirka/shared";
+import { GameMsg, TANKS, TANKS_MODES, TANKS_POWERS, TANK_COLORS, TANK_COLOR_NAMES, type TanksPrivate, type TanksPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import type { PlayerView } from "../../lib/types";
 import { buzz } from "../../lib/sfx";
@@ -69,6 +69,19 @@ function Controller({ room, g, me, priv, byId }: { room: Room; g: TanksPublic; m
     prev.current = priv;
   }, [priv]);
 
+  if (!priv.alive && priv.drone)
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-3 select-none" data-testid="drone">
+        <div className="sticker-sm bg-grape px-4 py-2 text-center text-cream">
+          <div className="font-display text-xl font-black">🛸 Танк підбито — тепер у тебе дрон!</div>
+          <div className="text-sm font-bold">Наведи приціл на ТВ і скинь бомбу. Вона одна на раунд.</div>
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4">
+          <Joystick room={room} color={color} label="🛸" />
+          <FireButton room={room} disabled={!g.live} label="💣 Скинути бомбу!" />
+        </div>
+      </div>
+    );
   if (!priv.alive) {
     const k = [...g.kills].reverse().find((x) => x.victim === me.id);
     const killer = k && !k.self ? byId.get(k.killer ?? "")?.name : null;
@@ -118,7 +131,9 @@ function Controller({ room, g, me, priv, byId }: { room: Room; g: TanksPublic; m
         )}
       </AnimatePresence>
       {!g.live && (
-        <div className="sticker bg-cream px-4 py-2 text-center font-display text-xl font-black text-ink">Приготуйся… 3, 2, 1!</div>
+        <div className="sticker bg-cream px-4 py-2 text-center font-display text-xl font-black text-ink">
+          {g.mode ? `${TANKS_MODES[g.mode].emoji} ${TANKS_MODES[g.mode].title}! ${TANKS_MODES[g.mode].text}` : "Приготуйся… 3, 2, 1!"}
+        </div>
       )}
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4">
         <Joystick room={room} color={color} />
@@ -129,7 +144,7 @@ function Controller({ room, g, me, priv, byId }: { room: Room; g: TanksPublic; m
 }
 
 /** Джойстик: куди тягнеш — туди повертає й їде танк. Шле стан ~30 разів на секунду. */
-function Joystick({ room, color }: { room: Room; color: string }) {
+function Joystick({ room, color, label = "🪖" }: { room: Room; color: string; label?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const joy = useRef({ x: 0, y: 0 });
   const [knob, setKnob] = useState({ x: 0, y: 0 });
@@ -198,14 +213,14 @@ function Joystick({ room, color }: { room: Room; color: string }) {
         className="absolute grid aspect-square w-[34%] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-4 border-ink text-2xl shadow-lg"
         style={{ left: `${50 + knob.x * 40}%`, top: `${50 + knob.y * 40}%`, background: color }}
       >
-        🪖
+        {label}
       </div>
     </div>
   );
 }
 
 /** Кнопка пострілу; якщо тримати — стріляє чергою */
-function FireButton({ room, disabled }: { room: Room; disabled: boolean }) {
+function FireButton({ room, disabled, label = "💥 Вогонь!" }: { room: Room; disabled: boolean; label?: string }) {
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const [down, setDown] = useState(false);
   const fire = () => {
@@ -231,11 +246,11 @@ function FireButton({ room, disabled }: { room: Room; disabled: boolean }) {
       onPointerUp={stop}
       onPointerCancel={stop}
       onContextMenu={(e) => e.preventDefault()}
-      className={`sticker w-full max-w-[19rem] touch-none py-5 font-display text-4xl font-black text-white transition ${
+      className={`sticker w-full max-w-[19rem] touch-none py-5 font-display ${label.length > 12 ? "text-2xl" : "text-4xl"} font-black text-white transition ${
         disabled ? "bg-night-3 opacity-60" : down ? "translate-y-1 bg-[#cf1322]" : "bg-buoy"
       }`}
     >
-      💥 Вогонь!
+      {label}
     </button>
   );
 }
