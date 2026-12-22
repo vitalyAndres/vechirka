@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import { GameMsg, Msg } from "@vechirka/shared";
 import type { Room } from "@colyseus/sdk";
@@ -32,123 +32,183 @@ export function placeOf(players: PlayerView[], id: string): number {
 
 const AWARD_COLORS = ["var(--color-pink)", "var(--color-mint)", "var(--color-sky)", "var(--color-tangerine)"];
 
-/** Фінальний екран на ТВ: подіум, нагороди і салют */
+/** «Оля», «Оля і Петро», «Оля, Петро і Марта» */
+function joinNames(names: string[]) {
+  return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} і ${names[names.length - 1]}`;
+}
+
+/** Нижній відступ сторінки ведучого, px */
+const PAGE_BOTTOM = 32;
+
+/**
+ * Екран ТВ гортати нікому, тож фінал має влізти цілком: якщо вищий за вікно — рівномірно зменшуємо,
+ * а на великому екрані, навпаки, збільшуємо — щоб читалося з дивана.
+ * Міряємо обгортку (у неї немає zoom), масштабуємо вміст.
+ */
+function useFitHeight(key: string) {
+  const box = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const fit = () => {
+      const b = box.current;
+      const c = content.current;
+      if (!b || !c) return;
+      c.style.zoom = "1";
+      c.style.minHeight = "0";
+      if (window.innerWidth < 1024) return;
+      // offsetTop, а не getBoundingClientRect: екран у цю мить ще в'їжджає з трансформацією
+      let top = 0;
+      for (let e: HTMLElement | null = b; e; e = e.offsetParent as HTMLElement | null) top += e.offsetTop;
+      const room = window.innerHeight - top - PAGE_BOTTOM;
+      let k = Math.max(1, Math.min(2.5, Math.floor((window.innerWidth / 1280) * 50) / 50));
+      c.style.zoom = String(k);
+      while (k > 0.5 && b.offsetHeight > room) c.style.zoom = String((k = Math.round((k - 0.02) * 100) / 100));
+      c.style.minHeight = `${Math.floor(room / k)}px`;
+    };
+    fit();
+    let alive = true;
+    void document.fonts?.ready.then(() => alive && fit());
+    window.addEventListener("resize", fit);
+    return () => {
+      alive = false;
+      window.removeEventListener("resize", fit);
+    };
+  }, [key]);
+  return { box, content };
+}
+
+/** Сходинка подіуму — за місцем: при нічиїй переможці стоять нарівно */
+const STEPS = [
+  { height: "h-40", color: "var(--color-sun)" },
+  { height: "h-28", color: "#d9d9d9" },
+  { height: "h-20", color: "#d48806" },
+];
+
+/** Фінальний екран на ТВ: подіум ліворуч, нагороди праворуч, салют усюди */
 export function FinalHost({ players, room, awards = [] }: { players: PlayerView[]; room: Room; awards?: Award[] }) {
   const strict = useStrict();
   const list = ranked(players);
   const podium = [list[1], list[0], list[2]];
-  const heights = ["h-28", "h-40", "h-20"];
-  const colors = ["#d9d9d9", "var(--color-sun)", "#d48806"];
+  const rest = list.slice(3);
   const winners = list.filter((p) => placeOf(players, p.id) === 1);
+  const title = winners.length > 2 && winners.length === list.length ? "усі" : joinNames(winners.map((w) => w.name));
+  const prizes = awards.flatMap((a) => {
+    const p = players.find((x) => x.id === a.playerId);
+    return p ? [{ ...a, p }] : [];
+  });
+  const { box, content } = useFitHeight(`${list.map((p) => p.name).join()}|${prizes.length}|${winners.length}|${strict}`);
 
   useEffect(() => {
     once(`final-${list.map((p) => p.score).join("-")}`, () => {
       sfx.fanfare();
       setTimeout(() => celebrate(3000), 1300);
-      const names = winners.map((w) => w.name).join(" і ");
-      const byId = new Map(players.map((p) => [p.id, p.name]));
-      const prizes = awards
-        .filter((a) => byId.has(a.playerId))
-        .map((a) => `Нагорода «${a.title}» — ${byId.get(a.playerId)}.`)
-        .join(" ");
-      setTimeout(() => speak(`${winners.length > 1 ? "Нічия! Перемагають" : "Перемагає"} ${names}! ${prizes}`), 1300);
+      const said = prizes.map((a) => `Нагорода «${a.title}» — ${a.p.name}.`).join(" ");
+      setTimeout(() => speak(`${winners.length > 1 ? "Нічия! Перемагають" : "Перемагає"} ${title}! ${said}`), 1300);
     });
   }, [list]);
 
   return (
-    <div className="flex flex-1 flex-col items-center gap-4">
-      <motion.h1
-        initial={{ scale: 0, rotate: -15 }}
-        animate={{ scale: 1, rotate: strict ? 0 : -2 }}
-        transition={{ delay: 1.3, type: "spring", damping: 9 }}
-        className="font-display text-outline text-center text-5xl font-black"
-      >
-        🏆 {winners.length > 1 ? "Нічия! Перемагають" : "Перемагає"} <span className="text-sun">{winners.map((w) => w.name).join(" і ")}</span>!
-      </motion.h1>
+    <div className="flex-1">
+      <div ref={box}>
+        <div ref={content} className="flex flex-col items-center gap-4">
+          <motion.h1
+            initial={{ scale: 0, rotate: -15 }}
+            animate={{ scale: 1, rotate: strict || title.length > 24 ? 0 : title.length > 8 ? -1 : -2 }}
+            transition={{ delay: 1.3, type: "spring", damping: 9 }}
+            className={`font-display text-outline text-center font-black text-balance ${title.length > 48 ? "text-3xl" : title.length > 24 ? "text-4xl" : "text-5xl"}`}
+          >
+            🏆 {winners.length > 1 ? "Нічия! Перемагають" : "Перемагає"} <span className="text-sun">{title}</span>!
+          </motion.h1>
 
-      <div className="flex items-end gap-6">
-        {podium.map((p, i) =>
-          p ? (
-            <motion.div
-              key={p.id}
-              initial={{ y: 120, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              transition={{ delay: [0.5, 1.1, 0.1][i], type: "spring", damping: 12 }}
-              className="flex w-48 flex-col items-center gap-2"
-            >
-              {i === 1 && <span className="animate-bob text-4xl">👑</span>}
-              <Avatar avatar={p.avatar} size={i === 1 ? 100 : 76} bob seed={i} />
-              <div className="font-display max-w-full truncate text-2xl font-black">{p.name}</div>
-              <div className="sticker-sm font-display bg-night-2 px-3 text-xl font-black text-sun">
-                <Odometer from={0} value={p.score} delay={[0.5, 1.1, 0.1][i] + 0.35} />
-              </div>
-              <div
-                className={`${heights[i]} sticker font-display flex w-full items-start justify-center rounded-b-none pt-3 text-6xl font-black text-ink`}
-                style={{ background: colors[i] }}
-              >
-                {placeOf(players, p.id)}
-              </div>
-            </motion.div>
-          ) : (
-            <div key={i} className="w-48" />
-          ),
-        )}
-      </div>
+          <div className={`my-auto flex w-full flex-col items-center justify-center gap-6 ${prizes.length ? "lg:flex-row lg:gap-10" : ""}`}>
+            <div className="flex shrink-0 items-end gap-4">
+              {podium.map((p, i) => {
+                if (!p) return null;
+                const place = placeOf(players, p.id);
+                const step = STEPS[place - 1];
+                return (
+                  <motion.div
+                    key={p.id}
+                    initial={{ y: 120, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    transition={{ delay: [0.5, 1.1, 0.1][i], type: "spring", damping: 12 }}
+                    className="flex w-44 flex-col items-center gap-2"
+                  >
+                    {place === 1 && <span className="animate-bob text-4xl">👑</span>}
+                    <Avatar avatar={p.avatar} size={place === 1 ? 96 : 76} bob seed={i} />
+                    <div className={`font-display max-w-full truncate leading-8 font-black ${p.name.length > 13 ? "text-sm" : p.name.length > 9 ? "text-lg" : "text-2xl"}`}>{p.name}</div>
+                    <div className="sticker-sm font-display bg-night-2 px-3 text-xl font-black text-sun">
+                      <Odometer from={0} value={p.score} delay={[0.5, 1.1, 0.1][i] + 0.35} />
+                    </div>
+                    <div
+                      className={`${step.height} sticker font-display flex w-full items-start justify-center rounded-b-none pt-3 text-6xl font-black text-ink`}
+                      style={{ background: step.color }}
+                    >
+                      {place}
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </div>
 
-      {awards.length > 0 && (
-        <div className="flex flex-wrap justify-center gap-5">
-          {awards.map((a, i) => {
-            const p = players.find((x) => x.id === a.playerId);
-            if (!p) return null;
-            return (
-              <motion.div
-                key={a.id}
-                initial={{ scale: 0, rotate: 20 }}
-                animate={{ scale: 1, rotate: strict ? 0 : i % 2 ? 2 : -2 }}
-                transition={{ delay: 2 + i * 0.4, type: "spring", damping: 10 }}
-                className="sticker flex items-center gap-3 px-4 py-3 text-ink"
-                style={{ background: AWARD_COLORS[i % AWARD_COLORS.length] }}
-              >
-                <span className="text-4xl">{a.emoji}</span>
-                <Avatar avatar={p.avatar} size={44} />
-                <div className="text-left">
-                  <div className="font-display text-lg leading-tight font-black">{a.title}</div>
-                  <div className="text-sm font-bold opacity-80">
-                    {p.name} · {a.text}
+            {(prizes.length > 0 || rest.length > 0) && (
+              <div className={`flex min-w-0 flex-col gap-5 ${prizes.length > 3 ? "lg:max-w-3xl lg:flex-1" : "lg:max-w-lg"}`}>
+                {prizes.length > 0 && (
+                  <div className={`grid gap-4 ${prizes.length > 3 ? "grid-cols-2" : "grid-cols-1"}`} data-testid="final-awards">
+                    {prizes.map((a, i) => (
+                      <motion.div
+                        key={a.id}
+                        initial={{ scale: 0, rotate: 20 }}
+                        animate={{ scale: 1, rotate: strict ? 0 : i % 2 ? 1 : -1 }}
+                        transition={{ delay: 2 + i * 0.4, type: "spring", damping: 10 }}
+                        className="sticker award flex items-center gap-3 px-4 py-3 text-ink"
+                        style={{ backgroundColor: AWARD_COLORS[i % AWARD_COLORS.length] }}
+                      >
+                        <span className="text-4xl">{a.emoji}</span>
+                        <div className="min-w-0 flex-1 text-left">
+                          <div className="font-display text-lg leading-tight font-black">{a.title}</div>
+                          <div className="mt-1 flex items-center gap-2">
+                            <Avatar avatar={a.p.avatar} size={30} />
+                            <span className="min-w-0 truncate text-base font-black">{a.p.name}</span>
+                          </div>
+                          <div className="mt-0.5 text-sm leading-snug font-bold opacity-80">{a.text}</div>
+                        </div>
+                      </motion.div>
+                    ))}
                   </div>
-                </div>
-              </motion.div>
-            );
-          })}
-        </div>
-      )}
+                )}
+                {rest.length > 0 && (
+                  <div className="flex flex-wrap justify-center gap-x-3 gap-y-2 text-lg font-bold text-cream/70">
+                    {rest.map((p) => (
+                      <span key={p.id} className="sticker-sm bg-night-2 px-3 py-1">
+                        {placeOf(players, p.id)}. {p.name} — {p.score.toLocaleString("uk")}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
 
-      {list.length > 3 && (
-        <div className="flex flex-wrap justify-center gap-3 text-lg font-bold text-cream/70">
-          {list.slice(3).map((p) => (
-            <span key={p.id} className="sticker-sm bg-night-2 px-3 py-1">
-              {placeOf(players, p.id)}. {p.name} — {p.score.toLocaleString("uk")}
-            </span>
-          ))}
+          <div className="flex gap-5 pt-1">
+            <button className="btn-primary font-display px-10 text-2xl" onClick={() => room.send(GameMsg.PlayAgain)}>
+              🔁 Ще раз!
+            </button>
+            <button className="btn-secondary font-display px-10 text-2xl" onClick={() => room.send(GameMsg.BackToLobby)}>
+              🎲 Інша гра
+            </button>
+            <button
+              className="btn-secondary font-display px-8 text-2xl"
+              data-testid="final-evening"
+              onClick={() => {
+                room.send(GameMsg.BackToLobby);
+                room.send(Msg.ShowEvening, true);
+              }}
+            >
+              🏆 Підсумки вечора
+            </button>
+          </div>
         </div>
-      )}
-      <div className="mt-auto flex gap-5 pt-2">
-        <button className="btn-primary font-display px-10 text-2xl" onClick={() => room.send(GameMsg.PlayAgain)}>
-          🔁 Ще раз!
-        </button>
-        <button className="btn-secondary font-display px-10 text-2xl" onClick={() => room.send(GameMsg.BackToLobby)}>
-          🎲 Інша гра
-        </button>
-        <button
-          className="btn-secondary font-display px-8 text-2xl"
-          data-testid="final-evening"
-          onClick={() => {
-            room.send(GameMsg.BackToLobby);
-            room.send(Msg.ShowEvening, true);
-          }}
-        >
-          🏆 Підсумки вечора
-        </button>
       </div>
     </div>
   );
