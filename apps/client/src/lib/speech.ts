@@ -1,4 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import type { VoiceLevel } from "@vechirka/shared";
 import { isMuted } from "./sfx";
 import { flavorParts, getPersona, type PersonaId } from "./persona";
 
@@ -269,6 +270,10 @@ interface Pending {
 const MAX_WAIT = 6000;
 let queue: Pending[] = [];
 let current: SpeechSynthesisUtterance | HTMLAudioElement | null = null;
+/** Репліка, що звучить зараз, — щоб після паузи прочитати її речення ще раз */
+let currentItem: Pending | null = null;
+/** Недочитане на момент паузи */
+let saved: Pending[] | null = null;
 let currentIsComment = false;
 let watchdog: ReturnType<typeof setTimeout> | null = null;
 let keepAlive: ReturnType<typeof setInterval> | null = null;
@@ -280,6 +285,24 @@ let speakingNow = false;
 export function onSpeaking(cb: (on: boolean) => void) {
   speakingListeners.add(cb);
   return () => speakingListeners.delete(cb);
+}
+
+const levelListeners = new Set<(level: VoiceLevel) => void>();
+let level: VoiceLevel = 0;
+
+/** Чи ведучий ще має що сказати (гра чекає, доки він дочитає пояснення) */
+export function onVoiceLevel(cb: (level: VoiceLevel) => void) {
+  levelListeners.add(cb);
+  cb(level);
+  return () => void levelListeners.delete(cb);
+}
+
+function updateLevel() {
+  const left = [...(saved ?? []), ...(current && currentItem ? [currentItem] : []), ...queue];
+  const next: VoiceLevel = !left.length ? 0 : left.some((q) => !q.comment) ? 2 : 1;
+  if (next === level) return;
+  level = next;
+  for (const cb of levelListeners) cb(level);
 }
 
 function setSpeaking(on: boolean) {
@@ -297,6 +320,11 @@ function finish(u: SpeechSynthesisUtterance | HTMLAudioElement) {
 }
 
 function pump() {
+  pumpQueue();
+  updateLevel();
+}
+
+function pumpQueue() {
   if (current) return;
   const now = Date.now();
   if (now < resumeAt) {
@@ -313,6 +341,7 @@ function pump() {
     return;
   }
   currentIsComment = !!next.comment;
+  currentItem = next;
   if (engine === "browser") speakBrowser(next);
   else speakServer(engine, next);
 }
@@ -454,6 +483,7 @@ export function speak(text: string, opts: { queue?: boolean; force?: boolean; be
     // Гра вже каже нове — підкол обриваємо, не чекаючи кінця речення
     interruptCurrent();
   }
+  if (!opts.queue) saved = null;
   if (opts.queue) queue.push(...items);
   else queue = items;
   pump();
@@ -496,9 +526,30 @@ function hardStop() {
   }
   synth?.cancel();
   setSpeaking(false);
+  updateLevel();
+}
+
+/** Пауза гри: замовкаємо, але пам'ятаємо, що не дочитали */
+export function pauseSpeech() {
+  if (saved) return;
+  const left = [...(current && currentItem ? [currentItem] : []), ...queue].filter((q) => !q.comment);
+  saved = left.length ? left : null;
+  hardStop();
+  resumeAt = Date.now() + 120;
+}
+
+/** Після паузи дочитуємо з початку перерваного речення */
+export function resumeSpeech() {
+  if (!saved) return;
+  const now = Date.now();
+  queue = saved.map((q, i) => ({ ...q, expires: now + MAX_WAIT + i * 15000 }));
+  saved = null;
+  pump();
 }
 
 export function stopSpeech() {
+  saved = null;
+  updateLevel();
   if (!current && !queue.length) return;
   hardStop();
   resumeAt = Date.now() + 120;

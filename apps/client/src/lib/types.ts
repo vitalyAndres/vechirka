@@ -28,6 +28,8 @@ export interface PartyView {
   gameMode?: string;
   /** Гра на паузі */
   paused?: boolean;
+  /** Пояснення, яке можна пропустити (JSON ExplainView) */
+  explain?: string;
   /** Результати зіграних ігор (JSON EveningGame[]) */
   evening?: string;
   /** «Підсумки вечора» зараз на екранах */

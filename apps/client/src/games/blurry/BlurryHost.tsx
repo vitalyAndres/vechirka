@@ -163,7 +163,6 @@ function Round({ g, players, byId, paused }: { g: BlurryPublic; players: PlayerV
             </div>
           </div>
         )}
-        {g.reveal?.credit && <span className="absolute right-3 bottom-3 max-w-[85%] truncate rounded-md bg-[#14101d]/80 px-2 py-0.5 text-sm font-bold text-white">{g.reveal.credit}</span>}
         {g.fog && (
           <motion.div {...phaseIn} className="sticker-sm absolute bottom-4 left-1/2 -translate-x-1/2 bg-cream px-5 py-2 text-2xl font-black whitespace-nowrap text-ink">
             💨 Туман напускає {byId.get(g.fog)?.name}

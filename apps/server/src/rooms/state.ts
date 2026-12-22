@@ -35,6 +35,8 @@ export const PartyState = schema(
     gameMode: t.string(),
     /** Гру поставлено на паузу */
     paused: t.boolean(),
+    /** Зараз пояснюють правила (JSON ExplainView): на телефонах є «Пропустити»; "" — ні */
+    explain: t.string(),
     /** Результати зіграних ігор (JSON EveningGame[]) — для «Підсумків вечора» */
     evening: t.string(),
     /** Підсумки вечора зараз на екранах */

@@ -26,6 +26,7 @@ import { contentStore } from "../content/store.ts";
 import type { GameContext, GameInstance } from "../games/types.ts";
 import { Albatross } from "./albatross.ts";
 import { BotDriver, botName } from "../bots/driver.ts";
+import { Explain } from "./explain.ts";
 import { GameClock } from "./clock.ts";
 
 /** Скільки секунд чекаємо на повернення після обриву зв'язку (автоперепідключення SDK). */
@@ -87,6 +88,15 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     send: (act) => this.broadcast(ServerMsg.Albatross, act),
   });
 
+  /** Не йдемо далі, доки ведучий пояснює правила; гравці можуть це пропустити */
+  private explain = new Explain({
+    clock: this.gameClock,
+    people: () => [...this.state.players.values()].filter((p) => p.connected && !p.bot).map((p) => p.id),
+    publish: (view) => (this.state.explain = view ? JSON.stringify(view) : ""),
+    skip: () => this.skip(),
+    enabled: process.env.INTRO_HOLD !== "off",
+  });
+
   onCreate() {
     const code = allocateRoomCode();
     this.roomId = code;
@@ -101,6 +111,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       theme: DEFAULT_THEME,
       gameMode: "",
       paused: false,
+      explain: "",
       evening: "[]",
       showEvening: false,
       run: 0,
@@ -128,6 +139,13 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     });
     this.onMessage(Msg.Skip, (client) => {
       if (this.canControl(client) && this.state.phase === "playing") this.skip(client);
+    });
+    this.onMessage(Msg.SkipExplain, (client) => {
+      const player = this.playerOf(client);
+      if (player && !this.state.paused) this.explain.vote(player.id);
+    });
+    this.onMessage(Msg.Voice, (client, level: unknown) => {
+      if (client.sessionId === this.hostSessionId) this.explain.setVoice(Number(level) || 0);
     });
     this.onMessage(Msg.ShowEvening, (client, on: unknown) => {
       if (!this.canControl(client) || this.state.phase !== "lobby") return;
@@ -205,6 +223,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       existing.connected = true;
       this.sendPrivate(playerId, client);
       this.game?.onConnectionChange?.(playerId);
+      this.explain.refresh();
       return;
     }
 
@@ -257,6 +276,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       if (this.hostSessionId === client.sessionId) {
         this.hostSessionId = null;
         this.state.hostConnected = false;
+        this.explain.setVoice(0);
       }
     } else if (data.playerId) {
       // Сесію вже замінено новою (гравець перезайшов) — нічого не робимо.
@@ -266,6 +286,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       if (player) {
         player.connected = false;
         this.game?.onConnectionChange?.(player.id);
+        this.explain.refresh();
         if (this.state.phase === "lobby") {
           if (code === CloseCode.CONSENTED) this.removePlayer(data.playerId);
           else this.scheduleRemoval(data.playerId);
@@ -292,6 +313,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       if (p) {
         p.connected = connected;
         this.game?.onConnectionChange?.(p.id);
+        this.explain.refresh();
       }
     }
   }
@@ -422,6 +444,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
           .map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, connected: p.connected, bot: p.bot })),
       setPublic: (view) => {
         room.state.game = JSON.stringify(view);
+        room.explain.onPublic(gameId, view as { phase?: string; timer?: { endsAt?: number } | null } | null);
         if ((view as { phase?: string } | null)?.phase === "final") room.recordResult(gameId, view as { awards?: unknown });
       },
       setPrivate: (playerId, view) => {
@@ -491,6 +514,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     for (const id of this.gameIntervals) clearInterval(id);
     this.gameIntervals.clear();
     this.gameClock.reset();
+    this.explain.reset();
     this.state.paused = false;
   }
 
@@ -498,19 +522,21 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
 
   private setPaused(on: boolean) {
     if (on === this.state.paused) return;
-    if (on) this.gameClock.pause();
-    else this.gameClock.resume();
+    this.explain.setPaused(on);
     this.state.paused = on;
     if (!on) this.refreshServerNow();
   }
 
   /** «Пропустити»: перемотати до кінця поточного таймера гри (або до найближчої події) */
-  private skip(client: Client) {
+  private skip(client?: Client) {
     const now = this.gameClock.now();
     let target: number | null = null;
     try {
       const pub = JSON.parse(this.state.game || "null") as { phase?: string; timer?: { endsAt?: number } | null } | null;
-      if (pub?.phase === "final") return client.send(ServerMsg.Notice, "Це вже фінал");
+      if (pub?.phase === "final") return client?.send(ServerMsg.Notice, "Це вже фінал");
+      // Пояснення (або те, що не встигло прозвучати до паузи) далі не читаємо
+      if (this.explain.active || this.state.paused) this.broadcast(ServerMsg.Hush, true);
+      this.explain.skipped();
       if (this.game?.hostSkip?.()) return this.refreshServerNow();
       const endsAt = pub?.timer?.endsAt;
       if (typeof endsAt === "number" && endsAt > now) target = endsAt;
@@ -518,7 +544,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       /* стан гри не JSON — просто шукаємо найближчий таймер */
     }
     target ??= this.gameClock.nextDue();
-    if (target === null) return client.send(ServerMsg.Notice, "Тут нема чого пропускати — гра чекає на гравців");
+    if (target === null) return client?.send(ServerMsg.Notice, "Тут нема чого пропускати — гра чекає на гравців");
     const wasPaused = this.state.paused;
     if (wasPaused) this.gameClock.resume();
     this.gameClock.skipTo(target + 1);

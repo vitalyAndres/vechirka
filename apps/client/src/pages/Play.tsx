@@ -22,6 +22,7 @@ import { buzz } from "../lib/sfx";
 import { GAME_VIEWS } from "../games";
 import { HallPhone } from "../components/Hall";
 import { useGamePrivate } from "../lib/useGame";
+import { SkipExplain } from "../components/Explain";
 import { PauseOverlay, PhonePauseButton } from "../components/PauseLayer";
 import { EveningPlayer, EveningStrip, useEvening } from "../components/Evening";
 import { GameBumper, useBumper } from "../components/GameBumper";
@@ -159,6 +160,7 @@ export default function Play() {
               <div className="mt-3 empty:hidden">
                 <HallPhone room={room!} state={state} players={players} me={me} priv={priv} />
               </div>
+              <SkipExplain room={room!} state={state} meId={me.id} />
             </div>
           ) : (
             <Center>

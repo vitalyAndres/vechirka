@@ -91,6 +91,7 @@ export function Frame({ g, paused, ahead = 0, clear = false, className = "", tes
     <div ref={box} className={`grid min-h-0 min-w-0 place-items-center ${className}`}>
       <div className="sticker relative overflow-hidden !rounded-xl bg-[#1b1428]" style={{ width: w || undefined, height: h || undefined }} data-testid={testid} data-ready={img ? 1 : 0}>
         <canvas ref={canvas} className="block h-full w-full" style={g.twist === "flip" && g.phase !== "reveal" ? { transform: "rotate(180deg)" } : undefined} />
+        {g.reveal?.credit && <span className="absolute right-2 bottom-2 max-w-[calc(100%-1rem)] truncate rounded-md bg-[#14101d]/80 px-2 py-0.5 text-sm font-bold text-white">{g.reveal.credit}</span>}
       </div>
     </div>
   );

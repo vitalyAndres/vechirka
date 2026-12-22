@@ -57,6 +57,7 @@ node e2e/telephone.cjs             # «Зіпсований телефон: Ма
 node e2e/tanks.cjs                 # «Танчики з рикошетами»: боти їздять і стріляють (сервер: GAME_SPEED=2; PLAYERS=2 — з ботами)
 node e2e/ice.cjs                   # «Останній на льодині»: телефони штовхаються й кидають сніжки, перевірка країв екрана (сервер: GAME_SPEED=2, ICE_TWISTS=none|wind,fish — які умови; PLAYERS=1..8, BOTS=0..7, MODE=short|full, THEME=paper, CALM=1, SHOTS=1)
 node e2e/where.cjs                 # «Де це?»: мітки на мапі, підказка, розкриття, телефон не видає відповіді раніше за ТВ (сервер: GAME_SPEED=2..3, WHERE_TWISTS=wind,flip,peep,guide,blitz; MODE=world|ukraine|city, PHONES=2..8, BOTS=0..6, ROUNDS=8, THEME=paper, TILES=real)
+node e2e/explain.cjs               # Пояснення: ведучий дочитує вступ, пауза не губить решту, «Пропустити» з телефонів (GAMES='Аерохокей,На око')
 node e2e/blurry.cjs                # «Сліпошарий еліас»: як ховається кадр, відповідь, туман, суперечка (сервер: GAME_SPEED=2, BLURRY_EFFECTS=pixel,blur,zoom,tiles,peep,shuffle,heat, BLURRY_TWISTS=none|double,blink,liar,flip; MODE=mix|easy|photos|sprint, PHONES=, BOTS=, ROUNDS=, THEME=paper)
 node e2e/eye.cjs                   # «На око»: розріз під пальцем, налив, парі, розкриття (сервер: GAME_SPEED=3, EYE_KINDS=cut,pour,split,rope,guess, EYE_TWISTS=dark,shaky,spin,tiny,rush; MODE=mix|knife|wild, PHONES=2..8, BOTS=0..6, ROUNDS=8, THEME=paper)
 node e2e/golem.cjs                 # «Хто це зліпив?»: малювання частин, смужка, шви, вирок, парад (сервер: GAME_SPEED=2..3, GOLEM_CYCLES=1, GOLEM_CHALLENGE=mirror; MODE=order|mix|crooked, PHONES=3..8, BOTS=0..6, FINAL=1, THEME=paper)
@@ -673,6 +674,13 @@ docker run -p 2567:2567 -v vechirka-data:/data \
 - Хто не встиг — за того домальовує асистент, без балів. Чернетка переживає перезавантаження сторінки.
 - Код: `packages/shared/src/golem.ts` (смужка й оцінка шва), `apps/server/src/games/golem/` (малюнки на час гри — у пам'яті, телефони й ТВ беруть їх за адресою `/golem/<ключ>`), `apps/client/src/games/golem/sprites.ts` (вирізання фігурки по контуру й рухи).
 - Для перевірок: `GOLEM_CYCLES=1`, `GOLEM_CHALLENGE=one|mono|fat|mirror|blind`.
+
+### Пояснення до ігор
+
+- Гра не йде далі, доки ведучий не дочитає пояснення: і вступ до гри, і коротку картку перед раундом. Те саме речення після паузи читається заново.
+- На вступі враховуємо й текст правил на ТВ (близько 18 знаків за секунду), тож без голосу його теж можна встигнути прочитати. Довше хвилини не чекаємо.
+- На телефонах є «Пропустити пояснення»: гра йде далі, коли натисне половина людей (боти не рахуються). Лічильник видно на ТВ біля «Пропустити».
+- Самі ігри про це не знають: екрани з поясненнями перелічено в `packages/shared/src/explain.ts`, годинник гри притримує `apps/server/src/rooms/explain.ts`. `INTRO_HOLD=off` вимикає очікування (зручно для перевірок).
 
 ### «Сліпошарий еліас»: правила
 

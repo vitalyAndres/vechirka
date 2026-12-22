@@ -30,6 +30,7 @@ import { setRoster } from "../lib/roast";
 import { loadEngines } from "../lib/speech";
 import { useHostThemeSync, useRoomTheme, useStrict } from "../lib/theme";
 import { ThemeButton } from "../components/ThemeButton";
+import { ExplainReport, skipCount } from "../components/Explain";
 import { HostGameControls, PauseOverlay } from "../components/PauseLayer";
 import { EveningHost, EveningStrip, useEvening } from "../components/Evening";
 import { GameBumper, useBumper } from "../components/GameBumper";
@@ -145,7 +146,8 @@ export default function Host() {
         <header className="flex items-center justify-between">
           <Logo size="sm" />
           <div className="flex items-center gap-3">
-            <HostGameControls room={room} paused={!!state.paused} />
+            <HostGameControls room={room} paused={!!state.paused} skips={skipCount(state)} />
+            <ExplainReport room={room} state={state} />
             <button
               className="btn-ghost text-sm"
               onClick={() => confirm("Зупинити гру і повернутися в лобі?") && room.send(GameMsg.BackToLobby)}
