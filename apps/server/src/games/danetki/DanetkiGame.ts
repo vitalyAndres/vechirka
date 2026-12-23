@@ -639,7 +639,8 @@ export class DanetkiGame implements GameInstance {
       story: on ? { id: st.id, title: st.title, text: st.text, hue: st.hue, scene: st.scene } : null,
       wave: Math.min(this.wave, this.waves),
       waves: this.waves,
-      log: on ? this.log : [],
+      // З'їдену відповідь ховаємо до самої розгадки
+      log: on ? this.log.map((l) => (l.eaten && !over ? { ...l, q: null, a: null } : over ? { ...l, eaten: undefined } : l)) : [],
       knots: on ? (over ? this.knots.map((k, i) => ({ ...k, text: st.knots[i] })) : this.knots) : [],
       asked: this.phase === "ask" ? this.order.filter((id) => this.seats.get(id)!.picked) : [],
       solving: this.order.filter((id) => this.seats.get(id)!.gaps && !this.seats.get(id)!.locked),

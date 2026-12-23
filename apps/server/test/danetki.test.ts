@@ -274,6 +274,8 @@ test("альбатрос їсть відповідь, але не вузлик",
   assert.ok(plan);
   f.advance(ALB_CONTACT_MS + 10);
   const l = f.pub.log.find((x) => `dan-log-${x.n}` === plan.el)!;
-  assert.ok(l.eaten && l.knot === null);
+  assert.ok(l.eaten && l.knot === null && l.a === null && l.q === null, "з'їденого не підгледіти");
+  f.until("truth");
+  assert.ok(f.pub.log.every((x) => x.a && x.q && !x.eaten), "наприкінці все повертається");
   g.dispose();
 });

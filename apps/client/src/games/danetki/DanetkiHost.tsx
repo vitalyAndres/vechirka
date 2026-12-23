@@ -63,7 +63,7 @@ function Intro({ g }: { g: DanPublic }) {
         <p style={{ fontSize: u(4.4), marginTop: u(1), fontWeight: 600 }}>{g.rounds === 2 ? "Дві дивні історії. Пояснень не буде, буде «так» і «ні»" : "Дивні історії. Пояснень не буде, буде «так» і «ні»"}</p>
         <div className="flex flex-col" style={{ gap: u(2.4), marginTop: u(6) }}>
           {rules.map(([a, t], i) => (
-            <motion.div key={a} initial={{ opacity: 0, x: -40 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.5 + i * 0.5 }} className="dn-slip flex items-center" style={{ gap: u(3), padding: `${u(1.8)} ${u(3)}`, width: u(112), fontSize: u(3.9), rotate: `${[-0.8, 0.5, -0.4][i]}deg` }}>
+            <motion.div key={a} initial={{ opacity: 0, x: -40 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.5 + i * 0.5 }} className="dn-slip flex items-center" style={{ gap: u(3), padding: `${u(1.8)} ${u(3)}`, width: u(126), fontSize: u(3.5), fontWeight: 600, rotate: `${[-0.8, 0.5, -0.4][i]}deg` }}>
               <span className="flex shrink-0 justify-center" style={{ width: u(26) }}>
                 <Stamp a={a} size={3.5} />
               </span>
@@ -249,7 +249,7 @@ function Thread({ knots, hold, byId, over }: { knots: DanKnot[]; hold: number | 
               <motion.path d={open ? LOOSE : TANGLE} key={String(open)} initial={open ? { pathLength: 0.2 } : false} animate={{ pathLength: 1 }} transition={{ duration: 0.7 }} />
             </svg>
             {open ? (
-              <motion.div initial={{ rotate: -14, y: -10, opacity: 0 }} animate={{ rotate: i % 2 ? 0.8 : -0.8, y: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 180, damping: 13, delay: 0.25 }} className="dn-tag absolute" style={{ top: u(3.4), left: u(1), right: u(1), padding: `${u(1)} ${u(1.4)}`, fontSize: u(2.75), minHeight: u(9.4) }} data-by={k.by.length > 0}>
+              <motion.div initial={{ rotate: -14, y: -10, opacity: 0 }} animate={{ rotate: i % 2 ? 0.8 : -0.8, y: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 180, damping: 13, delay: 0.25 }} className="dn-tag absolute" style={{ top: u(3.4), left: u(1), right: u(1), padding: `${u(1)} ${u(1.4)}`, fontSize: u((k.text?.length ?? 40) > 26 ? 2.45 : 2.75), minHeight: u(9.4) }} data-by={k.by.length > 0}>
                 {k.text ?? `Знає лише ${k.by.map((id) => nameOf(byId, id)).join(", ")}`}
               </motion.div>
             ) : (
@@ -381,7 +381,7 @@ function Log({ g, byId, hideLast }: { g: DanPublic; byId: ById; hideLast: boolea
       {!n && <p style={{ fontSize: u(3.5), lineHeight: 1.35, opacity: 0.75 }}>{g.keeper ? "Питайте так, щоб відповісти можна було лише «так», «ні» або «неважливо»." : "Тут з'являться відповіді. Знаєте розгадку вже зараз? Складайте: найдорожча вона саме тепер."}</p>}
       {list.map((l) => (
         <div key={l.n} className="dn-row" data-alb={`dan-log-${l.n}`} data-knot={l.knot !== null} data-eaten={!!l.eaten}>
-          <span className="dn-ans" data-a={l.a ?? "hush"}>
+          <span className="dn-ans" data-a={(!l.eaten && l.a) || "hush"}>
             {l.eaten ? "···" : l.a ? DAN_ANSWERS[l.a] : "на вушко"}
           </span>
           <span className="min-w-0 flex-1">
