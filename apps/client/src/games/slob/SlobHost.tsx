@@ -300,12 +300,17 @@ function Intro({ g }: { g: SlobPublic }) {
 
 function Loser({ g, byId }: { g: SlobPublic; byId: Map<string, PlayerView> }) {
   const p = byId.get(g.loser ?? "");
+  // Віяло з того, що лишилось; що більше карт, то тісніше
+  const fan = g.leftover;
+  const mid = (fan.length - 1) / 2;
+  const step = Math.min(3.9, 24 / Math.max(1, fan.length - 1));
+  const tilt = Math.min(14, 44 / Math.max(1, fan.length));
   return (
     <motion.div {...phaseIn} className="absolute inset-0 z-[80] grid place-items-center bg-[#16241fc9]" data-testid="slob-loser">
       <motion.div initial={{ scale: 0.7, rotate: -8 }} animate={{ scale: 1, rotate: -2 }} transition={{ type: "spring", stiffness: 200, damping: 14 }} className="flex flex-col items-center gap-[.6em] rounded-[.8em] border-[.25em] border-[var(--ink)] bg-[var(--paper)] px-[3em] py-[1.6em] text-[var(--ink)]">
         <div className="flex items-end">
-          {[8, 29, 66].map((c, i) => (
-            <div key={c} className="w-[6.5em]" style={{ marginLeft: i ? "-2.6em" : 0, transform: `rotate(${(i - 1) * 14}deg) translateY(${i === 1 ? "-.5em" : 0})` }}>
+          {fan.map((c, i) => (
+            <div key={c} className="w-[6.5em]" style={{ marginLeft: i ? `${step - 6.5}em` : 0, transform: `translateY(${((i - mid) / Math.max(1, mid)) ** 2 * 0.7}em) rotate(${(i - mid) * tilt}deg)` }}>
               <CardFace card={c} />
             </div>
           ))}

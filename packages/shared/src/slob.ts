@@ -114,6 +114,8 @@ export interface SlobPublic {
   discard: number;
   event: SlobEvent | null;
   loser: string | null;
+  /** З чим лишився розгільдяй: рука й закриті */
+  leftover: SlobCard[];
   awards: SlobAward[];
 }
 

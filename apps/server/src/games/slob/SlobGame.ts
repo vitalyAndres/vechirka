@@ -462,6 +462,7 @@ export class SlobGame implements GameInstance {
       discard: this.discard,
       event: this.event,
       loser: this.loser,
+      leftover: this.phase === "loser" ? this.seats.filter((s) => s.id === this.loser).flatMap((s) => [...s.hand, ...s.closed]) : [],
       awards: this.awards,
     });
     for (const s of this.seats) {

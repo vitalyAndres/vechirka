@@ -199,6 +199,7 @@ test("фінал: руки порожні — беруться дві закри
   u.act(1, { t: "play", card: S(7) });
   assert.equal(u.f.pub.phase, "loser");
   assert.equal(u.f.pub.loser, u.id(2));
+  assert.ok(u.f.pub.leftover.length > 0, "видно, з чим лишився розгільдяй");
   assert.equal(u.f.scores[u.id(1)], slobPoints(2, 3));
   assert.equal(u.f.scores[u.id(2)] ?? 0, 0);
 });

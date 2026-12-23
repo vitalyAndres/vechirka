@@ -45,7 +45,7 @@ export function SlobPlayer({ room, state, players, me, priv }: PlayerGameProps<S
     );
   if (g.phase === "loser" || seat.place !== null) return <Free g={g} me={me} name={name} room={room} place={seat.place} />;
   if (g.phase === "draw") return <Draw g={g} priv={priv} me={me} name={name} send={send} room={room} />;
-  return <Hand g={g} priv={priv} name={name} send={send} />;
+  return <Hand g={g} priv={priv} me={me} name={name} send={send} />;
 }
 
 function Clock({ g }: { g: SlobPublic }) {
@@ -113,7 +113,7 @@ function Draw({ g, priv, me, name, send, room }: { g: SlobPublic; priv: SlobPriv
   );
 }
 
-function Hand({ g, priv, name, send }: { g: SlobPublic; priv: SlobPrivate; name: (id: string | null) => string; send: (a: SlobAction) => void }) {
+function Hand({ g, priv, me, name, send }: { g: SlobPublic; priv: SlobPrivate; me: PlayerView; name: (id: string | null) => string; send: (a: SlobAction) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [cols, setCols] = useState(4);
   const [w, setW] = useState(70);
@@ -155,7 +155,9 @@ function Hand({ g, priv, name, send }: { g: SlobPublic; priv: SlobPrivate; name:
             : "Крити нічим"
           : g.swept
             ? "Бито!"
-            : `Ходить ${name(g.turn)}`;
+            : g.turn === me.id
+              ? "Твій хід"
+              : `Ходить ${name(g.turn)}`;
   return (
     <div className="sl sl-ph" data-testid="slob-phone" data-step={priv.step ?? ""}>
       <div className={`flex min-h-[84px] items-center gap-3 rounded-xl p-2 ${mine ? "bg-[var(--hot)] text-[var(--ink)]" : "bg-[#1f3b36]"}`}>
