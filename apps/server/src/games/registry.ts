@@ -29,6 +29,7 @@ import { pieGame } from "./pie/PieGame.ts";
 import { golemGame } from "./golem/GolemGame.ts";
 import { blurryGame } from "./blurry/BlurryGame.ts";
 import { mafiaGame } from "./mafia/MafiaGame.ts";
+import { reverseGame } from "./reverse/ReverseGame.ts";
 import { eyeGame } from "./eye/EyeGame.ts";
 import { whereGame } from "./where/WhereGame.ts";
 
@@ -63,6 +64,7 @@ export const GAME_DEFINITIONS: Record<string, GameDefinition> = {
   [whereGame.info.id]: whereGame,
   [blurryGame.info.id]: blurryGame,
   [mafiaGame.info.id]: mafiaGame,
+  [reverseGame.info.id]: reverseGame,
   [eyeGame.info.id]: eyeGame,
   [golemGame.info.id]: golemGame,
 };

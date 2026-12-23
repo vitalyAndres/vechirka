@@ -10,7 +10,7 @@ const TITLES = {
   ad: 'Абсурдна реклама', sea: 'Морський бій', quiz: 'Бліц-квіз', words: 'Перегони слів', pinball: 'Пінбол', hooks: 'Руки-гаки',
   bluff: 'Вигадай!', duel: 'Хто смішніше?', hockey: 'Аерохокей', chapaev: 'Чапаєв', alias: 'Австралійський еліас',
   closer: 'Ближче до правди', wisdom: 'Цитати мудрєців', golf: 'Міні-гольф', rap: 'Енімем', emoji: 'Емодзі-кіно',
-  manual: 'Абсурдна інструкція', claw: 'Кран-машина', night: 'До перших півнів', powerpointer: 'Паверпоінтер', telephone: 'Зіпсований телефон', tanks: 'Танчики', ice: 'Останній на льодині', where: 'Де це?', eye: 'На око', blurry: 'Сліпошарий еліас', golem: 'Хто це зліпив?', mafia: 'Мафія',
+  manual: 'Абсурдна інструкція', claw: 'Кран-машина', night: 'До перших півнів', powerpointer: 'Паверпоінтер', telephone: 'Зіпсований телефон', tanks: 'Танчики', ice: 'Останній на льодині', where: 'Де це?', eye: 'На око', blurry: 'Сліпошарий еліас', golem: 'Хто це зліпив?', mafia: 'Мафія', reverse: 'Реверс',
 };
 const COUNT = Number(process.env.COUNT ?? 2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

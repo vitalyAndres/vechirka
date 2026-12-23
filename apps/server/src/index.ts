@@ -13,6 +13,8 @@ import { adminRouter } from "./content/adminApi.ts";
 import { adminPassword } from "./content/auth.ts";
 import { ppImageRoute } from "./games/powerpointer/images.ts";
 import { golemSheetRoute } from "./games/golem/sheets.ts";
+import { reverseRouter } from "./games/reverse/tapes.ts";
+import { listenSecure } from "./secure.ts";
 import { whereImageRoute, whereMapRoute } from "./games/where/photos.ts";
 import { ttsRouter } from "./tts/index.ts";
 
@@ -20,6 +22,8 @@ const port = Number(process.env.PORT ?? 2567);
 const dataDir = process.env.DATA_DIR ?? path.resolve(import.meta.dirname, "../data");
 const store = contentStore();
 const admin = adminPassword(dataDir);
+/** Порт https для телефонів, які хочуть писати на власний мікрофон («Реверс») */
+let securePort: number | null = null;
 const clientDist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../client/dist");
 
 const server = defineServer({
@@ -37,7 +41,7 @@ const server = defineServer({
     app.get("/join-info", (req, res) => {
       res.set("Access-Control-Allow-Origin", "*");
       const publicUrl = process.env.PUBLIC_URL?.replace(/\/+$/, "") || null;
-      res.json({ publicUrl, lanHost: isLoopbackHost(req.hostname) ? lanAddress() : null });
+      res.json({ publicUrl, lanHost: isLoopbackHost(req.hostname) ? lanAddress() : null, securePort: publicUrl ? null : securePort });
     });
     // За проксі (Render тощо) задайте TRUST_PROXY=1 — для правильних IP і secure-cookie.
     const tp = process.env.TRUST_PROXY;
@@ -48,6 +52,7 @@ const server = defineServer({
     app.get("/where/map/:name", whereMapRoute);
     app.get("/where/img/:key", whereImageRoute);
     app.get("/golem/:key", golemSheetRoute);
+    app.use("/reverse", reverseRouter());
     app.use("/api/admin", adminRouter({ store, password: admin.password }));
     // Озвучка ведучого безкоштовними голосами: Edge, Google, Piper (офлайн)
     app.use("/api/tts", ttsRouter({ dataDir }));
@@ -63,8 +68,10 @@ await server.listen(port);
 console.log(`🎉 Рятівник вечірки: сервер слухає порт ${port}`);
 if (admin.generated) console.log(`   🔑 Пароль адмінки: ${admin.password}  (задайте ADMIN_PASSWORD, щоб змінити)`);
 const lan = lanAddress();
+if (!process.env.PUBLIC_URL && process.env.HTTPS_PORT !== "off") securePort = await listenSecure(Number(process.env.HTTPS_PORT) || port + 1, port, dataDir, lan);
 if (process.env.PUBLIC_URL) console.log(`   Публічна адреса: ${process.env.PUBLIC_URL}`);
 else if (lan && fs.existsSync(clientDist)) {
   console.log(`   📺 Екран:    http://localhost:${port}/host`);
   console.log(`   📱 Телефони: http://${lan}:${port}  (та сама Wi-Fi мережа)`);
+  if (securePort) console.log(`   🎙️ Мікрофон телефона («Реверс»): https://${lan}:${securePort}  (браузер попередить про сертифікат)`);
 }

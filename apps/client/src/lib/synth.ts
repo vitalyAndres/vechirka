@@ -44,6 +44,12 @@ export function liveAudio(): AudioContext | null {
   return live?.state === "running" ? live : null;
 }
 
+/** Куди під'єднати власне джерело, щоб гучність і лімітер були спільні з ефектами */
+export function speaker(): { ctx: AudioContext; out: AudioNode } | null {
+  if (!wakeAudio() || !live) return null;
+  return { ctx: live, out: bus(live).dry };
+}
+
 export function setSynthVolume(v: number) {
   volume = v;
   const b = live && buses.get(live);

@@ -513,6 +513,20 @@ const SOUNDS = {
       tone({ freq: 560 * k, to: 430 * k, dur: 1.9, type: "triangle", vol: 0.055, lp: 1200, attack: 0.05, hold: 0.7, vib: 22, delay: 0.5, wet: 0.9 });
     });
   },
+  /** Клавіша магнітофона: клац і тихе гудіння мотора */
+  tapeKey: () => {
+    noise(0.03, 0.3, 0, 2600, { to: 900 });
+    kick(0.012, 0.22, 170);
+    noise(0.025, 0.14, 0.07, 1700);
+  },
+  /** Перемотування: цвірінькання плівки, що розганяється */
+  rewind: (dur = 1.1) => {
+    for (let i = 0; i < dur * 22; i++) {
+      const k = i / (dur * 22);
+      tone({ freq: 900 + k * 1500 + Math.random() * 500, to: 700 + k * 1600, dur: 0.05, type: "sawtooth", vol: 0.022 * Math.sin(Math.PI * (0.1 + k * 0.85)), lp: 3600, delay: i / 22 });
+    }
+    noise(dur, 0.05, 0, 1400, { to: 3400, attack: 0.2 });
+  },
   /** Штамп на папері */
   stamp: () => {
     kick(0, 0.34, 120);

@@ -7,6 +7,9 @@ import Host from "./pages/Host";
 import Play from "./pages/Play";
 import Admin from "./pages/Admin";
 import { unlockAudio } from "./lib/sfx";
+import { takeCarry } from "./lib/carry";
+
+takeCarry();
 
 // Браузери вмикають звук лише після першої взаємодії користувача.
 document.addEventListener("pointerdown", unlockAudio);

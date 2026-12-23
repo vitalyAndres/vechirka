@@ -9,6 +9,8 @@ import {
   MAFIA_ROLES,
   mafiaClueText,
   type MafiaPublic,
+  REV_TWISTS,
+  type RevPublic,
   WHERE_TWISTS,
   BLURRY_TWISTS,
   type BlurryPublic,
@@ -1893,6 +1895,57 @@ export function mafiaLine(g: MafiaPublic, byId: Names, told: boolean): Line | nu
     }
     case "final":
       return { key: "final", text: "Справу закрито. Обійміться й перевірте кишені." };
+    default:
+      return null;
+  }
+}
+
+// ---------- Реверс ----------
+
+const REV_GUESS = [
+  "Таємна касета! Повторюють {n}. Решта вмикає вуха.",
+  "Нова касета, фраза секретна. До мікрофона: {n}. Гідність можна лишити на стільці.",
+  "{n}, ваш вихід. Зараз почуєте звуки, яких людям чути не варто.",
+];
+const REV_PARROT = [
+  "Папуги! Фразу каже {a}. Повторюють {n}. Логопеди, прошу не нервувати.",
+  "{a} дає фразу, а далі її калічать {n}. Усе за правилами.",
+  "Мікрофон бере {a}. Потім черга папуг: {n}.",
+];
+const REV_CHAIN = [
+  "Ланцюжок! Кожен повторює за попереднім. Наприкінці від фрази лишиться хіба що голосна.",
+  "Ланцюжок! Як зіпсований телефон, лише задом наперед і значно гірше.",
+];
+const REV_GOOD = ["Це майже людська мова. Мені трохи страшно: {n}, {p} відсотків.", "{n}: {p} відсотків. Хтось тут таємно тренується перед дзеркалом.", "{p} відсотків! {n}, язик тепер треба застрахувати."];
+const REV_MID = ["{n}: {p} відсотків. Половина слів навіть існує.", "Найкраще сьогодні {n}, {p} відсотків. Планка лежить на підлозі, але її перестрибнуто.", "{n}, {p} відсотків. Іноземець би повірив."];
+const REV_BAD = ["Найкращий результат — {p} відсотків. Плівка просить політичного притулку.", "{p} відсотків. Такі звуки зазвичай видає пилосос, коли знаходить шкарпетку.", "{n}, {p} відсотків, і це найкраще з почутого. Обіймемося й помовчимо."];
+
+export function reverseLine(g: RevPublic, byId: Names, told: boolean): Line | null {
+  const key = `rev-${g.round}-${g.phase}`;
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: "Реверс. Фраза звучить задом наперед. Повтори цю абракадабру в мікрофон, а я переверну її назад. Телефон — це кнопка запису: тримай і говори. Що схожіше вийде, то більше балів. А решта вгадує, що це була за фраза.",
+      };
+    case "mic":
+      return { key: `${key}-${g.tv}`, text: g.tv === "unknown" ? "Дозвольте мені мікрофон, угорі сторінки. Обіцяю чути лише найгірше." : g.tv === "no" ? "Я вас не чую. Увімкніть мікрофон на своїх телефонах." : "Чую вас. На жаль, усіх." };
+    case "card": {
+      const twist = g.twist ? ` ${REV_TWISTS[g.twist].title}! ${g.twist === "gold" ? "Усі бали подвійні." : ""}` : "";
+      const line = g.kind === "chain" ? fresh(REV_CHAIN) : fresh(g.kind === "guess" ? REV_GUESS : REV_PARROT);
+      return { key, text: line.replaceAll("{n}", list(byId, g.performers)).replaceAll("{a}", name(byId, g.author)) + twist };
+    }
+    case "vote":
+      return { key, text: "Чия касета найкраща? Голосуйте." };
+    case "reveal": {
+      const best = [...g.takes].sort((a, b) => (b.sim ?? 0) - (a.sim ?? 0))[0];
+      if (!best) return { key, text: "Тиша. Найчистіший запис за всю історію студії." };
+      if (!told) return null;
+      const p = best.sim ?? 0;
+      return { key, text: fresh(p >= 65 ? REV_GOOD : p >= 38 ? REV_MID : REV_BAD).replaceAll("{n}", name(byId, best.by)).replaceAll("{p}", String(p)) };
+    }
+    case "final":
+      return { key: "final", text: "Плівка скінчилась. Записи стерто, але ми все пам'ятаємо." };
     default:
       return null;
   }

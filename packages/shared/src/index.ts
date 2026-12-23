@@ -38,3 +38,4 @@ export * from "./golem";
 export * from "./hall.ts";
 export * from "./explain";
 export * from "./mafia";
+export * from "./reverse";

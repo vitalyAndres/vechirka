@@ -733,6 +733,39 @@ export const COVERS: Record<string, CoverArt> = {
       </O>
     ),
   },
+  // Реверс — касета, а з неї плівка виписує рот, що говорить задом наперед
+  reverse: {
+    bg: "#0f6b62",
+    bg2: "#128074",
+    deep: "#052a28",
+    pattern: "rings",
+    art: (
+      <O>
+        <g className="cv-float">
+          <path d="M44 88h312q18 0 18 18v174q0 18-18 18H44q-18 0-18-18V106q0-18 18-18z" fill="#2a2524" />
+          <path d="M54 106h292v128H54z" fill={CREAM} strokeWidth={5} />
+          <path d="M54 178h292v56H54z" fill="#ff7a3c" strokeWidth={5} />
+          <path d="M82 134h152M82 154h96" stroke="#c9b487" strokeWidth={6} />
+          <path d="M286 120v44l-34-22zM326 120v44l-34-22z" fill="#d9552c" strokeWidth={5} />
+          <rect x="106" y="182" width="188" height="48" rx="24" fill="#2a2524" strokeWidth={5} />
+          <g className="cv-spin" style={{ transformOrigin: "140px 206px" }}>
+            <circle cx="140" cy="206" r="19" fill={CREAM} strokeWidth={5} />
+            <path d="M140 190v32M126 198l28 16M126 214l28-16" strokeWidth={5} />
+          </g>
+          <g className="cv-spin" style={{ transformOrigin: "260px 206px" }}>
+            <circle cx="260" cy="206" r="19" fill={CREAM} strokeWidth={5} />
+            <path d="M260 190v32M246 198l28 16M246 214l28-16" strokeWidth={5} />
+          </g>
+          <path d="M112 298l16-40h144l16 40z" fill="#3a3432" strokeWidth={5} />
+        </g>
+        <path d="M150 292c-60 42-116 6-126 44M250 292c70 46 60-2 128 34" fill="none" stroke="#7a4423" strokeWidth={13} />
+        <path d="M150 292c-60 42-116 6-126 44M250 292c70 46 60-2 128 34" fill="none" stroke="#a9623a" strokeWidth={4} />
+        <path d="M128 60q36-44 72-20 36-24 72 20-30 34-72 34t-72-34z" fill="#ff5a5f" />
+        <path d="M146 60q54-22 108 0-24 16-54 16t-54-16z" fill="#4a0d18" strokeWidth={5} />
+        <path d="M164 55h72v7q-36 6-72 0z" fill={CREAM} strokeWidth={3} />
+      </O>
+    ),
+  },
   // Мафія — капелюх над дахами, у вікнах світло, а очі не сплять
   mafia: {
     bg: "#8f1626",
