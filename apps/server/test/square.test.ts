@@ -154,6 +154,39 @@ test("вічних розіграшів не буває: на п'ятдесят�
     }
 });
 
+test("навіть четверо безпомилкових гравців колись не встигають", () => {
+  const long: number[] = [];
+  for (const twist of [null, ...SQ_TWIST_LIST])
+    for (let seed = 1; seed <= 12; seed++) {
+      const rnd = seeded(seed * 977);
+      const w = world(twist, seed * 31);
+      const f = run(w, 240, () => {
+        for (const k of w.kickers) {
+          const b = w.balls.find((x) => x.seat === k.seat);
+          if (!b) {
+            const c = sqCenter(k.seat);
+            const d = Math.hypot(c.x - k.x, c.y - k.y);
+            k.joy = d > 0.2 ? { x: (c.x - k.x) / d, y: (c.y - k.y) / d } : { x: 0, y: 0 };
+            continue;
+          }
+          if (!k.kind && !k.swing) w.press(k, (["feather", "lead", "spring"] as const)[Math.floor(rnd() * 3)]);
+          if (k.kind && w.canHit(k, b)) {
+            const a = rnd() * Math.PI * 2;
+            k.joy = { x: Math.cos(a), y: Math.sin(a) };
+            w.release(k);
+            continue;
+          }
+          const d = Math.hypot(b.f.x1 - k.x, b.f.y1 - k.y);
+          k.joy = d > 0.1 ? { x: (b.f.x1 - k.x) / d, y: (b.f.y1 - k.y) / d } : { x: 0, y: 0 };
+        }
+      });
+      assert.ok(f, `${twist} ${seed}: розіграш не скінчився, ударів ${w.hits}`);
+      long.push(w.hits);
+    }
+  assert.ok(Math.max(...long) < 110, `найдовший ${Math.max(...long)}`);
+  console.log("ударів у розіграші безпомилкових:", long.sort((a, b) => a - b).filter((_, i) => i % 9 === 0).join(" "), Math.max(...long));
+});
+
 test("подача: не дочекались Короля — м'яч летить сам, з подачі до сусіда не перестрибнути", () => {
   const w = world();
   run(w, SQ.serve + 0.1);
