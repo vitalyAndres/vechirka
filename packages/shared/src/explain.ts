@@ -13,8 +13,9 @@ export type ExplainKind = "intro" | "round";
 export function explainKind(game: string, phase: string | undefined): ExplainKind | null {
   if (!phase) return null;
   if (INTRO.has(phase)) return "intro";
-  // У морському бою подія — це нова умова раунду; в інших іграх "event" — наслідок ходу
-  if (ROUND.has(phase) || (game === "sea" && phase === "event")) return "round";
+  // У морському бою подія — це нова умова раунду; в інших іграх "event" — наслідок ходу.
+  // Нічну переписку ведучий зачитує вголос, і гра чекає, доки він дочитає
+  if (ROUND.has(phase) || (game === "sea" && phase === "event") || (game === "sms" && phase === "read")) return "round";
   return null;
 }
 

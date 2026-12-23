@@ -17,6 +17,8 @@ export interface GameInfo {
   fresh?: boolean;
   /** Інше ім'я й опис для кімнати 18+ */
   adult?: Partial<Pick<GameInfo, "title" | "tagline" | "description">>;
+  /** Гра є лише в кімнаті 18+: без перемикача її в лобі не видно */
+  adultOnly?: boolean;
   /** Режими гри на вибір у лобі; перший — за замовчуванням */
   modes?: GameMode[];
 }
@@ -478,6 +480,25 @@ export const GAMES: GameInfo[] = [
     ],
   },
   {
+    id: "sms",
+    title: "Повідомлення о третій ночі",
+    tagline: "Не той чат. Зовсім не той",
+    description:
+      "Третя година ночі, і дуже особисте повідомлення полетіло не коханцю, а начальнику. Усі потай дописують, що було далі, найкраще летить у чат, а зал вгадує, чиїх це рук справа. Наприкінці ведучий зачитує всю переписку на голоси.",
+    minPlayers: 3,
+    maxPlayers: 8,
+    minutes: 12,
+    available: true,
+    emoji: "🌙",
+    category: "laugh",
+    fresh: true,
+    adultOnly: true,
+    modes: [
+      { id: "two", emoji: "🌗", title: "Дві переписки", text: "По чотири повідомлення, у другій бали подвоєно" },
+      { id: "one", emoji: "🌑", title: "Одна ніч", text: "Одна переписка на п'ять повідомлень, хвилин на шість" },
+    ],
+  },
+  {
     id: "slob",
     title: "Розгільдяй",
     tagline: "Хто лишився з картами, той і він",
@@ -691,6 +712,11 @@ export const GAMES: GameInfo[] = [
     ],
   },
 ];
+
+/** Каталог для кімнати: ігри лише для дорослих видно тільки з увімкненим 18+ */
+export function gamesFor(adult: boolean): GameInfo[] {
+  return adult ? GAMES : GAMES.filter((g) => !g.adultOnly);
+}
 
 export function getGame(id: string): GameInfo | undefined {
   return GAMES.find((g) => g.id === id);

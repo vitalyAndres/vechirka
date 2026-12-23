@@ -40,6 +40,7 @@ import { PP_QUESTIONS } from "../games/powerpointer/content.ts";
 import { EMOJI_TITLES, EMOJI_TITLES_ADULT } from "../games/emoji/content.ts";
 import { WHO_PEOPLE, WHO_THINGS, deckAnswer, type WhoCard } from "../games/whoami/content.ts";
 import { whoMatches } from "../games/whoami/WhoamiGame.ts";
+import { SMS_BOT } from "../games/sms/content.ts";
 import { normalizeAnswer } from "../games/util.ts";
 import {
   BOT_AWARDS,
@@ -385,6 +386,23 @@ export const BRAINS: Record<string, Brain> = {
       );
       return l && { type: "vote", id: l.id };
     }
+    return null;
+  },
+
+  sms(v) {
+    const { pub, priv } = v;
+    if (!priv) return null;
+    if (pub.phase === "write" && !priv.text && ready(v, 0.12, 0.4)) {
+      // Двічі за вечір те саме не пишемо
+      const used: Set<string> = (v.mem.sms ??= new Set<string>());
+      const pool = SMS_BOT[pub.side as "me" | "them"];
+      const text = pick(v, pool.filter((t) => !used.has(t))) ?? pick(v, pool)!;
+      used.add(text);
+      return { t: "text", text };
+    }
+    if (pub.phase === "write" && priv.text && !priv.frame && once(v, `frame-${pub.chat}-${pub.turn}`) && v.rnd() < 0.6) return { t: "frame", on: pick(v, others(v))?.id };
+    if (pub.phase === "pick" && priv.vote === null && ready(v, 0.15, 0.4)) return { t: "vote", id: pick(v, (pub.drafts as { id: number }[]).filter((d) => d.id !== priv.own))?.id };
+    if (pub.phase === "guess" && !priv.guess && ready(v, 0.1, 0.45)) return { t: "guess", on: pick(v, others(v))?.id };
     return null;
   },
 

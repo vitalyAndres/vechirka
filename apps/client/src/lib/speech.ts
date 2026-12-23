@@ -264,6 +264,8 @@ interface Pending {
   expires: number;
   /** Скільки разів репліка вже не прозвучала через збій рушія */
   tries?: number;
+  /** Репліка зазвучала (для титрів у такт голосу) */
+  onStart?: () => void;
 }
 
 /** Скільки репліка може чекати своєї черги, мс */
@@ -342,6 +344,7 @@ function pumpQueue() {
   }
   currentIsComment = !!next.comment;
   currentItem = next;
+  if (!next.tries) next.onStart?.();
   if (engine === "browser") speakBrowser(next);
   else speakServer(engine, next);
 }
@@ -463,17 +466,18 @@ function speakServer(engine: ServerEngine, next: Pending) {
 
 /**
  * Сказати фразу. Поточне речення договорюється, а все, що ще чекало, замінюємо новою фразою
- * (гра вже пішла далі). queue: true — додати в кінець черги. force: перебити одразу (кнопка «Перевірити голос»).
+ * (гра вже пішла далі). queue: true — додати в кінець черги (wait — скільки там можна чекати, мс). force: перебити одразу (кнопка «Перевірити голос»).
  */
-export function speak(text: string, opts: { queue?: boolean; force?: boolean; before?: string | null; after?: string | null; style?: SpeechStyle } = {}) {
+export function speak(text: string, opts: { queue?: boolean; force?: boolean; before?: string | null; after?: string | null; style?: SpeechStyle; wait?: number; onStart?: () => void } = {}) {
   if (!activeEngine() || (!opts.force && (!settings.on || isMuted()))) return;
   const now = Date.now();
   const part = (t: string | null | undefined, comment: boolean, wait: number): Pending[] => {
     const clean = t ? cleanForSpeech(t) : "";
     return clean ? chunks(clean).map((c, i) => ({ text: c, comment, expires: now + wait + i * 15000, style: comment ? undefined : opts.style })) : [];
   };
-  const main = part(text, false, MAX_WAIT);
+  const main = part(text, false, opts.wait ?? MAX_WAIT);
   if (!main.length) return;
+  main[0].onStart = opts.onStart;
   // Коментар перед реплікою не має права її затримувати: не встиг початися за 1,5 с — пропускаємо
   const items = [...part(opts.before, true, 1500), ...main, ...part(opts.after, true, MAX_WAIT + main.length * 15000)];
   if (opts.force) {

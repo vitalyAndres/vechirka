@@ -254,7 +254,7 @@ export default function Play() {
                       onClick={() => room!.send(Msg.SetAdult, !state.adult)}
                       className={`sticker-sm py-2 text-sm font-black ${state.adult ? "bg-buoy text-white" : "bg-night-2 text-cream/70"}`}
                     >
-                      🔞 Набори 18+: {state.adult ? "увімкнено" : "вимкнено"}
+                      🔞 Режим 18+: {state.adult ? "увімкнено" : "вимкнено"}
                     </button>
                   )}
                   <div className="flex flex-col gap-1.5">

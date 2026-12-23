@@ -1,7 +1,7 @@
-import { useFace } from "../lib/face";
+import { useFace, useGames } from "../lib/face";
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { GAMES, GAME_CATEGORIES, resolveMode, type GameCategoryId, type GameInfo } from "@vechirka/shared";
+import { GAME_CATEGORIES, resolveMode, type GameCategoryId, type GameInfo } from "@vechirka/shared";
 import { sfx } from "../lib/sfx";
 import { plural } from "./GameCard";
 import { Poster } from "./covers/Cover";
@@ -27,7 +27,8 @@ function unfitText(g: GameInfo, count: number) {
 export type Tab = GameCategoryId | "all";
 
 export function CategoryTabs({ value, onChange, count, fitOnly, size = "tv" }: { value: Tab; onChange: (t: Tab) => void; count: number; fitOnly: boolean; size?: "tv" | "phone" }) {
-  const n = (c: Tab) => GAMES.filter((g) => (c === "all" || g.category === c) && (!fitOnly || fits(g, count))).length;
+  const games = useGames();
+  const n = (c: Tab) => games.filter((g) => (c === "all" || g.category === c) && (!fitOnly || fits(g, count))).length;
   const tabs: { id: Tab; emoji: string; title: string }[] = [{ id: "all", emoji: "✨", title: "Усі" }, ...GAME_CATEGORIES.map((c) => ({ id: c.id, emoji: c.emoji, title: c.title }))];
   return (
     <div className={`flex gap-2 ${size === "phone" ? "no-scrollbar -mx-4 overflow-x-auto px-4 pb-1.5" : "flex-wrap"}`} role="tablist">
@@ -99,7 +100,7 @@ export function PosterButton({
       ) : !ok ? (
         <span className="sticker-sm absolute top-1.5 left-1.5 bg-night-2 px-2 py-0.5 text-[11px] font-black whitespace-nowrap text-cream">{unfitText(game, count)}</span>
       ) : (
-        game.fresh && <span className="sticker-sm absolute top-1.5 left-1.5 -rotate-6 bg-buoy px-2 py-0.5 text-[11px] font-black text-white">НОВЕ</span>
+        (game.fresh || game.adultOnly) && <span className="sticker-sm absolute top-1.5 left-1.5 -rotate-6 bg-buoy px-2 py-0.5 text-[11px] font-black text-white">{game.adultOnly ? "ЛИШЕ 18+" : "НОВЕ"}</span>
       )}
     </button>
   );
@@ -110,13 +111,14 @@ export function PosterButton({
  * Повертає id підсвіченої гри (поки біжить) і запуск.
  */
 export function useRandomPick(count: number, onPick: (id: string) => void) {
+  const games = useGames();
   const [flash, setFlash] = useState<string | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
   function spin(pool?: GameInfo[]) {
     if (flash) return;
-    const list = (pool ?? GAMES).filter((g) => fits(g, count));
-    const candidates = list.length ? list : GAMES.filter((g) => g.available);
+    const list = (pool ?? games).filter((g) => fits(g, count));
+    const candidates = list.length ? list : games.filter((g) => g.available);
     if (!candidates.length) return;
     const final = candidates[Math.floor(Math.random() * candidates.length)];
     // ~18 кроків, що дедалі повільнішають; останній — на обраній грі
@@ -179,7 +181,8 @@ export function GameCatalog({ selected, count, onSelect }: { selected: string; c
   const [tab, setTab] = useState<Tab>("all");
   const [fitOnly, setFitOnly] = useState(false);
   const { flash, spin, spinning } = useRandomPick(count, onSelect);
-  const visible = (c: GameCategoryId) => GAMES.filter((g) => g.category === c && (!fitOnly || fits(g, count)));
+  const games = useGames();
+  const visible = (c: GameCategoryId) => games.filter((g) => g.category === c && (!fitOnly || fits(g, count)));
   const cats = GAME_CATEGORIES.filter((c) => (tab === "all" || tab === c.id) && visible(c.id).length);
   const poster = (g: GameInfo, className: string) => (
     <PosterButton key={g.id} game={g} count={count} selected={selected === g.id} flash={flash === g.id} onSelect={spinning ? undefined : () => onSelect(g.id)} className={className} />
@@ -189,7 +192,7 @@ export function GameCatalog({ selected, count, onSelect }: { selected: string; c
     <div className="flex flex-col gap-3">
       <CategoryTabs value={tab} onChange={setTab} count={count} fitOnly={fitOnly} size="phone" />
       <div className="flex items-center justify-between gap-2">
-        <PickerTools count={count} fitOnly={fitOnly} setFitOnly={setFitOnly} spinning={spinning} spin={() => spin(GAMES.filter((g) => tab === "all" || g.category === tab))} />
+        <PickerTools count={count} fitOnly={fitOnly} setFitOnly={setFitOnly} spinning={spinning} spin={() => spin(games.filter((g) => tab === "all" || g.category === tab))} />
       </div>
       {cats.map((c) => (
         <section key={c.id} className="flex flex-col gap-1">

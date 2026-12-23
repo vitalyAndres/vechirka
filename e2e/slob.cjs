@@ -82,7 +82,7 @@ const spill = (page) => page.evaluate(() => {
   const phones = [await join(names[0], 0)];
   phones.push(...(await Promise.all(names.slice(1).map((n, i) => join(n, i + 1)))));
   for (let i = 0; i < BOTS; i++) await host.click('[data-testid=add-bot]').then(() => sleep(200));
-  if (process.env.ADULT) await phones[0].locator('text=/Набори 18/').click();
+  if (process.env.ADULT) await phones[0].locator('text=/Режим 18/').click();
   await phones[0].locator('text=/^(Розгільдяй|Розпиздяй)$/').first().click();
   await phones[0].click(`[data-testid=mode-${process.env.MODE ?? 'd36'}]`);
   await phones[0].click('text=Всі в зборі');

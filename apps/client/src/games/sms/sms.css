@@ -1,0 +1,90 @@
+/* «Повідомлення о третій ночі»: нічний двір, два вікна й телефон. Кольори свої, від теми платформи не залежать */
+.nc {
+  --ink: #10172b;
+  --cream: #f6eedd;
+  --me: #ff9a76;
+  --hot: #ffd166;
+  position: relative;
+  background: #18233f;
+  color: var(--cream);
+  font-family: var(--font-sans, inherit), system-ui, sans-serif;
+  line-height: 1.2;
+}
+.nc-yard, .nc-room { position: absolute; inset: 0; width: 100%; height: 100%; }
+.nc-title { font-family: var(--font-display), system-ui, sans-serif; font-weight: 900; line-height: 1.05; }
+.nc-soft { color: #c3cde6; font-weight: 700; }
+
+/* ---------- Телефон із перепискою ---------- */
+.nc-phone {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: .5em solid var(--ink);
+  border-bottom: 0;
+  border-radius: 2.4em 2.4em 0 0;
+  background: #26365b;
+  box-shadow: 0 0 5em #9fd8ff40;
+}
+.nc-status { display: flex; align-items: center; gap: .4em; padding: .3em 1.4em .2em; background: #1c2947; font-size: .85em; font-weight: 800; }
+.nc-status i { width: 5.4em; height: 1em; margin: 0 auto; border-radius: 1em; background: var(--ink); }
+.nc-status svg { width: 1.9em; }
+.nc-head { display: flex; align-items: center; gap: .6em; padding: .4em .9em .5em; background: #1c2947; border-bottom: .16em solid var(--ink); }
+.nc-head b { display: block; overflow: hidden; font-size: 1.15em; font-weight: 900; text-overflow: ellipsis; white-space: nowrap; }
+.nc-head small { display: block; font-size: .85em; font-weight: 700; color: #aebbdc; }
+.nc-ava { flex: none; width: 2.6em; height: 2.6em; overflow: hidden; border: .14em solid var(--ink); border-radius: 50%; background: #8fb7c9; }
+.nc-person { display: block; width: 100%; height: 100%; }
+.nc-chat { display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; justify-content: flex-end; gap: .45em; padding: .6em .7em; overflow: hidden; }
+.nc-row { display: flex; flex: none; align-items: flex-end; gap: .35em; }
+.nc-row[data-side="me"] { flex-direction: row-reverse; }
+.nc-row[data-fresh="true"] .nc-bubble { animation: nc-in .35s cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes nc-in { from { transform: scale(.6) translateY(1em); opacity: 0; } }
+.nc-bubble {
+  position: relative;
+  max-width: 84%;
+  padding: .45em .7em .35em;
+  border-radius: 1.05em;
+  background: var(--cream);
+  color: var(--ink);
+  font-weight: 700;
+  transform-origin: 0 100%;
+  overflow-wrap: anywhere;
+}
+.nc-bubble[data-side="them"] { border-bottom-left-radius: .2em; }
+.nc-bubble[data-side="me"] { background: var(--me); border-bottom-right-radius: .2em; transform-origin: 100% 100%; }
+.nc-bubble[data-kind="deleted"] { background: transparent; border: .12em dashed #aebbdc; color: #d5dcee; font-style: italic; }
+.nc-text { font-size: 1.06em; line-height: 1.22; }
+.nc-at { float: right; margin: .35em 0 0 .7em; font-size: .72em; font-weight: 800; opacity: .75; }
+.nc-ticks { display: inline-block; width: 1.6em; margin-left: .3em; }
+.nc-pic { display: block; width: 12em; max-width: 100%; border-radius: .6em; }
+.nc-kind { display: block; margin-top: .25em; font-size: .72em; font-weight: 900; opacity: .7; }
+.nc-input { display: flex; align-items: center; gap: .6em; padding: .5em .8em .7em; background: #1c2947; font-weight: 700; color: #8fa0c8; }
+.nc-input span { flex: 1; padding: .35em .9em; border-radius: 1.2em; background: #2f4270; font-size: .95em; }
+.nc-input i { width: 2em; height: 2em; border-radius: 50%; background: var(--me); }
+
+/* ---------- Вікна ---------- */
+.nc-win { display: flex; min-width: 0; flex-direction: column; gap: .5em; }
+.nc-pane { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; border: .5em solid #d8cdb4; outline: .2em solid var(--ink); background: #22304f; color: #2b3d66; transition: color .3s; }
+.nc-win[data-on="true"] .nc-pane { color: #f2bd62; box-shadow: 0 0 4em #f2bd6266; }
+.nc-pane .nc-person { position: absolute; inset: 0; }
+.nc-win[data-on="false"] .nc-person { opacity: .45; }
+.nc-win figcaption { text-align: center; }
+.nc-win figcaption b { display: block; font-size: 1.3em; font-weight: 900; }
+.nc-win figcaption small { display: block; font-size: 1em; font-weight: 700; color: #c3cde6; }
+.nc-talk { animation: nc-talk .28s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+@keyframes nc-talk { from { transform: scaleY(.4); } to { transform: scaleY(2); } }
+
+/* ---------- Картки на ТВ ---------- */
+.nc-card { border: .16em solid var(--ink); border-radius: .8em; background: var(--cream); color: var(--ink); font-weight: 700; }
+.nc-tag { display: inline-flex; align-items: center; gap: .4em; padding: .25em .7em; border-radius: .5em; background: #0f1830; font-weight: 800; }
+.nc-tag[data-hot="true"] { background: var(--hot); color: var(--ink); }
+
+/* ---------- Телефон гравця ---------- */
+.nc-ph { display: flex; flex: 1 0 auto; flex-direction: column; gap: 10px; padding: 12px; border-radius: 16px; font-size: 14px; }
+.nc-ph .nc-pic { width: 8em; }
+.nc-btn { min-height: 48px; padding: 8px 12px; border: 3px solid var(--ink); border-radius: 12px; background: var(--cream); color: var(--ink); font-weight: 800; box-shadow: 0 3px 0 var(--ink); }
+.nc-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+.nc-btn:disabled { opacity: .5; }
+.nc-btn[data-on="true"] { background: var(--hot); }
+.nc-area { width: 100%; min-height: 92px; padding: 10px 12px; border: 3px solid var(--ink); border-radius: 12px; background: #fff; color: var(--ink); font-size: 18px; font-weight: 700; line-height: 1.25; resize: none; }
+.nc-area::placeholder { color: #7a829a; }
+@media (prefers-reduced-motion: reduce) { .nc-talk, .nc-row .nc-bubble { animation: none !important; } }

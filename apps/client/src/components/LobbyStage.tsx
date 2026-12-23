@@ -1,7 +1,7 @@
-import { useFace } from "../lib/face";
+import { useFace, useGames } from "../lib/face";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { GAMES, GAME_CATEGORIES, type GameInfo } from "@vechirka/shared";
+import { GAME_CATEGORIES, type GameInfo } from "@vechirka/shared";
 import { CATEGORY_COLORS, CategoryTabs, ModePicker, PickerTools, PosterButton, fits, type Tab, type useRandomPick } from "./GamePicker";
 import { CoverScene, coverOf, patternCss } from "./covers/Cover";
 import { useStrict } from "../lib/theme";
@@ -17,9 +17,10 @@ export function useAttract(active: boolean, count: number): GameInfo {
     const t = setInterval(() => setI((x) => x + 1), ATTRACT_MS);
     return () => clearInterval(t);
   }, [active]);
-  const pool = GAMES.filter((g) => fits(g, Math.max(count, 3)));
+  const games = useGames();
+  const pool = games.filter((g) => fits(g, Math.max(count, 3)));
   // Крок 7 розкидає сусідні ігри: поруч не йтимуть дві з одного розділу
-  return pool[(i * 7) % pool.length] ?? GAMES[0];
+  return pool[(i * 7) % pool.length] ?? games[0];
 }
 
 interface HeroProps {
@@ -170,12 +171,13 @@ export function Shelf({
   random: ReturnType<typeof useRandomPick>;
   extra?: React.ReactNode;
 }) {
+  const games = useGames();
   const [tab, setTab] = useState<Tab>("all");
   const [fitOnly, setFitOnly] = useState(false);
   const rail = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState({ left: false, right: true });
   const cats = GAME_CATEGORIES.filter((c) => tab === "all" || tab === c.id)
-    .map((c) => ({ ...c, games: GAMES.filter((g) => g.category === c.id && (!fitOnly || fits(g, count))) }))
+    .map((c) => ({ ...c, games: games.filter((g) => g.category === c.id && (!fitOnly || fits(g, count))) }))
     .filter((c) => c.games.length);
   const shown = cats.flatMap((c) => c.games.map((g) => g.id)).join();
 
@@ -241,7 +243,7 @@ export function Shelf({
             fitOnly={fitOnly}
             setFitOnly={setFitOnly}
             spinning={random.spinning}
-            spin={() => random.spin(GAMES.filter((g) => tab === "all" || g.category === tab))}
+            spin={() => random.spin(games.filter((g) => tab === "all" || g.category === tab))}
             extra={extra}
           />
         </div>

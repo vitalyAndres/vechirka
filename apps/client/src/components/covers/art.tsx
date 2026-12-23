@@ -995,6 +995,38 @@ export const COVERS: Record<string, CoverArt> = {
       </O>
     ),
   },
+  // Повідомлення о третій ночі — телефон під місяцем, бульбашка полетіла не туди
+  sms: {
+    bg: "#22335c",
+    bg2: "#2a3d6b",
+    deep: "#0f1830",
+    pattern: "dots",
+    art: (
+      <O>
+        <path d="M322 62a44 44 0 1 0 22 74 50 50 0 0 1-22-74z" fill="#f6e7bd" />
+        <g transform="rotate(-7 200 210)">
+          <rect x="112" y="66" width="168" height="260" rx="26" fill="#121b33" />
+          <rect x="126" y="84" width="140" height="224" rx="12" fill="#4a6399" strokeWidth={5} />
+          <rect x="126" y="84" width="140" height="34" rx="12" fill="#1c2947" strokeWidth={5} />
+          <circle cx="146" cy="101" r="9" fill="#ffd166" strokeWidth={4} />
+          <path d="M164 101h54" stroke="#f6eedd" strokeWidth={7} />
+          <path d="M138 184h64q12 0 12 12v14q0 12-12 12h-64z" fill="#f6eedd" strokeWidth={5} />
+          <path d="M150 203h48" strokeWidth={6} />
+          <path d="M256 236h-50q-12 0-12 12v12q0 12 12 12h50z" fill="#ff9a76" strokeWidth={5} />
+          <path d="M208 254h34" strokeWidth={6} />
+        </g>
+        <g className="cv-float" transform="rotate(6 230 160)">
+          <path d="M172 112h136q20 0 20 20v44q0 20-20 20h-4l12 26-40-26H172q-20 0-20-20v-44q0-20 20-20z" fill="#ff9a76" />
+          <circle cx="204" cy="150" r="17" fill="#fff" strokeWidth={5} />
+          <circle cx="256" cy="150" r="17" fill="#fff" strokeWidth={5} />
+          <circle cx="209" cy="154" r="6" fill={INK} stroke="none" />
+          <circle cx="261" cy="154" r="6" fill={INK} stroke="none" />
+          <path d="M186 126l26-6M274 126l-26-6" fill="none" strokeWidth={5} />
+          <ellipse cx="230" cy="178" rx="9" ry="7" fill="#7a2a2a" strokeWidth={4} />
+        </g>
+      </O>
+    ),
+  },
   slob: {
     bg: "#3f7a69",
     bg2: "#4b8b78",

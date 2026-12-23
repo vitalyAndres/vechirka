@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { AVATARS, GAMES, NAME_MAX_LENGTH, ROOM_CODE_LENGTH } from "@vechirka/shared";
+import { AVATARS, gamesFor, NAME_MAX_LENGTH, ROOM_CODE_LENGTH } from "@vechirka/shared";
 import { AnimatePresence, motion, useAnimationControls } from "framer-motion";
 import { Logo } from "../components/Logo";
 import { Avatar } from "../components/Avatar";
@@ -11,6 +11,9 @@ import { setPendingRoom } from "../lib/session";
 import { useStrict } from "../lib/theme";
 import { Poster } from "../components/covers/Cover";
 import { CodeInput } from "../components/CodeInput";
+
+/** Ігри 18+ на вхідній сторінці не показуємо: режим кімнати тут ще невідомий */
+const GAMES = gamesFor(false);
 
 export default function Home() {
   const strict = useStrict();

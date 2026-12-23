@@ -83,6 +83,7 @@ import {
   type QuizPublic,
 } from "@vechirka/shared";
 import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPublic, type HkPublic, type IcePublic, ROB_TEAMS, ROB_TWISTS, type RobPublic } from "@vechirka/shared";
+import type { SmsPublic } from "@vechirka/shared";
 import type { PlayerView } from "../lib/types";
 
 export interface Line {
@@ -2270,3 +2271,76 @@ export function slobLine(g: SlobPublic, byId: Names): Line | null {
 }
 const SPOKEN: Record<number, string> = { 2: "двійка", 3: "трійка", 4: "четвірка", 5: "п'ятірка", 6: "шістка", 7: "сімка", 8: "вісімка", 9: "дев'ятка", 10: "десятка", 11: "валет", 12: "дама", 13: "король", 14: "туз" };
 const spokenCard = (c: number) => `${SPOKEN[slobRank(c)]} ${["пік", "чирв", "бубон", "треф"][slobSuit(c)]}`;
+
+// ---------- «Повідомлення о третій ночі» ----------
+
+const SMS_ALONE = [
+  "Отакої. Першими прочитали ви, і розбачити це вже не вийде.",
+  "Відправлено, доставлено, прочитано. Назад дороги нема.",
+  "Дві галочки. Дві сині галочки. Молімося.",
+];
+const SMS_WRITE = [
+  "Далі пише {s}. Пальці тремтять, розум спить, чат відкритий.",
+  "{s} бачить це і вже друкує. Допоможіть. Або доламайте.",
+  "Слово має {s}. Пишіть так, ніби завтра не на роботу.",
+  "Відповідає {s}. Гідність відклали до ранку.",
+];
+const SMS_PICK = [
+  "Обирайте, що полетить у чат. Совість можна не вмикати.",
+  "Чернетки на столі. Голосуємо за ту, від якої найгірше.",
+  "Котре надсилаємо? Кнопки «скасувати» тут нема.",
+];
+const SMS_GUESS = [
+  "Надіслано! А тепер подивіться одне на одного. Хто з вас таке пише?",
+  "Полетіло. Хтось у цій кімнаті має проблеми. Хто саме?",
+  "Чиїх це рук справа? Дивіться, хто надто старанно дивиться в телефон.",
+  "Таке не вигадують, таке пережили. Хто автор?",
+];
+const SMS_FOOLED = [
+  "Телефон, з якого це пішло: {a}. І ніхто навіть не здивувався.",
+  "Авторство підтверджено: {a}. Слідство в шоці, родина в курсі.",
+  "{a}! Тепер усі знають, про що ви думаєте о третій ночі.",
+];
+const SMS_CLEAN = [
+  "Ніхто не вгадав! Автор цього неподобства: {a}. Тихо сидить, скромно дихає.",
+  "Нуль викривачів. А за цим текстом стоїть невинна душа на ім'я {a}.",
+];
+const SMS_BUSTED = [
+  "Вгадали всі! {a}, ваш стиль видно, як труси крізь білі штани.",
+  "Одностайно: {a}. З такою репутацією навіть алібі не просять.",
+];
+const SMS_FRAME = [
+  "{a} підставляє, і {b} відповідає за чужі гріхи. Красиво.",
+  "Писала ця рука: {a}. А шишки зібрала інша людина: {b}. Дружба, вона така.",
+];
+
+export function smsLine(g: SmsPublic, byId: Names): Line | null {
+  const k = `${g.chat}-${g.turn}`;
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: "Третя година ночі. Дуже особисте повідомлення полетіло зовсім не туди. Далі переписку ведете ви: усі потай пишуть наступне повідомлення, найкраще летить у чат. Потім вгадуємо, хто з вас таке написав. Поки пишете, можна призначити цапа-відбувайла: подумають на нього, і вам за це бонус. А наприкінці я зачитаю все це вголос. З виразом.",
+      };
+    case "brief":
+      return g.story
+        ? { key: `brief-${g.chat}`, text: `${g.multiplier > 1 ? "Друга переписка, бали подвоєно. " : ""}Пише ${g.story.me.name}. Хотілося написати ${g.story.meant}. А читає це ${g.story.them.name}, ${g.story.them.role}. Читаю: «${g.story.open}» ${fresh(SMS_ALONE)}` }
+        : null;
+    case "write":
+      return g.story ? { key: `write-${k}`, text: fresh(SMS_WRITE).replace("{s}", g.story[g.side].name) } : null;
+    case "pick":
+      return { key: `pick-${k}`, text: fresh(SMS_PICK) };
+    case "guess":
+      return { key: `guess-${k}`, text: fresh(SMS_GUESS) };
+    case "reveal": {
+      const r = g.reveal;
+      if (!r) return null;
+      if (!r.author) return { key: `reveal-${k}`, text: "Ніхто нічого не написав, тож довелося мені. Соромтеся: у вас був цілий чат." };
+      const right = r.guesses.filter((x) => x.on === r.author).length;
+      const lines = r.frame && r.frame.fooled ? SMS_FRAME : !r.guesses.length ? SMS_FOOLED : !right ? SMS_CLEAN : right === r.guesses.length && right > 1 ? SMS_BUSTED : SMS_FOOLED;
+      return { key: `reveal-${k}`, text: fresh(lines).replaceAll("{a}", name(byId, r.author)).replaceAll("{b}", name(byId, r.frame?.on)) };
+    }
+    default:
+      return null; // Переписку читає сам екран, на голоси
+  }
+}

@@ -10,6 +10,8 @@ import {
   REACTIONS,
   ServerMsg,
   canStart,
+  GAMES,
+  gamesFor,
   getGame,
   DEFAULT_THEME,
   isThemeId,
@@ -122,6 +124,11 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       if (!this.canControl(client) || this.state.phase !== "lobby") return;
       this.refreshAdultAvailable();
       this.state.adult = on === true && this.state.adultAvailable;
+      // Гра лише для дорослих зникає з каталогу разом із перемикачем
+      if (!this.state.adult && getGame(this.state.selectedGame)?.adultOnly) {
+        this.state.selectedGame = "";
+        this.state.gameMode = "";
+      }
       this.refreshMemory();
     });
     this.onMessage(Msg.SetTheme, (client, id: unknown) => {
@@ -390,7 +397,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
 
   private handleSelectGame(client: Client<{ userData: UserData }>, gameId: string) {
     if (!this.canControl(client) || this.state.phase !== "lobby") return;
-    if (gameId !== "" && !getGame(gameId)) return;
+    if (gameId !== "" && !gamesFor(this.state.adult).some((g) => g.id === gameId)) return;
     this.state.selectedGame = gameId;
     this.state.gameMode = resolveMode(getGame(gameId), "");
     this.refreshAdultAvailable();
@@ -589,7 +596,8 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
   }
 
   private refreshAdultAvailable() {
-    this.state.adultAvailable = contentStore().hasAdultContent();
+    // Навіть без дорослих наборів у базі є ігри лише для 18+
+    this.state.adultAvailable = GAMES.some((g) => g.adultOnly && g.available) || contentStore().hasAdultContent();
     if (!this.state.adultAvailable) this.state.adult = false;
   }
 

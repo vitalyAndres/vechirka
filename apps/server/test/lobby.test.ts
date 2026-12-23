@@ -2,6 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { Client } from "@colyseus/sdk";
+import { Msg } from "@vechirka/shared";
 
 const PORT = 25670;
 const url = `http://localhost:${PORT}`;
@@ -241,4 +242,20 @@ test("пауза, «пропустити» й підсумки вечора", as
   await vip.leave();
   await other.leave();
   await host.leave();
+});
+
+test("гри лише для 18+ не обрати без перемикача, а вимкнули його — вибір скидається", async () => {
+  const host = await sdk().create("party", { role: "host", hostKey: "host-secret-key-adult1" });
+  await until(() => !!host.state?.code);
+  assert.equal(host.state.adultAvailable, true);
+  host.send(Msg.SelectGame, "sms");
+  await wait(150);
+  assert.equal(host.state.selectedGame, "");
+  host.send(Msg.SetAdult, true);
+  await until(() => host.state.adult);
+  host.send(Msg.SelectGame, "sms");
+  await until(() => host.state.selectedGame === "sms");
+  host.send(Msg.SetAdult, false);
+  await until(() => !host.state.adult);
+  assert.equal(host.state.selectedGame, "");
 });
