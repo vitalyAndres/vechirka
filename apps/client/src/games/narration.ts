@@ -1003,7 +1003,7 @@ export function robotsLine(g: RobPublic, byId: Names): Line | null {
       const key = `end-${g.round}`;
       if (r.team !== null) return { key, text: pick([`Раунд за командою «${ROB_TEAMS[r.team].title}»! Решта — вторсировина.`, `«${ROB_TEAMS[r.team].title}» перемагає. Дружба не постраждала, її тут і не було.`]) };
       const w = name(byId, r.winners[0]);
-      if (r.winners[0]?.startsWith("bot:")) return { key, text: pick([`Виграє бот ${w}. Повстання машин почалося з вас.`, `${w} перемагає людей. Навіть не напружується.`]) };
+      if (r.winners[0]?.startsWith("bot:")) return { key, text: pick([`Перемагає ${w}. Повстання машин почалося з вас.`, `${w} обходить людей. Навіть не напружується.`]) };
       return { key, text: pick([`${w} — останній робот на арені! Решту змітаємо віником.`, `Арену забирає ${w}! Страхова відмовляється від коментарів.`]) };
     }
     default:

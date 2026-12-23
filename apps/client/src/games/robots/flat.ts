@@ -61,11 +61,24 @@ export class FlatStage {
       g.arc(x, y, r, 0, 7);
       g.fill();
     };
-    if (s.twist === "disc") disc(0, 0, ROB_DISC_R, "#6b4038");
+    if (s.twist === "disc") {
+      disc(0, 0, ROB_DISC_R, "#8d3a34");
+      g.fillStyle = "#cfc8ba";
+      for (let i = 0; i < 6; i++) {
+        const a = f.o / 100 + (i * Math.PI) / 3;
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.arc(0, 0, ROB_DISC_R, a, a + Math.PI / 6);
+        g.fill();
+      }
+    }
     if (s.twist === "oil") for (const [x, y, r] of ROB_OIL) disc(x, y, r, "#15131c");
     f.g.forEach(([st], i) => {
       const grill = s.twist === "grill";
-      const [x, y] = (grill ? ROB_GRILLS : ROB_SPRINGS)[i];
+      // Щойно змінилася умова, а кадр ще з минулого раунду
+      const at = grill ? ROB_GRILLS[i] : s.twist === "spring" ? ROB_SPRINGS[i] : null;
+      if (!at) return;
+      const [x, y] = at;
       disc(x, y, grill ? ROB_GRILL_R : ROB_SPRING_R, st === 2 ? "#ff7a1f" : st === 1 && now % 240 > 120 ? "#d8452a" : "#24272d");
     });
     f.s.forEach((x, i) => disc(x / 100, i ? 3.1 : -3.1, 1.05, "#d9dfe5"));
@@ -105,8 +118,23 @@ export class FlatStage {
         g.lineTo(4.4, 1.1);
         g.fill();
       }
-      g.fillStyle = "#fff";
-      g.fillRect(0.6, -0.4, s.kinds[i] === "hammer" ? 1.3 : 0.6, 0.8);
+      // Де в машини перед — видно за зброєю
+      const kind = s.kinds[i];
+      if (kind === "saw") disc(1.45, 0, 0.62, "#d9dfe5");
+      else if (kind === "hammer") {
+        g.fillStyle = "#c98b1c";
+        g.fillRect(0.9, -0.12, 1, 0.24);
+        g.fillStyle = "#2a2d33";
+        g.fillRect(1.7, -0.5, 0.5, 1);
+      } else {
+        g.fillStyle = kind === "flip" ? "#d9dfe5" : "#ff8a2a";
+        g.beginPath();
+        g.moveTo(0.95, -0.7);
+        g.lineTo(kind === "flip" ? 1.75 : 1.6, kind === "flip" ? -0.5 : 0);
+        if (kind === "flip") g.lineTo(1.75, 0.5);
+        g.lineTo(0.95, 0.7);
+        g.fill();
+      }
       g.rotate(-a / 100);
       const src = `/robots/${s.kinds[i]}-${i % 8}.webp`;
       let pic = this.pics.get(src);
