@@ -41,3 +41,4 @@ export * from "./explain";
 export * from "./mafia";
 export * from "./reverse";
 export * from "./danetki";
+export * from "./cities";

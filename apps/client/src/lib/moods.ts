@@ -47,6 +47,7 @@ const GAME_MOOD: Record<string, Mood> = {
   blurry: "lounge",
   mafia: "intrigue",
   danetki: "intrigue",
+  cities: "lounge",
   reverse: "circus",
   golem: "lounge",
 };

@@ -27,6 +27,7 @@ import { taleGame } from "./tale/TaleGame.ts";
 import { adGame } from "./ad/AdGame.ts";
 import { whoamiGame } from "./whoami/WhoamiGame.ts";
 import { danetkiGame } from "./danetki/DanetkiGame.ts";
+import { citiesGame } from "./cities/CitiesGame.ts";
 import { pieGame } from "./pie/PieGame.ts";
 import { golemGame } from "./golem/GolemGame.ts";
 import { blurryGame } from "./blurry/BlurryGame.ts";
@@ -64,6 +65,7 @@ export const GAME_DEFINITIONS: Record<string, GameDefinition> = {
   [adGame.info.id]: adGame,
   [whoamiGame.info.id]: whoamiGame,
   [danetkiGame.info.id]: danetkiGame,
+  [citiesGame.info.id]: citiesGame,
   [pieGame.info.id]: pieGame,
   [whereGame.info.id]: whereGame,
   [blurryGame.info.id]: blurryGame,
