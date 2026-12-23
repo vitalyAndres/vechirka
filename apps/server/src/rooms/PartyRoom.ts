@@ -17,6 +17,7 @@ import {
   EVENING_MAX_GAMES,
   placesOf,
   type EveningGame,
+  type MemoryView,
 } from "@vechirka/shared";
 import { PartyState, Player } from "./state.ts";
 import { allocateRoomCode, releaseRoomCode } from "./codes.ts";
@@ -65,8 +66,6 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
   private game: GameInstance | null = null;
   /** Останній приватний стан кожного гравця (JSON) — для повторного надсилання після перепідключення */
   private privateViews = new Map<string, string>();
-  /** Контент, що вже траплявся в цій кімнаті */
-  private usedContent = new Set<string>();
   /** Час останньої реакції гравця — обмеження частоти */
   private lastReaction = new Map<string, number>();
   /** Інтервали поточної гри — гарантовано зупиняємо разом з нею */
@@ -109,6 +108,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       adultAvailable: false,
       theme: DEFAULT_THEME,
       gameMode: "",
+      memory: "",
       paused: false,
       explain: "",
       evening: "[]",
@@ -122,6 +122,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       if (!this.canControl(client) || this.state.phase !== "lobby") return;
       this.refreshAdultAvailable();
       this.state.adult = on === true && this.state.adultAvailable;
+      this.refreshMemory();
     });
     this.onMessage(Msg.SetTheme, (client, id: unknown) => {
       if (this.canControl(client) && isThemeId(id)) this.state.theme = id;
@@ -130,6 +131,14 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       if (!this.canControl(client) || this.state.phase !== "lobby") return;
       const game = getGame(this.state.selectedGame);
       if (typeof id === "string" && game?.modes?.some((m) => m.id === id)) this.state.gameMode = id;
+      this.refreshMemory();
+    });
+    this.onMessage(Msg.Forget, (client, what: unknown) => {
+      if (!this.canControl(client) || this.state.phase !== "lobby") return;
+      if (what === "all") contentStore().forget();
+      else if (what === "game" && this.state.selectedGame) contentStore().forget(this.state.selectedGame);
+      else return;
+      this.refreshMemory();
     });
     this.onMessage(Msg.AddBot, (client) => this.handleAddBot(client));
     this.onMessage(Msg.Pause, (client, on: unknown) => {
@@ -385,6 +394,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     this.state.selectedGame = gameId;
     this.state.gameMode = resolveMode(getGame(gameId), "");
     this.refreshAdultAvailable();
+    this.refreshMemory();
   }
 
   private handleAddBot(client: Client<{ userData: UserData }>) {
@@ -432,6 +442,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     for (const p of this.state.players.values()) p.score = 0;
 
     const room = this;
+    const seen = contentStore().seen(gameId);
     const ctx: GameContext<unknown, unknown> = {
       players: () =>
         [...room.state.players.values()]
@@ -468,8 +479,8 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       stream: (data) => {
         if (room.hostSessionId) room.clients.get(room.hostSessionId)?.send(GameMsg.Frame, data);
       },
-      usedContent: this.usedContent,
-      content: <T,>() => contentStore().gameContent<T>(gameId, room.state.adult),
+      usedContent: seen,
+      content: <T,>() => contentStore().gameContent<T>(gameId, room.state.adult, Math.random, (id) => !seen.has(id)),
       get adult() {
         return room.state.adult;
       },
@@ -582,12 +593,26 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     if (!this.state.adultAvailable) this.state.adult = false;
   }
 
+  /** Лобі показує, скільки в обраній грі ще нового; поки нічого не зіграно — мовчить */
+  private refreshMemory() {
+    const id = this.state.selectedGame;
+    const store = contentStore();
+    const adult = this.state.adult;
+    const stored = () => store.approvedContent(id, adult).map((c) => c.id);
+    const mode = resolveMode(getGame(id), this.state.gameMode);
+    const keys = new Set(GAME_DEFINITIONS[id]?.library?.({ mode, adult, stored }) ?? []);
+    const seen = store.seen(id);
+    const view: MemoryView = { fresh: [...keys].filter((k) => !seen.has(k)).length, total: keys.size };
+    this.state.memory = view.fresh < view.total ? JSON.stringify(view) : "";
+  }
+
   private stopGame() {
     this.disposeGame();
     this.privateViews.clear();
     this.state.game = "";
     this.state.phase = "lobby";
     this.refreshAdultAvailable();
+    this.refreshMemory();
     // Ті, хто так і не повернувся за час гри, звільняють місця.
     for (const p of [...this.state.players.values()]) if (!p.connected) this.scheduleRemoval(p.id);
   }

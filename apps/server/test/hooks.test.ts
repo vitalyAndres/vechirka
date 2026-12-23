@@ -65,7 +65,7 @@ test("план зміни: спершу розминка, наприкінці �
     }
   // Те, що вже було цього вечора, іде в кінець черги
   const old = hkPlan(4, rng(5)).map((o) => o.id);
-  const next = hkPlan(4, rng(5), (id) => (old as string[]).includes(id)).map((o) => o.id);
+  const next = hkPlan(4, rng(5), (id) => Number((old as string[]).includes(id))).map((o) => o.id);
   assert.equal(next.filter((id) => old.includes(id)).length, 0);
 });
 

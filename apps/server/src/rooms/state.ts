@@ -33,6 +33,8 @@ export const PartyState = schema(
     theme: t.string(),
     /** Режим обраної гри (id з GameInfo.modes) */
     gameMode: t.string(),
+    /** Скільки в обраній грі ще не було (JSON MemoryView); "" — нічого не зіграно або рахувати нема чого */
+    memory: t.string(),
     /** Гру поставлено на паузу */
     paused: t.boolean(),
     /** Зараз пояснюють правила (JSON ExplainView): на телефонах є «Пропустити»; "" — ні */

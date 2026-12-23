@@ -21,7 +21,10 @@ export interface GameContext<Pub, Priv> {
   schedule(ms: number, fn: () => void): () => void;
   now(): number;
   random(): number;
-  /** Ідентифікатори контенту, що вже траплявся в цій кімнаті (щоб не повторюватися) */
+  /**
+   * Що в цій грі вже траплялось — і цього вечора, і раніше (див. seen.ts): від найдавнішого до найсвіжішого.
+   * Додавати лише те, що гравці справді побачили. Ключ має пережити оновлення гри: id або сам текст, а не місце у списку.
+   */
   usedContent: Set<string>;
   /** Повторюваний виклик (ігри реального часу); повертає функцію скасування */
   every(ms: number, fn: () => void): () => void;
@@ -80,5 +83,7 @@ export interface GameInstance {
 
 export interface GameDefinition {
   info: GameInfo;
+  /** Ключі всього, що гра може показати в цьому режимі (ті самі, що йдуть в usedContent): лобі рахує, скільки ще нового */
+  library?(q: { mode: string; adult: boolean; stored: () => string[] }): string[];
   create(ctx: GameContext<any, any>): GameInstance;
 }

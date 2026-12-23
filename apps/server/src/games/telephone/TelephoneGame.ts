@@ -22,6 +22,9 @@ import {
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { cleanText, closeEnough, shuffle, withAdult } from "../util.ts";
 import { TEL_PHRASES, TEL_PHRASES_ADULT, TEL_SILENCE } from "./content.ts";
+import { unseen } from "../seen.ts";
+
+const telKey = (phrase: string) => `tel:${phrase}`;
 
 /** Тривалості, мс */
 export const TEL_TIMING = {
@@ -79,9 +82,8 @@ export class TelephoneGame implements GameInstance {
     this.steps = telSteps(this.ids.length);
     this.chains = this.ids.map(() => []);
     this.likes = this.ids.map(() => []);
-    const pool = withAdult(TEL_PHRASES, TEL_PHRASES_ADULT, this.ctx.adult, () => this.ctx.random());
-    const fresh = pool.filter((p) => !this.ctx.usedContent.has(`tel:${p}`));
-    this.phrases = shuffle(fresh.length >= this.ids.length * 3 ? fresh : pool, () => this.ctx.random());
+    const pool = withAdult(TEL_PHRASES, TEL_PHRASES_ADULT, this.ctx.adult, () => this.ctx.random(), (p) => !this.ctx.usedContent.has(telKey(p)));
+    this.phrases = shuffle(unseen(this.ctx.usedContent, pool, this.ids.length * 3, () => this.ctx.random(), telKey), () => this.ctx.random());
     this.enter("intro", TEL_TIMING.intro, () => this.beginStep());
   }
 
@@ -198,7 +200,7 @@ export class TelephoneGame implements GameInstance {
         this.kept.set(id, (this.kept.get(id) ?? 0) + 1);
         this.ctx.addScore(id, TEL_POINTS.challenge);
       }
-      if (kind === "phrase") this.ctx.usedContent.add(`tel:${entry.text}`);
+      if (kind === "phrase" && entry.text) this.ctx.usedContent.add(telKey(entry.text));
       this.chains[c][this.step] = entry;
       this.likes[c][this.step] = 0;
     });

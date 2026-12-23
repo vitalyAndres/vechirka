@@ -23,6 +23,10 @@ import { cleanText, shuffle, withAdult } from "../util.ts";
 import { chew, clean, mimic, reversed, similarity, stretch, type Pcm } from "./dsp.ts";
 import { revDecoys, type RevPhrase } from "./phrases.ts";
 import { closeDoor, closeStudio, dropClip, openDoor, openStudio, putClip, voiced, voicedPhrases } from "./tapes.ts";
+import { staleness } from "../seen.ts";
+
+/** Запам'ятовуємо саму фразу: її номер зсунеться, щойно список поповниться */
+const revKey = (p: RevPhrase) => `reverse:${p.text}`;
 
 const SPEED = Number(process.env.GAME_SPEED ?? 1) || 1;
 const t = (ms: number) => Math.round(ms / SPEED);
@@ -279,14 +283,15 @@ class ReverseGame implements GameInstance {
   /** Спершу короткі фрази, наприкінці довші */
   private choosePhrases(n: number): RevPhrase[] {
     const all = voicedPhrases();
-    const pool = withAdult(all.filter((p) => !p.adult), all.filter((p) => p.adult), this.ctx.adult, this.ctx.random);
+    const pool = withAdult(all.filter((p) => !p.adult), all.filter((p) => p.adult), this.ctx.adult, this.ctx.random, (p) => !this.ctx.usedContent.has(revKey(p)));
+    const old = staleness(this.ctx.usedContent, pool, revKey);
     const goal = 5 + (3.5 * (this.round - 1)) / Math.max(1, this.plan.length - 1) - (this.kind === "chain" ? 1 : 0);
     const best = pool
-      .map((p) => ({ p, k: Math.abs(p.size - goal) + this.ctx.random() * 2.4 + (this.ctx.usedContent.has(`reverse:${p.id}`) ? 50 : 0) }))
+      .map((p) => ({ p, k: Math.abs(p.size - goal) + this.ctx.random() * 2.4 + old(p) * 50 }))
       .sort((a, b) => a.k - b.k)
       .slice(0, n)
       .map((x) => x.p);
-    for (const p of best) this.ctx.usedContent.add(`reverse:${p.id}`);
+    for (const p of best) this.ctx.usedContent.add(revKey(p));
     return best;
   }
 
@@ -847,4 +852,8 @@ class ReverseGame implements GameInstance {
   }
 }
 
-export const reverseGame: GameDefinition = { info: getGame("reverse")!, create: (ctx) => new ReverseGame(ctx) };
+export const reverseGame: GameDefinition = {
+  info: getGame("reverse")!,
+  create: (ctx) => new ReverseGame(ctx),
+  library: ({ adult }) => voicedPhrases().filter((p) => adult || !p.adult).map(revKey),
+};

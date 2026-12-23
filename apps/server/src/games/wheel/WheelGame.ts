@@ -22,6 +22,7 @@ import {
 } from "@vechirka/shared";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { WHEEL_WORDS } from "./content.ts";
+import { unseen } from "../seen.ts";
 
 /** Тривалості, мс */
 export const WHEEL_TIMING = {
@@ -838,13 +839,12 @@ export class WheelGame implements GameInstance {
   /** Слово раунду: без повторів у кімнаті; що далі раунд — то довше слово */
   private draw(): Card {
     const all = WHEEL_WORDS.map(({ id, ...data }) => ({ id, data }));
-    let pool = all.filter((c) => !this.usedCards.has(c.id) && !this.ctx.usedContent.has(c.id));
-    if (!pool.length) pool = all.filter((c) => !this.usedCards.has(c.id));
+    let pool = all.filter((c) => !this.usedCards.has(c.id));
     if (!pool.length) pool = all;
     const len = (c: Card) => normalizeWheel(c.data.word).length;
     // Раунд 1 — до 10 літер, 2 — від 8, фінал — найдовші (від 10)
     const fit = pool.filter((c) => (this.roundNo === 1 ? len(c) <= 10 : this.roundNo === 2 ? len(c) >= 8 : len(c) >= 10));
-    const list = fit.length ? fit : pool;
+    const list = unseen(this.ctx.usedContent, fit.length ? fit : pool, 1, this.ctx.random);
     const pick = list[Math.floor(this.ctx.random() * list.length)];
     this.usedCards.add(pick.id);
     this.ctx.usedContent.add(pick.id);
@@ -902,4 +902,5 @@ export class WheelGame implements GameInstance {
 export const wheelGame: GameDefinition = {
   info: getGame("wheel")!,
   create: (ctx) => new WheelGame(ctx),
+  library: () => WHEEL_WORDS.map((w) => w.id),
 };

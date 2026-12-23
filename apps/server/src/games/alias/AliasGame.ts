@@ -20,6 +20,7 @@ import {
 } from "@vechirka/shared";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { ALIAS_WORDS } from "./content.ts";
+import { unseen } from "../seen.ts";
 
 /** Тривалості, мс */
 export const ALIAS_TIMING = {
@@ -372,19 +373,14 @@ export class AliasGame implements GameInstance {
       const builtIn = ALIAS_WORDS.filter((w) => w.level === level).map(({ id, ...data }) => ({ id, data }));
       return [...db, ...builtIn];
     };
-    const fresh = (cards: Card[]) => cards.filter((c) => !this.used.has(c.id) && !this.ctx.usedContent.has(c.id));
+    // Нові слова рівня скінчились — беремо найдавніші того самого рівня: легка гра має лишатись легкою
     const order: AliasLevel[] = [this.level, ...(["medium", "easy", "hard"] as const).filter((l) => l !== this.level)];
     let candidates: Card[] = [];
     for (const l of order) {
-      candidates = fresh(pool(l));
-      // У базі можуть бути й наші вбудовані слова — прибираємо дублікати за словом
+      candidates = unseen(this.ctx.usedContent, pool(l).filter((c) => !this.used.has(c.id)), 1, this.ctx.random);
       if (candidates.length) break;
     }
-    if (!candidates.length) {
-      // Усе вже було — дозволяємо повтори, але не в межах цієї гри
-      candidates = pool(this.level).filter((c) => !this.used.has(c.id));
-      if (!candidates.length) candidates = pool(this.level);
-    }
+    if (!candidates.length) candidates = pool(this.level);
     // Спершу схвалені з бази (вони на початку списку), серед них — випадково
     const dbFirst = candidates.filter((c) => fromDb.includes(c as never));
     const list = dbFirst.length ? dbFirst : candidates;
@@ -456,4 +452,5 @@ export class AliasGame implements GameInstance {
 export const aliasGame: GameDefinition = {
   info: getGame("alias")!,
   create: (ctx) => new AliasGame(ctx),
+  library: ({ stored }) => stored(),
 };

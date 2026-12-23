@@ -34,6 +34,9 @@ import { NIGHT_FINAL_CATEGORIES, NIGHT_QUESTIONS } from "./content.ts";
 import { NIGHT_WHISPERS } from "./scenes.ts";
 import { makeTrial, type Trial, type TrialOutcome } from "./trials.ts";
 import { makeYard, moveYard, type Yard } from "./yard.ts";
+import { staleness, unseen } from "../seen.ts";
+
+const strangerKey = (c: { category: string }) => `stranger:${c.category}`;
 
 /** Тривалості фаз, мс (самі випробування мають власний час — вони на реакцію) */
 export const NIGHT_TIMING = {
@@ -153,7 +156,8 @@ export class NightGame implements GameInstance {
       this.flames[p.id] = NIGHT_FLAMES;
       this.sparks[p.id] = 0;
     }
-    this.strangers = shuffle(NIGHT_FINAL_CATEGORIES, this.ctx.random);
+    const old = staleness(this.ctx.usedContent, NIGHT_FINAL_CATEGORIES, strangerKey);
+    this.strangers = shuffle(NIGHT_FINAL_CATEGORIES, this.ctx.random).sort((a, b) => old(a) - old(b));
     this.omens = shuffle<NightOmen>(["owl", "cat", "eye"], this.ctx.random);
     this.enter("intro", NIGHT_TIMING.intro, () => this.nextHour());
   }
@@ -252,7 +256,8 @@ export class NightGame implements GameInstance {
       random: this.ctx.random,
       ghost: this.isGhost,
       fortune: () => {
-        const q = this.pick(CLOSER_QUESTIONS);
+        const q = this.pick(unseen(this.ctx.usedContent, CLOSER_QUESTIONS, 1, this.ctx.random, (x) => `fortune:${x.id}`));
+        this.ctx.usedContent.add(`fortune:${q.id}`);
         return { text: q.text, unit: q.unit, answer: q.answer };
       },
     });
@@ -263,14 +268,16 @@ export class NightGame implements GameInstance {
   // ---------- Питання ----------
 
   private pickQuestion(): Question {
-    const fromDb = this.ctx.content<QuizQuestionData>().filter((c) => !this.ctx.usedContent.has(c.id));
+    const seen = this.ctx.usedContent;
+    const stored = this.ctx.content<QuizQuestionData>();
+    const fromDb = stored.filter((c) => !seen.has(c.id));
     const builtIn = NIGHT_QUESTIONS.map((q) => ({
       id: q.id,
       data: { category: q.category, text: q.text, answer: q.answer, wrong: q.wrong, note: "" },
     }));
-    let pool = fromDb.length ? fromDb : builtIn.filter((b) => !this.ctx.usedContent.has(b.id));
-    // Усе вже траплялося — починаємо коло спочатку
-    if (!pool.length) pool = [...this.ctx.content<QuizQuestionData>(), ...builtIn];
+    // Нових з адмінки нема — беремо вбудовані, а далі — найдавніші
+    const have = new Set(stored.map((c) => c.id));
+    const pool = fromDb.length ? fromDb : unseen(seen, [...stored, ...builtIn.filter((b) => !have.has(b.id))], 1, this.ctx.random);
     const c = this.pick(pool);
     this.ctx.usedContent.add(c.id);
     const options = shuffle([c.data.answer, ...c.data.wrong.slice(0, 3)], this.ctx.random);
@@ -280,6 +287,7 @@ export class NightGame implements GameInstance {
   private strangerQuestion(): Question {
     const cat = this.strangers.shift()!;
     this.strangers.push(cat);
+    this.ctx.usedContent.add(strangerKey(cat));
     const odd = this.pick(cat.no);
     const options = shuffle([odd, ...shuffle(cat.yes, this.ctx.random).slice(0, 3)], this.ctx.random);
     return { category: "Одне слово тут чуже", text: cat.category, options, correct: options.indexOf(odd) };
@@ -716,4 +724,5 @@ export const nightGame: GameDefinition = {
   info: getGame("night")!,
   // NIGHT_ROOMS=hide,hush — які кімнати відкривати (показ, перевірка); NIGHT_HOURS=4 — скільки годин; NIGHT_OMENS=none — без прикмет
   create: (ctx) => new NightGame(ctx, forcedFromEnv(), Number(process.env.NIGHT_HOURS) || NIGHT_HOURS, process.env.NIGHT_OMENS !== "none"),
+  library: ({ stored }) => stored(),
 };

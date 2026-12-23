@@ -26,6 +26,7 @@ import { cleanText, normalizeAnswer, shuffle } from "../util.ts";
 import { hidePhoto, showPhoto, stripJpeg } from "../where/photos.ts";
 import { blurryFile, blurryItems, type BlurryItem } from "./content.ts";
 import { blurryRight } from "./judge.ts";
+import { staleness } from "../seen.ts";
 
 export const BLURRY_TIMING = {
   intro: 11_000,
@@ -150,13 +151,15 @@ export class BlurryGame implements GameInstance {
 
   // ---------- Добір кадрів ----------
 
-  /** Спершу те, чого в цій кімнаті ще не було; роди чергуються */
+  /** Спершу те, чого ще не було; роди чергуються */
   private pick(n: number): Shot[] {
     const rnd = () => this.ctx.random();
-    const seen = (x: BlurryItem) => Number(this.ctx.usedContent.has(`blurry:${x.id}`));
     const by = new Map<BlurryKind, BlurryItem[]>();
     for (const x of shuffle(blurryItems(), rnd)) by.set(x.kind, [...(by.get(x.kind) ?? []), x]);
-    for (const list of by.values()) list.sort((a, b) => seen(a) - seen(b));
+    for (const list of by.values()) {
+      const seen = staleness(this.ctx.usedContent, list, (x) => `blurry:${x.id}`);
+      list.sort((a, b) => seen(a) - seen(b));
+    }
     const easy = shuffle<BlurryKind>(["thing", "animal", "food"], rnd);
     const order: BlurryKind[] =
       n <= 6 ? [easy[0], ...shuffle<BlurryKind>(["art", "scene", "logo", easy[1]], rnd), "scene"] : [easy[0], ...shuffle<BlurryKind>(["art", "scene", "logo", easy[1], easy[2]], rnd), ...shuffle<BlurryKind>(["place", "art", easy[0]], rnd), "scene"];
@@ -642,4 +645,5 @@ export class BlurryGame implements GameInstance {
 export const blurryGame: GameDefinition = {
   info: getGame("blurry")!,
   create: (ctx) => new BlurryGame(ctx),
+  library: () => blurryItems().map((x) => `blurry:${x.id}`),
 };

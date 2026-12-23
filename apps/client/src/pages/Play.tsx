@@ -10,6 +10,7 @@ import { useRoom, useWakeLock } from "../lib/useRoom";
 import { setRoomTheme, useRoomTheme, useStrict } from "../lib/theme";
 import { sortedPlayers } from "../lib/types";
 import { Avatar } from "../components/Avatar";
+import { Memory } from "../components/Memory";
 import { ConnectionBanner, Toast } from "../components/Banner";
 import { startBlocker } from "../components/GameCard";
 import { GameCatalog, ModePicker } from "../components/GamePicker";
@@ -307,6 +308,7 @@ export default function Play() {
                         room!.send(Msg.SetMode, id);
                       }}
                     />
+                    <Memory room={room!} state={state} size="phone" />
                     <button className="btn-primary font-display w-full py-3.5 text-lg" disabled={!!blocker} onClick={() => room!.send(Msg.StartGame)}>
                       {blocker ?? "Всі в зборі — почати! ▶"}
                     </button>

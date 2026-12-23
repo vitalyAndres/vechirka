@@ -18,6 +18,7 @@ import { ALIAS_WORDS } from "../games/alias/content.ts";
 import { CLOSER_QUESTIONS, CLOSER_SEED_ADDED, CLOSER_SEED_REVISION } from "../games/closer/content.ts";
 import { WISDOM_SAYINGS } from "../games/wisdom/content.ts";
 import { bundledImages } from "../games/powerpointer/images.ts";
+import { Seen } from "../games/seen.ts";
 import { ADULT_SEEDS } from "./adult.ts";
 import { ADULT_HOT_SEEDS } from "./adultHot.ts";
 
@@ -81,6 +82,13 @@ export class ContentStore {
       );
       CREATE INDEX IF NOT EXISTS items_pack ON items(pack_id);
       CREATE INDEX IF NOT EXISTS items_dedupe ON items(dedupe);
+      CREATE TABLE IF NOT EXISTS seen (
+        n INTEGER PRIMARY KEY AUTOINCREMENT,
+        game TEXT NOT NULL,
+        key TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        UNIQUE (game, key)
+      );
     `);
     this.seed();
   }
@@ -457,7 +465,7 @@ export class ContentStore {
    * Контент для гри. У режимі 18+ дорослих питань зазвичай набагато менше, ніж звичайних, —
    * тож звичайних беремо щонайбільше половину від кількості дорослих, щоб 18+ справді відчувалося.
    */
-  gameContent<T>(game: string, adult: boolean, random: () => number = Math.random): ContentItem<T>[] {
+  gameContent<T>(game: string, adult: boolean, random: () => number = Math.random, fresh?: (id: string) => boolean): ContentItem<T>[] {
     if (!adult) return this.approvedContent<T>(game, false);
     const rows = this.db
       .prepare(
@@ -468,13 +476,55 @@ export class ContentStore {
     const toItem = (r: Row) => ({ id: String(r.id), data: JSON.parse(String(r.data)) as T });
     const grown = rows.filter((r) => r.adult);
     const plain = rows.filter((r) => !r.adult);
-    const keep = Math.ceil(grown.length / 2);
+    // Зіграні дорослі заміняємо новими звичайними, а не повторюємо
+    const worn = fresh ? grown.filter((r) => !fresh(String(r.id))).length : 0;
+    const keep = Math.ceil(grown.length / 2) + worn;
     if (grown.length === 0 || plain.length <= keep) return rows.map(toItem);
     for (let i = plain.length - 1; i > 0; i--) {
       const j = Math.floor(random() * (i + 1));
       [plain[i], plain[j]] = [plain[j], plain[i]];
     }
+    if (fresh) plain.sort((a, b) => Number(fresh(String(b.id))) - Number(fresh(String(a.id))));
     return [...grown, ...plain.slice(0, keep)].map(toItem);
+  }
+
+  // ---------- Пам'ять про зігране ----------
+
+  private seenCache = new Map<string, Seen>();
+
+  /**
+   * Що в грі вже траплялось, від найдавнішого до найсвіжішого. Спільне для всіх кімнат сервера й переживає
+   * перезапуск. Якщо база не пише (диск повний тощо), гра йде далі, а пам'ять тримається до вимкнення.
+   */
+  seen(game: string): Seen {
+    let s = this.seenCache.get(game);
+    if (!s) {
+      const keys = this.db.prepare("SELECT key FROM seen WHERE game = ? ORDER BY n").all(game).map((r) => String((r as Row).key));
+      const put = this.db.prepare("INSERT OR REPLACE INTO seen (game, key, at) VALUES (?, ?, ?)");
+      const cut = this.db.prepare("DELETE FROM seen WHERE game = ? AND key = ?");
+      s = new Seen(keys, {
+        add: (key) => this.trySeen(() => put.run(game, key, Date.now())),
+        remove: (key) => this.trySeen(() => cut.run(game, key)),
+      });
+      this.seenCache.set(game, s);
+    }
+    return s;
+  }
+
+  /** Нова компанія: забути зігране в одній грі або в усіх */
+  forget(game?: string) {
+    this.trySeen(() => (game ? this.db.prepare("DELETE FROM seen WHERE game = ?").run(game) : this.db.prepare("DELETE FROM seen").run()));
+    for (const [id, s] of this.seenCache) if (!game || id === game) s.reset();
+  }
+
+  private seenBroken = false;
+  private trySeen(fn: () => unknown) {
+    try {
+      fn();
+    } catch (e) {
+      if (!this.seenBroken) console.warn("Пам'ять про зігране не записується на диск:", (e as Error).message);
+      this.seenBroken = true;
+    }
   }
 
   /** Чи є в грі хоч один увімкнений дорослий набір зі схваленим контентом */

@@ -49,6 +49,7 @@ import {
   AD_PRODUCTS,
   AD_PRODUCTS_ADULT,
 } from "./content.ts";
+import { staleness } from "../seen.ts";
 
 const speed = Number(process.env.GAME_SPEED) || 1;
 
@@ -174,8 +175,15 @@ export class AdGame implements GameInstance {
       fines: [AD_FINE_FILLERS, []],
     };
     const deck = this.decks[kind];
-    if (!deck.length) deck.push(...shuffle(withAdult(...base[kind], this.ctx.adult, this.ctx.random), this.ctx.random));
-    return deck.shift()!;
+    const key = (text: string) => `${kind}:${text}`;
+    if (!deck.length) {
+      const list = shuffle(withAdult(...base[kind], this.ctx.adult, this.ctx.random, (x) => !this.ctx.usedContent.has(key(x))), this.ctx.random);
+      const old = staleness(this.ctx.usedContent, list, key);
+      deck.push(...list.sort((a, b) => old(a) - old(b)));
+    }
+    const card = deck.shift()!;
+    this.ctx.usedContent.add(key(card));
+    return card;
   }
 
   private pick<T>(a: readonly T[]) {

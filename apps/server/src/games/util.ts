@@ -11,10 +11,14 @@ export function shuffle<T>(arr: T[], random: () => number): T[] {
 /**
  * Вбудований контент з урахуванням режиму 18+: дорослі елементи плюс щонайбільше половина від їхньої
  * кількості звичайних — щоб приблизно дві третини були дорослими. Без 18+ — лише звичайні.
+ * fresh — що ще не траплялось: зіграні дорослі заміняємо новими звичайними, а не повторюємо.
  */
-export function withAdult<T>(regular: T[], grown: T[], adult: boolean | undefined, random: () => number): T[] {
+export function withAdult<T>(regular: T[], grown: T[], adult: boolean | undefined, random: () => number, fresh?: (x: T) => boolean): T[] {
   if (!adult || !grown.length) return regular;
-  return [...grown, ...shuffle(regular, random).slice(0, Math.max(Math.ceil(grown.length / 2), 1))];
+  const mixed = shuffle(regular, random);
+  if (fresh) mixed.sort((a, b) => Number(fresh(b)) - Number(fresh(a)));
+  const worn = fresh ? grown.filter((x) => !fresh(x)).length : 0;
+  return [...grown, ...mixed.slice(0, Math.max(Math.ceil(grown.length / 2), 1) + worn)];
 }
 
 /** Нормалізація відповіді для порівняння: регістр, пробіли, лапки, розділові знаки. */

@@ -28,6 +28,7 @@ import {
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { cleanText, shuffle, withAdult } from "../util.ts";
 import { RAP_TEMPLATES, RAP_TEMPLATES_ADULT, type RapTemplate } from "./content.ts";
+import { unseen } from "../seen.ts";
 
 /** Тривалості фаз, мс */
 export const RAP_TIMING = {
@@ -189,12 +190,9 @@ export class RapGame implements GameInstance {
       RAP_TEMPLATES_ADULT.filter((t) => t.kind === kind),
       this.ctx.adult,
       this.ctx.random,
+      (t) => !this.ctx.usedContent.has(t.id),
     );
-    let fresh = pool.filter((t) => !this.ctx.usedContent.has(t.id));
-    if (fresh.length < count) {
-      for (const t of pool) this.ctx.usedContent.delete(t.id);
-      fresh = pool;
-    }
+    const fresh = unseen(this.ctx.usedContent, pool, count, this.ctx.random);
     let picked = shuffle(fresh, this.ctx.random).slice(0, count);
     // Гравців більше, ніж заготовок, — повторюємо
     while (picked.length < count) picked = [...picked, ...shuffle(pool, this.ctx.random)].slice(0, count);
@@ -644,4 +642,5 @@ export class RapGame implements GameInstance {
 export const rapGame: GameDefinition = {
   info: getGame("rap")!,
   create: (ctx) => new RapGame(ctx),
+  library: ({ adult }) => [...RAP_TEMPLATES, ...(adult ? RAP_TEMPLATES_ADULT : [])].map((t) => t.id),
 };

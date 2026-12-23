@@ -23,6 +23,7 @@ import { cleanText, shuffle, withAdult } from "../util.ts";
 import { TALE_FILLERS, TALE_FILLERS_ADULT, TALE_FIRST, TALE_LAST, TALE_STARTS, TALE_STARTS_ADULT, TALE_TWISTS } from "./content.ts";
 import { MANUAL_WORDS, MANUAL_WORDS_ADULT } from "../manual/content.ts";
 import { usesWord } from "../manual/ManualGame.ts";
+import { unseen } from "../seen.ts";
 
 /** Тривалості фаз, мс */
 export const TALE_TIMING = {
@@ -126,14 +127,10 @@ export class TaleGame implements GameInstance {
   }
 
   private takeStarts(n: number): TaleStart[] {
-    const all = (this.starts ??= withAdult(TALE_STARTS, TALE_STARTS_ADULT, this.ctx.adult, this.ctx.random));
+    const all = (this.starts ??= withAdult(TALE_STARTS, TALE_STARTS_ADULT, this.ctx.adult, this.ctx.random, (t) => !this.ctx.usedContent.has(t.id)));
     const picked: TaleStart[] = [];
     for (let i = 0; i < n; i++) {
-      let fresh = all.filter((t) => !this.ctx.usedContent.has(t.id) && !picked.includes(t));
-      if (!fresh.length) {
-        for (const t of all) this.ctx.usedContent.delete(t.id);
-        fresh = all.filter((t) => !picked.includes(t));
-      }
+      const fresh = unseen(this.ctx.usedContent, all.filter((t) => !picked.includes(t)), 1, this.ctx.random);
       const t = fresh[Math.floor(this.ctx.random() * fresh.length)];
       this.ctx.usedContent.add(t.id);
       picked.push(t);
@@ -508,4 +505,5 @@ export class TaleGame implements GameInstance {
 export const taleGame: GameDefinition = {
   info: getGame("tale")!,
   create: (ctx) => new TaleGame(ctx),
+  library: ({ adult }) => [...TALE_STARTS, ...(adult ? TALE_STARTS_ADULT : [])].map((t) => t.id),
 };

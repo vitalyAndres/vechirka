@@ -19,6 +19,7 @@ import {
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { cleanText, closeEnough, editDistance, normalizeAnswer, shuffle, withAdult } from "../util.ts";
 import { EMOJI_TITLES, EMOJI_TITLES_ADULT, type EmojiTitle } from "./content.ts";
+import { unseen } from "../seen.ts";
 
 /** Тривалості фаз, мс */
 export const EMOJI_TIMING = {
@@ -114,13 +115,9 @@ export class EmojiGame implements GameInstance {
   }
 
   private takeTitle(): EmojiTitle {
-    const all = (this.pool ??= withAdult(EMOJI_TITLES, EMOJI_TITLES_ADULT, this.ctx.adult, this.ctx.random));
+    const all = (this.pool ??= withAdult(EMOJI_TITLES, EMOJI_TITLES_ADULT, this.ctx.adult, this.ctx.random, (t) => !this.ctx.usedContent.has(t.id)));
     const busy = new Set([...this.works.values()].map((w) => w.title.id));
-    let fresh = all.filter((t) => !this.ctx.usedContent.has(t.id) && !busy.has(t.id));
-    if (!fresh.length) {
-      for (const t of all) this.ctx.usedContent.delete(t.id);
-      fresh = all.filter((t) => !busy.has(t.id));
-    }
+    const fresh = unseen(this.ctx.usedContent, all.filter((t) => !busy.has(t.id)), 1, this.ctx.random);
     const t = fresh[Math.floor(this.ctx.random() * fresh.length)];
     this.ctx.usedContent.add(t.id);
     return t;
@@ -413,4 +410,5 @@ export class EmojiGame implements GameInstance {
 export const emojiGame: GameDefinition = {
   info: getGame("emoji")!,
   create: (ctx) => new EmojiGame(ctx),
+  library: ({ adult }) => [...EMOJI_TITLES, ...(adult ? EMOJI_TITLES_ADULT : [])].map((t) => t.id),
 };

@@ -75,9 +75,9 @@ export const hkOrder = (id: string | null | undefined) => HK_ORDERS.find((o) => 
 export const HK_SHIFTS: Record<string, number> = { shift: 6, short: 4, double: 10 };
 
 /** Черга замовлень: починаємо з розминки, далі складніше; повтори — лише коли все вже було */
-export function hkPlan(count: number, random: () => number, used: (id: string) => boolean = () => false): HkOrder[] {
+export function hkPlan(count: number, random: () => number, used: (id: HkOrderId) => number = () => 0): HkOrder[] {
   const bag = (tier: number) => {
-    const list = HK_ORDERS.filter((o) => o.tier === tier).map((o) => ({ o, k: random() + (used(o.id) ? 10 : 0) }));
+    const list = HK_ORDERS.filter((o) => o.tier === tier).map((o) => ({ o, k: random() + used(o.id) * 10 }));
     return list.sort((a, b) => a.k - b.k).map((x) => x.o);
   };
   const bags = [bag(0), bag(1), bag(2)];

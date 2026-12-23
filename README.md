@@ -63,6 +63,7 @@ node e2e/explain.cjs               # Пояснення: ведучий дочи
 node e2e/blurry.cjs                # «Сліпошарий еліас»: як ховається кадр, відповідь, туман, суперечка (сервер: GAME_SPEED=2, BLURRY_EFFECTS=pixel,blur,zoom,tiles,peep,shuffle,heat, BLURRY_TWISTS=none|double,blink,liar,flip; MODE=mix|easy|photos|sprint, PHONES=, BOTS=, ROUNDS=, THEME=paper)
 node e2e/mafia.cjs                 # «Мафія»: усі фази на ТВ і телефоні до фіналу (сервер: GAME_SPEED=3, INTRO_HOLD=off, MAFIA_ROLES=don,cop,…, MAFIA_EVENTS=masks,rain; MODE=main|classic|wild, PHONES=2, BOTS=4, THEME=paper, W=, H=, SPOKEN=1)
 node e2e/reverse.cjs               # «Реверс»: запис із підставного мікрофона, усі фази на ТВ і телефонах (сервер: GAME_SPEED=2, INTRO_HOLD=off, REVERSE_KINDS=guess,parrot, REVERSE_TWISTS=chip,none; MODE=main|parrot|guess|chain, PHONES=2, BOTS=2, LAN=<IP> — телефон переходить на https, MIC=off — екран без мікрофона, THEME=paper)
+node e2e/memory.cjs                # пам'ять про зігране: STEP=play, перезапустити сервер з тією ж DATA_DIR, STEP=check (WHAT=game|all); STEP=heroes — чи вміщаються афіші всіх ігор (SIZE=1280x720, THEME=paper)
 node e2e/danetki.cjs               # «Данетки»: усі фази на ТВ і телефонах до фіналу, перевірка країв екрана (сервер: GAME_SPEED=3, INTRO_HOLD=off, DANETKI_TWISTS=liar,hush; MODE=main|keeper|short, PHONES=2, BOTS=2, LONG=1 — довгі імена, THEME=paper)
 node e2e/eye.cjs                   # «На око»: розріз під пальцем, налив, парі, розкриття (сервер: GAME_SPEED=3, EYE_KINDS=cut,pour,split,rope,guess, EYE_TWISTS=dark,shaky,spin,tiny,rush; MODE=mix|knife|wild, PHONES=2..8, BOTS=0..6, ROUNDS=8, THEME=paper)
 node e2e/golem.cjs                 # «Хто це зліпив?»: малювання частин, смужка, шви, вирок, парад (сервер: GAME_SPEED=2..3, GOLEM_CYCLES=1, GOLEM_CHALLENGE=mirror; MODE=order|mix|crooked, PHONES=3..8, BOTS=0..6, FINAL=1, THEME=paper)
@@ -245,6 +246,18 @@ docker run -p 2567:2567 -v vechirka-data:/data \
 ### Пауза й «Пропустити»
 
 Під час гри в шапці ТВ є кнопки «Пауза» (або клавіша P) і «Пропустити»; VIP має кнопку паузи в шапці телефона. На паузі ТВ і телефони закриває завіса (VIP і ведучий бачать «Продовжити» й «Пропустити етап»), ведучий мовчить, музика стихає, а дії гравців і ботів ігноруються. Працює для всіх ігор без змін у їхньому коді: ігри живуть за годинником кімнати (`apps/server/src/rooms/clock.ts`) — `ctx.now()` повертає віртуальний час, `ctx.schedule` і `ctx.every` на паузі стоять. «Пропустити» перемотує віртуальний час до кінця поточного таймера (`timer.endsAt` у публічному стані гри) або до найближчої події, по черзі запускаючи таймери, що настали, — тож гра сама переходить до наступного етапу. Якщо в гри своя логіка (у хокею — годинник матчу), вона реалізує `hostSkip()` у `GameInstance`. Після паузи й пропуску сервер оновлює `serverNow`, щоб таймери на екранах не збилися.
+
+### Пам'ять про зігране
+
+Ігри з питаннями, словами, історіями, фото й полями пам'ятають, що вже траплялось, і між вечорами теж: дані лежать у `vechirka.db` поруч із питаннями адмінки (таблиця `seen`).
+
+- Спершу йде те, чого ще не було. Коли нове скінчилось, повертається **найдавніше**, а не вчорашнє.
+- Зіграним стає лише те, що гравці справді побачили: зупинили «Данетки» на першій історії — решта лишається новою.
+- У лобі біля кнопки старту видно «Ще не грали: 23 з 27» (з урахуванням режиму й 18+). Поки нічого не зіграно, рядка немає.
+- **«Забути зігране»** — для нової компанії: в обраній грі або в усіх. Є на ТВ і в VIP на телефоні; повернути забуте не можна.
+- Пам'ять одна на сервер. Якщо одним сервером користуються різні компанії, вона в них спільна.
+
+У коді: `usedContent` у контексті гри, добір — `unseen()` і `staleness()` з `apps/server/src/games/seen.ts`. Ключ має пережити оновлення гри (id або сам текст, а не номер у списку). Щоб лобі рахувало нове, грі потрібна `library()` у її `GameDefinition`.
 
 ### Підсумки вечора
 

@@ -29,6 +29,7 @@ import {
   MANUAL_WORDS,
   MANUAL_WORDS_ADULT,
 } from "./content.ts";
+import { unseen } from "../seen.ts";
 
 /** Тривалості фаз, мс */
 export const MANUAL_TIMING = {
@@ -118,12 +119,8 @@ export class ManualGame implements GameInstance {
   }
 
   private takeTopic(): ManualTopic {
-    const all = (this.topics ??= withAdult(MANUAL_TOPICS, MANUAL_TOPICS_ADULT, this.ctx.adult, this.ctx.random));
-    let fresh = all.filter((t) => !this.ctx.usedContent.has(t.id));
-    if (!fresh.length) {
-      for (const t of all) this.ctx.usedContent.delete(t.id);
-      fresh = all;
-    }
+    const all = (this.topics ??= withAdult(MANUAL_TOPICS, MANUAL_TOPICS_ADULT, this.ctx.adult, this.ctx.random, (t) => !this.ctx.usedContent.has(t.id)));
+    const fresh = unseen(this.ctx.usedContent, all, 1, this.ctx.random);
     const t = fresh[Math.floor(this.ctx.random() * fresh.length)];
     this.ctx.usedContent.add(t.id);
     return t;
@@ -432,4 +429,5 @@ export class ManualGame implements GameInstance {
 export const manualGame: GameDefinition = {
   info: getGame("manual")!,
   create: (ctx) => new ManualGame(ctx),
+  library: ({ adult }) => [...MANUAL_TOPICS, ...(adult ? MANUAL_TOPICS_ADULT : [])].map((t) => t.id),
 };

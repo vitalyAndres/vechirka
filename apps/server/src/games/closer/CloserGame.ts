@@ -20,6 +20,7 @@ import {
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { shuffle } from "../util.ts";
 import { CLOSER_QUESTIONS } from "./content.ts";
+import { unseen } from "../seen.ts";
 
 /** Тривалості, мс */
 export const CLOSER_TIMING = {
@@ -479,8 +480,7 @@ export class CloserGame implements GameInstance {
     // «Статист» — лише відсоткові питання (якщо раптом їх немає зовсім — усі)
     const fit = this.mode === "stat" ? unique.filter((c) => isPercentQuestion(c.data)) : unique;
     const source = fit.length ? fit : unique;
-    let pool = source.filter((c) => !this.used.has(c.id) && !this.ctx.usedContent.has(c.id));
-    if (!pool.length) pool = source.filter((c) => !this.used.has(c.id));
+    let pool = unseen(this.ctx.usedContent, source.filter((c) => !this.used.has(c.id)), 1, this.ctx.random);
     if (!pool.length) pool = source;
     // Схвалені з бази — першими, поки є невикористані
     const dbIds = new Set(fromDb.map((c) => c.id));
@@ -557,4 +557,5 @@ export class CloserGame implements GameInstance {
 export const closerGame: GameDefinition = {
   info: getGame("closer")!,
   create: (ctx) => new CloserGame(ctx),
+  library: ({ stored }) => stored(),
 };

@@ -32,10 +32,12 @@ interface HeroProps {
   onMode: (id: string) => void;
   onStart: () => void;
   onPick: () => void;
+  /** «Скільки ще не грали» — поруч із кнопкою старту, замість «усі в зборі» */
+  memory?: React.ReactNode;
 }
 
 /** Велика афіша: жива обкладинка на всю ширину, назва, режими й кнопка старту */
-export function Hero({ game, status, count, adult, mode, blocker, onMode, onStart, onPick }: HeroProps) {
+export function Hero({ game, status, count, adult, mode, blocker, onMode, onStart, onPick, memory }: HeroProps) {
   const strict = useStrict();
   const c = coverOf(game);
   const cat = GAME_CATEGORIES.find((x) => x.id === game.category);
@@ -106,7 +108,7 @@ export function Hero({ game, status, count, adult, mode, blocker, onMode, onStar
           <h2 className="font-display leading-[0.98] font-black text-balance" style={{ fontSize: size }}>
             {game.title}
           </h2>
-          <p className={`max-w-[62ch] shrink-0 leading-snug font-semibold text-[#fff8ec]/85 ${game.modes ? "line-clamp-2" : "line-clamp-3"}`} style={{ fontSize: "clamp(0.95rem, 1.9vh, 1.25rem)" }}>
+          <p className={`${picked && (game.modes?.length ?? 0) > 1 ? "hero-tight" : ""} max-w-[62ch] shrink-0 leading-snug font-semibold text-[#fff8ec]/85 ${game.modes ? "line-clamp-2" : "line-clamp-3"}`} style={{ fontSize: "clamp(0.95rem, 1.9vh, 1.25rem)" }}>
             {picked ? (
               <>
                 {/* На невисокій афіші замість опису — один рядок-гасло, щоб кнопка завжди вміщалась */}
@@ -130,7 +132,7 @@ export function Hero({ game, status, count, adult, mode, blocker, onMode, onStar
                 >
                   Почати гру ▶
                 </motion.button>
-                <span className="text-base leading-tight font-bold text-[#fff8ec]/85">{blocker ?? `${count} в зборі, можна починати!`}</span>
+                {!blocker && memory ? memory : <span className="text-base leading-tight font-bold text-[#fff8ec]/85">{blocker ?? `${count} в зборі, можна починати!`}</span>}
               </>
             ) : (
               <>

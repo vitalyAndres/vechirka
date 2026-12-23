@@ -26,6 +26,8 @@ export interface PartyView {
   theme: string;
   /** Режим обраної гри */
   gameMode?: string;
+  /** Скільки в обраній грі ще не було (JSON MemoryView) */
+  memory?: string;
   /** Гра на паузі */
   paused?: boolean;
   /** Пояснення, яке можна пропустити (JSON ExplainView) */

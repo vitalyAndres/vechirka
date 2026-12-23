@@ -18,6 +18,7 @@ import {
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { cleanText, normalizeAnswer, shuffle } from "../util.ts";
 import { BLUFF_QUESTIONS, type BluffQuestion } from "./content.ts";
+import { unseen } from "../seen.ts";
 
 /** Тривалості фаз, мс. Винесені окремо, щоб тести могли їх змінювати. */
 export const BLUFF_TIMING = {
@@ -77,7 +78,6 @@ export class BluffGame implements GameInstance {
 
   start() {
     this.questions = this.pickQuestions();
-    for (const q of this.questions) this.ctx.usedContent.add(q.id);
     this.enter("intro", BLUFF_TIMING.intro, () => this.nextQuestion());
   }
 
@@ -91,11 +91,8 @@ export class BluffGame implements GameInstance {
     const fromStore: BluffQuestion[] = this.ctx.content<BluffQuestionData>().map(({ id, data }) => ({ id, ...data }));
     // Якщо в базі замало питань — доповнюємо вбудованим набором.
     const all = fromStore.length >= total ? fromStore : [...fromStore, ...BLUFF_QUESTIONS.filter((q) => !fromStore.some((s) => s.id === q.id))];
-    const fresh = all.filter((q) => !this.ctx.usedContent.has(q.id));
-    // Якщо свіжих питань забракло — починаємо набір спочатку.
-    const pool = fresh.length >= total ? fresh : all;
-    if (pool === all) for (const q of all) this.ctx.usedContent.delete(q.id);
-    return shuffle(pool, this.ctx.random).slice(0, total);
+    // Якщо свіжих питань забракло — додаємо найдавніші.
+    return shuffle(unseen(this.ctx.usedContent, all, total, this.ctx.random), this.ctx.random).slice(0, total);
   }
 
   private get round(): number {
@@ -138,6 +135,7 @@ export class BluffGame implements GameInstance {
   private nextQuestion() {
     this.qIndex++;
     if (this.qIndex >= this.questions.length) return this.finish();
+    this.ctx.usedContent.add(this.questions[this.qIndex].id);
     this.lies.clear();
     this.choices.clear();
     this.sure.clear();
@@ -411,4 +409,5 @@ export class BluffGame implements GameInstance {
 export const bluffGame: GameDefinition = {
   info: getGame("bluff")!,
   create: (ctx) => new BluffGame(ctx),
+  library: ({ stored }) => stored(),
 };

@@ -11,6 +11,7 @@ import { useRoom, useWakeLock } from "../lib/useRoom";
 import { sortedPlayers, type PartyView, type PlayerView } from "../lib/types";
 import { sfx } from "../lib/sfx";
 import { JOIN_LINES, LOBBY_WAITING, pick } from "../lib/quips";
+import { Memory } from "../components/Memory";
 import { Logo } from "../components/Logo";
 import { Avatar } from "../components/Avatar";
 import { Backdrop } from "../components/Backdrop";
@@ -235,6 +236,7 @@ function LobbyGames({ room, state, count }: { room: Room; state: PartyView; coun
         onMode={(id) => room.send(Msg.SetMode, id)}
         onStart={() => room.send(Msg.StartGame)}
         onPick={() => select(game.id)}
+        memory={state.memory ? <Memory room={room} state={state} size="tv" /> : null}
       />
       <Shelf
         selected={state.selectedGame}

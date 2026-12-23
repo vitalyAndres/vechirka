@@ -27,6 +27,7 @@ import {
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { albHasTime, albVictim } from "../albatross.ts";
 import { shuffle } from "../util.ts";
+import { staleness } from "../seen.ts";
 
 export const EYE_TIMING = {
   intro: 9000,
@@ -145,9 +146,10 @@ export class EyeGame implements GameInstance {
     }
   }
 
-  /** Чого ще не подавали цього вечора */
+  /** Спершу те, чого ще не подавали; далі — що було найдавніше */
   private serve(list: string[], group: string): string {
-    const seen = (x: string) => Number(this.served.has(x)) * 2 + Number(this.ctx.usedContent.has(`eye:${group}:${x}`));
+    const old = staleness(this.ctx.usedContent, list, (x) => `eye:${group}:${x}`);
+    const seen = (x: string) => Number(this.served.has(x)) * 10 + old(x);
     const id = shuffle(list, this.r).sort((a, b) => seen(a) - seen(b))[0];
     this.served.add(id);
     this.ctx.usedContent.add(`eye:${group}:${id}`);

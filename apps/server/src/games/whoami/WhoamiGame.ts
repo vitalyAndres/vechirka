@@ -29,6 +29,10 @@ import {
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { cleanText, closeEnough, normalizeAnswer, shuffle } from "../util.ts";
 import { WHO_PEOPLE, WHO_THINGS, type WhoCard } from "./content.ts";
+import { unseen } from "../seen.ts";
+
+/** Запам'ятовуємо ім'я: номер картки зсунеться, щойно список поповниться */
+const whoKey = (c: WhoCard) => `who:${c.name}`;
 
 /** Тривалості фаз, мс */
 export const WHO_TIMING = {
@@ -168,16 +172,11 @@ export class WhoamiGame implements GameInstance {
     return this.twist ? MULT[this.twist.id] : 1;
   }
 
-  /** Свіжа картка з бібліотеки, якої ще не було в цій кімнаті */
+  /** Картка з бібліотеки, якої ще не було */
   private takeCard(taken: Set<string>): WhoCard {
     const all = this.library;
-    let fresh = all.filter((c) => !this.ctx.usedContent.has(c.id) && !taken.has(c.id));
-    if (!fresh.length) {
-      for (const c of all) this.ctx.usedContent.delete(c.id);
-      fresh = all.filter((c) => !taken.has(c.id));
-    }
+    const fresh = unseen(this.ctx.usedContent, all.filter((c) => !taken.has(c.id)), 1, this.ctx.random, whoKey);
     const c = fresh[Math.floor(this.ctx.random() * fresh.length)];
-    this.ctx.usedContent.add(c.id);
     taken.add(c.id);
     return c;
   }
@@ -247,6 +246,8 @@ export class WhoamiGame implements GameInstance {
     if (t >= this.turns.length) return this.showScores();
     this.turn = t;
     this.guesser = this.turns[t];
+    const card = this.secret?.card;
+    if (card) this.ctx.usedContent.add(whoKey(card));
     this.log = [];
     this.used = 0;
     this.silent = 0;
@@ -639,4 +640,5 @@ export class WhoamiGame implements GameInstance {
 export const whoamiGame: GameDefinition = {
   info: getGame("whoami")!,
   create: (ctx) => new WhoamiGame(ctx),
+  library: ({ mode }) => (mode === "friends" ? [] : (mode === "things" ? WHO_THINGS : WHO_PEOPLE).map(whoKey)),
 };

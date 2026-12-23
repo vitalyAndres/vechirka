@@ -20,6 +20,7 @@ import {
 import type { GameContext, GameDefinition, GameInstance, HallWager } from "../types.ts";
 import { cleanText, normalizeAnswer, shuffle } from "../util.ts";
 import { WISDOM_SAYINGS } from "./content.ts";
+import { unseen } from "../seen.ts";
 
 /** Тривалості, мс */
 export const WISDOM_TIMING = {
@@ -319,8 +320,7 @@ export class WisdomGame implements GameInstance {
       seen.add(k);
       return true;
     });
-    let pool = all.filter((c) => !this.used.has(c.id) && !this.ctx.usedContent.has(c.id));
-    if (!pool.length) pool = all.filter((c) => !this.used.has(c.id));
+    let pool = unseen(this.ctx.usedContent, all.filter((c) => !this.used.has(c.id)), 1, this.ctx.random);
     if (!pool.length) pool = all;
     const dbIds = new Set(fromDb.map((c) => c.id));
     const db = pool.filter((c) => dbIds.has(c.id));
@@ -377,4 +377,5 @@ export class WisdomGame implements GameInstance {
 export const wisdomGame: GameDefinition = {
   info: getGame("wisdom")!,
   create: (ctx) => new WisdomGame(ctx),
+  library: ({ stored }) => stored(),
 };

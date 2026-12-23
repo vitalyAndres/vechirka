@@ -23,6 +23,9 @@ import { albHasTime, albPick } from "../albatross.ts";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { cleanText, shuffle, withAdult } from "../util.ts";
 import { DAN_GROWN, DAN_STORIES, danSearch, type DanQ, type DanStory } from "./stories.ts";
+import { unseen } from "../seen.ts";
+
+const danKey = (s: { id: string }) => `dan-${s.id}`;
 
 /** Тривалості, мс */
 export const DAN_TIMING = {
@@ -122,11 +125,8 @@ export class DanetkiGame implements GameInstance {
     const able = people.length ? people : this.order;
     const rounds = this.mode === "short" ? 2 : this.mode === "main" ? 4 : able.length === 1 ? 2 : able.length === 2 ? 4 : Math.min(5, able.length);
     this.keepers = this.mode === "keeper" ? Array.from({ length: rounds }, (_, i) => able[i % able.length]) : [];
-    const pool = shuffle(withAdult(DAN_STORIES, DAN_GROWN, this.ctx.adult, this.ctx.random), this.ctx.random);
-    const fresh = pool.filter((s) => !this.ctx.usedContent.has(`dan-${s.id}`));
-    const again = pool.filter((s) => this.ctx.usedContent.has(`dan-${s.id}`));
-    this.stories = [...fresh, ...again].slice(0, rounds);
-    for (const s of this.stories) this.ctx.usedContent.add(`dan-${s.id}`);
+    const pool = withAdult(DAN_STORIES, DAN_GROWN, this.ctx.adult, this.ctx.random, (s) => !this.ctx.usedContent.has(danKey(s)));
+    this.stories = shuffle(unseen(this.ctx.usedContent, pool, rounds, this.ctx.random, danKey), this.ctx.random).slice(0, rounds);
     // Умови — лише коли веде застосунок: перша історія проста, остання й так подвійна
     const twists = shuffle(TWISTS, this.ctx.random);
     this.twists = this.stories.map((_, i) => (this.mode === "main" && i > 0 && i < rounds - 1 ? (twists[i - 1] ?? null) : null));
@@ -189,6 +189,8 @@ export class DanetkiGame implements GameInstance {
     if (round > this.stories.length) return this.finish();
     this.clearExtra();
     this.round = round;
+    // Розказану історію вдруге не загадаєш; а до яких не дійшли, ті лишаються новими
+    this.ctx.usedContent.add(danKey(this.story));
     this.wave = 0;
     this.waves = danWaves(this.order.length);
     this.log = [];
@@ -687,4 +689,8 @@ export class DanetkiGame implements GameInstance {
   }
 }
 
-export const danetkiGame: GameDefinition = { info: getGame("danetki")!, create: (ctx) => new DanetkiGame(ctx) };
+export const danetkiGame: GameDefinition = {
+  info: getGame("danetki")!,
+  create: (ctx) => new DanetkiGame(ctx),
+  library: ({ adult }) => [...DAN_STORIES, ...(adult ? DAN_GROWN : [])].map(danKey),
+};

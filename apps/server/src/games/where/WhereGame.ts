@@ -28,6 +28,7 @@ import { cleanText, shuffle } from "../util.ts";
 import { UKRAINE_NOTES, UKRAINE_PHOTOS, WORLD_NOTES, WORLD_PHOTOS, WORLD_SHAPES, type WhereNote, type WherePhoto } from "./content.ts";
 import { areaAt, areaHeart, areaKm, areaShape, areas, type Area } from "./geo.ts";
 import { adminPhoto, bundledPhoto, hasAdminPhoto, hidePhoto, photoCredit, showPhoto, stripJpeg } from "./photos.ts";
+import { staleness } from "../seen.ts";
 
 export const WHERE_TIMING = {
   intro: 10_000,
@@ -166,10 +167,10 @@ export class WhereGame implements GameInstance {
     this.planTwists();
   }
 
-  /** Спершу те, чого в цій кімнаті ще не було */
+  /** Спершу те, чого ще не було */
   private fresh<T extends { id: string }>(list: T[]): T[] {
     const mixed = shuffle(list, () => this.ctx.random());
-    const seen = (x: T) => Number(this.ctx.usedContent.has(`where:${x.id}`));
+    const seen = staleness(this.ctx.usedContent, list, (x) => `where:${x.id}`);
     return mixed.sort((a, b) => seen(a) - seen(b));
   }
 
@@ -681,4 +682,5 @@ const WATER = "вода";
 export const whereGame: GameDefinition = {
   info: getGame("where")!,
   create: (ctx) => new WhereGame(ctx),
+  library: ({ mode }) => (mode === "city" ? [] : (mode === "ukraine" ? [...UKRAINE_PHOTOS, ...UKRAINE_NOTES] : [...WORLD_PHOTOS, ...WORLD_NOTES]).map((x) => `where:${x.id}`)),
 };

@@ -35,6 +35,8 @@ export const Msg = {
   SetTheme: "setTheme",
   /** Режим обраної гри (id з GameInfo.modes; ведучий або VIP, у лобі) */
   SetMode: "setMode",
+  /** Забути зігране: "game" — в обраній грі, "all" — в усіх (ведучий або VIP, у лобі) */
+  Forget: "forget",
   /** Додати бота в лобі (ведучий або VIP) */
   AddBot: "addBot",
   /** Пауза гри: true — поставити, false — продовжити (ведучий або VIP) */
@@ -48,6 +50,12 @@ export const Msg = {
   /** Показати/сховати «Підсумки вечора» на всіх екранах (ведучий або VIP, у лобі) */
   ShowEvening: "showEvening",
 } as const;
+
+/** Скільки в обраній грі ще не траплялось (з урахуванням режиму й 18+) */
+export interface MemoryView {
+  fresh: number;
+  total: number;
+}
 
 /** Реакції, які гравці можуть надсилати на великий екран */
 export const REACTIONS = ["😂", "😱", "🔥", "👏", "🤔", "😈", "💀", "😍"] as const;

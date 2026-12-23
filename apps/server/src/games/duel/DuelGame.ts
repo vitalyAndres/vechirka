@@ -23,6 +23,7 @@ import {
 import type { GameContext, GameDefinition, GameInstance, GamePlayer } from "../types.ts";
 import { cleanText, shuffle } from "../util.ts";
 import { DUEL_PROMPTS, SHOWDOWN_PROMPTS, type DuelPromptContent } from "./content.ts";
+import { unseen } from "../seen.ts";
 
 /** Тривалості фаз, мс */
 export const DUEL_TIMING = {
@@ -140,14 +141,10 @@ export class DuelGame implements GameInstance {
     return [...fromStore, ...builtin.filter((b) => !fromStore.some((s) => s.id === b.id))];
   }
 
-  /** Беремо невикористані питання; якщо їх забракло — починаємо набір спочатку */
+  /** Беремо невикористані питання; якщо їх забракло — додаємо найдавніші */
   private takeContent(pool: DuelPromptContent[], count: number, filter: (p: DuelPromptContent) => boolean = () => true) {
     const allowed = pool.filter(filter);
-    let fresh = allowed.filter((p) => !this.ctx.usedContent.has(p.id));
-    if (fresh.length < count) {
-      for (const p of pool) this.ctx.usedContent.delete(p.id);
-      fresh = allowed;
-    }
+    const fresh = unseen(this.ctx.usedContent, allowed, count, this.ctx.random);
     const picked = shuffle(fresh, this.ctx.random).slice(0, count);
     for (const p of picked) this.ctx.usedContent.add(p.id);
     return picked;
@@ -560,4 +557,5 @@ export class DuelGame implements GameInstance {
 export const duelGame: GameDefinition = {
   info: getGame("duel")!,
   create: (ctx) => new DuelGame(ctx),
+  library: ({ stored }) => stored(),
 };

@@ -27,6 +27,7 @@ import {
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { shuffle } from "../util.ts";
 import { QUIZ_QUESTIONS } from "./content.ts";
+import { unseen } from "../seen.ts";
 
 /** Тривалості, мс */
 export const QUIZ_TIMING = {
@@ -200,20 +201,17 @@ export class QuizGame implements GameInstance {
   }
 
   private pickQuestions(need: number): Question[] {
-    const fromDb = this.ctx.content<QuizQuestionData>().filter((c) => !this.ctx.usedContent.has(c.id));
-    const builtIn = QUIZ_QUESTIONS.filter((q) => !this.ctx.usedContent.has(q.id)).map((q) => ({
+    const seen = this.ctx.usedContent;
+    const stored = this.ctx.content<QuizQuestionData>();
+    const texts = new Set(stored.map((c) => c.data.text));
+    const builtIn = QUIZ_QUESTIONS.filter((q) => !texts.has(q.text)).map((q) => ({
       id: q.id,
       data: { category: q.category, text: q.text, answer: q.answer, wrong: q.wrong, note: "" },
     }));
-    let pool = shuffle(fromDb, this.ctx.random);
-    if (pool.length < need) {
-      const seen = new Set(pool.map((p) => p.data.text));
-      pool = [...pool, ...shuffle(builtIn.filter((b) => !seen.has(b.data.text)), this.ctx.random)];
-    }
-    // Усе вже траплялося — починаємо коло спочатку
-    if (pool.length < need) pool = shuffle([...this.ctx.content<QuizQuestionData>(), ...builtIn], this.ctx.random);
-    return pool.slice(0, need).map((c) => {
-      this.ctx.usedContent.add(c.id);
+    const fresh = stored.filter((c) => !seen.has(c.id));
+    // Спершу нові з адмінки; забракло — додаємо вбудовані, а далі — найдавніші
+    const pool = fresh.length >= need ? fresh : unseen(seen, [...stored, ...builtIn], need, this.ctx.random);
+    return shuffle(pool, this.ctx.random).slice(0, need).map((c) => {
       const options = shuffle([c.data.answer, ...c.data.wrong.slice(0, 3)], this.ctx.random);
       return { id: c.id, data: c.data, options, correct: options.indexOf(c.data.answer) };
     });
@@ -253,6 +251,7 @@ export class QuizGame implements GameInstance {
 
   private prepareQuestion(twist: QuizTwist | null) {
     this.question = this.questions[this.qNext++] ?? null;
+    if (this.question) this.ctx.usedContent.add(this.question.id);
     if (!this.question) return this.nextStep();
     this.twist = twist;
     this.handicapped = [];
@@ -655,4 +654,5 @@ export const quizGame: GameDefinition = {
   info: getGame("quiz")!,
   // QUIZ_TWISTS=runaway,memory — увімкнути конкретні фішечки (демонстрація, перевірка)
   create: (ctx) => new QuizGame(ctx, forcedFromEnv()),
+  library: ({ stored }) => stored(),
 };

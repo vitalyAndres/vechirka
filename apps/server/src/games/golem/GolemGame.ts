@@ -27,6 +27,7 @@ import { shuffle, withAdult } from "../util.ts";
 import { GOLEM_ORDERS, GOLEM_ORDERS_ADULT, GOLEM_OWNERS, GOLEM_OWNERS_ADULT } from "./content.ts";
 import { doodlePart } from "./doodle.ts";
 import { dropSheet, putSheet } from "./sheets.ts";
+import { staleness } from "../seen.ts";
 
 export const GOLEM_TIMING = {
   intro: 11_000,
@@ -113,7 +114,7 @@ export class GolemGame implements GameInstance {
   // ---------- Малювання ----------
 
   private take(list: string[], n: number, group: string): string[] {
-    const seen = (x: string) => Number(this.ctx.usedContent.has(`golem:${group}:${x}`));
+    const seen = staleness(this.ctx.usedContent, list, (x) => `golem:${group}:${x}`);
     const out = shuffle(list, this.r)
       .sort((a, b) => seen(a) - seen(b))
       .slice(0, n);

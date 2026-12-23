@@ -7,6 +7,7 @@ import {
   HOOKS,
   getGame,
   hkOrder,
+  HK_ORDERS,
   hkPlan,
   hkStars,
   type AlbPlan,
@@ -25,6 +26,7 @@ import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { HookBot } from "./bot.ts";
 import { HK_LEVELS, type Level } from "./levels.ts";
 import { HooksWorld, type Hand } from "./world.ts";
+import { staleness } from "../seen.ts";
 
 /** Тривалості, мс (сама фізика йде в реальному часі) */
 export const HK_TIMING = {
@@ -159,8 +161,7 @@ export class HooksGame implements GameInstance {
       .map((id) => hkOrder(id.trim()))
       .filter((o): o is HkOrder => !!o);
     if (forced.length) return forced;
-    const plan = hkPlan(HK_SHIFTS[this.ctx.mode ?? ""] ?? HK_SHIFTS.shift, () => this.ctx.random(), (id) => this.ctx.usedContent.has(`hooks:${id}`));
-    for (const o of plan) this.ctx.usedContent.add(`hooks:${o.id}`);
+    const plan = hkPlan(HK_SHIFTS[this.ctx.mode ?? ""] ?? HK_SHIFTS.shift, () => this.ctx.random(), staleness(this.ctx.usedContent, HK_ORDERS.map((o) => o.id), (id) => `hooks:${id}`));
     return plan;
   }
 
@@ -183,6 +184,7 @@ export class HooksGame implements GameInstance {
   private startOrder(i: number) {
     this.round = i;
     const order = this.plan[i];
+    this.ctx.usedContent.add(`hooks:${order.id}`);
     const twist = this.twists[i];
     const w = new HooksWorld(twist, () => this.ctx.random());
     const online = this.ids.filter((id) => this.isOnline(id)).length;
@@ -425,4 +427,5 @@ export class HooksGame implements GameInstance {
 export const hooksGame: GameDefinition = {
   info: getGame("hooks")!,
   create: (ctx) => new HooksGame(ctx),
+  library: () => HK_ORDERS.map((o) => `hooks:${o.id}`),
 };

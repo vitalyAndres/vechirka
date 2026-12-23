@@ -38,6 +38,7 @@ import {
   PP_TEXTS_ADULT,
   type PPTemplate,
 } from "./content.ts";
+import { staleness, unseen } from "../seen.ts";
 
 /** Тривалості, мс */
 export const PP_TIMING = {
@@ -143,9 +144,9 @@ export class PowerpointerGame implements GameInstance {
   start() {
     const players = shuffle(this.ctx.players(), this.ctx.random);
     this.order = players.map((p, i) => ({ speaker: p.id, assistant: players[(i + 1) % players.length].id }));
-    this.texts = shuffle(withAdult(PP_TEXTS, PP_TEXTS_ADULT, this.ctx.adult, this.ctx.random), this.ctx.random);
-    this.stock = shuffle(PP_QUESTIONS, this.ctx.random);
-    // Ті, що вже траплялися в кімнаті, — у кінець колоди
+    this.texts = this.oldLast(shuffle(withAdult(PP_TEXTS, PP_TEXTS_ADULT, this.ctx.adult, this.ctx.random, (t) => !this.ctx.usedContent.has(`text:${t}`)), this.ctx.random), (t) => `text:${t}`);
+    this.stock = this.oldLast(shuffle(PP_QUESTIONS, this.ctx.random), (t) => `ask:${t}`);
+    // Ті, що вже траплялися, — у кінець колоди, найсвіжіші останніми
     const all = shuffle(
       this.ctx
         .content<PPImageData>()
@@ -153,7 +154,7 @@ export class PowerpointerGame implements GameInstance {
         .map((c) => ({ key: `img:${c.data.id}`, picture: toPicture(c.data) })),
       this.ctx.random,
     );
-    this.images = [...all.filter((i) => !this.ctx.usedContent.has(i.key)), ...all.filter((i) => this.ctx.usedContent.has(i.key))];
+    this.images = this.oldLast(all, (i) => i.key);
     this.enter("intro", PP_TIMING.intro, () => this.startTitles());
   }
 
@@ -185,14 +186,9 @@ export class PowerpointerGame implements GameInstance {
   // ---------- Заголовки ----------
 
   private startTitles() {
-    const pool = withAdult(PP_TEMPLATES, PP_TEMPLATES_ADULT, this.ctx.adult, this.ctx.random);
-    let fresh = pool.filter((t) => !this.ctx.usedContent.has(t.id));
+    const pool = withAdult(PP_TEMPLATES, PP_TEMPLATES_ADULT, this.ctx.adult, this.ctx.random, (t) => !this.ctx.usedContent.has(t.id));
     const need = this.order.length * PP_TITLES_EACH;
-    if (fresh.length < need) {
-      for (const t of pool) this.ctx.usedContent.delete(t.id);
-      fresh = pool;
-    }
-    let deck = shuffle(fresh, this.ctx.random);
+    let deck = shuffle(unseen(this.ctx.usedContent, pool, need, this.ctx.random), this.ctx.random);
     while (deck.length < need) deck = [...deck, ...shuffle(pool, this.ctx.random)];
     let k = 0;
     for (const p of this.ctx.players()) {
@@ -295,9 +291,16 @@ export class PowerpointerGame implements GameInstance {
     this.publish();
   }
 
+  /** Нове — на початок колоди, зігране — у кінець */
+  private oldLast<T>(list: T[], key: (x: T) => string): T[] {
+    const old = staleness(this.ctx.usedContent, list, key);
+    return [...list].sort((a, b) => old(a) - old(b));
+  }
+
   private takeText() {
     const t = this.texts.shift()!;
     this.texts.push(t);
+    this.ctx.usedContent.add(`text:${t}`);
     return t;
   }
 
@@ -309,6 +312,7 @@ export class PowerpointerGame implements GameInstance {
       while (out.length < PP_OPTIONS) {
         const text = this.stock.shift()!;
         this.stock.push(text);
+        this.ctx.usedContent.add(`ask:${text}`);
         out.push({ kind, text });
       }
       return out;
@@ -665,4 +669,5 @@ export class PowerpointerGame implements GameInstance {
 export const powerpointerGame: GameDefinition = {
   info: getGame("powerpointer")!,
   create: (ctx) => new PowerpointerGame(ctx),
+  library: ({ adult }) => [...PP_TEMPLATES, ...(adult ? PP_TEMPLATES_ADULT : [])].map((t) => t.id),
 };

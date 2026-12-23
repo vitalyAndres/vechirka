@@ -39,6 +39,7 @@ import {
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { GOLF_FRAME_T, GOLF_TRACK_STEP, freeSpot, simulateStroke, type StrokeOptions } from "./physics.ts";
 import { albHasTime } from "../albatross.ts";
+import { unseen } from "../seen.ts";
 
 /** Тривалості, мс */
 export const GOLF_TIMING = {
@@ -85,6 +86,8 @@ const SLOTS: Record<GolfMode, Slot[]> = {
  * Особливі раунди однієї гри — з різними правилами.
  * GOLF_HOLES=windmill,maze — примусовий список (для перевірок).
  */
+const golfKey = (c: GolfCourse) => `golf:${c.id}`;
+
 export function pickGolfCourses(random: () => number, used: Set<string> = new Set(), forced = process.env.GOLF_HOLES ?? "", mode: GolfMode = "classic"): GolfCourse[] {
   const ids = forced.split(",").map((x) => x.trim()).filter(Boolean);
   if (ids.length) {
@@ -94,8 +97,7 @@ export function pickGolfCourses(random: () => number, used: Set<string> = new Se
   const out: GolfCourse[] = [];
   for (const slot of SLOTS[mode]) {
     const pool = GOLF_COURSES.filter((c) => !out.includes(c) && (slot === "rule" ? c.rule && !out.some((o) => o.rule === c.rule) : !c.rule && c.tier === slot));
-    const fresh = pool.filter((c) => !used.has(`golf:${c.id}`));
-    const from = fresh.length ? fresh : pool;
+    const from = unseen(used, pool, 1, random, golfKey);
     out.push(from[Math.floor(random() * from.length)]);
   }
   return out;
@@ -150,7 +152,6 @@ export class GolfGame implements GameInstance {
       this.stats.set(id, { aces: 0, water: 0, rams: 0, holed: 0, coins: 0, booms: 0 });
     }
     const plan = pickGolfCourses(this.ctx.random, this.ctx.usedContent, process.env.GOLF_HOLES, this.mode);
-    for (const c of plan) this.ctx.usedContent.add(`golf:${c.id}`);
     // Те саме поле щоразу інше: навмання віддзеркалюємо (GOLF_FLIP=0 — не чіпати, для перевірок)
     const flip = process.env.GOLF_FLIP !== "0";
     this.courses = plan.map((c) => (flip && !c.open ? flipGolfCourse(c, this.ctx.random() < 0.5, this.ctx.random() < 0.5) : c));
@@ -238,6 +239,7 @@ export class GolfGame implements GameInstance {
   private nextHole() {
     this.holeIdx++;
     if (this.holeIdx >= this.courses.length) return this.finish();
+    this.ctx.usedContent.add(golfKey(this.course));
     const spots = teeSpots(this.course, this.order.length);
     this.balls = this.order.map((id, i) => ({ id, color: i, x: spots[i][0], y: spots[i][1], holed: false, strokes: 0, done: false, shot: false }));
     this.stroke = 0;
@@ -639,4 +641,5 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
 export const golfGame: GameDefinition = {
   info: getGame("golf")!,
   create: (ctx) => new GolfGame(ctx),
+  library: () => GOLF_COURSES.map(golfKey),
 };
