@@ -39,6 +39,8 @@ import { SlobHost } from "./slob/SlobHost";
 import { SlobPlayer } from "./slob/SlobPlayer";
 import { CurseHost } from "./curse/CurseHost";
 import { CursePlayer } from "./curse/CursePlayer";
+import { NoiseHost } from "./noise/NoiseHost";
+import { NoisePlayer } from "./noise/NoisePlayer";
 import { SmsHost } from "./sms/SmsHost";
 import { SmsPlayer } from "./sms/SmsPlayer";
 import { SquareHost } from "./square/SquareHost";
@@ -103,6 +105,7 @@ export const GAME_VIEWS: Record<string, GameViews> = {
   robots: { Host: RobotsHost, Player: RobotsPlayer },
   slob: { Host: SlobHost, Player: SlobPlayer },
   curse: { Host: CurseHost, Player: CursePlayer },
+  noise: { Host: NoiseHost, Player: NoisePlayer },
   sms: { Host: SmsHost, Player: SmsPlayer },
   square: { Host: SquareHost, Player: SquarePlayer },
   ice: { Host: IceHost, Player: IcePlayer },

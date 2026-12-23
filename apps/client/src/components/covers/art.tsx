@@ -995,6 +995,39 @@ export const COVERS: Record<string, CoverArt> = {
       </O>
     ),
   },
+  // Що це за звук? — двері в дерматині, з-під яких лізуть звуки
+  noise: {
+    bg: "#7fb39d",
+    bg2: "#93c4af",
+    deep: "#23463b",
+    pattern: "dots",
+    art: (
+      <O>
+        <path d="M84 62h176v286H84z" fill="#c9a86a" />
+        <path d="M100 78h144v270H100z" fill="#7a2f33" />
+        <path d="M100 124l36 45 36-45 36 45 36-45M100 214l36-45 36 45 36-45 36 45M100 214l36 45 36-45 36 45 36-45M100 304l36-45 36 45 36-45 36 45" fill="none" stroke="#4d1a1f" strokeWidth={6} />
+        {[
+          [136, 169],
+          [208, 169],
+          [172, 214],
+          [136, 259],
+          [208, 259],
+        ].map(([x, y]) => (
+          <circle key={`${x}-${y}`} cx={x} cy={y} r="7" fill="#ffcf5c" strokeWidth={4} />
+        ))}
+        <circle cx="172" cy="122" r="17" fill="#efe6cf" strokeWidth={6} />
+        <circle cx="175" cy="122" r="6" fill={INK} stroke="none" />
+        <path d="M232 226h-30" stroke={INK} strokeWidth={18} />
+        <path d="M232 226h-29" stroke="#efe6cf" strokeWidth={8} />
+        <path d="M96 338h152v14H96z" fill="#ffe27a" strokeWidth={6} />
+        <g className="cv-float" fill="none" strokeWidth={12}>
+          <path d="M276 172q22 34 0 68" stroke="#c0392b" />
+          <path d="M302 146q38 60 0 120" stroke="#c0392b" />
+          <path d="M330 120q54 86 0 172" stroke="#c0392b" />
+        </g>
+      </O>
+    ),
+  },
   // Матюкальна дуель — фрак, циліндр і рупор, з якого летить добірне
   curse: {
     bg: "#f0a878",

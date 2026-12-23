@@ -128,7 +128,7 @@ export class Tap {
  * Записувач за командами сервера: відкриває мікрофон на час черги, пише, доки rec.state = "on",
  * і надсилає файл. Однаковий для екрана й телефона.
  */
-export function useRecorder(rec: RevRec | null, device: RevDevice, mine: boolean, onBroken: () => void) {
+export function useRecorder(rec: (Pick<RevRec, "key" | "by" | "state"> & { device: string }) | null, device: RevDevice, mine: boolean, onBroken: () => void) {
   const tap = useRef<Tap | null>(null);
   const opening = useRef<Promise<Tap | null> | null>(null);
   const broken = useRef(onBroken);

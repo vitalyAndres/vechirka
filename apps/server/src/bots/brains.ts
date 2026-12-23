@@ -390,6 +390,13 @@ export const BRAINS: Record<string, Brain> = {
     return null;
   },
 
+  /** Озвучує бота сама гра, тут він лише вгадує */
+  noise(v) {
+    const { pub, priv } = v;
+    if (pub.phase !== "guess" || !priv || priv.answer !== null || priv.secret || !pub.actors.includes(v.me) || !ready(v, 0.25, 0.7)) return null;
+    return { type: "answer", i: v.rnd() < 0.35 ? pub.options.length - 1 : Math.floor(v.rnd() * pub.options.length) };
+  },
+
   curse(v) {
     const { pub, priv } = v;
     if (!priv) return null;

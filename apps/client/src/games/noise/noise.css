@@ -1,0 +1,89 @@
+/* «Що це за звук?»: під'їзд. Кольори свої, від теми платформи не залежать */
+.nz {
+  --ink: #1f1614;
+  --paper: #fbf4e2;
+  --hot: #ffc94a;
+  --red: #c0392b;
+  position: relative;
+  background: #d9d8c6;
+  color: var(--ink);
+  font-family: var(--font-sans, inherit), system-ui, sans-serif;
+  line-height: 1.2;
+  color-scheme: light;
+}
+.nz-back { position: absolute; inset: 0; width: 100%; height: 100%; }
+.nz-glow { opacity: calc(.75 - var(--lvl, 0) * .5); }
+.nz-title { font-family: var(--font-display), system-ui, sans-serif; font-weight: 900; line-height: 1.05; }
+.nz-card { border: .18em solid var(--ink); border-radius: .35em; background: var(--paper); }
+/* Оголошення на скотчі */
+.nz-note { position: relative; }
+.nz-note::before { content: ""; position: absolute; top: -.6em; left: calc(50% - 2em); width: 4em; height: 1.1em; background: #e9d9a4d9; transform: rotate(-3deg); }
+.nz-tag { display: inline-flex; align-items: center; gap: .4em; padding: .25em .7em; border: .14em solid var(--ink); border-radius: .3em; background: var(--paper); font-weight: 800; }
+.nz-tag[data-hot="true"] { background: var(--hot); }
+.nz-tag[data-red="true"] { background: var(--red); color: #fff; }
+.nz-face { display: inline-grid; flex: none; place-items: center; }
+
+/* ---------- Двері ---------- */
+.nz-door { position: absolute; left: 3.2em; bottom: 3.2em; width: 15em; height: 26.25em; perspective: 60em; }
+.nz-door::before { content: ""; position: absolute; inset: -.9em -.9em 0; border: .9em solid #7d6a4d; border-bottom: 0; box-shadow: 0 0 0 .16em var(--ink), inset 0 0 0 .16em var(--ink); }
+.nz-room { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6em; overflow: hidden; padding-left: 2.4em; background: radial-gradient(circle at 50% 35%, #fff3c9, #f3b64a 70%, #cf7f2b); }
+.nz-leaf { position: absolute; inset: 0; transform-origin: 0 50%; transition: transform .55s cubic-bezier(.3, 1.3, .5, 1); }
+.nz-leaf svg { display: block; width: 100%; height: 100%; }
+.nz-num { position: absolute; top: 2.9em; left: calc(50% - 1.1em); width: 1.8em; padding: .12em 0; border: .12em solid var(--ink); border-radius: .2em; background: #e9d9a4; font-size: 1.35em; font-weight: 900; line-height: 1; text-align: center; }
+.nz-door[data-open="true"] .nz-leaf { transform: rotateY(-78deg); }
+.nz-slit { position: absolute; right: 0; bottom: -.3em; left: 0; height: .45em; background: #ffdf82; box-shadow: 0 0 calc(.4em + var(--lvl, 0) * 3em) calc(var(--lvl, 0) * 1em) #ffcf5c; opacity: calc(.35 + var(--lvl, 0)); }
+.nz-door[data-open="true"] .nz-slit { opacity: 1; }
+.nz-door[data-loud="true"] .nz-leaf { animation: nz-shake .16s linear infinite; }
+@keyframes nz-shake {
+  0%, 100% { transform: translate(0); }
+  25% { transform: translate(calc(var(--lvl, 0) * -.5em), calc(var(--lvl, 0) * .16em)) rotate(calc(var(--lvl, 0) * -.9deg)); }
+  75% { transform: translate(calc(var(--lvl, 0) * .5em), 0) rotate(calc(var(--lvl, 0) * .9deg)); }
+}
+.nz-waves { position: absolute; top: 0; left: 100%; width: 7.5em; height: 100%; pointer-events: none; opacity: 0; transition: opacity .2s; }
+.nz-door[data-loud="true"] .nz-waves { opacity: calc(.15 + var(--lvl, 0) * 1.3); }
+.nz-waves path { fill: none; stroke: var(--red); stroke-width: 9; stroke-linecap: round; animation: nz-wave .5s ease-in-out infinite alternate; }
+@keyframes nz-wave { to { transform: translateX(8px); } }
+
+/* Сусіди зі склянками */
+.nz-ears { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .9em 1.5em; }
+.nz-ear { position: relative; display: flex; width: 6.6em; flex-direction: column; align-items: center; transform: rotate(-7deg); transition: transform .3s; }
+.nz-glass { position: absolute; top: 1.35em; left: -.35em; z-index: 1; width: 1.9em; }
+.nz-ears[data-loud="true"] .nz-ear { transform: rotate(calc(-10deg - var(--lvl, 0) * 8deg)) translateY(calc(var(--lvl, 0) * -.7em)); transition: none; }
+
+/* ---------- Лічильник ---------- */
+.nz-meter { position: relative; display: flex; flex-direction: column; align-items: center; gap: .3em; padding: .45em .8em .6em; border: .18em solid var(--ink); border-radius: .5em .5em 1em 1em; background: #2f3330; color: #e8e4d2; }
+.nz-meter-cap { font-size: .8em; font-weight: 800; }
+.nz-meter-num { display: flex; align-items: center; gap: .12em; }
+.nz-meter-num i { width: 1.15em; border-radius: .12em; background: #0e100f; font-size: 1.35em; font-style: normal; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1.3; text-align: center; }
+.nz-meter-num i:last-of-type { background: #a72f22; }
+.nz-meter-num b { margin-left: .2em; }
+.nz-disc { width: 5.4em; height: .32em; border-radius: .16em; background: repeating-linear-gradient(90deg, #d8d4c4 0 4.4em, #c0392b 4.4em 5.4em); animation: nz-disc 6s linear infinite; }
+@keyframes nz-disc { to { background-position: 5.4em 0; } }
+
+/* ---------- Варіанти ---------- */
+.nz-opt { position: relative; display: flex; min-height: 4.7em; align-items: center; gap: .6em; padding: .5em .8em; }
+.nz-opt[data-that="true"] { background: #f6c3bb; }
+.nz-opt[data-dim="true"] { background: #b9c4b4; color: #46504a; }
+.nz-opt[data-right="true"] { background: var(--hot); }
+
+/* ---------- Телефон ---------- */
+.nz-ph { display: flex; flex: 1 0 auto; flex-direction: column; gap: 10px; padding: 14px 12px; border: 3px solid var(--ink); border-radius: 16px; background: linear-gradient(180deg, #d9d8c6 0 34%, #2f5447 34% calc(34% + 4px), #4c7a68 calc(34% + 4px)); font-size: 15px; }
+.nz-s { font-size: 15px; line-height: 1.35; }
+.nz-btn { display: flex; min-height: 48px; align-items: center; justify-content: center; gap: 8px; padding: 8px 12px; border: 3px solid var(--ink); border-radius: 10px; background: var(--paper); color: var(--ink); font-size: 16px; font-weight: 800; line-height: 1.15; text-align: center; box-shadow: 0 3px 0 var(--ink); }
+.nz-btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+.nz-btn:disabled { opacity: .5; }
+.nz-btn[data-kind="go"], .nz-btn[data-on="true"] { background: var(--hot); }
+.nz-btn[data-that="true"] { background: #f6c3bb; }
+.nz-btn[data-on="false"] { opacity: .5; }
+.nz-rec { position: relative; display: grid; width: min(52vw, 26vh, 220px); aspect-ratio: 1; place-items: center; border: 4px solid var(--ink); border-radius: 50%; background: radial-gradient(circle at 50% 38%, #ef6a55, var(--red) 70%); box-shadow: 0 0 0 9px #e9d9a4, 0 0 0 12px var(--ink), 0 10px 0 11px #0003; color: #fff; font-family: var(--font-display), system-ui, sans-serif; font-size: 24px; font-weight: 900; line-height: 1.05; touch-action: none; user-select: none; -webkit-user-select: none; }
+.nz-rec[data-on="true"] { background: radial-gradient(circle at 50% 38%, #ffb199, #e23d25 65%); box-shadow: 0 0 0 9px #e9d9a4, 0 0 0 calc(12px + var(--lvl, 0) * 26px) #ffc94a99; }
+.nz-rec:disabled { filter: grayscale(.7); }
+@media (max-height: 700px) {
+  .nz-ph { gap: 8px; padding: 10px; }
+  .nz-btn { min-height: 42px; padding: 5px 10px; font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nz-ears .nz-ear { transform: rotate(-7deg) !important; }
+  .nz-leaf, .nz-waves path, .nz-disc { animation: none !important; }
+  .nz-leaf { transition: none; }
+}

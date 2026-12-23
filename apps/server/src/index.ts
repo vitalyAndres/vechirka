@@ -23,7 +23,7 @@ const port = Number(process.env.PORT ?? 2567);
 const dataDir = process.env.DATA_DIR ?? path.resolve(import.meta.dirname, "../data");
 const store = contentStore();
 const admin = adminPassword(dataDir);
-/** Порт https для телефонів, які хочуть писати на власний мікрофон («Реверс») */
+/** Порт https для телефонів, які хочуть писати на власний мікрофон («Реверс», «Що це за звук?») */
 let securePort: number | null = null;
 const clientDist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../client/dist");
 
@@ -76,5 +76,5 @@ if (process.env.PUBLIC_URL) console.log(`   Публічна адреса: ${pro
 else if (lan && fs.existsSync(clientDist)) {
   console.log(`   📺 Екран:    http://localhost:${port}/host`);
   console.log(`   📱 Телефони: http://${lan}:${port}  (та сама Wi-Fi мережа)`);
-  if (securePort) console.log(`   🎙️ Мікрофон телефона («Реверс»): https://${lan}:${securePort}  (браузер попередить про сертифікат)`);
+  if (securePort) console.log(`   🎙️ Мікрофон телефона («Реверс», «Що це за звук?»): https://${lan}:${securePort}  (браузер попередить про сертифікат)`);
 }

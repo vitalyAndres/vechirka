@@ -3,14 +3,14 @@ import type { Room } from "@colyseus/sdk";
 import { GameMsg, REV_KINDS, REV_OWN_MAX, type RevClip, type RevPrivate, type RevPublic } from "@vechirka/shared";
 import { Avatar } from "../../components/Avatar";
 import { ReactionBar } from "../../components/Reactions";
-import { carryUrl } from "../../lib/carry";
-import { serverUrl } from "../../lib/colyseus";
 import { buzz } from "../../lib/sfx";
 import type { PlayerView } from "../../lib/types";
 import { useCountdown, useGamePublic } from "../../lib/useGame";
 import { FinalPlayer } from "../Final";
 import type { PlayerGameProps } from "../types";
-import { askMic, micAllowed, useRecorder } from "./mic";
+import { useRecorder } from "./mic";
+import { MicChoice } from "./MicChoice";
+import { RecButton } from "./RecButton";
 import { playClip, type Sound } from "./player";
 import "./reverse.css";
 
@@ -125,83 +125,6 @@ function MiniReels() {
   );
 }
 
-const IOS = /iPhone|iPad/.test(navigator.userAgent);
-
-/** На що писати: мікрофон екрана чи власний телефон */
-function MicChoice({ g, me, code, priv, send, open }: Props & { open?: boolean }) {
-  const [asked, setAsked] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [denied, setDenied] = useState(false);
-  const port = useSecurePort();
-  const ready = g.phones.includes(me.id);
-  if (micAllowed()) {
-    if (ready && g.tv === "ok")
-      return (
-        <div className="grid w-full grid-cols-2 gap-2">
-          {(["phone", "tv"] as const).map((d) => (
-            <button key={d} className="rv-btn" data-kind="soft" data-on={priv.device === d ? true : undefined} onClick={() => send({ type: "device", device: d })}>
-              {d === "phone" ? "Мій телефон" : "Мікрофон екрана"}
-            </button>
-          ))}
-        </div>
-      );
-    if (ready) return <p className="rv-s font-bold">Мікрофон телефона готовий</p>;
-    return (
-      <>
-        <button
-          className="rv-btn"
-          data-kind={g.tv === "ok" ? "soft" : "go"}
-          data-testid="rev-mic"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            const ok = await askMic();
-            setBusy(false);
-            setDenied(!ok);
-            send({ type: "mic", ok });
-          }}
-        >
-          Писати на свій телефон
-        </button>
-        {denied && <p className="rv-s">Браузер не дає мікрофон. Дозволь його в налаштуваннях сайту й натисни ще раз.</p>}
-      </>
-    );
-  }
-  if (!port) return g.tv === "ok" ? <p className="rv-s font-bold">Говоритимеш у мікрофон біля екрана</p> : null;
-  if (!asked && !open)
-    return (
-      <>
-        {g.tv === "ok" && <p className="rv-s font-bold">Говоритимеш у мікрофон біля екрана</p>}
-        <button className="text-[15px] font-bold underline underline-offset-4" onClick={() => setAsked(true)}>
-          Хочу писати на свій телефон
-        </button>
-      </>
-    );
-  return (
-    <div className="rv-help flex w-full flex-col gap-2 rounded-xl bg-[#fff6e0] p-3 text-left">
-      <p className="rv-s">
-        Мікрофон працює лише на захищеній сторінці. Браузер попередить про сертифікат, бо це ваш власний комп'ютер. Натисни {IOS ? <><b>«Показати подробиці»</b>, далі <b>«відвідати цей веб-сайт»</b></> : <><b>«Додатково»</b>, далі <b>«Перейти на сайт»</b></>}. Гра не перерветься.
-      </p>
-      <a className="rv-btn" data-kind="go" data-testid="rev-secure" href={carryUrl(port, code, me.name)}>
-        Перейти й писати
-      </a>
-    </div>
-  );
-}
-
-let portCache: number | null | undefined;
-function useSecurePort() {
-  const [port, setPort] = useState<number | null>(portCache ?? null);
-  useEffect(() => {
-    if (portCache !== undefined || location.protocol === "https:") return;
-    fetch(`${serverUrl()}/join-info`)
-      .then((r) => r.json())
-      .then((d: { securePort?: number | null }) => setPort((portCache = d.securePort ?? null)))
-      .catch(() => {});
-  }, []);
-  return port;
-}
-
 function Write({ priv, send, g }: Props) {
   const [text, setText] = useState("");
   const { seconds } = useCountdown(g.timer, g.serverNow);
@@ -251,51 +174,9 @@ function Booth({ g, send, level }: Props & { level: () => number }) {
   const r = g.rec!;
   const { seconds } = useCountdown(g.timer, g.serverNow);
   const saying = g.phase === "say";
-  const btn = useRef<HTMLButtonElement>(null);
-  const [held, setHeld] = useState(false);
-  const pressed = useRef(0);
-  const sent = useRef(false);
-  const on = held || r.state === "on";
 
   // Своя черга — телефон озивається
   useEffect(() => buzz([60, 60, 60]), []);
-  // Плівка скінчилась або запис пішов далі
-  useEffect(() => {
-    if (r.state !== "on" && r.state !== "ready") {
-      setHeld(false);
-      sent.current = false;
-    }
-  }, [r.state]);
-  useEffect(() => {
-    if (r.state !== "on") return;
-    let last = 0;
-    const id = setInterval(() => {
-      const v = r.device === "phone" ? level() : 0.35 + Math.random() * 0.3;
-      btn.current?.style.setProperty("--lvl", v.toFixed(2));
-      if (r.device === "phone" && (last = 1 - last)) send({ type: "level", v: Number(v.toFixed(2)) });
-    }, 60);
-    return () => clearInterval(id);
-  }, [r.state, r.device]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const begin = () => {
-    if (r.state !== "ready" || sent.current) return;
-    sent.current = true;
-    pressed.current = performance.now();
-    setHeld(true);
-    buzz(25);
-    send({ type: "rec", on: true });
-  };
-  const end = () => {
-    if (!sent.current) return;
-    sent.current = false;
-    setHeld(false);
-    buzz(15);
-    send({ type: "rec", on: false });
-  };
-  /** Відпустили після короткого дотику — лишаємо писати, доки торкнуться вдруге */
-  const release = () => {
-    if (sent.current && performance.now() - pressed.current > 380) end();
-  };
 
   if (r.state === "done")
     return (
@@ -323,26 +204,7 @@ function Booth({ g, send, level }: Props & { level: () => number }) {
         {wrong ?? (r.device === "phone" ? "Говори в телефон." : "Говори в мікрофон біля екрана.")}
       </p>
       <div className="flex flex-1 items-center justify-center py-3">
-        <button
-          ref={btn}
-          className="rv-rec"
-          data-on={on}
-          data-testid="rev-rec"
-          disabled={r.state === "busy"}
-          onPointerDown={(e) => {
-            if (sent.current) return end();
-            e.currentTarget.setPointerCapture?.(e.pointerId);
-            begin();
-          }}
-          onPointerUp={release}
-          onPointerCancel={release}
-          onContextMenu={(e) => e.preventDefault()}
-          onKeyDown={(e) => {
-            if ((e.key === " " || e.key === "Enter") && !e.repeat) (e.preventDefault(), sent.current ? end() : begin());
-          }}
-        >
-          {r.state === "busy" ? "Хвильку…" : on ? "Говори!" : <>Тримай<br />і говори</>}
-        </button>
+        <RecButton rec={r} send={send} level={level} className="rv-rec" />
       </div>
       {!saying && (
         <div className="grid grid-cols-2 gap-2">

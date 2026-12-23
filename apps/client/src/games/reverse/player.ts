@@ -72,8 +72,8 @@ export async function playClip(clip: RevClip, rate = 1): Promise<Sound | null> {
 }
 
 /** Грає те, що каже сервер: новий play.id — нова плівка, null — тиша */
-export function usePlay(play: RevPlay | null) {
-  const now = useRef<{ sound: Sound | null; play: RevPlay; from: number } | null>(null);
+export function usePlay(play: Pick<RevPlay, "id" | "clip" | "rate"> | null) {
+  const now = useRef<{ sound: Sound | null; play: Pick<RevPlay, "id">; from: number } | null>(null);
   useEffect(() => {
     if (!play) return;
     let gone = false;

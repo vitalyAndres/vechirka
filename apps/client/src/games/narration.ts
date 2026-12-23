@@ -83,7 +83,7 @@ import {
   type QuizPublic,
 } from "@vechirka/shared";
 import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPublic, type HkPublic, type IcePublic, ROB_TEAMS, ROB_TWISTS, type RobPublic } from "@vechirka/shared";
-import { CURSE_NPC, CURSE_NPC_NAME, type CursePublic, type SmsPublic } from "@vechirka/shared";
+import { CURSE_NPC, CURSE_NPC_NAME, type CursePublic, type NoisePublic, type SmsPublic } from "@vechirka/shared";
 import type { PlayerView } from "../lib/types";
 
 export interface Line {
@@ -2411,4 +2411,55 @@ export function curseCall(g: CursePublic, byId: Names): string {
   const d = g.duels[g.duel];
   const who = (id: string) => (id === CURSE_NPC ? CURSE_NPC_NAME : name(byId, id));
   return fresh(CURSE_CALL).replace("{a}", who(d.a.id)).replace("{b}", who(d.b.id));
+}
+
+// ---------- «Що це за звук?» ----------
+
+const NOISE_PICK = [
+  "За двері йде {n}. Якщо що, ми нічого не чули.",
+  "{n}, прошу за двері. Стінки тонкі, сусіди готові.",
+  "Далі виступає {n}. Покладіть вухо на стінку.",
+  "{n}, обирайте картку. Соромитись будемо потім, усі разом.",
+];
+const NOISE_PICK2 = ["За двері йдуть {n}. Удвох. Ми нікого не засуджуємо.", "{n}, двері ваші. Постарайтесь дихати в такт.", "Наступні за дверима {n}. Консьєржка вже вийшла послухати."];
+/** Хтось подумав про те саме, а там було пристойне */
+const NOISE_FOOLED = [
+  "Це {t}. А ви про що подумали?",
+  "Насправді {t}. Зала, помийте вуха. І думки.",
+  "{t}. Просто {t}! Дехто з вас виріс у дивному під'їзді.",
+  "Двері відчинено, а там {t}. Розходьтесь, збоченці.",
+];
+const NOISE_CLEAN = ["За дверима було ось що: {t}.", "Правильна відповідь: {t}. Дуже життєво.", "{t}. Тепер я чую це щоразу, як заплющу очі.", "Так звучить {t}. Запам'ятайте й забудьте."];
+const NOISE_NONE = ["Ніхто не вгадав. А було так: {t}.", "Це мало бути схоже на таке: {t}. Мало бути."];
+const NOISE_THAT_LINES = ["А ось цього разу там справді було ТЕ САМЕ. Вітаю всіх зіпсованих!", "Двері відчинено, і там саме те, про що всі подумали. Зачиняємо, зачиняємо!"];
+
+export function noiseLine(g: NoisePublic, byId: Names): Line | null {
+  const who = g.cast.map((id) => name(byId, id)).join(" і ");
+  const at = `${g.round}-${g.turn}`;
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: "Що це за звук? Телефон таємно каже, що озвучити: штангіста, гострий борщ, масаж. Заходите за двері й видаєте це самими звуками, без жодного слова. Запис можна пустити за стінкою чи з підвалу. А зала під дверима вгадує, що там насправді. Якщо хтось подумає про те саме, бали тому, хто озвучує.",
+      };
+    case "roundIntro":
+      return {
+        key: `round-${g.round}`,
+        text: `${g.multiplier > 1 ? "Останнє коло, бали подвоєно. " : ""}${g.kind === "duet" ? "Тепер за двері йдуть по двоє. Одна сцена, дві ролі, стогнати разом." : g.round > 1 ? "Знову по одному. Голос уже розігрітий, сором уже скінчився." : "Починаємо по одному. Решта підслуховує."}`,
+      };
+    case "pick":
+      return { key: `pick-${at}`, text: fresh(g.cast.length > 1 ? NOISE_PICK2 : NOISE_PICK).replaceAll("{n}", who) };
+    case "reveal": {
+      const r = g.reveal;
+      if (!r) return null;
+      const picks = Object.values(r.guesses);
+      const lines = r.right === r.that ? NOISE_THAT_LINES : picks.includes(r.that) ? NOISE_FOOLED : picks.includes(r.right) ? NOISE_CLEAN : NOISE_NONE;
+      const t = g.options[r.right];
+      return { key: `reveal-${at}`, text: fresh(lines).replace(/^\{t\}/, t).replaceAll("{t}", t.charAt(0).toLocaleLowerCase("uk") + t.slice(1)) };
+    }
+    case "best":
+      return { key: "best", text: "А тепер найпідозріліший звук вечора. Діставайте серветки." };
+    default:
+      return null; // Поки стогнуть за дверима, ведучий мовчить
+  }
 }
