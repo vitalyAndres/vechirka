@@ -158,7 +158,7 @@ function Bench({ room, g, priv, color, head }: { room: Room; g: SqPublic; priv: 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="sq-bench">
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 text-center">
-        <SqDoll size={92} pick={{ color, head, rank: -1 }} />
+        <SqDoll size={72} pick={{ color, head, rank: -1 }} />
         <h2 className="font-display text-2xl leading-tight font-black">{priv.queue === 1 ? "Далі на поле виходиш ти" : `На лавці, черга: ${priv.queue}`}</h2>
         <p className="max-w-[30ch] text-base leading-snug font-bold">Свисни раз за розіграш, і м'яч у повітрі змінить вагу. Хтось дуже зрадіє.</p>
       </div>
@@ -169,7 +169,7 @@ function Bench({ room, g, priv, color, head }: { room: Room; g: SqPublic; priv: 
           buzz([30, 40, 60]);
           room.send(GameMsg.Action, { t: "boo" });
         }}
-        className="sticker font-display shrink-0 bg-sun py-4 text-2xl font-black text-ink active:translate-y-1 disabled:opacity-50"
+        className="sticker font-display shrink-0 bg-sun py-3 text-2xl font-black text-ink active:translate-y-1 disabled:opacity-50"
       >
         {priv.boo ? "Свиснути!" : g.phase === "rally" ? "Уже свиснуто" : "Чекай на подачу"}
       </button>
