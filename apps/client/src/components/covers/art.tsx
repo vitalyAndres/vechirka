@@ -995,6 +995,38 @@ export const COVERS: Record<string, CoverArt> = {
       </O>
     ),
   },
+  slob: {
+    bg: "#3f7a69",
+    bg2: "#4b8b78",
+    deep: "#17322b",
+    pattern: "checks",
+    art: (
+      <O>
+        <ellipse cx="206" cy="330" rx="150" ry="26" fill="#17322b" stroke="none" opacity=".45" />
+        <g transform="rotate(-34 200 320)">
+          <rect x="140" y="110" width="118" height="168" rx="12" fill="#274b63" />
+          <path d="M199 138l36 56-36 56-36-56z" fill="none" stroke="#7fb0c4" strokeWidth={7} />
+          <path d="M199 172l14 22-14 22-14-22z" fill="#e2573f" stroke="none" />
+        </g>
+        <g transform="rotate(30 200 320)">
+          <rect x="142" y="104" width="118" height="168" rx="12" fill="#fdf7e7" />
+          <path d="M201 156c-54 44-41 82-11 72 6-2 9-7 10-12-1 13-5 20-13 25h28c-8-5-12-12-13-25 1 5 4 10 10 12 30 10 43-28-11-72z" fill="#231a1c" stroke="none" />
+        </g>
+        <g className="cv-float">
+          <rect x="132" y="86" width="136" height="196" rx="14" fill="#fdf7e7" />
+          <path d="M153 131v-27h9a8 8 0 0 1 0 16h-9" fill="none" stroke="#c5302b" strokeWidth={7} />
+          <path d="M160 160c-18-14-13-27-5-25 4 1 5 4 5 6 0-2 1-5 5-6 8-2 13 11-5 25z" fill="#c5302b" stroke="none" />
+          <path d="M156 282q2-44 48-44t48 44z" fill="#c5302b" />
+          <path d="M172 196q-2 50 32 50t32-50q0-22-32-22t-32 22z" fill="#f6cda0" />
+          <path d="M190 200v6M218 200v6" strokeWidth={9} />
+          <path d="M194 226q12-10 22 1" fill="none" strokeWidth={5} />
+          <path d="M160 188q0-42 44-42 42 0 40 34 24 2 26 14-34-12-110-6z" fill="#3a5fa8" />
+          <path d="M218 224l34 10" strokeWidth={7} stroke="#f4efdf" />
+          <path d="M250 233l7 2" strokeWidth={8} stroke="#ff8a3d" />
+        </g>
+      </O>
+    ),
+  },
   square: {
     bg: "#e58a4f",
     bg2: "#f0a463",

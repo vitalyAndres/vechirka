@@ -44,3 +44,4 @@ export * from "./danetki";
 export * from "./cities";
 export * from "./cross";
 export * from "./square";
+export * from "./slob";

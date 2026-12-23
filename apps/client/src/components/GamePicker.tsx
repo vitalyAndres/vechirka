@@ -1,3 +1,4 @@
+import { useFace } from "../lib/face";
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { GAMES, GAME_CATEGORIES, resolveMode, type GameCategoryId, type GameInfo } from "@vechirka/shared";
@@ -76,6 +77,7 @@ export function PosterButton({
   onSelect?: () => void;
   className?: string;
 }) {
+  const face = useFace(game);
   // Поки зайшло менше двох, рано казати «не підходить»: полиця лишається яскравою
   const ok = count < 2 || fits(game, count);
   const lit = selected || flash;
@@ -86,7 +88,7 @@ export function PosterButton({
       disabled={!onSelect}
       data-game={game.id}
       aria-pressed={selected}
-      aria-label={`${game.title}. ${game.tagline}`}
+      aria-label={`${face.title}. ${face.tagline}`}
       className={`poster group/poster relative aspect-[3/4] shrink-0 text-left ${lit ? "poster-lit" : ""} ${className}`}
     >
       <span className={`sticker poster-frame block h-full w-full overflow-hidden ${ok || lit ? "" : "poster-off"}`}>

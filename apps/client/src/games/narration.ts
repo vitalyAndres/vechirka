@@ -16,6 +16,11 @@ import {
   type CitPublic,
   type CwPublic,
   type SqPublic,
+  type SlobPublic,
+  SLOB_SUITS,
+  slobRank,
+  slobSuit,
+  slobWord,
   SQ_TWISTS,
   REV_TWISTS,
   type RevPublic,
@@ -2214,3 +2219,54 @@ export function squareLine(g: SqPublic, byId: Names): Line | null {
       return null;
   }
 }
+
+// ---------- Розгільдяй ----------
+
+const SLOB_GIFT = ["{b} отримує подарунок: {c}. Від щирого серця, на, подавись.", "{c}, і прямо до сусіда. {b}, дякувати не треба.", "{a} підкладає, {b} збирає. Класична дружба.", "Ще одна карта в стопку. {b}, спина не болить нести?"];
+const SLOB_GIFT_18 = ["{c}, на тобі, {b}, і ні в чому собі не відмовляй, бляха.", "{a} підкидає лайна з посмішкою. {b}, тримай, оце стосунки.", "{b}, тобі знову насипали. Терпи, ти для цього тут і є."];
+const SLOB_TAKE = ["{a} забирає {c}. Запас кишені не тягне, а руки вже втомились.", "{c} їде додому. {a}, збираєш колекцію?", "{a} знову бере. Скоро доведеться грати з візочком.", "Крити нічим чи просто шкода? {a} загадково мовчить і забирає."];
+const SLOB_TAKE_18 = ["{a} гребе карти, наче комуналку не платити. Яка ж це срака.", "{a} бере, бо крити нічим, окрім матюків.", "{a}, ти карти скидати маєш, а не всиновлювати, курва."];
+const SLOB_SWEEP = ["Бито! Стопка пішла туди, звідки не повертаються.", "Бито. Мінус кілька карт із цього світу.", "Бито! {a} плескає картою так, що підскочила цукорниця."];
+const SLOB_CLOSED = ["{a} бере дві закриті. Зараз дізнаємось, що там лежало весь цей час.", "Закриті карти в грі! {a}, молись на козирі.", "Руки порожні, та радіти рано: {a} піднімає дві таємниці."];
+const SLOB_OUT = ["{a} скидає останню карту! Можна йти ставити чайник.", "{a}: карт більше нема. Решта, тримайтесь.", "{a} на волі. Дивіться й заздріть."];
+const SLOB_OUT_18 = ["{a} звалює з цього балагану переможцем. Решта в дупі, продовжуємо.", "Карт нема, проблем нема. {a} передає вашим козирям середній палець."];
+const SLOB_END = ["{a} сидить із картами, і всі дивляться. Почесне звання «{w}» знайшло свою людину!", "Усі вільні, крім однієї людини. {a}, вітаємо: {w} вечора!", "Карти, сором і {a}. {w}, без жодних апеляцій!"];
+const SLOB_END_18 = ["{a}, бляха, як так можна було? {w} року, оплески!", "Усі давно повтікали, а {a} досі мацає карти. {w}, сертифікований!", "{w}! {a}, носи з гордістю, бо більше тобі сьогодні ні хріна не світить."];
+
+export function slobLine(g: SlobPublic, byId: Names): Line | null {
+  const salty = (base: string[], hot: string[]) => (g.adult ? [...hot, ...hot, ...base] : base);
+  const e = g.event;
+  const fill = (s: string) =>
+    s
+      .replaceAll("{a}", name(byId, e?.by))
+      .replaceAll("{b}", name(byId, e?.to))
+      .replaceAll("{c}", e ? spokenCard(e.card) : "")
+      .replaceAll("{w}", slobWord(g.adult));
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: `${slobWord(g.adult)}! Спершу тягнемо карти й підкладаємо одне одному: на сімку вісімка, на даму король, масть байдужа. Остання карта колоди стає козирем, а піка означає, що козирів нема. Далі беремо свої стопки в руки й криємо: старшою в масть або козирем. Не можеш чи не хочеш, забирай верхню. Коли руки порожні, у гру йдуть дві закриті карти. Хто лишиться з картами останнім, той і ${slobWord(g.adult).toLocaleLowerCase("uk")}.`,
+      };
+    case "draw":
+      // Про кожну карту не балакаємо: лише коли підклали комусь, і то не щоразу
+      return e?.kind === "gift" && e.n % 2 === 0 ? { key: `gift-${e.n}`, text: fill(fresh(salty(SLOB_GIFT, SLOB_GIFT_18))) } : null;
+    case "trump":
+      return {
+        key: "trump",
+        text: g.trump === null ? `Остання карта: ${spokenCard(g.trumpCard!)}. Піка! Граємо без козирів, сподіватись нема на що. Заходить ${name(byId, g.turn)}.` : `Козир: ${SLOB_SUITS[g.trump].title}! Найменший козир знайшовся, заходить ${name(byId, g.turn)}.`,
+      };
+    case "play":
+      if (!e) return null;
+      if (e.after === "out") return { key: `out-${e.n}`, text: fill(fresh(salty(SLOB_OUT, SLOB_OUT_18))) };
+      if (e.after === "closed") return { key: `closed-${e.n}`, text: fill(fresh(SLOB_CLOSED)) };
+      if (g.swept && e.n % 2) return { key: `sweep-${e.n}`, text: fill(fresh(SLOB_SWEEP)) };
+      return e.kind === "take" && e.n % 3 === 0 ? { key: `take-${e.n}`, text: fill(fresh(salty(SLOB_TAKE, SLOB_TAKE_18))) } : null;
+    case "loser":
+      return { key: "loser", text: fresh(salty(SLOB_END, SLOB_END_18)).replaceAll("{a}", name(byId, g.loser)).replaceAll("{w}", slobWord(g.adult)) };
+    default:
+      return null;
+  }
+}
+const SPOKEN: Record<number, string> = { 2: "двійка", 3: "трійка", 4: "четвірка", 5: "п'ятірка", 6: "шістка", 7: "сімка", 8: "вісімка", 9: "дев'ятка", 10: "десятка", 11: "валет", 12: "дама", 13: "король", 14: "туз" };
+const spokenCard = (c: number) => `${SPOKEN[slobRank(c)]} ${["пік", "чирв", "бубон", "треф"][slobSuit(c)]}`;

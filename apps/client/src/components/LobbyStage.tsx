@@ -1,3 +1,4 @@
+import { useFace } from "../lib/face";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { GAMES, GAME_CATEGORIES, type GameInfo } from "@vechirka/shared";
@@ -37,7 +38,8 @@ interface HeroProps {
 }
 
 /** Велика афіша: жива обкладинка на всю ширину, назва, режими й кнопка старту */
-export function Hero({ game, status, count, adult, mode, blocker, onMode, onStart, onPick, memory }: HeroProps) {
+export function Hero({ game: info, status, count, adult, mode, blocker, onMode, onStart, onPick, memory }: HeroProps) {
+  const game = useFace(info);
   const strict = useStrict();
   const c = coverOf(game);
   const cat = GAME_CATEGORIES.find((x) => x.id === game.category);

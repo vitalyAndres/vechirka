@@ -1,3 +1,4 @@
+import { AdultRoom, faceOf } from "../lib/face";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Room } from "@colyseus/sdk";
@@ -120,231 +121,233 @@ export default function Play() {
   }
 
   const takenAvatars = new Set(players.filter((p) => p.id !== me.id).map((p) => p.avatar));
-  const game = getGame(state.selectedGame);
+  const game = faceOf(getGame(state.selectedGame), !!state.adult);
   const blocker = startBlocker(game, players.length);
   const vip = players.find((p) => p.isVip);
 
   return (
-    <div className="mx-auto flex min-h-full max-w-md flex-col gap-4 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
-      <Backdrop />
-      {room && <AlbatrossLayer room={room} mode="phone" meId={me.id} />}
-      <ConnectionBanner status={status} />
+    <AdultRoom.Provider value={!!state.adult}>
+      <div className="mx-auto flex min-h-full max-w-md flex-col gap-4 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <Backdrop />
+        {room && <AlbatrossLayer room={room} mode="phone" meId={me.id} />}
+        <ConnectionBanner status={status} />
 
-      <header className="sticker-sm flex items-center gap-3 bg-night-2 px-3 py-2">
-        <button onClick={() => setShowAvatars((v) => !v)} aria-label="Змінити аватарку" disabled={state.phase !== "lobby"}>
-          <Avatar avatar={me.avatar} size={48} vip={me.isVip} />
-        </button>
-        <div className="min-w-0 flex-1">
-          <div className="font-display truncate text-lg font-black">{me.name}</div>
-          <div className="text-sm text-cream/60">
-            Кімната <b className="text-cream">{state.code}</b>
-            {state.phase === "playing" && (
-              <>
-                {" · "}
-                <MyScore score={me.score} />
-              </>
-            )}
-          </div>
-        </div>
-        {state.phase === "playing" && me.isVip && room && <PhonePauseButton room={room} paused={!!state.paused} />}
-        <button className="btn-ghost px-2 text-sm" onClick={leave}>
-          Вийти
-        </button>
-      </header>
-
-      {state.phase === "playing" ? (
-        (() => {
-          const View = GAME_VIEWS[state.selectedGame]?.Player;
-          return View ? (
-            <div className="vt-screen flex min-h-0 flex-1 flex-col">
-              <View room={room!} state={state} players={players} me={me} priv={priv} />
-              <div className="mt-3 empty:hidden">
-                <HallPhone room={room!} state={state} players={players} me={me} priv={priv} />
-              </div>
-              <SkipExplain room={room!} state={state} />
-            </div>
-          ) : (
-            <Center>
-              <div className="text-5xl">{game?.emoji}</div>
-              <p className="text-cream/60">Дивіться на великий екран 📺</p>
-            </Center>
-          );
-        })()
-      ) : (
-        <div className="vt-screen flex flex-1 flex-col gap-4">
-          {showAvatars ? (
-            <section className="card">
-              <h2 className="font-display mb-4 text-lg font-black">Обери свого персонажа</h2>
-              <div className="grid grid-cols-4 gap-3">
-                {AVATARS.map((_, i) => (
-                  <button
-                    key={i}
-                    disabled={takenAvatars.has(i)}
-                    onClick={() => {
-                      room!.send(Msg.SetAvatar, i);
-                      buzz(20);
-                      setShowAvatars(false);
-                    }}
-                    className={`flex justify-center rounded-2xl p-1 transition active:scale-90 ${i === me.avatar ? "bg-sun/30 ring-4 ring-sun" : ""}`}
-                  >
-                    <Avatar avatar={i} size={60} dimmed={takenAvatars.has(i)} />
-                  </button>
-                ))}
-              </div>
-            </section>
-          ) : (
-            <motion.section
-              initial={{ scale: 0.6, rotate: -8, opacity: 0 }}
-              animate={{ scale: 1, rotate: strict ? 0 : -1, opacity: 1 }}
-              transition={{ type: "spring", stiffness: 200, damping: 12 }}
-              className="card flex items-center gap-4 p-4"
-            >
-              <button onClick={() => setShowAvatars(true)} className="shrink-0 active:scale-90">
-                <Avatar avatar={me.avatar} size={84} vip={me.isVip} bob />
-              </button>
-              <div>
-                <div className="font-display text-2xl font-black">
-                  Ти в грі! <span className="deco inline-block animate-wiggle">🎉</span>
-                </div>
-                <p className="mt-1 text-sm leading-snug text-cream/60">Тицьни на аватарку, щоб змінити персонажа</p>
-              </div>
-            </motion.section>
-          )}
-
-          <div className="flex flex-wrap justify-center gap-2">
-            {players.map((p) => (
-              <Avatar key={p.id} avatar={p.avatar} size={38} vip={p.isVip} offline={!p.connected} bob seed={p.joinedAt} />
-            ))}
-          </div>
-
-          {me.isVip && evening && <EveningStrip summary={evening} room={room!} compact />}
-          {me.isVip ? (
-            <section className="flex flex-col gap-4">
-              <h2 className="font-display text-center text-sm font-black tracking-wider text-sun uppercase">👑 Ти VIP — обирай гру</h2>
-              <GameCatalog
-                selected={state.selectedGame}
-                count={players.length}
-                onSelect={(id) => {
-                  buzz(15);
-                  room!.send(Msg.SelectGame, id);
-                }}
-              />
-              <section className="card flex flex-col gap-3 p-3">
-                <span className="text-center text-xs font-black tracking-wider text-cream/60 uppercase">⚙️ Налаштування вечірки</span>
-                {players.length < MAX_PLAYERS && (
-                  <button
-                    type="button"
-                    data-testid="add-bot"
-                    onClick={() => {
-                      buzz(15);
-                      room!.send(Msg.AddBot);
-                    }}
-                    className="sticker-sm bg-night-2 py-2 text-sm font-black text-cream/80"
-                  >
-                    🤖 Додати бота{players.some((p) => p.bot) ? ` (уже ${players.filter((p) => p.bot).length})` : ""}
-                  </button>
-                )}
-                {state.adultAvailable && (
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={state.adult}
-                    onClick={() => room!.send(Msg.SetAdult, !state.adult)}
-                    className={`sticker-sm py-2 text-sm font-black ${state.adult ? "bg-buoy text-white" : "bg-night-2 text-cream/70"}`}
-                  >
-                    🔞 Набори 18+: {state.adult ? "увімкнено" : "вимкнено"}
-                  </button>
-                )}
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-center text-xs font-bold text-cream/60">🎨 Тема оформлення</span>
-                  <div className="grid grid-cols-8 gap-1" role="radiogroup">
-                    {THEMES.map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={state.theme === t.id}
-                        title={t.title}
-                        data-testid={`theme-${t.id}`}
-                        onClick={() => {
-                          buzz(15);
-                          setRoomTheme(room!, t.id);
-                        }}
-                        className={`rounded-lg border-2 border-ink py-1 text-xl ${state.theme === t.id ? "bg-sun" : "bg-night-2"}`}
-                      >
-                        {t.emoji}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </section>
-              {/* Обрана гра, режим і старт завжди під пальцем; поки гри немає — панелі теж немає */}
-              <AnimatePresence>
-                {game && (
-                  <motion.div
-                    key="start"
-                    initial={{ y: 120, opacity: 0 }}
-                    animate={{ y: 0, opacity: 1 }}
-                    exit={{ y: 120, opacity: 0 }}
-                    transition={{ type: "spring", stiffness: 320, damping: 28 }}
-                    className="start-dock sticky bottom-0 z-20 -mx-4 flex flex-col gap-2.5 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-                  >
-                    <div className="flex items-center gap-3">
-                      <span className="sticker-sm block h-14 w-14 shrink-0 overflow-hidden">
-                        <Poster game={game} title={false} />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="font-display line-clamp-1 block text-base leading-tight font-black">{game.title}</span>
-                        <span className="line-clamp-2 text-xs leading-snug text-cream/65">{game.modes?.find((m) => m.id === resolveMode(game, state.gameMode))?.text ?? game.description}</span>
-                      </span>
-                    </div>
-                    <ModePicker
-                      game={game}
-                      mode={state.gameMode}
-                      size="phone"
-                      bare
-                      onPick={(id) => {
-                        buzz(15);
-                        room!.send(Msg.SetMode, id);
-                      }}
-                    />
-                    <Memory room={room!} state={state} size="phone" />
-                    <button className="btn-primary font-display w-full py-3.5 text-lg" disabled={!!blocker} onClick={() => room!.send(Msg.StartGame)}>
-                      {blocker ?? "Всі в зборі — почати! ▶"}
-                    </button>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </section>
-          ) : (
-            <section className="flex flex-col gap-3">
-              {game && (
+        <header className="sticker-sm flex items-center gap-3 bg-night-2 px-3 py-2">
+          <button onClick={() => setShowAvatars((v) => !v)} aria-label="Змінити аватарку" disabled={state.phase !== "lobby"}>
+            <Avatar avatar={me.avatar} size={48} vip={me.isVip} />
+          </button>
+          <div className="min-w-0 flex-1">
+            <div className="font-display truncate text-lg font-black">{me.name}</div>
+            <div className="text-sm text-cream/60">
+              Кімната <b className="text-cream">{state.code}</b>
+              {state.phase === "playing" && (
                 <>
-                  <span className="text-center text-xs font-black tracking-wider text-cream/60 uppercase">Зараз гратимемо</span>
-                  <CoverBanner key={game.id} game={game} live className="min-h-40" />
-                  <p className="text-center text-sm leading-snug text-cream/70">{game.description}</p>
-                  <ModePicker game={game} mode={state.gameMode} size="phone" />
+                  {" · "}
+                  <MyScore score={me.score} />
                 </>
               )}
-              <p className="sticker-sm bg-night-2 px-4 py-3 text-center text-cream/70">
-                {state.adult && <b className="text-buoy">🔞 18+ · </b>}
-                Чекаємо, поки {vip ? <b className="text-sun">{vip.name}</b> : "VIP"} 👑 запустить гру…
-              </p>
-            </section>
-          )}
-          <div className="mt-auto">
-            <p className="mb-2 text-center text-xs font-bold tracking-wider text-cream/40 uppercase">Реакції на великий екран</p>
-            <ReactionBar room={room!} />
+            </div>
           </div>
-        </div>
-      )}
-      {room && state.phase === "playing" && <PauseOverlay room={room} paused={!!state.paused} mode="phone" canControl={me.isVip} />}
-      <GameBumper run={bumperRun} state={state} players={players} mode="phone" />
-      <AnimatePresence>
-        {room && state.showEvening && evening && <EveningPlayer key="evening" summary={evening} me={me} room={room} canClose={me.isVip} />}
-      </AnimatePresence>
-      <Toast text={toast} />
-    </div>
+          {state.phase === "playing" && me.isVip && room && <PhonePauseButton room={room} paused={!!state.paused} />}
+          <button className="btn-ghost px-2 text-sm" onClick={leave}>
+            Вийти
+          </button>
+        </header>
+
+        {state.phase === "playing" ? (
+          (() => {
+            const View = GAME_VIEWS[state.selectedGame]?.Player;
+            return View ? (
+              <div className="vt-screen flex min-h-0 flex-1 flex-col">
+                <View room={room!} state={state} players={players} me={me} priv={priv} />
+                <div className="mt-3 empty:hidden">
+                  <HallPhone room={room!} state={state} players={players} me={me} priv={priv} />
+                </div>
+                <SkipExplain room={room!} state={state} />
+              </div>
+            ) : (
+              <Center>
+                <div className="text-5xl">{game?.emoji}</div>
+                <p className="text-cream/60">Дивіться на великий екран 📺</p>
+              </Center>
+            );
+          })()
+        ) : (
+          <div className="vt-screen flex flex-1 flex-col gap-4">
+            {showAvatars ? (
+              <section className="card">
+                <h2 className="font-display mb-4 text-lg font-black">Обери свого персонажа</h2>
+                <div className="grid grid-cols-4 gap-3">
+                  {AVATARS.map((_, i) => (
+                    <button
+                      key={i}
+                      disabled={takenAvatars.has(i)}
+                      onClick={() => {
+                        room!.send(Msg.SetAvatar, i);
+                        buzz(20);
+                        setShowAvatars(false);
+                      }}
+                      className={`flex justify-center rounded-2xl p-1 transition active:scale-90 ${i === me.avatar ? "bg-sun/30 ring-4 ring-sun" : ""}`}
+                    >
+                      <Avatar avatar={i} size={60} dimmed={takenAvatars.has(i)} />
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ) : (
+              <motion.section
+                initial={{ scale: 0.6, rotate: -8, opacity: 0 }}
+                animate={{ scale: 1, rotate: strict ? 0 : -1, opacity: 1 }}
+                transition={{ type: "spring", stiffness: 200, damping: 12 }}
+                className="card flex items-center gap-4 p-4"
+              >
+                <button onClick={() => setShowAvatars(true)} className="shrink-0 active:scale-90">
+                  <Avatar avatar={me.avatar} size={84} vip={me.isVip} bob />
+                </button>
+                <div>
+                  <div className="font-display text-2xl font-black">
+                    Ти в грі! <span className="deco inline-block animate-wiggle">🎉</span>
+                  </div>
+                  <p className="mt-1 text-sm leading-snug text-cream/60">Тицьни на аватарку, щоб змінити персонажа</p>
+                </div>
+              </motion.section>
+            )}
+
+            <div className="flex flex-wrap justify-center gap-2">
+              {players.map((p) => (
+                <Avatar key={p.id} avatar={p.avatar} size={38} vip={p.isVip} offline={!p.connected} bob seed={p.joinedAt} />
+              ))}
+            </div>
+
+            {me.isVip && evening && <EveningStrip summary={evening} room={room!} compact />}
+            {me.isVip ? (
+              <section className="flex flex-col gap-4">
+                <h2 className="font-display text-center text-sm font-black tracking-wider text-sun uppercase">👑 Ти VIP — обирай гру</h2>
+                <GameCatalog
+                  selected={state.selectedGame}
+                  count={players.length}
+                  onSelect={(id) => {
+                    buzz(15);
+                    room!.send(Msg.SelectGame, id);
+                  }}
+                />
+                <section className="card flex flex-col gap-3 p-3">
+                  <span className="text-center text-xs font-black tracking-wider text-cream/60 uppercase">⚙️ Налаштування вечірки</span>
+                  {players.length < MAX_PLAYERS && (
+                    <button
+                      type="button"
+                      data-testid="add-bot"
+                      onClick={() => {
+                        buzz(15);
+                        room!.send(Msg.AddBot);
+                      }}
+                      className="sticker-sm bg-night-2 py-2 text-sm font-black text-cream/80"
+                    >
+                      🤖 Додати бота{players.some((p) => p.bot) ? ` (уже ${players.filter((p) => p.bot).length})` : ""}
+                    </button>
+                  )}
+                  {state.adultAvailable && (
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={state.adult}
+                      onClick={() => room!.send(Msg.SetAdult, !state.adult)}
+                      className={`sticker-sm py-2 text-sm font-black ${state.adult ? "bg-buoy text-white" : "bg-night-2 text-cream/70"}`}
+                    >
+                      🔞 Набори 18+: {state.adult ? "увімкнено" : "вимкнено"}
+                    </button>
+                  )}
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-center text-xs font-bold text-cream/60">🎨 Тема оформлення</span>
+                    <div className="grid grid-cols-8 gap-1" role="radiogroup">
+                      {THEMES.map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={state.theme === t.id}
+                          title={t.title}
+                          data-testid={`theme-${t.id}`}
+                          onClick={() => {
+                            buzz(15);
+                            setRoomTheme(room!, t.id);
+                          }}
+                          className={`rounded-lg border-2 border-ink py-1 text-xl ${state.theme === t.id ? "bg-sun" : "bg-night-2"}`}
+                        >
+                          {t.emoji}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </section>
+                {/* Обрана гра, режим і старт завжди під пальцем; поки гри немає — панелі теж немає */}
+                <AnimatePresence>
+                  {game && (
+                    <motion.div
+                      key="start"
+                      initial={{ y: 120, opacity: 0 }}
+                      animate={{ y: 0, opacity: 1 }}
+                      exit={{ y: 120, opacity: 0 }}
+                      transition={{ type: "spring", stiffness: 320, damping: 28 }}
+                      className="start-dock sticky bottom-0 z-20 -mx-4 flex flex-col gap-2.5 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="sticker-sm block h-14 w-14 shrink-0 overflow-hidden">
+                          <Poster game={game} title={false} />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="font-display line-clamp-1 block text-base leading-tight font-black">{game.title}</span>
+                          <span className="line-clamp-2 text-xs leading-snug text-cream/65">{game.modes?.find((m) => m.id === resolveMode(game, state.gameMode))?.text ?? game.description}</span>
+                        </span>
+                      </div>
+                      <ModePicker
+                        game={game}
+                        mode={state.gameMode}
+                        size="phone"
+                        bare
+                        onPick={(id) => {
+                          buzz(15);
+                          room!.send(Msg.SetMode, id);
+                        }}
+                      />
+                      <Memory room={room!} state={state} size="phone" />
+                      <button className="btn-primary font-display w-full py-3.5 text-lg" disabled={!!blocker} onClick={() => room!.send(Msg.StartGame)}>
+                        {blocker ?? "Всі в зборі — почати! ▶"}
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </section>
+            ) : (
+              <section className="flex flex-col gap-3">
+                {game && (
+                  <>
+                    <span className="text-center text-xs font-black tracking-wider text-cream/60 uppercase">Зараз гратимемо</span>
+                    <CoverBanner key={game.id} game={game} live className="min-h-40" />
+                    <p className="text-center text-sm leading-snug text-cream/70">{game.description}</p>
+                    <ModePicker game={game} mode={state.gameMode} size="phone" />
+                  </>
+                )}
+                <p className="sticker-sm bg-night-2 px-4 py-3 text-center text-cream/70">
+                  {state.adult && <b className="text-buoy">🔞 18+ · </b>}
+                  Чекаємо, поки {vip ? <b className="text-sun">{vip.name}</b> : "VIP"} 👑 запустить гру…
+                </p>
+              </section>
+            )}
+            <div className="mt-auto">
+              <p className="mb-2 text-center text-xs font-bold tracking-wider text-cream/40 uppercase">Реакції на великий екран</p>
+              <ReactionBar room={room!} />
+            </div>
+          </div>
+        )}
+        {room && state.phase === "playing" && <PauseOverlay room={room} paused={!!state.paused} mode="phone" canControl={me.isVip} />}
+        <GameBumper run={bumperRun} state={state} players={players} mode="phone" />
+        <AnimatePresence>
+          {room && state.showEvening && evening && <EveningPlayer key="evening" summary={evening} me={me} room={room} canClose={me.isVip} />}
+        </AnimatePresence>
+        <Toast text={toast} />
+      </div>
+    </AdultRoom.Provider>
   );
 }
 

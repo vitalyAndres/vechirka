@@ -1,3 +1,4 @@
+import { AdultRoom } from "../lib/face";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Room } from "@colyseus/sdk";
 import { QRCodeSVG } from "qrcode.react";
@@ -139,75 +140,79 @@ export default function Host() {
   if (state.phase === "playing") {
     const View = GAME_VIEWS[state.selectedGame]?.Host;
     return (
-      <div className="flex min-h-full flex-col gap-4 p-6 lg:px-12 lg:py-8">
-        <Backdrop dense />
-        <ReactionLayer room={room} players={players} />
-        <AlbatrossLayer room={room} mode="tv" />
-        <ConnectionBanner status={status} />
-        <header className="flex items-center justify-between">
-          <Logo size="sm" />
-          <div className="flex items-center gap-3">
-            <HostGameControls room={room} paused={!!state.paused} />
-            <ExplainReport room={room} state={state} />
-            <button
-              className="btn-ghost text-sm"
-              onClick={() => confirm("Зупинити гру і повернутися в лобі?") && room.send(GameMsg.BackToLobby)}
-            >
-              ⏹ Зупинити
-            </button>
-            <SoundUnlockHint />
-            <ThemeButton room={room} compact />
-            <MusicButton />
-            <VoiceButton />
-            <MuteButton />
-            <div className="sticker-sm bg-night-2 px-4 py-1.5 text-cream/70">
-              {displayHost} · код <b className="font-display text-xl text-sun">{state.code}</b>
+      <AdultRoom.Provider value={!!state.adult}>
+        <div className="flex min-h-full flex-col gap-4 p-6 lg:px-12 lg:py-8">
+          <Backdrop dense />
+          <ReactionLayer room={room} players={players} />
+          <AlbatrossLayer room={room} mode="tv" />
+          <ConnectionBanner status={status} />
+          <header className="flex items-center justify-between">
+            <Logo size="sm" />
+            <div className="flex items-center gap-3">
+              <HostGameControls room={room} paused={!!state.paused} />
+              <ExplainReport room={room} state={state} />
+              <button
+                className="btn-ghost text-sm"
+                onClick={() => confirm("Зупинити гру і повернутися в лобі?") && room.send(GameMsg.BackToLobby)}
+              >
+                ⏹ Зупинити
+              </button>
+              <SoundUnlockHint />
+              <ThemeButton room={room} compact />
+              <MusicButton />
+              <VoiceButton />
+              <MuteButton />
+              <div className="sticker-sm bg-night-2 px-4 py-1.5 text-cream/70">
+                {displayHost} · код <b className="font-display text-xl text-sun">{state.code}</b>
+              </div>
             </div>
+          </header>
+          <div className="vt-screen flex min-h-0 flex-1 flex-col">
+            {View ? <View room={room} state={state} players={players} /> : <Centered>Гру не знайдено</Centered>}
           </div>
-        </header>
-        <div className="vt-screen flex min-h-0 flex-1 flex-col">
-          {View ? <View room={room} state={state} players={players} /> : <Centered>Гру не знайдено</Centered>}
+          <HallTv state={state} players={players} />
+          <PauseOverlay room={room} paused={!!state.paused} mode="tv" canControl />
+          <GameBumper run={bumperRun} state={state} players={players} mode="tv" />
+          <Toast text={toast} />
         </div>
-        <HallTv state={state} players={players} />
-        <PauseOverlay room={room} paused={!!state.paused} mode="tv" canControl />
-        <GameBumper run={bumperRun} state={state} players={players} mode="tv" />
-        <Toast text={toast} />
-      </div>
+      </AdultRoom.Provider>
     );
   }
 
   return (
-    <Lobby>
-      <Backdrop dense />
-      <ReactionLayer room={room} players={players} />
-      <ConnectionBanner status={status} />
-      <header className="flex items-center justify-between gap-4">
-        <Logo size="sm" />
-        <div className="flex items-center gap-3">
-          <SoundUnlockHint />
-          <ThemeButton room={room} />
-          <MusicButton />
-          <VoiceButton />
-          <MuteButton />
-        </div>
-      </header>
+    <AdultRoom.Provider value={!!state.adult}>
+      <Lobby>
+        <Backdrop dense />
+        <ReactionLayer room={room} players={players} />
+        <ConnectionBanner status={status} />
+        <header className="flex items-center justify-between gap-4">
+          <Logo size="sm" />
+          <div className="flex items-center gap-3">
+            <SoundUnlockHint />
+            <ThemeButton room={room} />
+            <MusicButton />
+            <VoiceButton />
+            <MuteButton />
+          </div>
+        </header>
 
-      <div className="vt-screen flex min-h-0 flex-1 flex-col gap-[1.6vh]">
-        <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[clamp(250px,19vw,350px)_minmax(0,1fr)]">
-          <JoinPanel code={state.code} />
-          <LobbyGames room={room} state={state} count={players.length} />
+        <div className="vt-screen flex min-h-0 flex-1 flex-col gap-[1.6vh]">
+          <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[clamp(250px,19vw,350px)_minmax(0,1fr)]">
+            <JoinPanel code={state.code} />
+            <LobbyGames room={room} state={state} count={players.length} />
+          </div>
+          <PartyDock
+            players={players}
+            evening={evening}
+            room={room}
+            onKick={(p) => (p.bot || confirm(`Прибрати ${p.name} з кімнати?`)) && room.send(Msg.Kick, p.id)}
+            onAddBot={() => room.send(Msg.AddBot)}
+          />
         </div>
-        <PartyDock
-          players={players}
-          evening={evening}
-          room={room}
-          onKick={(p) => (p.bot || confirm(`Прибрати ${p.name} з кімнати?`)) && room.send(Msg.Kick, p.id)}
-          onAddBot={() => room.send(Msg.AddBot)}
-        />
-      </div>
-      <AnimatePresence>{state.showEvening && evening && <EveningHost key="evening" summary={evening} room={room} />}</AnimatePresence>
-      <Toast text={toast} place="top" />
-    </Lobby>
+        <AnimatePresence>{state.showEvening && evening && <EveningHost key="evening" summary={evening} room={room} />}</AnimatePresence>
+        <Toast text={toast} place="top" />
+      </Lobby>
+    </AdultRoom.Provider>
   );
 }
 

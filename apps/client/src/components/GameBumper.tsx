@@ -1,3 +1,4 @@
+import { useFace } from "../lib/face";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { GAME_CATEGORIES, getGame, resolveMode, type GameInfo } from "@vechirka/shared";
@@ -65,7 +66,8 @@ const wipeIn = (slant: number) => ({
   exit: { clipPath: `polygon(${100 + slant}% 0%, ${100 + slant}% 0%, 100% 100%, 100% 100%)` },
 });
 
-function Bumper({ game, run, modeId, players, mode }: { game: GameInfo; run: number; modeId: string; players: PlayerView[]; mode: "tv" | "phone" }) {
+function Bumper({ game: info, run, modeId, players, mode }: { game: GameInfo; run: number; modeId: string; players: PlayerView[]; mode: "tv" | "phone" }) {
+  const game = useFace(info);
   const strict = useStrict();
   const tv = mode === "tv";
   const art = coverOf(game);

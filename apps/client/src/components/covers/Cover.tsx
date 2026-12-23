@@ -1,6 +1,7 @@
 import { memo } from "react";
 import type { GameInfo } from "@vechirka/shared";
 import { COVERS, type CoverArt, type Pattern } from "./art";
+import { useFace } from "../../lib/face";
 
 /** Запасна обкладинка: гра без ілюстрації отримає свій емодзі на яскравому тлі */
 const fallback = (game: GameInfo): CoverArt => ({
@@ -50,7 +51,8 @@ export const CoverScene = memo(function CoverScene({ game, live, className, fit 
 });
 
 /** Постер гри: ілюстрація, під нею назва. Форма й контур — від теми */
-export const Poster = memo(function Poster({ game, title = true }: { game: GameInfo; title?: boolean }) {
+export const Poster = memo(function Poster({ game: info, title = true }: { game: GameInfo; title?: boolean }) {
+  const game = useFace(info);
   const c = coverOf(game);
   const longest = Math.max(...game.title.split(" ").map((w) => w.length));
   // Найдовше слово має вміститися в рядок (cqw — від ширини постера)
@@ -74,7 +76,8 @@ export const Poster = memo(function Poster({ game, title = true }: { game: GameI
 });
 
 /** Горизонтальна афіша: назва ліворуч, ілюстрація праворуч (телефон, шапка гри) */
-export function CoverBanner({ game, children, live, className = "" }: { game: GameInfo; children?: React.ReactNode; live?: boolean; className?: string }) {
+export function CoverBanner({ game: info, children, live, className = "" }: { game: GameInfo; children?: React.ReactNode; live?: boolean; className?: string }) {
+  const game = useFace(info);
   const c = coverOf(game);
   return (
     <div className={`sticker relative overflow-hidden text-[#fff8ec] ${className}`} style={{ background: c.bg }}>

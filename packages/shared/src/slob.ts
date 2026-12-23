@@ -1,0 +1,130 @@
+/** «Розгільдяй» (у режимі 18+ — «Розпиздяй»): дві стадії, козир з останньої карти, програє той, хто лишився з картами */
+
+export type SlobMode = "d36" | "d52";
+export type SlobPhase = "intro" | "deal" | "draw" | "trump" | "play" | "loser" | "final";
+
+/** Масті: 0 ♠, 1 ♥, 2 ♦, 3 ♣ */
+export type SlobSuit = 0 | 1 | 2 | 3;
+export const SLOB_SUITS: { sign: string; title: string; red: boolean }[] = [
+  { sign: "♠", title: "піка", red: false },
+  { sign: "♥", title: "чирва", red: true },
+  { sign: "♦", title: "бубна", red: true },
+  { sign: "♣", title: "трефа", red: false },
+];
+/** Карта одним числом: масть × 20 + номінал (2…14, де 11 — валет, 14 — туз) */
+export type SlobCard = number;
+export const slobCard = (suit: number, rank: number): SlobCard => suit * 20 + rank;
+export const slobSuit = (c: SlobCard) => Math.floor(c / 20) as SlobSuit;
+export const slobRank = (c: SlobCard) => c % 20;
+const FACES: Record<number, string> = { 11: "В", 12: "Д", 13: "К", 14: "Т" };
+export const slobFace = (c: SlobCard) => FACES[slobRank(c)] ?? String(slobRank(c));
+export const slobName = (c: SlobCard) => slobFace(c) + SLOB_SUITS[slobSuit(c)].sign;
+
+export function slobDeck(mode: SlobMode): SlobCard[] {
+  const from = mode === "d52" ? 2 : 6;
+  return [0, 1, 2, 3].flatMap((s) => Array.from({ length: 15 - from }, (_, i) => slobCard(s, from + i)));
+}
+
+/** Чи продовжує карта стопку: рівно на один номінал старша, масть байдужа */
+export const slobFits = (c: SlobCard, top: SlobCard) => slobRank(c) === slobRank(top) + 1;
+
+/** Чи б'є карта ту, що зверху: старша тієї ж масті або козир */
+export function slobBeats(c: SlobCard, top: SlobCard, trump: SlobSuit | null): boolean {
+  if (slobSuit(c) === slobSuit(top)) return slobRank(c) > slobRank(top);
+  return trump !== null && slobSuit(c) === trump;
+}
+
+/** Порядок карт у руці: козирі скраю праворуч, далі за мастю й номіналом */
+export function slobSort(hand: SlobCard[], trump: SlobSuit | null): SlobCard[] {
+  const key = (c: SlobCard) => (trump !== null && slobSuit(c) === trump ? 1000 : 0) + c;
+  return [...hand].sort((a, b) => key(a) - key(b));
+}
+
+export const SLOB = {
+  minPlayers: 2,
+  maxPlayers: 6,
+  closed: 2,
+  /** Щонайбільше стільки карт поспіль ідуть у відбій (якщо гравців менше, то стільки, скільки їх) */
+  sweep: 3,
+  /** Бали першому, хто скинув усе; далі рівними сходинками до нуля */
+  top: 300,
+  bet: 40,
+} as const;
+export const slobPoints = (place: number, players: number) => Math.round((SLOB.top * (players - place)) / Math.max(1, players - 1) / 10) * 10;
+
+/** Як звати того, хто програв */
+export const slobWord = (adult: boolean) => (adult ? "Розпиздяй" : "Розгільдяй");
+
+export interface SlobSeat {
+  id: string;
+  /** Скільки закритих карт ще лежить на столі; відкриті альбатросом показані */
+  closed: (SlobCard | null)[];
+  /** Відкрита стопка (перший етап), верхня — остання */
+  stack: SlobCard[];
+  /** Скільки карт у руках (другий етап) */
+  hand: number;
+  /** Яким за ліком усе скинуто */
+  place: number | null;
+}
+
+/** Остання подія — за нею ТВ пускає карти в політ */
+export interface SlobEvent {
+  n: number;
+  kind: "own" | "gift" | "lead" | "beat" | "take";
+  by: string;
+  to: string | null;
+  card: SlobCard;
+  /** Після ходу: руки спорожніли, і взято закриті карти / усе скинуто */
+  after: "closed" | "out" | null;
+}
+
+export interface SlobAward {
+  id: string;
+  emoji: string;
+  title: string;
+  playerId: string;
+  text: string;
+}
+
+export interface SlobPublic {
+  phase: SlobPhase;
+  mode: SlobMode;
+  adult: boolean;
+  timer: { endsAt: number; duration: number } | null;
+  serverNow: number;
+  dealer: string;
+  /** За годинниковою стрілкою */
+  seats: SlobSeat[];
+  turn: string | null;
+  /** Скільки карт лишилось у колоді */
+  stock: number;
+  /** Щойно витягнута карта, яка ще не лягла */
+  drawn: SlobCard | null;
+  /** Куди її можна покласти */
+  targets: string[];
+  /** Козир; null — ще невідомо або без козирів */
+  trump: SlobSuit | null;
+  trumpCard: SlobCard | null;
+  /** Стопка, що розігрується: верхня — остання */
+  pile: { card: SlobCard; by: string }[];
+  /** Скільки карт треба зібрати, щоб вийшло «бито» */
+  need: number;
+  /** Стопку побито по колу, вона йде у відбій */
+  swept: boolean;
+  discard: number;
+  event: SlobEvent | null;
+  loser: string | null;
+  awards: SlobAward[];
+}
+
+export interface SlobPrivate {
+  hand: SlobCard[];
+  /** Чим можна ходити чи битися просто зараз */
+  can: SlobCard[];
+  /** Що від тебе треба: тягнути, покласти, ходити чи битися */
+  step: "pull" | "put" | "lead" | "beat" | null;
+  /** Карти задовго ходять по колу: забрати вже не можна, крий */
+  forced: boolean;
+}
+
+export type SlobAction = { t: "pull" } | { t: "put"; to: string } | { t: "play"; card: SlobCard } | { t: "take" };
