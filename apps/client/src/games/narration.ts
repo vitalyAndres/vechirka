@@ -9,6 +9,9 @@ import {
   MAFIA_ROLES,
   mafiaClueText,
   type MafiaPublic,
+  DAN_ANSWERS,
+  DAN_TWISTS,
+  type DanPublic,
   REV_TWISTS,
   type RevPublic,
   WHERE_TWISTS,
@@ -1884,6 +1887,72 @@ const MAFIA_WRONG = [
   "Потяг подано. {n}. Роль: {t}. Невинна душа. Не вперше й не востаннє.",
   "Їде {n}. Роль: {t}. Ой. Як незручно.",
 ];
+// ---------- Данетки ----------
+
+const DAN_ASK_FIRST = ["Дивно? Ще й як. Питайте!", "Щось тут не сходиться. Обирайте запитання.", "Я все знаю й нічого не скажу. Питайте."];
+const DAN_ASK_MORE = ["Уже тепліше. Або ні. Питайте далі.", "Наступні запитання. Цього разу розумніші, будь ласка.", "Думайте вголос, це весело слухати.", "Факти на нитці. Чого ще бракує?", "Хто вже все знає, складайте розгадку. Решта питає."];
+const DAN_YES = ["Так.", "Так!", "Так, уявіть собі.", "Саме так."];
+const DAN_NO = ["Ні.", "Ні!", "Ні, і крапка.", "Зовсім ні.", "Ні. Але фантазія гарна."];
+const DAN_SKIP = ["Неважливо.", "Неважливо. Але дякую за цікавість.", "Це неважливо. Зовсім.", "Неважливо. Хвиля витрачена красиво."];
+const DAN_KNOT = ["Так… і це влучно!", "Оце запитання! Вузлик розв'язано.", "Є! Нитка потягнулася."];
+const DAN_SOLVE = ["Час складати розгадку. Хто не знає, той вигадує.", "Запитань більше нема. Складайте, що маєте.", "Тепер кожен сам. Що ж там сталося?"];
+const DAN_CLAIM = ["{n} знає розгадку. Тиша!", "{n} має версію. Слухаємо, не хихочемо.", "Увага, версія! Слово має {n}."];
+const DAN_WRONG = ["Не те. Але гарно сказано. Питаємо далі.", "Ні. Правда ще дивніша. Далі!", "Версія красива й хибна. Продовжуємо."];
+const DAN_TOP = ["{n} сьогодні бачить крізь стіни.", "{n} бере найбільше. Решта бере участь.", "{n} попереду. Підозріло."];
+const DAN_ZERO = ["Нуль у всіх. Історія перемогла.", "Ніхто нічого. Я навіть трохи пишаюся історією."];
+
+export function danetkiLine(g: DanPublic, byId: Names): Line | null {
+  const key = `dan-${g.round}-${g.phase}`;
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text:
+          g.mode === "keeper"
+            ? "Данетки. Я розповім дивну історію. Один із вас прочитає розгадку, решта питає вголос по черзі. Відповідей лише три: так, ні й неважливо. Влучне запитання розв'язує вузлик. Хто здогадався, тисне кнопку й розповідає, як усе було."
+            : "Данетки. Я розповім дивну історію, а ви з'ясуєте, що сталося. Обирайте запитання в телефоні або шукайте своє за словом. Відповідей лише три: так, ні й неважливо. Влучне запитання розв'язує вузлик. Розгадку можна скласти будь-коли: що раніше, то дорожче, але передумати вже не можна.",
+      };
+    case "story": {
+      if (!g.story) return null;
+      const extra = [g.twist ? `${DAN_TWISTS[g.twist].title}. ${DAN_TWISTS[g.twist].text}.` : "", g.double ? "Остання історія. Бали подвійні." : ""].filter(Boolean).join(" ");
+      return { key, text: `${g.story.title}. ${g.story.text} ${extra}`.trim() };
+    }
+    case "ask":
+      return { key: `${key}-${g.wave}`, text: fresh(g.wave === 1 ? DAN_ASK_FIRST : DAN_ASK_MORE) };
+    case "answer": {
+      const l = g.log[g.log.length - 1];
+      if (!l) return null;
+      const k = `${key}-${l.n}`;
+      if (!l.q) return { key: k, text: `Це пошепки. Відповідь чує лише ${list(byId, l.by)}.` };
+      if (!l.a) return { key: k, text: `${l.q} Відповідь чує лише ${list(byId, l.by)}.` };
+      return { key: k, text: `${l.q} ${l.knot !== null ? (l.a === "yes" ? fresh(DAN_KNOT) : `${DAN_ANSWERS[l.a]}! І це влучно.`) : fresh(l.a === "yes" ? DAN_YES : l.a === "no" ? DAN_NO : DAN_SKIP)}` };
+    }
+    case "solve": {
+      const lie = g.log.find((l) => l.lie);
+      return { key, text: `${lie ? `Зізнаюся, була брехня. ${lie.q} Насправді ${DAN_ANSWERS[lie.a ?? "yes"].toLowerCase()}. ` : ""}${fresh(DAN_SOLVE)}` };
+    }
+    case "talk":
+      // Між запитаннями мовчимо: люди говорять самі
+      if (!g.log.length && !danWasClaim) return { key, text: `Питайте вголос по черзі. Відповідає ${name(byId, g.keeper)}.` };
+      if (danWasClaim) return { key: `${key}-again-${danWasClaim}`, text: fresh(DAN_WRONG) };
+      return null;
+    case "claim":
+      danWasClaim = `${g.round}-${g.claimer}-${g.log.length}`;
+      return { key: `${key}-${g.claimer}-${g.log.length}`, text: fresh(DAN_CLAIM).replaceAll("{n}", name(byId, g.claimer)) };
+    case "truth":
+      danWasClaim = "";
+      return g.truth ? { key, text: g.truth.beats.join(" ") } : null;
+    case "tally": {
+      const top = g.rows[0];
+      return { key, text: top?.gained ? fresh(DAN_TOP).replaceAll("{n}", name(byId, top.id)) : fresh(DAN_ZERO) };
+    }
+    default:
+      return null;
+  }
+}
+/** Остання хибна версія: щоб сказати про неї, коли розмова піде далі */
+let danWasClaim = "";
+
 const MAFIA_CALL = { mafia: ["Прокидається мафія. Оберіть свою жертву.", "Мафія, розплющуйте очі. Час працювати."], cop: ["Мафія засинає. Прокидається Комісар.", "Мафія спить. Комісаре, кого перевіримо?"], doctor: ["Комісар засинає. Прокидається Лікар.", "Тепер Лікар. Чий дім сьогодні рятуємо?"] };
 
 export function mafiaLine(g: MafiaPublic, byId: Names, told: boolean): Line | null {

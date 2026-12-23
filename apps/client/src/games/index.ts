@@ -41,6 +41,8 @@ import { ClawHost } from "./claw/ClawHost";
 import { ClawPlayer } from "./claw/ClawPlayer";
 import { BlurryHost } from "./blurry/BlurryHost";
 import { BlurryPlayer } from "./blurry/BlurryPlayer";
+import { DanetkiHost } from "./danetki/DanetkiHost";
+import { DanetkiPlayer } from "./danetki/DanetkiPlayer";
 import { MafiaHost } from "./mafia/MafiaHost";
 import { MafiaPlayer } from "./mafia/MafiaPlayer";
 import { ReverseHost } from "./reverse/ReverseHost";
@@ -91,6 +93,7 @@ export const GAME_VIEWS: Record<string, GameViews> = {
   claw: { Host: ClawHost, Player: ClawPlayer },
   where: { Host: WhereHost, Player: WherePlayer },
   blurry: { Host: BlurryHost, Player: BlurryPlayer },
+  danetki: { Host: DanetkiHost, Player: DanetkiPlayer },
   mafia: { Host: MafiaHost, Player: MafiaPlayer },
   reverse: { Host: ReverseHost, Player: ReversePlayer },
   eye: { Host: EyeHost, Player: EyePlayer },

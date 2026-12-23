@@ -1,3 +1,4 @@
+import { SHAPES } from "../../games/danetki/shapes";
 import type { ReactNode } from "react";
 
 /**
@@ -767,6 +768,34 @@ export const COVERS: Record<string, CoverArt> = {
     ),
   },
   // Мафія — капелюх над дахами, у вікнах світло, а очі не сплять
+  danetki: {
+    bg: "#3a2028",
+    bg2: "#4a2b30",
+    deep: "#150d13",
+    pattern: "plain",
+    art: (
+      <g>
+        <defs>
+          <radialGradient id="cv-dan" cx="50%" cy="42%" r="66%">
+            <stop offset="0" stopColor="#fff0c9" />
+            <stop offset="0.5" stopColor="#f0b75c" />
+            <stop offset="1" stopColor="#8a3a20" />
+          </radialGradient>
+        </defs>
+        <path d="M22 44Q180 32 340 44L334 262Q180 270 28 262z" fill="url(#cv-dan)" stroke="#150d13" strokeWidth={6} strokeLinejoin="round" />
+        <g fill="currentColor" color="#1b1118">
+          <g transform="translate(96 256) scale(1.5)">{SHAPES.thief()}</g>
+          <g transform="translate(272 256) scale(-1.4 1.4)">{SHAPES.granny()}</g>
+          <path d="M26 250Q180 242 336 250v12Q180 270 28 262z" />
+        </g>
+        <g className="cv-float" color="#17596e" fill="currentColor">
+          <path d="M160 108q0-42 38-42q40 0 40 36q0 24-22 36q-12 8-12 22h-24q0-26 18-38q14-8 14-20q0-13-13-13q-13 0-13 19z" />
+          <circle cx="192" cy="184" r="14" />
+        </g>
+        <path d="M-10 292H60c40 0 20-32 52-32s18 56-14 56s-24-44 12-40s36 44 14 48s-46-30-12-40s46 10 20 20h60c40 0 20-32 52-32s18 56-14 56s-24-44 12-40s36 44 14 48s-46-30-12-40s46 10 20 20h120" fill="none" stroke="#d8432f" strokeWidth={8} strokeLinecap="round" />
+      </g>
+    ),
+  },
   mafia: {
     bg: "#8f1626",
     bg2: "#a81c30",
