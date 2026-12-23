@@ -22,6 +22,7 @@ export * from "./powerpointer";
 export * from "./telephone";
 export * from "./tanks";
 export * from "./ice";
+export * from "./robots";
 export * from "./claw";
 export * from "./pinball";
 export * from "./albatross";

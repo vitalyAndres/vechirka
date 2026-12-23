@@ -859,6 +859,48 @@ export const COVERS: Record<string, CoverArt> = {
       </O>
     ),
   },
+  robots: {
+    bg: "#3a2320",
+    bg2: "#4a2b22",
+    deep: "#130d10",
+    pattern: "rays",
+    art: (
+      <O>
+        <path d="M-10 262L58 218h244l68 44v78H-10z" fill="#4a4f58" />
+        <path d="M58 218h244l14 9H44z" fill="#f5b81f" strokeWidth={5} />
+        <path d="M86 218l-14 9M126 218l-10 9M166 218l-4 9M206 218l4 9M246 218l10 9M284 218l14 9" strokeWidth={9} />
+        <path d="M20 296q70-26 150-10M196 312q60-22 140-6" fill="none" stroke="#2b2f36" strokeWidth={5} />
+        <g className="cv-float">
+          <g transform="rotate(158 246 104)">
+            <path d="M184 118l10-40 28-18h62l26 34 6 24z" fill="#35c46a" />
+            <path d="M210 76h34v18h-40z" fill="#17181b" strokeWidth={4} />
+            <path d="M270 74l26 22M258 74l28 24" stroke="#f5b81f" strokeWidth={6} />
+            <circle cx="206" cy="122" r="19" fill="#22252b" />
+            <circle cx="206" cy="122" r="8" fill="#a9b0b8" strokeWidth={4} />
+            <circle cx="288" cy="122" r="19" fill="#22252b" />
+            <circle cx="288" cy="122" r="8" fill="#a9b0b8" strokeWidth={4} />
+          </g>
+          <path d="M166 60l-22-18M186 34l-10-26M322 66l22-20M334 108l28 2" fill="none" stroke="#ffd23f" strokeWidth={7} />
+        </g>
+        <g className="cv-recoil">
+          <path d="M36 268l6-66 40-24h44l92 76v14z" fill="#e5484d" />
+          <path d="M42 214l84 0 62 46H38z" fill="#b8323a" stroke="none" />
+          <path d="M52 176h58l8 16H46z" fill="#22252b" />
+          <path d="M62 176v-16M76 176v-16M90 176v-16" stroke="#a9b0b8" strokeWidth={7} />
+          <path d="M112 196l18-6 8 14-18 6z" fill="#fff3c4" strokeWidth={4} />
+          <path d="M124 200L190 118l20 14-66 82z" fill="#c9d0d8" />
+          <path d="M162 158l18 13M150 173l18 13" stroke="#17181b" strokeWidth={7} />
+          <path d="M190 118l22-10-2 24z" fill="#fff" strokeWidth={4} />
+          <path d="M126 240l34-44" stroke="#e9eef2" strokeWidth={9} />
+          <circle cx="72" cy="272" r="30" fill="#22252b" />
+          <circle cx="72" cy="272" r="14" fill="#a9b0b8" strokeWidth={4} />
+          <circle cx="164" cy="272" r="30" fill="#22252b" />
+          <circle cx="164" cy="272" r="14" fill="#a9b0b8" strokeWidth={4} />
+        </g>
+        <path d="M214 246l26-14M218 262l34 0M210 230l16-22" fill="none" stroke="#ffd23f" strokeWidth={6} />
+      </O>
+    ),
+  },
   ice: {
     bg: "#1f6f86",
     bg2: "#2b8199",

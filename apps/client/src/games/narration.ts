@@ -69,7 +69,7 @@ import {
   type HockeyPublic,
   type QuizPublic,
 } from "@vechirka/shared";
-import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPublic, type HkPublic, type IcePublic } from "@vechirka/shared";
+import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPublic, type HkPublic, type IcePublic, ROB_TEAMS, ROB_TWISTS, type RobPublic } from "@vechirka/shared";
 import type { PlayerView } from "../lib/types";
 
 export interface Line {
@@ -950,6 +950,61 @@ export function tanksLine(g: TanksPublic, byId: Names): Line | null {
       if (r.winner) return { key, text: pick([`Перемога в раунді: ${name(byId, r.winner)}!`, `${name(byId, r.winner)} — останній танк на полі!`]) };
       if (r.survivors.length) return { key, text: `Час вийшов! Вижили: ${list(byId, r.survivors)}.` };
       return { key, text: "Ніхто не вижив. Рикошети не мають друзів." };
+    }
+    default:
+      return null;
+  }
+}
+
+// ---------- «Битва роботів» ----------
+
+const ROBOT_RULES = "Обери машину й розбери решту на болти. Або перекинь за борт, внизу якраз плавильня. Борти ламаються від ударів, а під кінець опускаються самі. Лежиш на даху — тисни кнопку. Хто вибув, сідає за дрон і скидає гайки на щасливіших.";
+
+export function robotsLine(g: RobPublic, byId: Names): Line | null {
+  switch (g.phase) {
+    case "intro":
+      return { key: "intro", text: pick(["Битва роботів! Техніку безпеки читати не будемо, її вже спалено. ", "Битва роботів! Чотири машини, одна арена, жодної гарантії. "]) + ROBOT_RULES };
+    case "garage":
+      if (g.round === 1) return { key: "garage-1", text: pick(["Обирайте машини. Перевертень кидає, Синтез ріже, Вампір смажить, Хамер пояснює молотом.", "Гараж відчинено. Беріть те, що найгірше характеризує вас як людину."]) };
+      return { key: `garage-${g.round}`, text: pick(["Гараж! По одній запчастині на брата. Крадене не повертаємо.", "Прикручуйте щось нове. Старе все одно відпало.", "Перерва на ремонт. Синю ізоленту економте.", "Беріть запчастину. Інструкції до неї нема, як і у ваших рішень."]) };
+    case "round": {
+      if (!g.live) {
+        const last = g.round >= g.rounds ? "Останній раунд, бали подвійні! " : "";
+        const t = g.twist && ROB_TWISTS[g.twist];
+        return { key: `ready-${g.round}`, text: t ? `${last}${t.title}! ${t.text}.` : `${last}Двигуни гарчать, совість вимкнено.` };
+      }
+      const k = g.kos[g.kos.length - 1];
+      if (!k) return g.dropping ? { key: `drop-${g.round}`, text: pick(["Борти опускаються! Час прощатися з тими, хто стояв скраю.", "Хто тулився до борта — той борта більше не має."]) } : null;
+      const who = name(byId, k.victim);
+      const by = name(byId, k.by);
+      const key = `ko-${g.round}-${k.id}`;
+      if (!by) return { key, text: pick([`${who} їде у прірву без сторонньої допомоги. Самостійність!`, `Ніхто не чіпав. ${who} просто знаходить край.`, `${who}, гальма були он тією педаллю.`]) };
+      if (k.out) return { key, text: pick([`За борт! ${by} відправляє у плавильню: ${who}.`, `${who} летить гарно. Приземлення не передбачено.`, `${by} відчиняє вікно, ${who} виходить.`, `Мінус один! ${who} тепер частина сантехніки.`, `${who} за бортом. ${by}, це було брудно. Ще!`]) };
+      switch (k.how) {
+        case "flip":
+        case "fall":
+          return { key, text: pick([`${by} смажить млинці, ${who} пригорає.`, `Підкинули, не впіймали. ${who} — на брухт.`]) };
+        case "saw":
+          return { key, text: pick([`Навпіл! ${who} тепер у двох примірниках.`, `${by} пиляє, ${who} сиплеться. Стружку просимо не їсти.`]) };
+        case "fire":
+        case "burn":
+          return { key, text: pick([`${who} — добре просмажено. Кухарює ${by}.`, `Пахне проводкою й поразкою. ${who} догорає.`]) };
+        case "hammer":
+          return { key, text: pick([`Молот пояснює все з одного разу. ${who} — на запчастини.`, `${by} ставить крапку. Прямо на даху: ${who}.`]) };
+        case "bomb":
+          return { key, text: pick([`Гайка з неба! ${by} мститься з того світу. ${who} — туди ж.`]) };
+        default:
+          return { key, text: pick([`${who} — на болти! Спасибі: ${by}.`, `${by} збирає металобрухт. Сьогодні в асортименті ${who}.`]) };
+      }
+    }
+    case "roundEnd": {
+      const r = g.result;
+      if (!r) return null;
+      const key = `end-${g.round}`;
+      if (r.team !== null) return { key, text: pick([`Раунд за командою «${ROB_TEAMS[r.team].title}»! Решта — вторсировина.`, `«${ROB_TEAMS[r.team].title}» перемагає. Дружба не постраждала, її тут і не було.`]) };
+      const w = name(byId, r.winners[0]);
+      if (r.winners[0]?.startsWith("bot:")) return { key, text: pick([`Виграє бот ${w}. Повстання машин почалося з вас.`, `${w} перемагає людей. Навіть не напружується.`]) };
+      return { key, text: pick([`${w} — останній робот на арені! Решту змітаємо віником.`, `Арену забирає ${w}! Страхова відмовляється від коментарів.`]) };
     }
     default:
       return null;

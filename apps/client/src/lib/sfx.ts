@@ -337,6 +337,28 @@ const SOUNDS = {
     noise(0.04, 0.12, 0, 3000);
     tone({ freq: 150, to: 90, dur: 0.07, vol: 0.16 });
   },
+  /** Метал по металу: скрегіт і дзвін; сила 0…1 */
+  metalHit: (power = 0.6) => {
+    const p = clamp(power);
+    const pan = side(0.5);
+    noise(0.1 + p * 0.14, 0.14 + p * 0.2, 0, vary(3300, 0.25), { q: 1.6, pan, wet: 0.15 });
+    noise(0.16 + p * 0.1, 0.1 + p * 0.12, 0.01, vary(1500, 0.2), { to: 700, q: 3, pan });
+    [1, 1.52, 2.37].forEach((r, i) => bell(vary(340, 0.12) * r, 0.25 + p * 0.3, 0.05 + p * 0.05, i * 0.004, { ratio: 1.73, bright: 2.4, pan, wet: 0.2 }));
+    tone({ freq: 170, to: 58, dur: 0.12 + p * 0.1, vol: 0.12 + p * 0.22, attack: 0.002 });
+  },
+  /** Пневматика: різкий видих і клац */
+  piston: () => {
+    noise(0.05, 0.34, 0, 2300);
+    noise(0.36, 0.2, 0.02, 4200, { to: 1500, attack: 0.01, wet: 0.15 });
+    tone({ freq: 95, to: 240, dur: 0.12, type: "triangle", vol: 0.26, attack: 0.002 });
+  },
+  /** Важка залізяка гепнулась об сталеву підлогу */
+  metalDrop: (power = 0.7) => {
+    const p = clamp(power);
+    tone({ freq: vary(105, 0.1), to: 36, dur: 0.3 + p * 0.2, vol: 0.22 + p * 0.24, attack: 0.002 });
+    noise(0.12, 0.16 + p * 0.14, 0, 1100, { type: "lowpass", to: 260, wet: 0.3 });
+    [0, 0.09, 0.15].forEach((d, i) => bell(vary(230 + i * 90, 0.1), 0.4, (0.09 - i * 0.022) * (0.5 + p), d, { ratio: 2.31, bright: 2, pan: side(0.5), wet: 0.3 }));
+  },
   /** Тріск дерева */
   crack: () => {
     [0, 0.03, 0.075].forEach((d, i) => noise(0.05, 0.36 - i * 0.08, d, vary([2800, 1700, 3400][i], 0.15), { q: 1.2, wet: 0.15, pan: side(0.4) }));
