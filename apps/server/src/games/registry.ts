@@ -30,6 +30,7 @@ import { whoamiGame } from "./whoami/WhoamiGame.ts";
 import { danetkiGame } from "./danetki/DanetkiGame.ts";
 import { citiesGame } from "./cities/CitiesGame.ts";
 import { slobGame } from "./slob/SlobGame.ts";
+import { curseGame } from "./curse/CurseGame.ts";
 import { smsGame } from "./sms/SmsGame.ts";
 import { crossGame } from "./cross/CrossGame.ts";
 import { pieGame } from "./pie/PieGame.ts";
@@ -64,6 +65,7 @@ export const GAME_DEFINITIONS: Record<string, GameDefinition> = {
   [squareGame.info.id]: squareGame,
   [slobGame.info.id]: slobGame,
   [smsGame.info.id]: smsGame,
+  [curseGame.info.id]: curseGame,
   [clawGame.info.id]: clawGame,
   [pinballGame.info.id]: pinballGame,
   [hooksGame.info.id]: hooksGame,

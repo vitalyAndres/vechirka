@@ -83,7 +83,7 @@ import {
   type QuizPublic,
 } from "@vechirka/shared";
 import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPublic, type HkPublic, type IcePublic, ROB_TEAMS, ROB_TWISTS, type RobPublic } from "@vechirka/shared";
-import type { SmsPublic } from "@vechirka/shared";
+import { CURSE_NPC, CURSE_NPC_NAME, type CursePublic, type SmsPublic } from "@vechirka/shared";
 import type { PlayerView } from "../lib/types";
 
 export interface Line {
@@ -2343,4 +2343,72 @@ export function smsLine(g: SmsPublic, byId: Names): Line | null {
     default:
       return null; // Переписку читає сам екран, на голоси
   }
+}
+
+// ---------- «Матюкальна дуель» ----------
+
+const CURSE_WRITE = [
+  "Набирайте повітря й бруду. Час складати прокляття.",
+  "Обирайте слова. Мама не чує, сусіди вже звикли.",
+  "Шукайте в руці щось таке, від чого в'яне фікус.",
+];
+const CURSE_VOTE = [
+  "Зала, хто влучив болючіше?",
+  "Чиє прокляття ви б записали на обкладинку паспорта? Голосуйте!",
+  "Секунданти, ваше слово. Хто вистояв, а кому нести лопату?",
+];
+const CURSE_DOWN = [
+  "{b} лягає. Капелюх окремо, гідність окремо.",
+  "Влучання! {b} дивиться в небо й переглядає своє життя.",
+  "Земля приймає ще одне тіло: {b}. {a} навіть не спітніє.",
+  "{a} стоїть, {b} лежить. Класика світанку.",
+  "Готово. {b}, від такого не лікують, з таким живуть.",
+];
+const CURSE_BOTH = [
+  "Обоє полягли! Ворона вже кличе родичів.",
+  "Лягли синхронно. Хоч на олімпіаду, якби там за таке давали медалі.",
+];
+const CURSE_WEAK = [
+  "Голоси порівну, але одне слово влучило в болюче. Лежить {b}.",
+  "Зала вагалась, а болюче місце ні. {b} падає.",
+];
+
+export function curseLine(g: CursePublic, byId: Names): Line | null {
+  const who = (id: string | undefined) => (id === CURSE_NPC ? CURSE_NPC_NAME : name(byId, id));
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: "Матюкальна дуель! Світанок, туман, двоє у фраках. Замість пістолетів рупори. У телефоні роздача добірної лайки: складаєте з неї прокляття для суперника. У кожного є болюче місце, цільтесь туди. Самі обираєте, яким голосом я це виголошу. А хто поліг, вирішує зала.",
+      };
+    case "roundIntro":
+      return {
+        key: `round-${g.round}`,
+        text: `${g.totalRounds > 1 ? `Світанок ${["перший", "другий", "третій"][g.round - 1] ?? g.round}. ` : ""}${g.multiplier > 1 ? "Останній, бали подвоєно. " : ""}${g.poison ? "Спершу підкиньте супернику отруєне слово: без нього до бар'єра не випустять." : "Для розминки просто облайте одне одного."}`,
+      };
+    case "poison":
+      return { key: `poison-${g.round}`, text: "Оберіть слово, з яким суперник має щось робити. Чим дурніше, тим краще." };
+    case "write":
+      return { key: `write-${g.round}`, text: fresh(CURSE_WRITE) };
+    case "vote":
+      return { key: `vote-${g.round}-${g.duel}`, text: fresh(CURSE_VOTE) };
+    case "fall": {
+      const d = g.duels[g.duel];
+      if (!g.fall || !d) return null;
+      const down = g.fall.down;
+      const up = [d.a.id, d.b.id].find((id) => !down.includes(id));
+      const lines = down.length > 1 ? CURSE_BOTH : g.fall.byWeak ? CURSE_WEAK : CURSE_DOWN;
+      return { key: `fall-${g.round}-${g.duel}`, text: fresh(lines).replaceAll("{a}", who(up)).replaceAll("{b}", who(down[0])) };
+    }
+    default:
+      return null; // Прокляття виголошує сам екран
+  }
+}
+
+const CURSE_CALL = ["До бар'єру! {a} і {b}.", "Панове, рупори напоготові. {a} і {b}, сходьтесь!", "Туман розходиться. На галявині {a} і {b}."];
+/** Виклик до бар'єра перед самими прокляттями */
+export function curseCall(g: CursePublic, byId: Names): string {
+  const d = g.duels[g.duel];
+  const who = (id: string) => (id === CURSE_NPC ? CURSE_NPC_NAME : name(byId, id));
+  return fresh(CURSE_CALL).replace("{a}", who(d.a.id)).replace("{b}", who(d.b.id));
 }

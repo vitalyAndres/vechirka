@@ -40,6 +40,7 @@ import { PP_QUESTIONS } from "../games/powerpointer/content.ts";
 import { EMOJI_TITLES, EMOJI_TITLES_ADULT } from "../games/emoji/content.ts";
 import { WHO_PEOPLE, WHO_THINGS, deckAnswer, type WhoCard } from "../games/whoami/content.ts";
 import { whoMatches } from "../games/whoami/WhoamiGame.ts";
+import { autoCurse } from "../games/curse/content.ts";
 import { SMS_BOT } from "../games/sms/content.ts";
 import { normalizeAnswer } from "../games/util.ts";
 import {
@@ -385,6 +386,18 @@ export const BRAINS: Record<string, Brain> = {
         lines.filter((l) => !l.auto && !priv.mine.includes(l.id) && !priv.myVotes.includes(l.id)),
       );
       return l && { type: "vote", id: l.id };
+    }
+    return null;
+  },
+
+  curse(v) {
+    const { pub, priv } = v;
+    if (!priv) return null;
+    if (pub.phase === "poison" && !priv.poisoned && priv.poison.length && ready(v, 0.1, 0.4)) return { t: "poison", id: pick(v, priv.poison as { id: string }[])?.id };
+    if (pub.phase === "write" && !priv.ready && ready(v, 0.15, 0.5)) return { t: "ready", ids: autoCurse(priv.hand, v.rnd, priv.weak).map((c) => c.id), manner: pick(v, ["market", "otaman", "news", "love"]) };
+    if (pub.phase === "vote" && !priv.vote && pub.actors.includes(v.me) && ready(v, 0.1, 0.4)) {
+      const d = pub.duels[pub.duel];
+      return { t: "vote", on: pick(v, [d.a.id, d.b.id]) };
     }
     return null;
   },

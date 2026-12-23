@@ -3,10 +3,10 @@ import { motion } from "framer-motion";
 import { SMS_POINTS, type SmsMsg, type SmsPublic } from "@vechirka/shared";
 import { Avatar } from "../../components/Avatar";
 import { burst } from "../../lib/confetti";
-import { once } from "../../lib/once";
 import { phaseIn } from "../../lib/phase";
+import { useReading } from "../../lib/reading";
 import { sfx } from "../../lib/sfx";
-import { speak, useNarration, type SpeechStyle } from "../../lib/speech";
+import { useNarration, type SpeechStyle } from "../../lib/speech";
 import type { PlayerView } from "../../lib/types";
 import { useCountdown, useGamePublic } from "../../lib/useGame";
 import { FitColumn } from "../common";
@@ -43,7 +43,7 @@ function Night({ g, byId, players }: { g: SmsPublic; byId: ById; players: Player
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const heard = useReading(g);
+  const heard = useChatReading(g);
   const shown = g.phase === "read" ? g.messages.slice(0, heard) : g.messages;
   const s = g.story;
   return (
@@ -405,50 +405,26 @@ function Read({ g, now, byId }: { g: SmsPublic; now: SmsMsg | undefined; byId: B
 
 const ASIDE: Record<Exclude<SmsMsg["kind"], "text">, string> = { photo: "Фото", voice: "Голосове", geo: "Геолокація", pay: "Переказ", call: "Дзвінок", deleted: "", file: "Файл" };
 
-/**
- * Скільки повідомлень уже показано під час читання. Титри йдуть за голосом: кожне з'являється, щойно
- * ведучий його почав. Голосу нема або він відстав — рахуємо за часом сервера.
- */
-function useReading(g: SmsPublic) {
-  const [n, setN] = useState(0);
-  const on = g.phase === "read";
-  useEffect(() => {
-    if (!on || !g.timer) return;
-    const { messages: list, story, lineAt } = g;
-    const start = Date.now() - (g.serverNow - (g.timer.endsAt - g.timer.duration));
-    let heard = 0;
-    let voiced = false;
-    setN(0);
-    const same = story!.me.g === story!.them.g;
-    const style: Record<SmsMsg["side"], SpeechStyle> = {
-      me: { pitch: story!.me.g === "f" ? 1.25 : 1, rate: 1.05, gender: story!.me.g },
-      them: { pitch: (story!.them.g === "f" ? 1.15 : 0.85) - (same ? 0.25 : 0), rate: 0.94, gender: story!.them.g },
-    };
-    once(`sms-read-${g.chat}-${g.timer.endsAt - g.timer.duration}`, () => {
-      sfx.drumroll();
-      list.forEach((m, i) => {
-        const text = m.kind === "text" ? m.text : `${ASIDE[m.kind]}. ${m.text.replace(/\.(docx|pdf)$/, "").replaceAll("_", " ")}`;
-        speak(/[.!?…]$/.test(text) ? text : `${text}.`, {
-          queue: i > 0,
-          wait: 120_000,
-          style: m.kind === "text" ? style[m.side] : undefined,
-          onStart: () => {
-            voiced = true;
-            heard = i + 1;
-          },
-        });
-      });
-    });
-    const t = setInterval(() => {
-      const ms = Date.now() - start;
-      const byTime = lineAt.filter((x) => ms >= x).length;
-      // Голос є: чекаємо на нього, але не довше ніж 12 с на повідомлення
-      const late = lineAt.filter((x) => ms >= x + 12_000).length;
-      setN((v) => Math.max(v, voiced ? Math.max(heard, late) : ms < (lineAt[0] ?? 0) + 900 ? 0 : byTime));
-    }, 120);
-    return () => clearInterval(t);
-  }, [on, g.chat]); // eslint-disable-line react-hooks/exhaustive-deps
-  return n;
+/** Скільки повідомлень уже прочитано вголос */
+function useChatReading(g: SmsPublic) {
+  return useReading({
+    on: g.phase === "read",
+    id: `sms-${g.chat}`,
+    timer: g.timer,
+    serverNow: g.serverNow,
+    lineAt: g.lineAt,
+    onBegin: sfx.drumroll,
+    lines: () => {
+      const { me, them } = g.story!;
+      const style: Record<SmsMsg["side"], SpeechStyle> = {
+        me: { pitch: me.g === "f" ? 1.25 : 1, rate: 1.05, gender: me.g },
+        them: { pitch: (them.g === "f" ? 1.15 : 0.85) - (me.g === them.g ? 0.25 : 0), rate: 0.94, gender: them.g },
+      };
+      return g.messages.map((m) =>
+        m.kind === "text" ? { text: m.text, style: style[m.side] } : { text: `${ASIDE[m.kind]}. ${m.text.replace(/\.(docx|pdf)$/, "").replaceAll("_", " ")}` },
+      );
+    },
+  });
 }
 
 function useSounds(g: SmsPublic | null) {

@@ -995,6 +995,36 @@ export const COVERS: Record<string, CoverArt> = {
       </O>
     ),
   },
+  // Матюкальна дуель — фрак, циліндр і рупор, з якого летить добірне
+  curse: {
+    bg: "#f0a878",
+    bg2: "#f6bd92",
+    deep: "#4a3344",
+    pattern: "rays",
+    art: (
+      <O>
+        <circle cx="206" cy="196" r="126" fill="#ffe2a8" stroke="none" />
+        <path d="M62 330q14-128 90-128t90 128z" fill="#7a2f3b" />
+        <path d="M130 206l22 58 22-58z" fill="#f7efe0" />
+        <path d="M134 212l18 12 18-12v22l-18-11-18 11z" fill="#ffcf5c" strokeWidth={5} />
+        <circle cx="150" cy="158" r="50" fill="#f2c79c" />
+        <circle cx="138" cy="152" r="10" fill="#fff" strokeWidth={5} />
+        <circle cx="172" cy="152" r="10" fill="#fff" strokeWidth={5} />
+        <circle cx="141" cy="154" r="4" fill={INK} stroke="none" />
+        <circle cx="175" cy="154" r="4" fill={INK} stroke="none" />
+        <path d="M124 134l22 8M186 134l-20 8" fill="none" strokeWidth={6} />
+        <path d="M112 116l-6-62q44-14 86 0l-6 62z" fill="#2a2634" />
+        <path d="M110 98q40 12 78 0l-2 18q-38 8-74 0z" fill="#b5483c" strokeWidth={5} />
+        <path d="M86 114q64 24 126 0 4 16-10 18-54 12-106 0-14-2-10-18z" fill="#2a2634" />
+        <g className="cv-float">
+          <path d="M186 176l22-5 70-40v96l-70-33-22-4z" fill="#d9a03c" />
+          <path d="M278 131q16 48 0 96-16-48 0-96z" fill="#8a5a1c" strokeWidth={6} />
+          <path d="M306 118l26-20M314 176h30M306 236l24 20" fill="none" stroke="#b5483c" strokeWidth={11} />
+          <path d="M300 146l34-12M302 208l32 12" fill="none" strokeWidth={7} />
+        </g>
+      </O>
+    ),
+  },
   // Повідомлення о третій ночі — телефон під місяцем, бульбашка полетіла не туди
   sms: {
     bg: "#22335c",
