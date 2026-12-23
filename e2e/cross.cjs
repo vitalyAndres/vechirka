@@ -1,5 +1,5 @@
 // «Кросворд-диверсія»: ТВ + телефони + боти. Знаходить відповіді за підказками, диверсант підсовує підробки й міняє літери; знімає фази й перевіряє краї екрана.
-// MODE=main|paranoia|blitz, PHONES=3, BOTS=1, THEME=paper, W=1280 H=720, LIMIT=110 (с), LONG=1 — довгі імена, CALM=1, ONE=1 — лише перший номер
+// MODE=main|paranoia|blitz, PHONES=3, BOTS=1, THEME=paper, W=1280 H=720, LIMIT=110 (с), LONG=1 — довгі імена, CALM=1, ONE=1 — лише перший номер, SMALL=1 — усі телефони 360×640
 // Сервер: GAME_SPEED=2..5 INTRO_HOLD=off, CROSS_SPY=human (диверсант — людина) або bot
 const { chromium, devices } = require('playwright');
 const os = require('os');
@@ -30,14 +30,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (process.env.THEME) await hostCtx.addInitScript((t) => localStorage.setItem('vk.theme', t), process.env.THEME);
   const host = await hostCtx.newPage();
   watch(host, 'ТВ');
-  // Щойно піднятий сервер інколи рве перше з'єднання
-  await host.goto(`${BASE}/host`).catch(() => sleep(1500).then(() => host.goto(`${BASE}/host`)));
+  await host.goto(`${BASE}/host`);
   await host.waitForSelector('text=Заходьте з телефонів');
   await host.mouse.click(5, 5);
   const code = await host.locator('[data-testid=room-code]').getAttribute('data-code');
   const phones = [];
   for (const [i, n] of NAMES.entries()) {
-    const ctx = await browser.newContext(i === 0 ? { ...devices['iPhone 13'], viewport: { width: 360, height: 640 } } : devices['Pixel 7']);
+    const ctx = await browser.newContext(i === 0 || process.env.SMALL ? { ...devices['iPhone 13'], viewport: { width: 360, height: 640 } } : devices['Pixel 7']);
     if (process.env.THEME) await ctx.addInitScript((t) => localStorage.setItem('vk.theme', t), process.env.THEME);
     const p = await ctx.newPage();
     p.setDefaultTimeout(2500);
@@ -135,6 +134,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       for (let t = 0; t < 60 && (await alive()); t++) {
         if (!(await p.locator('[data-testid=cw-drawer]').count())) await tap(p, '[data-testid=cw-secret]');
         if (await p.locator('[data-testid=cw-smudge]').count()) {
+          await snap('list');
           await tap(p, '[data-testid=cw-smudge]');
           await sleep(150);
           await snap('smudge');
