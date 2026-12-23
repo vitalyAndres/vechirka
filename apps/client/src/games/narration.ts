@@ -14,6 +14,7 @@ import {
   type DanPublic,
   CIT_TWISTS,
   type CitPublic,
+  type CwPublic,
   REV_TWISTS,
   type RevPublic,
   WHERE_TWISTS,
@@ -2123,6 +2124,52 @@ export function reverseLine(g: RevPublic, byId: Names, told: boolean): Line | nu
     }
     case "final":
       return { key: "final", text: "Плівка скінчилась. Записи стерто, але ми все пам'ятаємо." };
+    default:
+      return null;
+  }
+}
+
+// ---------- Кросворд-диверсія ----------
+
+const CW_ROLE = ["Дивіться в телефони. І тримайте обличчя, хоч якесь.", "Ролі роздано. Хто зараз посміхається, той мене лякає.", "Новий номер, нові підозри. Гляньте, хто ви сьогодні."];
+const CW_WORK = ["До друку зовсім мало. Пишіть, а не чухайте потилиці.", "Олівці в руки. Підказки читаємо вголос, соромитися пізно.", "Шпальта порожня, як ваші голови зранку. Заповнюйте."];
+const CW_WORK2 = ["Повертаємось до роботи. Гарячі рядки на екрані, хапайте.", "Остання вичитка. Потім буде пізно й соромно."];
+const CW_DESK = ["Летючка! Яке слово смердить найдужче? Несіть коректорові.", "Збираємось на летючку. Тикайте пальцем у підозріле слово."];
+const CW_OK = ["{w}. Правильно. Даремно ви так на людину дивилися.", "{w}. Усе чисто. Коректор просить не марнувати його життя."];
+const CW_BAD = ["{w}. Помилка! {n}, це незнання чи талант?", "{w}. Ні, ні й ще раз ні. {n}, редакція чекає пояснень."];
+const CW_FOREIGN = ["{w}. Помилка, але почерк чужий! Літеру хтось підмінив. {n} тут ні до чого.", "{w}. Хтось поліз у чуже слово брудними руками. {n}, вибачай."];
+const CW_VOTE = ["А тепер головне. Хто псує номер? Голосуйте.", "Подивіться одне одному в очі. Хтось із вас паскудить газету. Хто?"];
+const CW_CLEAN = ["Жодної помилки. Я розчулений, хоч і не вірю.", "Ідеальний номер! Диверсанте, тобі не соромно?"];
+
+export function crossLine(g: CwPublic, byId: Names): Line | null {
+  const key = `cw-${g.issue}-${g.part}-${g.phase}`;
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: `Кросворд-диверсія. Нічна редакція складає кросворд до ранку. У кожного свої підказки на телефоні, а сітка спільна. Чи правильне слово, я не скажу: видно лише плями, де двоє не сходяться. ${g.mode === "paranoia" ? "Диверсантів серед вас двоє, один або жодного." : "А один із вас диверсант: пише не те навмисно й потай міняє чужі літери."} Знайдіть його, поки газета не в друці.`,
+      };
+    case "role":
+      return { key, text: fresh(CW_ROLE) };
+    case "work":
+      return { key, text: fresh(g.part === 1 ? CW_WORK : CW_WORK2) };
+    case "desk":
+      return { key, text: fresh(CW_DESK) };
+    case "proof": {
+      const p = g.proofs[g.proofs.length - 1];
+      return { key: `${key}-${g.proofs.length}`, text: fresh(p.ok ? CW_OK : p.smudged ? CW_FOREIGN : CW_BAD).replaceAll("{w}", p.text).replaceAll("{n}", name(byId, p.by)) };
+    }
+    case "vote":
+      return { key, text: fresh(CW_VOTE) };
+    case "print":
+      return { key, text: g.lines.every((l) => l.ok) ? fresh(CW_CLEAN) : "Газета пішла в друк. Зараз побачимо, чого ми сьогодні навчили місто." };
+    case "unmask": {
+      const r = g.result;
+      if (!r) return null;
+      const spies = list(byId, r.spies);
+      if (!r.spies.length) return { key, text: r.accused ? `А диверсанта не було! ${name(byId, r.accused)}, тримай компенсацію за наклеп.` : "Диверсанта не було зовсім. Усі ці помилки ви наробили щиро." };
+      return { key, text: r.caught ? `Впіймано! Номер псували тут: ${spies}. Здайте олівець.` : `Не вгадали. Номер псували тут: ${spies}. І сиділи поруч із вами з чесними очима.` };
+    }
     default:
       return null;
   }

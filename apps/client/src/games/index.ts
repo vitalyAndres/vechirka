@@ -43,6 +43,8 @@ import { BlurryHost } from "./blurry/BlurryHost";
 import { BlurryPlayer } from "./blurry/BlurryPlayer";
 import { CitiesHost } from "./cities/CitiesHost";
 import { CitiesPlayer } from "./cities/CitiesPlayer";
+import { CrossHost } from "./cross/CrossHost";
+import { CrossPlayer } from "./cross/CrossPlayer";
 import { DanetkiHost } from "./danetki/DanetkiHost";
 import { DanetkiPlayer } from "./danetki/DanetkiPlayer";
 import { MafiaHost } from "./mafia/MafiaHost";
@@ -96,6 +98,7 @@ export const GAME_VIEWS: Record<string, GameViews> = {
   where: { Host: WhereHost, Player: WherePlayer },
   blurry: { Host: BlurryHost, Player: BlurryPlayer },
   cities: { Host: CitiesHost, Player: CitiesPlayer },
+  cross: { Host: CrossHost, Player: CrossPlayer },
   danetki: { Host: DanetkiHost, Player: DanetkiPlayer },
   mafia: { Host: MafiaHost, Player: MafiaPlayer },
   reverse: { Host: ReverseHost, Player: ReversePlayer },

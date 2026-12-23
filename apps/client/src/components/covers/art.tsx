@@ -828,6 +828,39 @@ export const COVERS: Record<string, CoverArt> = {
       </g>
     ),
   },
+  cross: {
+    bg: "#2c5a4d",
+    bg2: "#366b5c",
+    deep: "#10231c",
+    pattern: "plain",
+    art: (
+      <g strokeLinejoin="round" strokeLinecap="round">
+        <g transform="rotate(-5 180 200)">
+          <rect x="34" y="34" width="292" height="330" fill="#f4eddc" stroke="#1c1a16" strokeWidth={7} />
+          <path d="M58 62H302M58 74H302" stroke="#1c1a16" strokeWidth={5} />
+          <path d="M58 92H150M210 92H302" stroke="#1c1a1677" strokeWidth={5} />
+          <rect x="62" y="164" width="52" height="52" fill="#fffdf6" stroke="#1c1a16" strokeWidth={5} />
+          <rect x="114" y="164" width="52" height="52" fill="#fffdf6" stroke="#1c1a16" strokeWidth={5} />
+          <rect x="166" y="164" width="52" height="52" fill="#f7a08a" stroke="#1c1a16" strokeWidth={5} />
+          <rect x="218" y="164" width="52" height="52" fill="#fffdf6" stroke="#1c1a16" strokeWidth={5} />
+          <rect x="166" y="112" width="52" height="52" fill="#fffdf6" stroke="#1c1a16" strokeWidth={5} />
+          <rect x="166" y="216" width="52" height="52" fill="#fffdf6" stroke="#1c1a16" strokeWidth={5} />
+          <rect x="166" y="268" width="52" height="52" fill="#fffdf6" stroke="#1c1a16" strokeWidth={5} />
+          <path d="M80 220v-32M80 206l18-18M86 201l14 19M132 220l12-33 12 33M136 209h16M184 219v-32h12q10 0 8 8q-2 6-14 7q18 0 18 9q0 8-12 8zM236 220l12-33 12 33M240 209h16" transform="translate(4 -14)" fill="none" stroke="#1f3f8f" strokeWidth={6} />
+          <path d="M200 125q-13 2-12 14t13 11t12-14t-13-11zM200 230q-13 2-12 14t13 11t12-14t-13-11zM190 306v-32M190 292l18-18M196 287l14 19" fill="none" stroke="#1f3f8f" strokeWidth={6} />
+          <path d="M62 292h88M62 312h76M62 332h84M250 292h52M250 312h44M250 332h52" stroke="#1c1a1655" strokeWidth={5} />
+        </g>
+        <path d="M224 190q26-20 40 6q28-4 22 22q20 16-4 28q-6 24-30 12q-22 16-32-8q-26-6-12-28q-8-24 16-32z" fill="#1c1a16" />
+        <circle cx="300" cy="188" r="7" fill="#1c1a16" />
+        <g className="cv-float">
+          <path d="M252 218L340 108l26 21l-88 110l-34 12z" fill="#e03a22" stroke="#1c1a16" strokeWidth={7} />
+          <path d="M252 218l26 21l-34 12z" fill="#f4d9a8" stroke="#1c1a16" strokeWidth={6} />
+          <path d="M340 108l12-15q12-6 22 4q8 9 2 19l-10 13z" fill="#ffd0c4" stroke="#1c1a16" strokeWidth={7} />
+          <path d="M265 228l88-110" stroke="#8f1c0c" strokeWidth={5} />
+        </g>
+      </g>
+    ),
+  },
   mafia: {
     bg: "#8f1626",
     bg2: "#a81c30",

@@ -12,6 +12,8 @@ export interface WordList {
   has(word: string): boolean;
   hasPrefix(prefix: string): boolean;
   size: number;
+  /** Усі слова в тому порядку, як у джерелі */
+  list: string[];
 }
 
 let cache: WordList | null = null;
@@ -64,6 +66,7 @@ export function fromWords(words: string[]): WordList {
       return lo < sorted.length && sorted[lo].startsWith(p);
     },
     size: set.size,
+    list: [...set],
   };
 }
 

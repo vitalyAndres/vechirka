@@ -175,12 +175,15 @@ function Bumper({ game, run, modeId, players, mode }: { game: GameInfo; run: num
 }
 
 /** Назва гри: у святкових темах літери «падають» по одній, у строгих — слова виринають */
+/** Слова назви; довга назва через дефіс («Кросворд-диверсія») теж може перейти на другий рядок */
+const wordsOf = (text: string) => text.split(text.length > 14 ? / |(?<=-)/ : " ");
+
 function Title({ text, tv, strict }: { text: string; tv: boolean; strict: boolean }) {
   const size = tv ? (text.length > 22 ? "text-[4rem]" : text.length > 11 ? "text-[5rem]" : "text-[6.5rem]") : text.length > 14 ? "text-4xl" : "text-5xl";
   if (strict) {
     return (
       <h1 className={`font-display leading-[0.95] font-black ${size}`} aria-label={text}>
-        {text.split(" ").map((word, i) => (
+        {wordsOf(text).map((word, i) => (
           <span key={i} className="inline-block overflow-hidden pb-[0.16em] align-bottom">
             <motion.span
               aria-hidden
@@ -190,7 +193,7 @@ function Title({ text, tv, strict }: { text: string; tv: boolean; strict: boolea
               transition={{ delay: 0.6 + i * 0.08, duration: 0.5, ease: EASE }}
             >
               {word}
-              {"\u00a0"}
+              {word.endsWith("-") ? "" : "\u00a0"}
             </motion.span>
           </span>
         ))}
@@ -200,7 +203,7 @@ function Title({ text, tv, strict }: { text: string; tv: boolean; strict: boolea
   let k = 0;
   return (
     <h1 className={`font-display flex flex-wrap leading-[0.95] font-black ${size} ${tv ? "" : "justify-center"}`} aria-label={text}>
-      {text.split(" ").map((word, wi) => (
+      {wordsOf(text).map((word, wi) => (
         <span key={wi} className="inline-flex whitespace-nowrap">
           {[...word].map((ch) => {
             const i = k++;
@@ -217,7 +220,7 @@ function Title({ text, tv, strict }: { text: string; tv: boolean; strict: boolea
               </motion.span>
             );
           })}
-          <span className="inline-block w-[0.3em]" />
+          {!word.endsWith("-") && <span className="inline-block w-[0.3em]" />}
         </span>
       ))}
     </h1>
