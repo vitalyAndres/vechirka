@@ -122,6 +122,7 @@ const spill = (page) => page.evaluate(() => {
   const faults = {};
   let hits = 0, best = 0, rallies = 0;
   let frames = 0;
+  let since = { key: '', at: 0, told: false };
   const deadline = Date.now() + (Number(process.env.LIMIT) || 540) * 1000;
   while (Date.now() < deadline) {
     const g = await pub();
@@ -146,6 +147,12 @@ const spill = (page) => page.evaluate(() => {
         faults[k] = (faults[k] ?? 0) + 1;
         hits += g.point.hits; best = Math.max(best, g.point.hits); rallies++;
       }
+    }
+    // Довгий розіграш: чи справді м'яч літає, чи гра стоїть
+    if (key !== since.key) since = { key, at: Date.now(), told: false };
+    else if (g.phase === 'rally' && !since.told && Date.now() - since.at > 60000) {
+      since.told = true;
+      console.log(TAG, key, 'триває понад хвилину, кадр:', JSON.stringify(await host.evaluate(() => window.__square)));
     }
     if (g.phase === 'final') break;
     await sleep(120);

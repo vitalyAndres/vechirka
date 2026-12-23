@@ -141,6 +141,19 @@ test("удар: рука ловить м'яч ще мить після відп�
   assert.equal(w.kickers[2].hits, 0);
 });
 
+test("вічних розіграшів не буває: на п'ятдесятому ударі жодна вага не летить і півсекунди", () => {
+  for (const kind of ["feather", "lead", "spring"] as const)
+    for (const [hits, slow] of [
+      [0, true],
+      [50, false],
+    ] as const) {
+      const w = world();
+      w.hits = hits;
+      const b = shot(w, 0, 1, kind, 0.4);
+      assert.equal(b.f.T > 0.5, slow, `${kind} ${hits}: ${b.f.T}`);
+    }
+});
+
 test("подача: не дочекались Короля — м'яч летить сам, з подачі до сусіда не перестрибнути", () => {
   const w = world();
   run(w, SQ.serve + 0.1);

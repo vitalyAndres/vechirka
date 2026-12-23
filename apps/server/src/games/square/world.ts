@@ -121,6 +121,10 @@ export class SquareWorld {
   get tempo() {
     return Math.min(SQ.tempoMax, 1 + this.hits * SQ.tempo);
   }
+  /** Довгий розіграш: усі ваги летять дедалі швидше, тож колись не встигне хто завгодно */
+  get rush() {
+    return 1 + Math.min(SQ.rushMax, Math.max(0, this.hits - SQ.rushFrom) * SQ.rush);
+  }
   kicker(id: string) {
     return this.kickers.find((k) => k.id === id);
   }
@@ -290,7 +294,8 @@ export class SquareWorld {
   private launch(b: Ball, x: number, y: number) {
     const p = b.power;
     const big = this.twist === "big" ? 1.12 : 1;
-    const q = this.tempo;
+    const q = this.tempo * this.rush;
+    const soft = Math.sqrt(this.tempo) * this.rush;
     const blow = this.twist === "wind" ? (b.kind === "feather" ? 1.8 : b.kind === "lead" ? 0.2 : 0.9) : 0;
     let to = { x: x + this.wind.x * blow, y: y + this.wind.y * blow };
     if (b.kind === "feather") {
@@ -300,7 +305,7 @@ export class SquareWorld {
     }
     to = inside(b.seat, to.x, to.y, 0.35);
     const base = { x0: b.x, y0: b.y, z0: b.z, x1: to.x, y1: to.y, ax: x, ay: y, phase: this.random() * 6 };
-    if (b.kind === "feather") b.f = { ...base, shape: "feather", T: (2.2 + p * 0.7) / Math.sqrt(q), H: 4.4 + p };
+    if (b.kind === "feather") b.f = { ...base, shape: "feather", T: (2.2 + p * 0.7) / soft, H: 4.4 + p };
     else if (b.kind === "lead") b.f = { ...base, shape: "lead", T: ((1.5 - p * 0.25) / q) * big, H: 3.5 };
     else b.f = { ...base, shape: "arc", T: ((b.kind === "spring" ? 1.3 : 1.5) / q) * big, H: 2.1 * big };
     b.t = 0;
@@ -360,7 +365,7 @@ export class SquareWorld {
       if (this.puddles.length > 4) this.puddles.shift();
       this.say(SQ_EVENT.puddle, x, y, 1, b.seat);
     }
-    const q = this.tempo;
+    const soft = Math.sqrt(this.tempo) * this.rush;
     const a = Math.atan2(b.f.y1 - b.f.y0, b.f.x1 - b.f.x0);
     const on = (seat: number, d: number, m = 0.3) => {
       const p = inside(seat, x + Math.cos(a) * d, y + Math.sin(a) * d, m);
@@ -377,24 +382,24 @@ export class SquareWorld {
         b.seat = to;
         b.leap = true;
         const p = inside(to, t.x + (this.random() - 0.5) * 2, t.y + (this.random() - 0.5) * 2);
-        this.hop(b, 1.25 / Math.sqrt(q), 2.9, p.x, p.y);
+        this.hop(b, 1.25 / soft, 2.9, p.x, p.y);
         this.say(SQ_EVENT.leap, x, y, 1, to);
       } else {
         // Скаче в той бік, де в секторі більше місця
         const s = SQ_SECTORS[b.seat];
         const p = inside(b.seat, x + (Math.abs(x) > 2.5 ? -s.sx : s.sx) * 2.4, y + (Math.abs(y) > 2.5 ? -s.sy : s.sy) * (this.random() * 2.4), 0.5);
-        this.hop(b, 1.1 / Math.sqrt(q), 2.4, p.x, p.y);
+        this.hop(b, 1.1 / soft, 2.4, p.x, p.y);
       }
       return null;
     }
     if (!first) {
       b.spare--;
-      this.hop(b, 0.85 / Math.sqrt(q), 1.1, ...on(b.seat, 0.8));
+      this.hop(b, 0.85 / soft, 1.1, ...on(b.seat, 0.8));
       return null;
     }
-    if (b.kind === "feather") this.hop(b, 0.75, 0.3, ...on(b.seat, 0.2));
+    if (b.kind === "feather") this.hop(b, 0.75 / this.rush, 0.3, ...on(b.seat, 0.2));
     else if (b.kind === "lead") this.hop(b, 0.62 - b.power * 0.12, 0.26, ...on(b.seat, 0.12));
-    else this.hop(b, 1 / Math.sqrt(q), 1.5, ...on(b.seat, 1.4));
+    else this.hop(b, 1 / soft, 1.5, ...on(b.seat, 1.4));
     return null;
   }
 

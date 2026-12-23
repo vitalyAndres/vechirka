@@ -52,6 +52,10 @@ export const SQ = {
   leap: 0.55,
   tempo: 0.045,
   tempoMax: 2,
+  /** З якого удару розіграш починає летіти, на скільки за удар і де стеля */
+  rushFrom: 14,
+  rush: 0.1,
+  rushMax: 4,
   serve: 4.5,
   puddle: 1.15,
   puddleTime: 8,
