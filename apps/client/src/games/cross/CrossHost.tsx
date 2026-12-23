@@ -105,14 +105,14 @@ function FrontPage({ g, byId }: { g: CwPublic; byId: ById }) {
   return (
     <motion.article {...phaseIn} className="cw-article" data-testid="cw-unmask">
       <h1>{title}</h1>
-      <div className="flex min-h-0 flex-1 items-center" style={{ gap: u(6) }}>
+      <div className="flex min-h-0 flex-1 items-center" style={{ gap: u(faces.length > 1 ? 3.5 : 6) }}>
         {faces.map((id) => (
           <motion.figure key={id} initial={{ scale: 0.6, rotate: -5, opacity: 0 }} animate={{ scale: 1, rotate: -2, opacity: 1 }} transition={{ delay: 0.6, type: "spring", stiffness: 260, damping: 18 }} className="cw-photo">
-            <Avatar avatar={byId.get(id)?.avatar ?? 0} size={Math.round(window.innerHeight * 0.26)} />
+            <Avatar avatar={byId.get(id)?.avatar ?? 0} size={Math.round(window.innerHeight * (faces.length > 1 ? 0.17 : 0.26))} />
             <figcaption>{nameOf(byId, id)}</figcaption>
           </motion.figure>
         ))}
-        <div className="cw-facts">
+        <div className="cw-facts" style={faces.length > 1 ? { fontSize: u(3.7) } : undefined}>
           <p>
             Слів із помилкою: <b>{bad}</b> з {g.lines.length}
           </p>
