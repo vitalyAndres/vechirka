@@ -995,6 +995,37 @@ export const COVERS: Record<string, CoverArt> = {
       </O>
     ),
   },
+  square: {
+    bg: "#e58a4f",
+    bg2: "#f0a463",
+    deep: "#34202a",
+    pattern: "rays",
+    art: (
+      <O>
+        <path d="M-10 60h92v150H-10zM300 40h110v170H300z" fill="#b5654f" stroke="none" />
+        <path d="M8 82h20v24H8zM46 82h20v24H46zM8 130h20v24H8zM320 66h22v26h-22zM362 66h22v26h-22zM362 118h22v26h-22z" fill="#ffe08a" stroke="none" />
+        <path d="M46 130h20v24H46zM320 118h22v26h-22z" fill="#6d3d4c" stroke="none" />
+        <path d="M-10 196H410V410H-10z" fill="#75707b" />
+        <path d="M112 216H288L346 352H54z" fill="#8a848f" stroke="#f6f1e4" strokeWidth={8} />
+        <path d="M200 216V352M88 274H312" stroke="#f6f1e4" strokeWidth={8} />
+        <path d="M112 216H200V274H88z" fill="#efb93a" stroke="none" opacity=".55" />
+        <path d="M200 216H288L312 274H200z" fill="#e98bb4" stroke="none" opacity=".5" />
+        <ellipse cx="206" cy="292" rx="46" ry="16" fill="#231a26" stroke="none" opacity=".55" />
+        <g className="cv-float">
+          <path d="M150 90q-52-30-74 6 34-2 46 18-34-6-42 26 32-16 54 2z" fill="#fffaf0" />
+          <path d="M258 172l44-6-34 24 46 4-40 18 40 14" fill="none" strokeWidth={17} />
+          <path d="M258 172l44-6-34 24 46 4-40 18 40 14" fill="none" stroke="#a6d84b" strokeWidth={7} />
+          <circle cx="204" cy="140" r="74" fill="#6d7885" />
+          <path d="M204 66a74 74 0 0 1 0 148a74 74 0 0 0 0-148z" fill="#535d69" stroke="none" />
+          <path d="M138 108q66 28 132 0M138 172q66-28 132 0" fill="none" stroke="#e8573f" strokeWidth={13} />
+          <circle cx="204" cy="140" r="74" fill="none" />
+          <ellipse cx="172" cy="96" rx="17" ry="9" fill="#fff" stroke="none" opacity=".7" transform="rotate(-32 172 96)" />
+        </g>
+        <path d="M168 60l-16-44 30 17 22-29 22 29 30-17-16 44q-36-13-72 0z" fill="#ffc531" />
+        <circle cx="204" cy="42" r="7" fill="#e5484d" strokeWidth={4} />
+      </O>
+    ),
+  },
   ice: {
     bg: "#1f6f86",
     bg2: "#2b8199",

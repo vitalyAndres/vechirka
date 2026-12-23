@@ -14,7 +14,7 @@ export const SQ_CHARGES: SqCharge[] = ["feather", "lead", "spring"];
 export const SQ_WEIGHTS: Record<SqKind, { title: string; text: string; color: string }> = {
   plain: { title: "М'яч", text: "Летить чесно", color: "#e8573f" },
   feather: { title: "Перо", text: "Довго кружляє, падає не зовсім туди й майже не відскакує", color: "#f3efe2" },
-  lead: { title: "Свинець", text: "Зависає над квадратом і гепає вниз. Відскоку на пів подиху", color: "#6d7885" },
+  lead: { title: "Свинець", text: "Зависає над квадратом і гепає вниз. Відскоку на пів подиху", color: "#93a1b1" },
   spring: { title: "Пружина", text: "Скаче двічі, а з повним зарядом перестрибує до сусіда", color: "#a6d84b" },
 };
 
