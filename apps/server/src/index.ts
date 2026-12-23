@@ -15,6 +15,7 @@ import { ppImageRoute } from "./games/powerpointer/images.ts";
 import { golemSheetRoute } from "./games/golem/sheets.ts";
 import { reverseRouter } from "./games/reverse/tapes.ts";
 import { listenSecure } from "./secure.ts";
+import { cityDotsRoute } from "./games/cities/atlas.ts";
 import { whereImageRoute, whereMapRoute } from "./games/where/photos.ts";
 import { ttsRouter } from "./tts/index.ts";
 
@@ -51,6 +52,8 @@ const server = defineServer({
     // «Де це?»: мапи без підписів і фото поточних партій
     app.get("/where/map/:name", whereMapRoute);
     app.get("/where/img/:key", whereImageRoute);
+    // «Міста»: вогники на глобусі, без назв
+    app.get("/cities/dots", cityDotsRoute);
     app.get("/golem/:key", golemSheetRoute);
     app.use("/reverse", reverseRouter());
     app.use("/api/admin", adminRouter({ store, password: admin.password }));

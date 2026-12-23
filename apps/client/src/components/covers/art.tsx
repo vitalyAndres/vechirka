@@ -796,6 +796,38 @@ export const COVERS: Record<string, CoverArt> = {
       </g>
     ),
   },
+  cities: {
+    bg: "#2f6f8d",
+    bg2: "#3a7d9c",
+    deep: "#132231",
+    pattern: "plain",
+    art: (
+      <g strokeLinejoin="round" strokeLinecap="round">
+        <defs>
+          <clipPath id="cv-cit">
+            <circle cx="180" cy="214" r="150" />
+          </clipPath>
+        </defs>
+        <circle cx="180" cy="214" r="150" fill="#1d4d69" stroke="#132231" strokeWidth={8} />
+        <g clipPath="url(#cv-cit)">
+          <path d="M30 214h300M180 64v300M62 130Q180 186 298 130M108 78Q60 214 108 350M252 78Q300 214 252 350" fill="none" stroke="#ffffff30" strokeWidth={3} />
+          <path d="M20 150q30-44 66-48q30-2 34 20q-4 22-26 26q4 22-18 30q-20 34-40 26zM92 226q34-12 54 10q14 26-8 50q-10 34-28 30q-24-44-18-90zM176 108q24-30 62-24q50-6 92 34v64q-26 22-50 8q-14 24-32 6q-26 6-32-16q-28-4-26-28q-22-16-14-44zM206 204q34-14 58 8q22 22 6 48q-8 40-32 34q-22-20-20-46q-26-14-12-44z" fill="#f1e7d0" stroke="#132231" strokeWidth={5} />
+          <path d="M232 108q44-20 86 8q0 34-22 40q-36 16-62-4z" fill="#ffc814" stroke="#132231" strokeWidth={5} />
+        </g>
+        <path d="M112 262Q92 60 254 130" fill="none" stroke="#132231" strokeWidth={15} />
+        <path d="M112 262Q92 60 254 130" fill="none" stroke="#ff5b3a" strokeWidth={8} strokeDasharray="20 13" strokeLinecap="butt" />
+        <circle cx="112" cy="262" r="13" fill="#fff" stroke="#132231" strokeWidth={6} />
+        <circle cx="256" cy="131" r="13" fill="#fff" stroke="#132231" strokeWidth={6} />
+        <g className="cv-float">
+          <path transform="translate(142 104) rotate(-34) scale(4.6)" d="M11 0Q9.500-1.700 6-1.700L3-1.700L-3-10H-5.600L-2.400-1.600L-7-1.300L-9-4.400H-10.800L-9.600 0L-10.800 4.400H-9L-7 1.300L-2.400 1.600L-5.600 10H-3L3 1.700H6Q9.500 1.700 11 0z" fill="#fff" stroke="#132231" strokeWidth={1.5} />
+        </g>
+        <g transform="translate(262 20) rotate(6)">
+          <rect width="78" height="78" rx="11" fill="#ffc814" stroke="#132231" strokeWidth={6} />
+          <path d="M39 16L18 63M39 16L60 63M27 47H51" fill="none" stroke="#132231" strokeWidth={10} />
+        </g>
+      </g>
+    ),
+  },
   mafia: {
     bg: "#8f1626",
     bg2: "#a81c30",

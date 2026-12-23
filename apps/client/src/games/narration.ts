@@ -12,6 +12,8 @@ import {
   DAN_ANSWERS,
   DAN_TWISTS,
   type DanPublic,
+  CIT_TWISTS,
+  type CitPublic,
   REV_TWISTS,
   type RevPublic,
   WHERE_TWISTS,
@@ -1952,6 +1954,57 @@ export function danetkiLine(g: DanPublic, byId: Names): Line | null {
 }
 /** Остання хибна версія: щоб сказати про неї, коли розмова піде далі */
 let danWasClaim = "";
+
+// ---------- Міста ----------
+
+/** Як назвати літеру вголос */
+const LETTER_SAY: Record<string, string> = { б: "бе", в: "ве", г: "ге", д: "де", ж: "же", з: "зе", к: "ка", л: "ел", м: "ем", н: "ен", п: "пе", р: "ер", с: "ес", т: "те", ф: "еф", х: "ха", ц: "це", ч: "че", ш: "ша", щ: "ща" };
+const letterSay = (l: string) => LETTER_SAY[l] ?? l;
+const kmSay = (km: number) => (km >= 1000 ? `${Math.round(km / 100) * 100}` : `${Math.max(10, Math.round(km / 10) * 10)}`);
+const CIT_GO = ["Атласи не гуглимо, я все бачу.", "Географія, прокидайся.", "Пишіть. Хто далі, той багатший.", "Місто, а не вигадане село.", ""];
+const CIT_FAR = ["{n} веде компанію далеко: {c}, {p}. {k} кілометрів. Добре, що не пішки.", "Далі летимо сюди: {c}, {p}. {k} кілометрів. Маршрут обирає {n}.", "{c}! {p}. {k} кілометрів одним махом. Дякуємо, {n}."];
+const CIT_NEAR = ["{c}, {p}. {k} кілометрів. {n} любить, щоб недалеко.", "Маршрут обирає {n}: {c}, {p}. Лише {k} кілометрів, навіть чаю не вип'ємо.", "{c}! {p}. {k} кілометрів. {n} економить пальне."];
+const CIT_PEARL = ["{c}. {p}. Я теж удаю, що чую цю назву не вперше. Браво, {n}!", "{n} дістає з кишені справжню перлину: {c}, {p}.", "{c}! {p}. Таке не вчать у школі. {n}, звідки?"];
+const CIT_AUTO = ["Ніхто не летить? Тоді веде автопілот: {c}, {p}.", "Тиша в салоні. Автопілот обирає {c}, {p}."];
+const CIT_LATE = ["{n} запізнюється! Рейс вільний, хто перший, той летить.", "Посадку закінчено, а {n} ще думає. Перехоплюйте!"];
+
+export function citiesLine(g: CitPublic, byId: Names, flying: boolean): Line | null {
+  const key = `cit-${g.round}-${g.phase}`;
+  const L = letterSay(g.letter);
+  const extra = g.twist ? `${CIT_TWISTS[g.twist].title}. ${((g.area === "ukraine" && CIT_TWISTS[g.twist].ua) || CIT_TWISTS[g.twist].text).replace("+", "")}.` : g.double && g.mode !== "chain" ? "Останній рейс. Усі бали подвійні." : "";
+  const landed = () => {
+    const r = g.rows.find((x) => x.win);
+    if (!r) return "";
+    const lines = !r.by ? CIT_AUTO : r.rare === 4 ? CIT_PEARL : r.km > (g.area === "world" ? 5000 : 500) ? CIT_FAR : CIT_NEAR;
+    return fresh(lines).replaceAll("{n}", name(byId, r.by)).replaceAll("{c}", r.name).replaceAll("{p}", r.place).replaceAll("{k}", kmSay(r.km));
+  };
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text:
+          g.mode === "chain"
+            ? "Міста. Називаємо по черзі, кожне на останню літеру попереднього. Бали за відстань, рідкісність і швидкість. Хто не встигає, у того рейс перехоплюють інші."
+            : `Міста. ${g.area === "ukraine" ? "Сьогодні літаємо тільки Україною. " : ""}Кожне нове місто починається на останню літеру попереднього. Пишуть усі водночас. Бали за відстань і рідкісність, а далі всіх везе найдорожчий рейс. Назвете однакове, поділите крісло.`,
+      };
+    case "letter":
+      return { key, text: `${g.from?.name ?? ""}. Далі на літеру ${L}. ${extra || fresh(CIT_GO)}`.trim() };
+    case "board":
+      return flying ? { key: `${key}-fly`, text: landed() } : null;
+    case "turn":
+      return { key, text: `${name(byId, g.turn)}, літера ${L}.` };
+    case "steal":
+      return { key, text: fresh(CIT_LATE).replaceAll("{n}", name(byId, g.missed)) };
+    case "landed":
+      return { key, text: landed() };
+    case "trip": {
+      const laps = Math.floor(g.totalKm / 40_075);
+      return { key, text: `Маршрут завершено. ${kmSay(g.totalKm)} кілометрів. ${g.area === "ukraine" ? "І все це, не виїжджаючи з України." : laps ? `Навколо Землі вистачило б, ще й лишилося.` : "До кругосвітки трохи забракло."}` };
+    }
+    default:
+      return null;
+  }
+}
 
 const MAFIA_CALL = { mafia: ["Прокидається мафія. Оберіть свою жертву.", "Мафія, розплющуйте очі. Час працювати."], cop: ["Мафія засинає. Прокидається Комісар.", "Мафія спить. Комісаре, кого перевіримо?"], doctor: ["Комісар засинає. Прокидається Лікар.", "Тепер Лікар. Чий дім сьогодні рятуємо?"] };
 

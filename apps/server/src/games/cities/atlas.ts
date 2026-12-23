@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import type { Request, Response } from "express";
 import { citFirst, citNorm, type CitArea, type LatLon } from "@vechirka/shared";
 import { editDistance } from "../util.ts";
 import { areaAt } from "../where/geo.ts";
@@ -76,4 +77,16 @@ export function findCity(text: string, area: CitArea, letter: string, free: (c: 
       if (!best || score < best.score) best = { city: c, score };
     }
   return best ? { kind: "maybe", city: best.city } : { kind: "unknown" };
+}
+
+/** Вогники для глобуса: літера → [широта, довгота, рідкісність, чи в Україні]. Без назв: це натяк, а не шпаргалка */
+let dots: string | null = null;
+export function cityDotsRoute(_: Request, res: Response) {
+  if (!dots) {
+    const by: Record<string, number[][]> = {};
+    for (const c of CITIES) (by[c.first] ??= []).push([c.at[0], c.at[1], c.rare, c.cc === "UA" ? 1 : 0]);
+    dots = JSON.stringify(by);
+  }
+  res.set({ "Cache-Control": "public, max-age=86400", "Access-Control-Allow-Origin": "*" });
+  res.type("application/json").send(dots);
 }

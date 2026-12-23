@@ -5,6 +5,7 @@ import {
   citBoard,
   citDist,
   citEast,
+  citKm,
   citLetter,
   getGame,
   whereKm,
@@ -427,7 +428,10 @@ export class CitiesGame implements GameInstance {
     if (!this.canWrite(id)) return;
     const r = this.ctx.random();
     const max = r < 0.5 ? 2 : r < 0.85 ? 3 : 4;
-    const list = cityPool(this.area).filter((c) => c.first === this.letter && this.free(c) && c.cc !== "RU");
+    // Боти теж бачать, куди вже летять, і зрідка все одно сідають у чуже крісло
+    const copy = this.ctx.random() < 0.2;
+    const taken = new Set([...this.seats.values()].map((x) => x.flight?.city));
+    const list = cityPool(this.area).filter((c) => c.first === this.letter && this.free(c) && c.cc !== "RU" && (copy || !taken.has(c)));
     const known = list.filter((c) => c.rare <= max);
     const three = shuffle(known.length ? known : list, this.ctx.random).slice(0, 3);
     if (!three.length) return;
@@ -454,6 +458,8 @@ export class CitiesGame implements GameInstance {
       ],
       bettors: this.active().filter((id) => id !== this.turn),
       points: CIT.bet,
+      // На ТВ у кутку стоїть табло: ставка живе лише на телефонах
+      quiet: true,
       open: this.phase === "turn",
       timer: null,
       // Рейс перехопили чи веде автопілот — ставки згоріли
@@ -476,7 +482,7 @@ export class CitiesGame implements GameInstance {
       return top;
     };
     const add = (id: string, emoji: string, title: string, s: Seat | null, text: (s: Seat) => string) => s && this.awards.push({ id, emoji, title, playerId: s.id, text: text(s) });
-    add("far", "🛫", "Найдальший рейс", best("far"), (s) => `${s.stats.farName}: ${s.stats.far} км одним махом`);
+    add("far", "🛫", "Найдальший рейс", best("far"), (s) => `${s.stats.farName}: ${citKm(s.stats.far)} одним махом`);
     add("pearl", "🗺️", "Живий атлас", best("pearls"), (s) => `міст-перлин: ${s.stats.pearls}`);
     let stamps: Seat | null = null;
     for (const s of this.seats.values()) if (s.stamps.size > 1 && (!stamps || s.stamps.size > stamps.stamps.size)) stamps = s;
