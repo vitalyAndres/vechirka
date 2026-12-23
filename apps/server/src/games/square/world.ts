@@ -115,8 +115,10 @@ export class SquareWorld {
     this.balls.push(this.ball({ held: true, seat: 3, by: 3, x: king.x, y: king.y, z: 1.1 }));
   }
 
+  /** У довгому розіграші руки втомлюються: дістають дедалі ближче */
   get reach() {
-    return SQ.reach + (this.twist === "big" ? 0.4 : 0);
+    const tired = Math.max(SQ.tiredMin, 1 - Math.max(0, this.hits - SQ.rushFrom) * SQ.tired);
+    return (SQ.reach + (this.twist === "big" ? 0.4 : 0)) * tired;
   }
   get tempo() {
     return Math.min(SQ.tempoMax, 1 + this.hits * SQ.tempo);

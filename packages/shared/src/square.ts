@@ -56,6 +56,9 @@ export const SQ = {
   rushFrom: 14,
   rush: 0.1,
   rushMax: 4,
+  /** І на скільки за удар коротшає рука (частка), до якої межі */
+  tired: 0.015,
+  tiredMin: 0.15,
   serve: 4.5,
   puddle: 1.15,
   puddleTime: 8,
