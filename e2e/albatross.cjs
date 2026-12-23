@@ -16,7 +16,7 @@ const COUNT = Number(process.env.COUNT ?? 2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   const errors = [];
   const hostCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await mockVoice(hostCtx);

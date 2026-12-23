@@ -206,6 +206,21 @@ test("ланцюжок: кожен чує попередній запис, пе�
   g.close();
 });
 
+test("альбатрос жує плівку, коли людина готується до запису", async () => {
+  const g = await party(["Оля", "Петро"], "guess");
+  const { f } = g;
+  f.until("rec");
+  f.advance(2500);
+  const plan = g.game.albatross!();
+  assert.equal(plan?.el, "rev-reel");
+  const before = f.pub.play?.id ?? 0;
+  f.advance(3000);
+  assert.ok(f.pub.play && f.pub.play.id > before, "зажований зразок зазвучав");
+  assert.equal(f.pub.play.what, "back");
+  g.act(f.pub.rec!.by, { type: "rec", on: true });
+  assert.equal(g.game.albatross!(), null, "під час запису не заважає");
+});
+
 test("запис: тиша — ще раз, переписати можна раз, повтори скінченні", async () => {
   const g = await party(["Оля", "Петро"], "guess");
   const { f } = g;
