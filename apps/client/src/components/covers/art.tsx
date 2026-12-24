@@ -1234,6 +1234,38 @@ export const COVERS: Record<string, CoverArt> = {
   },
 
   // Пінбол — фліпери й кулька
+  tote: {
+    bg: "#2f4a3c",
+    bg2: "#3a5a49",
+    deep: "#14211a",
+    pattern: "rays",
+    art: (
+      <O>
+        <path d="M30 300Q200 250 370 300V350H30z" fill="#b3aa99" />
+        <g className="cv-float">
+          <path d="M112 34L330 14l10 92-218 20q-2-16-14-14l-2-24q12-4 10-20z" fill="#e3a92b" />
+          <path d="M282 22l8 88" strokeWidth={5} strokeDasharray="9 9" />
+          <Letter x={200} y={72} ch="×8" size={54} />
+        </g>
+        <circle cx="142" cy="312" r="20" fill="#3a3532" />
+        <circle cx="222" cy="312" r="20" fill="#3a3532" />
+        <path d="M110 192H254L244 296q-62 16-124 0z" fill="#8a5a3c" />
+        <path d="M100 178H264v20H100z" fill="#a9754f" />
+        <circle cx="184" cy="236" r="16" fill="#fff" />
+        <circle cx="224" cy="236" r="16" fill="#fff" />
+        <circle cx="190" cy="238" r="5" fill={INK} />
+        <circle cx="230" cy="238" r="5" fill={INK} />
+        <path d="M166 208l32 12M242 208l-32 12" strokeWidth={9} />
+        <path d="M84 150l22 34" strokeWidth={15} />
+        <ellipse cx="66" cy="130" rx="42" ry="34" fill="#3a3532" transform="rotate(-24 66 130)" />
+        <g className="cv-bounce">
+          <path d="M300 306V242l14-14h50v78z" fill="#c8322b" />
+          <path d="M326 228v-14h28v14" fill="none" strokeWidth={9} />
+          <path d="M314 254l36 36M350 254l-36 36" stroke="#fff" strokeWidth={9} />
+        </g>
+      </O>
+    ),
+  },
   lototron: {
     bg: "#c4362f",
     bg2: "#d6483f",

@@ -36,6 +36,7 @@ const GAME_MOOD: Record<string, Mood> = {
   tanks: "arcade",
   pinball: "neon",
   lototron: "arcade",
+  tote: "circus",
   hooks: "circus",
   wheel: "party",
   whoami: "intrigue",

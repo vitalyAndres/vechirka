@@ -83,6 +83,7 @@ import {
 import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPublic, type HkPublic, type IcePublic, ROB_TEAMS, ROB_TWISTS, type RobPublic } from "@vechirka/shared";
 import { CURSE_NPC, CURSE_NPC_NAME, type CurseFx, type CursePublic, type NoisePublic, type ReviewPublic, type SmsPublic } from "@vechirka/shared";
 import { LT_EVENTS, LT_PARTS, type LtPublic } from "@vechirka/shared";
+import { TT_ARENAS, TT_BOTS, type TtPublic } from "@vechirka/shared";
 import type { PlayerView } from "../lib/types";
 
 export interface Line {
@@ -2557,6 +2558,64 @@ export function lototronLine(g: LtPublic, byId: Names): Line | null {
       if (r[0].score <= 0) return { key, text: fresh(LT_EMPTY) };
       if (r[1].place === 1) return { key, text: "Порівну! Автомат вирішив нікого не ображати. Дивно, він зазвичай ображає." };
       return { key, text: fresh(LT_END).replaceAll("{w}", name(byId, r[0].id)).replaceAll("{l}", name(byId, r[r.length - 1].id)) };
+    }
+    default:
+      return null;
+  }
+}
+
+const TT_BET = [
+  "Каса працює. Ставте серцем, головою вже пізно.",
+  "Три квитки, четверо бійців, нуль гарантій.",
+  "Фаворит дає копійки, аутсайдер дає надію. І рідко гроші.",
+  "Обирайте мудро. Або найсмішнішого, теж стратегія.",
+  "Шанси чесні: цей бій прокрутили сто шістдесят разів. Без вашої допомоги.",
+];
+const TT_CLOSED = ["Каси зачинено. Тепер уся надія на кишені.", "Ставки зроблено. Ану, хто тут найчесніший?", "Квитки здано, совість теж. Починаємо!"];
+const TT_GO = ["Бій!", "Гонг! Роботи б'ються, глядачі вдають, що ні до чого.", "Почали! Руки з кишень не виймаємо, я все бачу."];
+const TT_OUT = ["{a} добиває, {b} вибуває.", "{b} іде на запчастини. Дякуємо, {a}.", "Мінус один: {b}. Квитки можна викидати.", "{b} більше не з нами. {a} навіть не озирається."];
+const TT_OUT_SELF = ["{b} вибуває. Сам не зрозумів, від чого.", "{b} усе. Без жодної допомоги, ага."];
+const TT_PIT = ["{b} летить у яму! Там, кажуть, тепло.", "Яма зголодніла, і {b} якраз до речі."];
+const TT_BOOM = ["Ой, каністра. Впала сама, звісно.", "Бабах! І знову ніхто нічого не бачив.", "Каністра в гаражі, що могло піти не так?"];
+const TT_HEAL = ["Гайковий ключ! З неба, як завжди.", "{b} лагодиться. Хтось тут має улюбленців.", "{b} як новенький. Майже. Якщо не придивлятися.", "Запчастини прилетіли самі. {b} не ставить запитань."];
+const TT_RAGE = ["{b} п'є енергетик. Тримайте двері.", "Хто дав цьому роботові енергетик? {b} уже не відповідає.", "{b} більше не спить. Ніколи.", "Банка порожня, {b} гуде. Відійдіть від сітки."];
+const TT_BRIBE = ["{b} бере конверт. Спорт переміг, шкода, що не сьогодні.", "Хабар! {b} раптом цінує мир.", "{b} рахує купюри. Бійка почекає.", "{b} має нових друзів і товстий конверт."];
+const TT_WIN_DOG = ["{a} перемагає! Коефіцієнт {o}, і хтось зараз дуже багатий.", "Аутсайдер! {a}! Я вимагаю перерахунку, перевірки й лікаря."];
+const TT_WIN_FAV = ["{a} перемагає. Усі знали, але дехто все одно ставив на інших.", "Фаворит не підвів: {a}. Каса платить дрібними."];
+const TT_WIN = ["{a} стоїть останнім. Решта лежить, але теж у різних місцях.", "Перемагає {a}! Вітаємо всіх причетних."];
+
+export function toteLine(g: TtPublic, byId: Names): Line | null {
+  const bot = (i: number) => TT_BOTS[g.fighters[i]?.bot]?.name ?? "";
+  const say = (key: string, lines: string[], a = -1, b = -1) => ({ key, text: fresh(lines).replaceAll("{a}", bot(a)).replaceAll("{b}", bot(b)) });
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: "Тоталізатор! Четверо роботів б'ються самі, без вашої участі. Принаймні офіційно. Ви ставите на них по три квитки: що слабший боєць, то більше платить каса. А поки йде бій, можна потай підкинути на арену каністру, магніт чи гайковий ключ. Хто це робить, ми дізнаємось аж наприкінці.",
+      };
+    case "roundIntro": {
+      const a = TT_ARENAS[g.arena];
+      const list = g.fighters.map((f) => TT_BOTS[f.bot].name);
+      return { key: `round-${g.round}`, text: `${g.multiplier > 1 ? "Фінал, виграш подвійний! " : ""}На арені ${list.slice(0, 3).join(", ")} і ${list[3]}.${g.arena === "garage" ? "" : ` ${a.title}: ${a.text.charAt(0).toLocaleLowerCase("uk")}${a.text.slice(1)}.`}` };
+    }
+    case "bet":
+      return say(`bet-${g.round}`, TT_BET);
+    case "ready":
+      return say(`ready-${g.round}`, TT_CLOSED);
+    case "fight": {
+      const n = [...g.notes].reverse().find((x) => ["out", "pit", "boom", "heal", "rage", "bribe"].includes(x.kind));
+      if (!n) return g.notes.length ? null : say(`go-${g.round}`, TT_GO);
+      const lines = { out: n.by >= 0 ? TT_OUT : TT_OUT_SELF, pit: TT_PIT, boom: TT_BOOM, heal: TT_HEAL, rage: TT_RAGE, bribe: TT_BRIBE }[n.kind as "out"];
+      return say(`note-${g.round}-${n.id}`, lines, n.by, n.who);
+    }
+    case "roundEnd": {
+      const w = g.fighters.findIndex((f) => f.place === 1);
+      if (w < 0 || !g.result) return null;
+      const odds = g.fighters[w].odds;
+      const line = say(`end-${g.round}`, odds >= 4 ? TT_WIN_DOG : odds < 2 ? TT_WIN_FAV : TT_WIN, w);
+      const top = g.result[0];
+      const rich = top.points > 0 ? ` Найбільше в касі отримує ${name(byId, top.id)}: ${top.points}.` : " Каса не платить нікому. Каса щаслива.";
+      return { key: line.key, text: line.text.replaceAll("{o}", String(odds).replace(".", " і ")) + rich };
     }
     default:
       return null;

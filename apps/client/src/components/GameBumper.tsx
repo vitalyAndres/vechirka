@@ -181,7 +181,7 @@ function Bumper({ game: info, run, modeId, players, mode }: { game: GameInfo; ru
 const wordsOf = (text: string) => text.split(text.length > 14 ? / |(?<=-)/ : " ");
 
 function Title({ text, tv, strict }: { text: string; tv: boolean; strict: boolean }) {
-  const size = tv ? (text.length > 22 ? "text-[4rem]" : text.length > 11 ? "text-[5rem]" : "text-[6.5rem]") : text.length > 14 ? "text-4xl" : "text-5xl";
+  const size = tv ? (text.length > 22 ? "text-[4rem]" : text.length > 11 ? "text-[5rem]" : "text-[6.5rem]") : text.length > 14 || wordsOf(text).some((w) => w.length > 10) ? "text-4xl" : "text-5xl";
   if (strict) {
     return (
       <h1 className={`font-display leading-[0.95] font-black ${size}`} aria-label={text}>

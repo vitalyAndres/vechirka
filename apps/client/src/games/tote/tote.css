@@ -1,0 +1,59 @@
+/* «Тоталізатор»: підпільний гараж, паперові квитки й крейда. Кольори свої, від теми платформи не залежать */
+.tt {
+  --ink: #1f1b18;
+  --paper: #f3e6c4;
+  --board: #26352d;
+  --red: #c8322b;
+  --gold: #e3a92b;
+  position: relative;
+  color: var(--paper);
+  background: #22302a;
+  font-family: "Unbounded Variable", "Rubik Variable", system-ui, sans-serif;
+  font-weight: 800;
+}
+.tt-sub { font-family: "Rubik Variable", system-ui, sans-serif; font-weight: 700; line-height: 1.25; }
+.tt-svg { display: block; width: 100%; height: 100%; }
+.tt-svg text { font-family: "Unbounded Variable", "Rubik Variable", system-ui, sans-serif; font-weight: 900; }
+
+/* Рухомі частини бійців; --w — фаза удару від 0 до 1 */
+.tt-dead { display: none; }
+[data-out] .tt-dead { display: inline; }
+[data-out] .tt-eyes, [data-out] .tt-flame, [data-out] .tt-arc { display: none; }
+.tt-pan { transform-box: fill-box; transform-origin: 30% 100%; transform: rotate(calc(-18deg + var(--w, 0) * 112deg)); }
+.tt-lift { transform-origin: 24px -14px; transform: rotate(calc(var(--w, 0) * -58deg)); }
+.tt-recoil { transform: translateX(calc(var(--w, 0) * -12px)); }
+.tt-flame { transform-origin: 50px -45px; transform: scale(calc(var(--w, 0) * 1.15)); }
+.tt-arc { opacity: var(--w, 0.25); }
+.tt-prick { transform-origin: 0 -44px; transform: scale(calc(1 + var(--w, 0) * 0.16)); }
+.tt-spin { animation: tt-spin 0.5s linear infinite; }
+@keyframes tt-spin { to { transform: rotate(360deg); } }
+.tt-live .tt-whirl { animation: tt-whirl 0.22s linear infinite; transform-origin: 0 0; }
+@keyframes tt-whirl { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(0.72); } }
+.tt-live .tt-legs { animation: tt-legs 0.16s linear infinite alternate; }
+@keyframes tt-legs { from { transform: skewX(-9deg); } to { transform: skewX(9deg); } }
+[data-out] .tt-whirl, [data-out] .tt-legs, [data-out] .tt-spin { animation: none; }
+
+/* Картка бійця — афішний листок */
+.tt-card { position: relative; background: var(--paper); color: var(--ink); border: 0.16em solid var(--ink); border-radius: 0.35em; }
+.tt-num { display: inline-grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: 50%; color: #fff; border: 0.14em solid var(--ink); flex-shrink: 0; line-height: 1; }
+.tt-odds { background: #1a251f; color: #fbf6e6; border: 0.12em solid var(--ink); border-radius: 0.2em; }
+.tt-bar { height: 0.55em; border: 0.14em solid var(--ink); border-radius: 0.3em; background: #cdbd95; overflow: hidden; }
+.tt-bar > i { display: block; height: 100%; background: var(--ink); }
+.tt-ticket { background: var(--gold); color: var(--ink); border: 0.12em solid var(--ink); border-radius: 0.2em; -webkit-mask: radial-gradient(circle 0.32em at 0 50%, #0000 98%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle 0.32em at 100% 50%, #0000 98%, #000) 100% 0 / 51% 100% no-repeat; mask: radial-gradient(circle 0.32em at 0 50%, #0000 98%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle 0.32em at 100% 50%, #0000 98%, #000) 100% 0 / 51% 100% no-repeat; }
+.tt-stamp { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-9deg); color: var(--red); border: 0.16em solid var(--red); border-radius: 0.2em; padding: 0.05em 0.4em; background: #f3e6c4e6; line-height: 1.15; }
+.tt-note { background: var(--paper); color: var(--ink); border: 0.13em solid var(--ink); border-radius: 0.3em; }
+.tt-pull { transform-box: fill-box; transform-origin: center; animation: tt-pull 0.6s ease-in infinite; }
+@keyframes tt-pull { from { transform: scale(1.5); opacity: 0; } to { transform: scale(0.3); opacity: 0.9; } }
+
+/* Телефон */
+.tt-ph { display: flex; flex-direction: column; min-height: 0; flex: 1; gap: 0.5rem; padding: 0.7rem; border-radius: 1rem; border: 3px solid var(--ink); }
+.tt-btn { border: 3px solid var(--ink); border-radius: 0.7rem; box-shadow: 0 4px 0 var(--ink); background: var(--gold); color: var(--ink); touch-action: manipulation; }
+.tt-btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+.tt-btn:disabled { background: #6b6458; color: #cbbf9f; }
+.tt-map { touch-action: none; border: 3px solid var(--ink); border-radius: 0.6rem; overflow: hidden; background: #a79f8f; }
+.tt-dot { transition: transform 0.36s linear; }
+.tt-item { border: 3px solid var(--ink); border-radius: 0.6rem; background: var(--paper); color: var(--ink); }
+.tt-item[data-on="true"] { background: var(--gold); outline: 3px solid var(--paper); }
+@media (prefers-reduced-motion: reduce) {
+  .tt-spin, .tt-pull, .tt-live .tt-whirl, .tt-live .tt-legs { animation: none; }
+}

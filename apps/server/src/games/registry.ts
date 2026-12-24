@@ -33,6 +33,7 @@ import { curseGame } from "./curse/CurseGame.ts";
 import { noiseGame } from "./noise/NoiseGame.ts";
 import { reviewGame } from "./review/ReviewGame.ts";
 import { lototronGame } from "./lototron/LototronGame.ts";
+import { toteGame } from "./tote/ToteGame.ts";
 import { smsGame } from "./sms/SmsGame.ts";
 import { crossGame } from "./cross/CrossGame.ts";
 import { pieGame } from "./pie/PieGame.ts";
@@ -70,6 +71,7 @@ export const GAME_DEFINITIONS: Record<string, GameDefinition> = {
   [noiseGame.info.id]: noiseGame,
   [reviewGame.info.id]: reviewGame,
   [lototronGame.info.id]: lototronGame,
+  [toteGame.info.id]: toteGame,
   [clawGame.info.id]: clawGame,
   [pinballGame.info.id]: pinballGame,
   [hooksGame.info.id]: hooksGame,

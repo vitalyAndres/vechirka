@@ -13,6 +13,9 @@ import {
   golfPinAt,
   LT,
   LT_SPOTS,
+  TT,
+  type TtCard,
+  type TtFighter,
   ltPocketX,
   ltSlotX,
   type LtCard,
@@ -394,6 +397,36 @@ export const BRAINS: Record<string, Brain> = {
         lines.filter((l) => !l.auto && !priv.mine.includes(l.id) && !priv.myVotes.includes(l.id)),
       );
       return l && { type: "vote", id: l.id };
+    }
+    return null;
+  },
+
+  tote(v) {
+    const { pub, priv } = v;
+    if (!priv || priv.seat < 0) return null;
+    if (pub.phase === "bet" && !priv.ready) {
+      if (!ready(v, 0.08, 0.4)) return null;
+      if (priv.bets.reduce((a: number, b: number) => a + b, 0) === TT.tickets) return { t: "ready" };
+      // Два квитки на улюбленця, третій куди заманеться
+      const bets = [0, 0, 0, 0];
+      const main = Math.floor(v.rnd() * bets.length);
+      bets[main] = v.rnd() < 0.35 ? 3 : 2;
+      if (bets[main] === 2) bets[Math.floor(v.rnd() * bets.length)]++;
+      return { t: "bet", bets };
+    }
+    if (pub.phase === "fight" && priv.hand.length && v.now >= priv.nextAt) {
+      const go = (v.mem.tote ??= { round: 0, at: 0 });
+      if (go.round !== pub.round) Object.assign(go, { round: pub.round, at: v.now + 2500 + v.rnd() * 5000 });
+      if (v.now < go.at) return null;
+      go.at = v.now + 5000 + v.rnd() * 4000;
+      const alive = pub.fighters.map((f: TtFighter, i: number) => i).filter((i: number) => !pub.fighters[i].out) as number[];
+      const mine = [...alive].sort((a, b) => priv.bets[b] - priv.bets[a]).find((i) => priv.bets[i] > 0);
+      const foe = pick(v, alive.filter((i) => i !== mine).sort((a, b) => pub.fighters[b].hp - pub.fighters[a].hp).slice(0, 2));
+      const card = pick(v, priv.hand as TtCard[]);
+      const to = card && (card.kind === "wrench" || card.kind === "energy" ? (mine ?? foe) : foe);
+      if (!card || to === undefined) return null;
+      const [x, y] = pub.dots[to];
+      return { t: "toss", card: card.id, x: x + (v.rnd() - 0.5) * 90, y: y + (v.rnd() - 0.5) * 90 };
     }
     return null;
   },
