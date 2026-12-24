@@ -15,13 +15,11 @@ import {
   CIT_TWISTS,
   type CitPublic,
   type CwPublic,
-  type SqPublic,
   type SlobPublic,
   SLOB_SUITS,
   slobRank,
   slobSuit,
   slobWord,
-  SQ_TWISTS,
   REV_TWISTS,
   type RevPublic,
   WHERE_TWISTS,
@@ -2177,44 +2175,6 @@ export function crossLine(g: CwPublic, byId: Names): Line | null {
       const spies = list(byId, r.spies);
       if (!r.spies.length) return { key, text: r.accused ? `А диверсанта не було! ${name(byId, r.accused)}, тримай компенсацію за наклеп.` : "Диверсанта не було зовсім. Усі ці помилки ви наробили щиро." };
       return { key, text: r.caught ? `Впіймано! Номер псували тут: ${spies}. Здайте олівець.` : `Не вгадали. Номер псували тут: ${spies}. І сиділи поруч із вами з чесними очима.` };
-    }
-    default:
-      return null;
-  }
-}
-
-// ---------- Квадрат ----------
-
-const SQ_READY = ["Мести двір ніхто не буде, а грати будемо.", "По місцях! І не нийте, що сонце в очі.", "Ще розіграш. Комусь зараз буде соромно.", "Подача! Хто не готовий, той уже винен."];
-const SQ_KING_DOWN = ["Король упав! {n}, корону на асфальт, гідність туди ж.", "Революція! {n} летить із трону без парашута.", "{n}, твоє правління було коротким і нікому не запам'яталось."];
-const SQ_LOW = ["{n} знову в самому низу. Стабільність!", "{n}, глибше вже тільки каналізація.", "Нижче падати нікуди, але {n} дуже старається."];
-const SQ_LEAD = ["Свинець! {n} дивиться, як він падає. Гарно дивиться.", "Гепнуло так, що здригнулась самооцінка. {n}, твоя.", "Шістнадцять кіло по землі, нуль реакції. {n}, вниз."];
-const SQ_FEATHER = ["Перо літало три секунди. {n} три секунди думає не про те.", "Равлик би встиг. {n}, це було перо!", "Пір'їнка переграла людину. {n}, вітаю пір'їнку."];
-const SQ_SPRING = ["Пружина скаче, {n} ні. От і вся різниця.", "Дзинь, дзинь, і {n} уже внизу."];
-const SQ_LEAP = ["Перескочило від сусіда! {n}, у цьому дворі не можна розслаблятися.", "Летіло не до тебе, {n}, а прилетіло тобі. Як усе в житті."];
-const SQ_BOO = ["Лавка свиснула, {n} летить униз. Дякуємо, глядачі, ви жахливі.", "Свист, підлість, перемога лавки. {n}, претензії до глядачів."];
-const SQ_PLAIN = ["{n}, це був просто м'яч. Звичайний. Круглий.", "Навіть бабусі на лавці це відбили б. {n}, вниз."];
-const SQ_BY = ["Дякуємо за удар: {b}.", "{b} робить вигляд, що так і цілилось.", "На совісті: {b}. Совісті, щоправда, нема."];
-
-export function squareLine(g: SqPublic, byId: Names): Line | null {
-  switch (g.phase) {
-    case "intro":
-      return {
-        key: "intro",
-        text: `Квадрат! Крейда, асфальт і чотири звання: Гімно, Солдат, Принцеса й Король. Тримайте вагу на телефоні, щоб зарядити м'яч: перо кружляє, свинець гепає вниз, пружина скаче двічі й тікає до сусіда. М'яч ударився у вас раз — відбивайте. Удруге — і ви Гімно.${g.mode === "double" ? " А ще після третього удару прилетить другий м'яч." : g.mode === "secret" ? " А яка в м'яча вага, побачите, коли він уже падатиме." : ""}`,
-      };
-    case "ready": {
-      const t = g.twist && g.timer && g.timer.duration > 0 ? SQ_TWISTS[g.twist] : null;
-      if (g.rally === g.rallies - 1) return { key: "last", text: "Останні два розіграші, бали подвійні. Час згадати, хто кому друг, і забути." };
-      if (t) return { key: `twist-${g.twist}`, text: `${t.title}! ${t.text}.` };
-      return g.rally % 3 === 1 ? { key: `ready-${g.rally}`, text: fresh(SQ_READY) } : null;
-    }
-    case "point": {
-      const p = g.point;
-      if (!p?.loser) return null;
-      const pool = p.smudge ? SQ_BOO : p.sector === 3 ? SQ_KING_DOWN : p.sector === 0 && !g.bench.length ? SQ_LOW : p.leap ? SQ_LEAP : { lead: SQ_LEAD, feather: SQ_FEATHER, spring: SQ_SPRING, plain: SQ_PLAIN }[p.kind];
-      const by = p.by && !p.smudge && g.rally % 2 ? ` ${fresh(SQ_BY).replaceAll("{b}", name(byId, p.by))}` : "";
-      return { key: `point-${g.rally}`, text: fresh(pool).replaceAll("{n}", name(byId, p.loser)) + by };
     }
     default:
       return null;
