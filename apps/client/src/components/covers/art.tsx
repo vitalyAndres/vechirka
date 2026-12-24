@@ -996,6 +996,30 @@ export const COVERS: Record<string, CoverArt> = {
     ),
   },
   // Що це за звук? — двері в дерматині, з-під яких лізуть звуки
+  review: {
+    bg: "#2f58b0",
+    bg2: "#3b67c4",
+    deep: "#14234d",
+    pattern: "rays",
+    art: (
+      <O>
+        <path d="M64 176L98 130H302L336 176z" fill="#6f4522" />
+        <path d="M64 176L22 124 66 96 98 130zM336 176l42-52-44-28-32 34z" fill="#e6bb83" />
+        <g className="cv-float">
+          <path d="M134 40l128-10 12 146H146z" fill="#ffc531" />
+          <path d="M204 60q-28 20-18 50t46 24q-34 20-62-8t-8-62q14-20 42-4z" fill="#fffdf6" strokeWidth={7} />
+          <path d="M238 60l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1z" fill="#fffdf6" strokeWidth={5} />
+        </g>
+        <path d="M64 176H336V350H64z" fill="#d39f63" />
+        <path d="M64 176L84 214H316L336 176" fill="#e6bb83" />
+        <path d="M112 236h176v92H112z" fill="#fffdf6" />
+        {[0, 1, 2, 3, 4].map((i) => (
+          <path key={i} d={`M${136 + i * 32} 254l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z`} fill={i ? "#fffdf6" : "#ffb81f"} strokeWidth={4} />
+        ))}
+        <path d="M130 308h140" stroke={INK} strokeWidth={7} />
+      </O>
+    ),
+  },
   noise: {
     bg: "#7fb39d",
     bg2: "#93c4af",

@@ -11,7 +11,7 @@ const TITLES = {
   bluff: 'Вигадай!', duel: 'Хто смішніше?', hockey: 'Аерохокей', chapaev: 'Чапаєв', alias: 'Австралійський еліас',
   closer: 'Ближче до правди', wisdom: 'Цитати мудрєців', golf: 'Міні-гольф', rap: 'Енімем', emoji: 'Емодзі-кіно',
   manual: 'Абсурдна інструкція', claw: 'Кран-машина', night: 'До перших півнів', powerpointer: 'Паверпоінтер', telephone: 'Зіпсований телефон', tanks: 'Танчики', ice: 'Останній на льодині',
-  robots: 'Битва роботів', where: 'Де це?', eye: 'На око', blurry: 'Сліпошарий еліас', golem: 'Хто це зліпив?', mafia: 'Мафія', reverse: 'Реверс', danetki: 'Данетки', cities: 'Міста', cross: 'Кросворд-диверсія', slob: 'Розгільдяй', sms: 'Повідомлення о третій ночі', curse: 'Матюкальна дуель', noise: 'Що це за звук?',
+  robots: 'Битва роботів', where: 'Де це?', eye: 'На око', blurry: 'Сліпошарий еліас', golem: 'Хто це зліпив?', mafia: 'Мафія', reverse: 'Реверс', danetki: 'Данетки', cities: 'Міста', cross: 'Кросворд-диверсія', slob: 'Розгільдяй', sms: 'Повідомлення о третій ночі', curse: 'Матюкальна дуель', noise: 'Що це за звук?', review: 'Відгук на одну ніч',
 };
 const COUNT = Number(process.env.COUNT ?? 2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -39,7 +39,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     phones.push(p);
   }
   for (let i = 0; i < Number(process.env.BOTS ?? 0); i++) await host.click('[data-testid=add-bot]').then(() => sleep(250));
-  if (['sms', 'curse', 'noise'].includes(GAME)) await phones[0].locator('text=/Режим 18/').click(); // гра лише для дорослих
+  if (['sms', 'curse', 'noise', 'review'].includes(GAME)) await phones[0].locator('text=/Режим 18/').click(); // гра лише для дорослих
   await phones[0].click(`text=${TITLES[GAME]}`);
   await phones[0].click('text=Всі в зборі');
   let seen = 0;

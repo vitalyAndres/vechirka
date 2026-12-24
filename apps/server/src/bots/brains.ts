@@ -41,6 +41,7 @@ import { EMOJI_TITLES, EMOJI_TITLES_ADULT } from "../games/emoji/content.ts";
 import { WHO_PEOPLE, WHO_THINGS, deckAnswer, type WhoCard } from "../games/whoami/content.ts";
 import { whoMatches } from "../games/whoami/WhoamiGame.ts";
 import { autoCurse } from "../games/curse/content.ts";
+import { REVIEW_NIGHTS, REVIEW_REPLIES } from "../games/review/content.ts";
 import { SMS_BOT } from "../games/sms/content.ts";
 import { normalizeAnswer } from "../games/util.ts";
 import {
@@ -386,6 +387,29 @@ export const BRAINS: Record<string, Brain> = {
         lines.filter((l) => !l.auto && !priv.mine.includes(l.id) && !priv.myVotes.includes(l.id)),
       );
       return l && { type: "vote", id: l.id };
+    }
+    return null;
+  },
+
+  review(v) {
+    const { pub, priv } = v;
+    if (!priv) return null;
+    if (pub.phase === "write" && !priv.sent && ready(v, 0.12, 0.4)) {
+      const n = REVIEW_NIGHTS.find((x) => x.text === priv.night);
+      if (!n) return null;
+      // Один рядок про ніч, другий про товар: інакше бота впізнавали б надто легко
+      const own = v.rnd() < 0.5;
+      return { t: "write", plus: own ? n.plus : pick(v, priv.phrases), minus: own ? pick(v, priv.phrases) : n.minus, stars: n.stars };
+    }
+    if (pub.phase === "reply" && priv.ticket && !priv.reply && ready(v, 0.15, 0.45)) {
+      const used: Set<string> = (v.mem.review ??= new Set<string>());
+      const text = pick(v, REVIEW_REPLIES.filter((r) => !used.has(r))) ?? REVIEW_REPLIES[0];
+      used.add(text);
+      return { t: "reply", text };
+    }
+    if (pub.phase === "guess" && pub.actors.includes(v.me)) {
+      if (!priv.answer && ready(v, 0.15, 0.5)) return { t: "answer", i: Math.floor(v.rnd() * pub.options.length) };
+      if (priv.answer && priv.answer.stars === null) return { t: "stars", n: 1 + Math.floor(v.rnd() * 5) };
     }
     return null;
   },

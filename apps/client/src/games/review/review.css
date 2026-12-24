@@ -1,0 +1,74 @@
+/* «Відгук на одну ніч»: пункт видачі вночі, картон, скотч і білі накладні. Кольори свої, від теми не залежать */
+.pvz {
+  --ink: #22160f;
+  --card: #fffdf6;
+  --kraft: #d39f63;
+  --tape: #f4e3b2;
+  --hot: #ffc531;
+  --good: #1f7a55;
+  --bad: #c23326;
+  position: relative;
+  background: #2b4f9e;
+  color: #fff;
+  font-family: var(--font-sans, inherit), system-ui, sans-serif;
+  line-height: 1.2;
+}
+.pvz-room { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pvz-title { font-family: var(--font-display), system-ui, sans-serif; font-weight: 900; line-height: 1.05; }
+.pvz-soft { color: #d5e0fa; font-weight: 700; }
+.pvz-tag { display: inline-flex; min-width: 0; align-items: center; gap: .4em; padding: .3em .75em; border: .16em solid var(--ink); border-radius: .5em; background: var(--card); color: var(--ink); font-weight: 800; }
+.pvz-tag[data-hot="true"] { background: var(--hot); }
+
+/* Коробка */
+.pvz-box { display: block; width: 100%; height: 100%; min-height: 0; overflow: visible; }
+.pvz-wobble { transform-origin: 50% 95%; animation: pvz-wobble 1.7s ease-in-out infinite; }
+@keyframes pvz-wobble {
+  0%, 38%, 100% { transform: none; }
+  44% { transform: rotate(-3deg) translateY(-3%); }
+  50% { transform: rotate(3deg); }
+  56% { transform: rotate(-3deg) translateY(-4%); }
+  62% { transform: rotate(2.5deg); }
+  68% { transform: rotate(-1.5deg) translateY(-2%); }
+  74% { transform: none; }
+}
+
+/* Стрічка */
+.pvz-belt { display: flex; min-height: 0; flex: 1 1 0; align-items: flex-end; justify-content: center; gap: .8em; padding: 0 .6em; }
+.pvz-lot { display: flex; min-width: 0; flex: 1 1 0; max-width: 15em; flex-direction: column; align-items: center; gap: .5em; }
+.pvz-lot > .pvz-box { height: auto; }
+.pvz-rollers { height: 1.7em; margin: -.35em -2em 0; border: solid var(--ink); border-width: .22em 0; background: repeating-linear-gradient(90deg, #7f8b99 0 1.5em, #46505c 1.5em 1.8em); }
+
+/* Відгук */
+.pvz-review { padding: 1em 1.2em; border: .22em solid var(--ink); border-radius: .7em; background: var(--card); color: var(--ink); box-shadow: .35em .4em 0 #16295a; overflow-wrap: anywhere; }
+.pvz-stars { display: inline-flex; gap: .1em; }
+.pvz-stars svg { width: 1.5em; height: 1.5em; }
+.pvz-hidden { padding: .15em .6em; border: .14em dashed #6d5a4c; border-radius: .4em; font-weight: 800; color: #5a483b; }
+.pvz-label { display: block; font-size: .8em; font-weight: 900; }
+.pvz-label[data-k="Сподобалось"] { color: var(--good); }
+.pvz-label[data-k="Не сподобалось"] { color: var(--bad); }
+.pvz-reply { margin-left: 1.5em; padding: .6em .8em; border-radius: .5em; background: #f3dfb8; }
+.pvz-option { display: flex; min-height: 0; flex: 1 1 0; align-items: center; gap: .6em; padding: .2em .9em; border: .2em solid var(--ink); border-radius: .5em; background: var(--card); color: var(--ink); font-weight: 800; line-height: 1.12; }
+.pvz-option[data-right="true"] { background: var(--hot); }
+.pvz-option[data-right="false"] { background: #b9c5e2; }
+.pvz-note { position: absolute; bottom: 54%; left: 50%; width: 84%; padding: .5em .8em; border: .16em solid var(--ink); border-radius: .3em; background: var(--hot); color: var(--ink); box-shadow: .2em .25em 0 #16295a; font-size: 1.7em; text-align: center; }
+.pvz-note[data-small="true"] { font-size: 1.25em; padding: .35em .7em; }
+
+/* ---------- Телефон ---------- */
+.pvz-ph { display: flex; flex: 1 0 auto; flex-direction: column; gap: 9px; padding: 11px; border-radius: 16px; font-size: 14px; }
+.pvz-secret { padding: 8px 11px; border: 3px solid var(--ink); border-radius: 10px; background: var(--hot); color: var(--ink); }
+.pvz-btn { min-height: 46px; padding: 7px 11px; border: 3px solid var(--ink); border-radius: 10px; background: var(--card); color: var(--ink); font-weight: 800; line-height: 1.15; box-shadow: 0 3px 0 var(--ink); }
+.pvz-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+.pvz-btn:disabled { background: #b9c5e2; color: #2c2a35; opacity: 1; filter: none; }
+.pvz-btn.text-left { display: block; }
+.pvz-btn[data-on="true"] { background: var(--hot); color: var(--ink); }
+.pvz-field { display: block; }
+.pvz-field > span { display: flex; justify-content: space-between; margin-bottom: 2px; font-size: 13px; font-weight: 800; }
+.pvz-area { display: block; width: 100%; height: 56px; padding: 6px 10px; border: 3px solid var(--ink); border-radius: 10px; background: #fff; color: var(--ink); font-size: 17px; font-weight: 700; line-height: 1.2; resize: none; }
+.pvz-area[data-bad="true"] { border-color: var(--bad); background: #ffe3dd; }
+.pvz-area::placeholder { color: #7d7168; }
+.pvz-phrases { display: flex; gap: 6px; margin: 0 -11px; padding: 0 11px 3px; overflow-x: auto; scrollbar-width: none; }
+.pvz-phrases button { flex: none; max-width: 170px; padding: 6px 9px; border: 2px solid var(--ink); border-radius: 8px; background: var(--tape); color: var(--ink); font-size: 13px; font-weight: 800; line-height: 1.12; text-align: left; }
+.pvz-pick { display: flex; justify-content: center; gap: 5px; }
+.pvz-pick button { width: 48px; height: 46px; }
+.pvz-pick svg { width: 40px; height: 40px; margin: auto; }
+@media (prefers-reduced-motion: reduce) { .pvz-wobble { animation: none; } }

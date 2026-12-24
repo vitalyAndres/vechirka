@@ -14,8 +14,8 @@ export function explainKind(game: string, phase: string | undefined): ExplainKin
   if (!phase) return null;
   if (INTRO.has(phase)) return "intro";
   // У морському бою подія — це нова умова раунду; в інших іграх "event" — наслідок ходу.
-  // Нічну переписку й прокляття ведучий зачитує вголос, і гра чекає, доки він дочитає
-  if (ROUND.has(phase) || (game === "sea" && phase === "event") || (game === "sms" && phase === "read") || (game === "curse" && phase === "fight")) return "round";
+  // Нічну переписку, прокляття й відгуки ведучий зачитує вголос, і гра чекає, доки він дочитає
+  if (ROUND.has(phase) || (game === "sea" && phase === "event") || ((game === "sms" || game === "review") && phase === "read") || (game === "curse" && phase === "fight")) return "round";
   return null;
 }
 

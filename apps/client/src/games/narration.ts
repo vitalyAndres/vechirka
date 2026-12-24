@@ -81,7 +81,7 @@ import {
   type QuizPublic,
 } from "@vechirka/shared";
 import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPublic, type HkPublic, type IcePublic, ROB_TEAMS, ROB_TWISTS, type RobPublic } from "@vechirka/shared";
-import { CURSE_NPC, CURSE_NPC_NAME, type CursePublic, type NoisePublic, type SmsPublic } from "@vechirka/shared";
+import { CURSE_NPC, CURSE_NPC_NAME, type CursePublic, type NoisePublic, type ReviewPublic, type SmsPublic } from "@vechirka/shared";
 import type { PlayerView } from "../lib/types";
 
 export interface Line {
@@ -2421,5 +2421,47 @@ export function noiseLine(g: NoisePublic, byId: Names): Line | null {
       return { key: "best", text: "А тепер найпідозріліший звук вечора. Діставайте серветки." };
     default:
       return null; // Поки стогнуть за дверима, ведучий мовчить
+  }
+}
+
+// ---------- «Відгук на одну ніч» ----------
+
+const REVIEW_WRITE = ["Пишемо. Чесно, від серця й без імен.", "Час писати. Покупці чекають правди, а отримають вас.", "Телефони до рук. Сором відкласти на потім."];
+const REVIEW_REPLY = ["А тепер ви служба підтримки. Хамте ввічливо.", "Магазин відповідає. Клієнт завжди правий, просто дурний.", "Черга магазину виправдовуватись. Гроші не повертаємо."];
+const REVIEW_ASK = ["Що ж то була за ніч?", "Ну й про що це насправді?", "Згадуйте, з ким таке було. Мовчки.", "Обирайте ніч. І не дивіться так на автора."];
+const REVIEW_SUBTLE = ["{t}! Дехто зрозумів, дехто ще чистий душею.", "Так, це було ось що: {t}. Натяк тонкий, а сором товстий.", "{t}. Хтось упізнав і тепер ховає очі."];
+const REVIEW_ALL = ["{t}. Упізнали всі. Звідки такий досвід?", "Усі здогадались: {t}. Тонкість не доставили, шукайте у відділенні.", "{t}! Одностайно. Підозріло одностайно."];
+const REVIEW_NONE = ["Ніхто не вгадав. А було ось що: {t}.", "{t}! Зала думала про гірше. Набагато гірше.", "Правильна відповідь: {t}. Із такими натяками лише в розвідку."];
+
+export function reviewLine(g: ReviewPublic): Line | null {
+  const at = `${g.round}-${g.turn}`;
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: "Відгук на одну ніч! Кожному випадає товар, його бачать усі, і таємна ніч, про яку знаєш лише ти. Пишете відгук, начебто на пилосос, а насправді про ту саму ніч. Слова, що її видають, заборонено. Я зачитаю, а зала вгадає, що то було. Найбільше балів, коли впізнали, але не всі.",
+      };
+    case "roundIntro":
+      return {
+        key: `round-${g.round}`,
+        text: `${g.multiplier > 1 ? "Останнє замовлення, бали подвоєно. " : ""}${g.withReply ? "Цього разу на кожен відгук відповідатиме магазин. Тобто хтось із вас." : "Замовлення прибули. Розбирайте товар і згадуйте ніч."}`,
+      };
+    case "write":
+      return { key: `write-${g.round}`, text: fresh(REVIEW_WRITE) };
+    case "reply":
+      return { key: `reply-${g.round}`, text: fresh(REVIEW_REPLY) };
+    case "guess":
+      return { key: `guess-${at}`, text: fresh(REVIEW_ASK) };
+    case "reveal": {
+      const r = g.reveal;
+      if (!r) return null;
+      const picks = Object.values(r.guesses);
+      const hits = picks.filter((x) => x.i === r.right).length;
+      const t = g.options[r.right].replace(/[«»]/g, "");
+      const line = fresh(!hits ? REVIEW_NONE : hits === picks.length ? REVIEW_ALL : REVIEW_SUBTLE);
+      return { key: `reveal-${at}`, text: line.replace(/^\{t\}/, t).replaceAll("{t}", t.charAt(0).toLocaleLowerCase("uk") + t.slice(1)) };
+    }
+    default:
+      return null; // Відгук зачитує сам екран, рядок за рядком
   }
 }

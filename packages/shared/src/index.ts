@@ -47,3 +47,4 @@ export * from "./slob";
 export * from "./sms";
 export * from "./curse";
 export * from "./noise";
+export * from "./review";
