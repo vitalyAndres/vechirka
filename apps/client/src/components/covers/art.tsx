@@ -1234,6 +1234,52 @@ export const COVERS: Record<string, CoverArt> = {
   },
 
   // Пінбол — фліпери й кулька
+  lototron: {
+    bg: "#c4362f",
+    bg2: "#d6483f",
+    deep: "#4a100e",
+    pattern: "dots",
+    art: (
+      <O>
+        <g transform="translate(44 20) scale(0.9)">
+        <path d="M58 40H342V350H58z" fill="#dfc28b" />
+        <path d="M40 24H360V62H40z" fill="#ffcf3f" />
+        <path d="M172 40h56l-14 44h-28z" fill="#fff8e6" />
+        {[
+          [104, 112],
+          [168, 112],
+          [232, 112],
+          [296, 112],
+          [136, 158],
+          [264, 158],
+          [104, 204],
+          [296, 204],
+          [136, 250],
+          [200, 250],
+          [264, 250],
+        ].map(([x, y]) => (
+          <circle key={`${x}${y}`} cx={x} cy={y} r="8" fill="#fff8e6" strokeWidth={5} />
+        ))}
+        <g className="cv-pulse" style={{ transformOrigin: "200px 186px" }}>
+          <circle cx="200" cy="186" r="33" fill="#46c263" />
+          <path d="M184 202l32-8-32-8 32-8-32-8" fill="none" strokeWidth={8} />
+        </g>
+        <path d="M58 290H342V350H58z" fill="#26222b" />
+        <path d="M129 290h71v60h-71z" fill="#ffcf3f" />
+        <Letter x={165} y={324} ch="150" size={28} />
+        <path d="M200 290h71v60h-71z" fill="#3b8cff" />
+        <Letter x={236} y={324} ch="?" size={38} />
+        <path d="M80 322h28M292 322h28" stroke="#fff8e6" strokeWidth={9} />
+        <circle cx="86" cy="250" r="22" fill="#a566f5" />
+        <circle cx="316" cy="156" r="22" fill="#ff9ccf" />
+        <g className="cv-bounce">
+          <circle cx="244" cy="80" r="26" fill="#3b8cff" />
+          <path d="M231 74q3-9 13-10" fill="none" stroke="#fff" strokeWidth={7} />
+        </g>
+        </g>
+      </O>
+    ),
+  },
   pinball: {
     bg: "#3d1a78",
     bg2: "#4d2690",

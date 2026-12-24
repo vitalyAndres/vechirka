@@ -48,3 +48,4 @@ export * from "./sms";
 export * from "./curse";
 export * from "./noise";
 export * from "./review";
+export * from "./lototron";

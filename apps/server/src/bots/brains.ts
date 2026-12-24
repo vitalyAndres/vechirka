@@ -11,6 +11,13 @@ import {
   EMOJI_PALETTE,
   golfCourse,
   golfPinAt,
+  LT,
+  LT_SPOTS,
+  ltPocketX,
+  ltSlotX,
+  type LtCard,
+  type LtPart,
+  type LtPocket,
   NIGHT_CANDLE_TARGET,
   NIGHT_DIRS,
   NIGHT_KEYS,
@@ -388,6 +395,32 @@ export const BRAINS: Record<string, Brain> = {
       );
       return l && { type: "vote", id: l.id };
     }
+    return null;
+  },
+
+  lototron(v) {
+    const { pub, priv } = v;
+    if (!priv) return null;
+    if (pub.phase === "build" && !priv.ready) {
+      if (!ready(v, 0.06, 0.3)) return null;
+      const step = (v.mem.lotto ??= {});
+      if (step.round !== pub.round) Object.assign(step, { round: pub.round, slot: false });
+      if (!step.slot) {
+        step.slot = true;
+        // Частіше сипле над найдорожчою лункою, та не завжди: інакше всі боти стояли б в одному жолобі
+        const best = pub.pockets.findIndex((p: LtPocket) => p.value === 150);
+        const near = Math.max(0, Math.min(LT.slots - 1, Math.round((ltPocketX(best) - ltSlotX(0)) / 150)));
+        return { t: "slot", slot: v.rnd() < 0.55 ? near : Math.floor(v.rnd() * LT.slots) };
+      }
+      if (priv.placed.length < priv.picks) {
+        const used = new Set([...priv.placed.map((p: { spot: number }) => p.spot), ...pub.parts.filter((p: LtPart) => p.seat === priv.seat).map((p: LtPart) => p.spot)]);
+        const card = pick(v, priv.hand.filter((c: LtCard) => !priv.placed.some((p: { card: string }) => p.card === c.id)) as LtCard[]);
+        const spot = pick(v, LT_SPOTS.map((_, i) => i).filter((i) => !used.has(i)));
+        return card && spot !== undefined ? { t: "put", card: card.id, spot } : null;
+      }
+      return { t: "ready" };
+    }
+    if (pub.phase === "drop" && priv.canNudge && ready(v, 0.08, 0.32)) return { t: "nudge", dir: v.rnd() < 0.5 ? 1 : -1 };
     return null;
   },
 

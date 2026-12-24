@@ -82,6 +82,7 @@ import {
 } from "@vechirka/shared";
 import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPublic, type HkPublic, type IcePublic, ROB_TEAMS, ROB_TWISTS, type RobPublic } from "@vechirka/shared";
 import { CURSE_NPC, CURSE_NPC_NAME, type CurseFx, type CursePublic, type NoisePublic, type ReviewPublic, type SmsPublic } from "@vechirka/shared";
+import { LT_EVENTS, LT_PARTS, type LtPublic } from "@vechirka/shared";
 import type { PlayerView } from "../lib/types";
 
 export interface Line {
@@ -2503,5 +2504,61 @@ export function reviewLine(g: ReviewPublic): Line | null {
     }
     default:
       return null; // Відгук зачитує сам екран, рядок за рядком
+  }
+}
+
+const LT_BUILD = [
+  "Ставте деталі. Планувати марно, але виглядає солідно.",
+  "Кожен зараз когось підставляє. Можливо, себе.",
+  "Оберіть жолоб і деталь. Далі думатиме автомат, у нього це виходить гірше.",
+  "Тихенько крутимо гайки. Чужий задум дізнаєтесь, коли буде пізно.",
+  "Інженери, до роботи! Диплом не потрібен, совість теж.",
+];
+const LT_FIRE = ["Залп!", "Сипте!", "Поїхали, і хай щастить кілочкам!", "Відкриваю жолоби!", "Кульки пішли, відповідальність теж!"];
+const LT_JACKPOT = ["{w} зриває джекпот! Розрахунок? Не смішіть мене.", "Є джекпот! {w}, вдавай, що так і треба.", "{w} і джекпот. Решта, запам'ятайте це обличчя.", "Найдорожча лунка, і там {w}. Автомат явно підкупили."];
+const LT_HOLE = ["{w} годує яму. Яма вдячна.", "Кулька додому не повернеться. {w}, співчуваю. Ні, не дуже.", "{w} знаходить єдину діру, якої всі уникали.", "Мінус! {w} робить внесок у розвиток ям."];
+const LT_THIEF = ["{w} краде просто на очах. Обібрано: {m}.", "Лунка-злодій працює на гравця {w}. {m}, перевір кишені.", "{m}, а де бали? {w} щось знає."];
+const LT_EMPTY = ["Автомат обібрав усіх. Рахую це найчеснішим результатом.", "Усі в нулі! Стільки зусиль, щоб нічого не сталося."];
+const LT_END = ["Залп забирає {w}. Майстерність? Ні. Але звучить гарно.", "Попереду {w}, внизу {l}. Гравітація нікого не любить.", "Найбільше насипало сюди: {w}. Кому не насипало, той {l}.", "{w} виграє в автомата. {l} програє гравітації."];
+
+/** «пружина, магніт і нора»: однакові деталі називаємо раз */
+function ltList(kinds: string[]): string {
+  const names = [...new Set(kinds)];
+  return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} і ${names[names.length - 1]}`;
+}
+
+export function lototronLine(g: LtPublic, byId: Names): Line | null {
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: "Лототрон! Згори сиплються кульки, внизу лунки: десь багато балів, а десь яма. Перед залпом кожен потай ставить на поле одну деталь і обирає жолоб для своїх кульок. Деталі лишаються до кінця, тож автомат щоразу дурнішає. А якщо кулька летить не туди, гупніть кулаком по телефону. Один раз за залп.".replace("одну деталь", g.mode === "mess" ? "дві деталі" : "одну деталь"),
+      };
+    case "roundIntro": {
+      const e = g.event ? ` ${LT_EVENTS[g.event].title}: ${LT_EVENTS[g.event].text.charAt(0).toLocaleLowerCase("uk")}${LT_EVENTS[g.event].text.slice(1)}.` : "";
+      return { key: `round-${g.round}`, text: `${g.multiplier > 1 ? "Останній залп, усе подвійне! " : g.round === 1 ? "Перший залп. Гляньте на лунки: червона найдорожча, чорні забирають. " : "Лунки перемішано. "}${e}`.trim() };
+    }
+    case "build":
+      return { key: `build-${g.round}`, text: fresh(LT_BUILD) };
+    case "reveal": {
+      const kinds = g.fresh.map((s) => g.parts.find((p) => p.spot === s)).filter((p) => !!p).map((p) => LT_PARTS[p.kind].title.toLocaleLowerCase("uk"));
+      return kinds.length ? { key: `reveal-${g.round}`, text: `Нове на полі: ${ltList(kinds)}.${g.bumped.length ? " Хтось ділив одне місце, і деталь відлетіла." : ""}` } : null;
+    }
+    case "drop": {
+      const n = [...g.notes].reverse().find((x) => x.kind === "jackpot" || (x.kind === "thief" && x.whom) || (x.kind === "hole" && x.id % 2 === 0));
+      if (!n) return { key: `fire-${g.round}`, text: fresh(LT_FIRE) };
+      const line = fresh(n.kind === "jackpot" ? LT_JACKPOT : n.kind === "thief" ? LT_THIEF : LT_HOLE);
+      return { key: `note-${g.round}-${n.id}`, text: line.replaceAll("{w}", name(byId, n.who)).replaceAll("{m}", name(byId, n.whom)) };
+    }
+    case "roundEnd": {
+      const r = g.result;
+      if (!r) return null;
+      const key = `end-${g.round}`;
+      if (r[0].score <= 0) return { key, text: fresh(LT_EMPTY) };
+      if (r[1].place === 1) return { key, text: "Порівну! Автомат вирішив нікого не ображати. Дивно, він зазвичай ображає." };
+      return { key, text: fresh(LT_END).replaceAll("{w}", name(byId, r[0].id)).replaceAll("{l}", name(byId, r[r.length - 1].id)) };
+    }
+    default:
+      return null;
   }
 }

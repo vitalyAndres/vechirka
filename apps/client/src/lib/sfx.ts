@@ -390,6 +390,11 @@ const SOUNDS = {
     [76, 81, 88].forEach((m, i) => bell(midi(m), 0.6, 0.1, 0.2 + i * 0.07, { ratio: 2, wet: 0.35 }));
   },
   /** Трамплін: пружина вгору */
+  /** Кулька цокає об кілочок: нота залежить від місця на полі (0..1), тож залп бринить мелодією */
+  pin: (at = 0.5) => {
+    const scale = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+    bell(midi(76 + scale[Math.max(0, Math.min(10, Math.round(at * 10)))]), 0.22, 0.05, 0, { ratio: 3, bright: 0.5, wet: 0.12 });
+  },
   spring: () => {
     tone({ freq: 180, to: 760, dur: 0.24, type: "triangle", vol: 0.2, vib: 90 });
     noise(0.3, 0.1, 0.02, 700, { to: 2600, attack: 0.1 });
