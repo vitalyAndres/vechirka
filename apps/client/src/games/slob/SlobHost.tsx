@@ -263,7 +263,7 @@ function Caption({ g, name, u, x, y }: { g: SlobPublic; name: (id: string | null
 const STEPS = [
   { title: "Стопки", text: "Тягніть по карті. Лягає на того, кому пасує: на сімку вісімка, на даму король, масть байдужа. Не пасує нікому, то собі." },
   { title: "Козир", text: "Остання карта колоди. Піка означає, що козирів нема. Усі забирають свої стопки в руки." },
-  { title: "Розіграш", text: "Крийте старшою в масть або козирем. Нема чим чи шкода? Забирайте верхню, далі ходить сусід." },
+  { title: "Розіграш", text: "Крийте старшою в масть або козирем. Піку криє лише піка. Нема чим чи шкода? Забирайте верхню, далі ходить сусід." },
 ];
 function Intro({ g }: { g: SlobPublic }) {
   const three = Math.min(SLOB.sweep, g.seats.length);
@@ -274,7 +274,7 @@ function Intro({ g }: { g: SlobPublic }) {
           {STEPS.map((s, i) => (
             <motion.div key={s.title} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 + i * 0.9 }}>
               <div className="relative h-[8.6em]">
-                {(i === 0 ? [7, 28, 49] : i === 1 ? [46] : [10, 32]).map((c, k) => (
+                {(i === 0 ? [7, 28, 49] : i === 1 ? [46] : [30, 32, 46]).map((c, k) => (
                   <CardFace key={c} card={c} className="absolute h-[7.6em]" />
                 )).map((el, k) => (
                   <div key={k} className="absolute" style={{ left: `${k * 2.6}em`, top: `${k * 0.4}em`, width: "5.5em", height: "7.6em", transform: `rotate(${k * 5 - 5}deg)` }}>

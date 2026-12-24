@@ -57,9 +57,23 @@ test("крити: старша тієї ж масті або козир, коз�
   assert.ok(slobBeats(S(10), S(9), 1));
   assert.ok(!slobBeats(S(8), S(9), 1));
   assert.ok(!slobBeats(D(14), S(9), 1));
-  assert.ok(slobBeats(H(6), S(14), 1));
+  assert.ok(slobBeats(H(6), D(14), 1));
   assert.ok(!slobBeats(H(6), H(7), 1));
   assert.ok(!slobBeats(S(14), D(6), null));
+});
+
+test("піку криє лише старша піка, козир її не бере", () => {
+  for (const r of [6, 9, 14]) assert.ok(!slobBeats(H(14), S(r), 1));
+  assert.ok(slobBeats(S(14), S(13), 1));
+  assert.ok(!slobBeats(S(14), H(6), 1), "сама піка козирів теж не б'є");
+  // На столі піка, у руці козирі й старша піка: телефон пропонує тільки піку, козир не проходить
+  const { f, act, id } = table([[S(10), D(6), D(7)], [H(6), H(14), S(12), D(9)], [D(8), D(10)]], 1);
+  act(0, { t: "play", card: S(10) });
+  assert.deepEqual(f.priv[id(1)].can, [S(12)]);
+  act(1, { t: "play", card: H(14) });
+  assert.equal(f.pub.pile.length, 1);
+  act(1, { t: "play", card: S(12) });
+  assert.equal(f.pub.pile.at(-1)!.card, S(12));
 });
 
 test("роздача: по дві закриті й одній відкритій, решта в колоді; починає сусід здавача", () => {
@@ -143,18 +157,18 @@ test("козир — остання карта колоди; піка — без
 });
 
 test("розіграш: крити лише тим, чим можна; забирають верхню, і хід іде далі", () => {
-  const t = table([[S(6), S(9)], [S(7), D(8)], [D(6), D(7), S(8)], [H(7), D(9)]], 1);
+  const t = table([[D(6), D(9)], [D(7), S(8)], [S(6), S(7), D(8)], [H(7), S(9)]], 1);
   t.act(0, { t: "take" });
   assert.equal(t.f.pub.event, null, "забирати нема чого");
-  t.act(0, { t: "play", card: S(6) });
-  assert.deepEqual(t.f.priv[t.id(1)], { hand: [S(7), D(8)], can: [S(7)], step: "beat", forced: false });
-  t.act(1, { t: "play", card: D(8) });
+  t.act(0, { t: "play", card: D(6) });
+  assert.deepEqual(t.f.priv[t.id(1)], { hand: [D(7), S(8)], can: [D(7)], step: "beat", forced: false });
+  t.act(1, { t: "play", card: S(8) });
   assert.equal(t.f.pub.pile.length, 1);
-  t.act(1, { t: "play", card: S(7) });
+  t.act(1, { t: "play", card: D(7) });
   t.act(2, { t: "take" });
   // Верхня пішла в руки, тож сусід криє нижню
-  assert.ok(t.g.seats[2].hand.includes(S(7)));
-  assert.deepEqual(t.f.pub.pile.map((x) => x.card), [S(6)]);
+  assert.ok(t.g.seats[2].hand.includes(D(7)));
+  assert.deepEqual(t.f.pub.pile.map((x) => x.card), [D(6)]);
   assert.equal(t.f.pub.turn, t.id(3));
   t.act(3, { t: "play", card: H(7) });
   assert.equal(t.f.pub.turn, t.id(0));

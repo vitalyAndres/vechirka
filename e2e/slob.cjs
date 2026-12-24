@@ -17,6 +17,16 @@ async function drive(p, log) {
     if (await b.count()) { await b.first().click({ timeout: 500 }).catch(() => {}); log[id] = (log[id] ?? 0) + 1; return sleep(200); }
   }
   const step = await p.locator('[data-testid=slob-phone]').getAttribute('data-step', { timeout: 300 }).catch(() => null);
+  if (step === 'beat') {
+    // Піку криє лише піка, навіть коли в руці є козирі
+    const odd = await p.evaluate(() => {
+      const top = document.querySelector('[data-testid=slob-phone][data-step=beat] svg[data-card]');
+      if (!top || top.closest('[data-testid=slob-hand]') || !top.getAttribute('aria-label').endsWith('♠')) return null;
+      const can = [...document.querySelectorAll('[data-testid=slob-hand] button[data-can=true] svg[data-card]')].map((x) => x.getAttribute('aria-label'));
+      return { bad: can.filter((x) => !x.endsWith('♠')), hint: document.body.innerText.includes('Козир піку не бере') };
+    }).catch(() => null);
+    if (odd) { log.spades = (log.spades ?? 0) + 1; if (odd.bad.length) log.spadeBad = odd.bad.join(' '); if (odd.hint && process.env.SHOTS && !log.hintShot) { log.hintShot = 1; await p.screenshot({ path: `${S}/${TAG}-spade.png` }); } }
+  }
   if (step === 'lead' || step === 'beat') {
     const can = p.locator('[data-testid=slob-hand] button[data-can=true]');
     const n = await can.count();
@@ -126,6 +136,7 @@ const spill = (page) => page.evaluate(() => {
   const last = await pub();
   console.log(TAG, 'подій:', lastN, JSON.stringify(kinds), '| телефони:', JSON.stringify(log), '| козир:', last?.trump, '| нагороди:', last?.awards?.map((a) => a.title).join(', '));
   if (log.cut) errors.push('рука не вміщається: ' + log.cut);
+  if (log.spadeBad) errors.push('піку дають бити не пікою: ' + log.spadeBad);
   if (last?.phase !== 'final') errors.push('гра не дійшла до фіналу');
   if (!log['slob-pull'] || !log.play) errors.push('телефони не ходили');
   console.log('Помилки:', errors.length ? errors : 'немає');

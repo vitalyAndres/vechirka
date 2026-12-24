@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Room } from "@colyseus/sdk";
-import { GameMsg, SLOB_SUITS, slobName, slobWord, type SlobAction, type SlobPrivate, type SlobPublic } from "@vechirka/shared";
+import { GameMsg, SLOB_SUITS, slobName, slobSuit, slobWord, type SlobAction, type SlobPrivate, type SlobPublic } from "@vechirka/shared";
 import { ReactionBar } from "../../components/Reactions";
 import { buzz } from "../../lib/sfx";
 import { useCountdown, useGamePublic } from "../../lib/useGame";
@@ -172,7 +172,7 @@ function Hand({ g, priv, me, name, send }: { g: SlobPublic; priv: SlobPrivate; m
           <h2 className="text-lg leading-tight font-black text-balance">{title}</h2>
           <p className="sl-sub text-sm">
             {top && mine ? `На столі ${slobName(top.card)}. ` : ""}
-            {g.trump === null ? "Козирів нема" : `Козир ${SLOB_SUITS[g.trump].sign}`}
+            {g.trump === null ? "Козирів нема" : top && mine && slobSuit(top.card) === 0 ? "Козир піку не бере" : `Козир ${SLOB_SUITS[g.trump].sign}`}
           </p>
         </div>
         {mine && <Clock g={g} />}

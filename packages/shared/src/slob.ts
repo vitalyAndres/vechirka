@@ -28,10 +28,10 @@ export function slobDeck(mode: SlobMode): SlobCard[] {
 /** Чи продовжує карта стопку: рівно на один номінал старша, масть байдужа */
 export const slobFits = (c: SlobCard, top: SlobCard) => slobRank(c) === slobRank(top) + 1;
 
-/** Чи б'є карта ту, що зверху: старша тієї ж масті або козир */
+/** Чи б'є карта ту, що зверху: старша тієї ж масті або козир. Піку козир не бере: її криє лише старша піка */
 export function slobBeats(c: SlobCard, top: SlobCard, trump: SlobSuit | null): boolean {
   if (slobSuit(c) === slobSuit(top)) return slobRank(c) > slobRank(top);
-  return trump !== null && slobSuit(c) === trump;
+  return trump !== null && slobSuit(c) === trump && slobSuit(top) !== 0;
 }
 
 /** Порядок карт у руці: козирі скраю праворуч, далі за мастю й номіналом */
