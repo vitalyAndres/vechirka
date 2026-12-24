@@ -81,7 +81,7 @@ import {
   type QuizPublic,
 } from "@vechirka/shared";
 import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPublic, type HkPublic, type IcePublic, ROB_TEAMS, ROB_TWISTS, type RobPublic } from "@vechirka/shared";
-import { CURSE_NPC, CURSE_NPC_NAME, type CursePublic, type NoisePublic, type ReviewPublic, type SmsPublic } from "@vechirka/shared";
+import { CURSE_NPC, CURSE_NPC_NAME, type CurseFx, type CursePublic, type NoisePublic, type ReviewPublic, type SmsPublic } from "@vechirka/shared";
 import type { PlayerView } from "../lib/types";
 
 export interface Line {
@@ -2333,8 +2333,47 @@ const CURSE_WEAK = [
   "Зала вагалась, а болюче місце ні. {b} падає.",
 ];
 
+/** «Магічна дуель»: що сталося з тим, у кого влучило. {a} — чиї чари, {b} — кому дісталось */
+const MAGIC_DOWN: Record<CurseFx, string[]> = {
+  toad: ["{b} квакає. Мухи з лівого боку, будь ласка.", "Була людина, стала жаба. {b}, болото за рогом."],
+  ice: ["{b} стоїть у кризі. До літа відтане, до зарплати навряд.", "Чистий лід! {b}, хоч зараз у віскі."],
+  float: ["{b} висить догори дриґом. З кишень уже сиплеться дрібне.", "{b} літає. Диспетчер у паніці, посадку не дають."],
+  fire: ["{b} димиться. Шашлик буде за десять хвилин.", "Гаряче! {b}, від тебе вже можна прикурити."],
+  slug: ["{b} плюється слимаками. Свіжі, домашні, налітай!", "Слимаки пішли! {b}, не стримуй, гірше буде."],
+  pants: ["{b} світить трусами в сердечко. Тепер усе ясно з цією людиною.", "Штани полетіли на південь. {b}, труси гарні, мама купувала?"],
+  tickle: ["{b} регоче й благає пощади. Пощади не буде.", "Залоскотано! {b}, дихай. Хоч інколи."],
+  doom: ["{b} тепер привид. Комуналку все одно платити.", "Гаплик. {b} проходить крізь стіни, але не крізь співбесіди."],
+  goose: ["{b} тікає від гусака. Гусак срібний, а щипає по-справжньому.", "Патронус обрав жертву! {b}, прикривай тили."],
+};
+const MAGIC_WRITE = ["Складайте закляття. Наголос хоч де, аби від душі.", "Одне заклинання, решта лайка. Паличкою в око не тицяти.", "Чаклуйте. Міністерство магії сьогодні п'яне, штрафів не буде."];
+const MAGIC_VOTE = ["Зала, чиї чари дужчі?", "Обоє вже красиві. Кого лишаємо зачаклованим?", "Голосуйте! Комусь ходити так до наступної ночі."];
+const MAGIC_BOTH = ["Дістали обоє! Лікарня магічних травм каже, що місць нема.", "Нічия. Обоє зачакловані, обоє самі винні."];
+
 export function curseLine(g: CursePublic, byId: Names): Line | null {
   const who = (id: string | undefined) => (id === CURSE_NPC ? CURSE_NPC_NAME : name(byId, id));
+  if (g.magic) {
+    const at = `m-${g.phase}-${g.round}-${g.duel}`;
+    if (g.phase === "intro")
+      return {
+        key: "intro",
+        text: "Магічна дуель! Та сама галявина, тільки опівночі, і замість рупорів чарівні палички. Обираєте одне заклинання, додаєте добірної лайки й цілите в болюче місце суперника. Зала вирішує, чиї чари дужчі. А хто програв, той цілу наступну ніч квакатиме, цокотітиме зубами або вибачатиметься. Прямо посеред прокляття.",
+      };
+    if (g.phase === "roundIntro") {
+      const cursed = g.duels.flatMap((d) => [d.a, d.b]).filter((f) => f.hex);
+      return {
+        key: at,
+        text: `${`Ніч ${["перша", "друга", "третя"][g.round - 1] ?? g.round}. `}${g.multiplier > 1 ? "Остання, бали подвоєно. " : ""}${g.poison ? "Спершу підкиньте супернику отруєне слово. " : "Дивіться, хто ваша пара й де в неї болить. "}${cursed.length ? `Ще не відпустило: ${cursed.map((f) => who(f.id)).join(", ")}.` : ""}`,
+      };
+    }
+    if (g.phase === "write") return { key: at, text: fresh(MAGIC_WRITE) };
+    if (g.phase === "vote") return { key: at, text: fresh(MAGIC_VOTE) };
+    if (g.phase === "fall" && g.fall && g.duels[g.duel]) {
+      const { a, b } = g.duels[g.duel];
+      if (g.fall.down.length > 1) return { key: at, text: fresh(MAGIC_BOTH) };
+      const [up, down] = g.fall.down[0] === a.id ? [b, a] : [a, b];
+      if (up.spell) return { key: at, text: `${g.fall.byWeak ? "Голоси порівну, вирішило болюче місце. " : ""}${fresh(MAGIC_DOWN[up.spell.fx]).replaceAll("{a}", who(up.id)).replaceAll("{b}", who(down.id))}` };
+    }
+  }
   switch (g.phase) {
     case "intro":
       return {
@@ -2366,11 +2405,12 @@ export function curseLine(g: CursePublic, byId: Names): Line | null {
 }
 
 const CURSE_CALL = ["До бар'єру! {a} і {b}.", "Панове, рупори напоготові. {a} і {b}, сходьтесь!", "Туман розходиться. На галявині {a} і {b}."];
+const MAGIC_CALL = ["Палички готуй! {a} і {b}.", "Північ. Сова на місці. {a} і {b}, сходьтесь!", "Мантії розправити, труси перевірити. {a} і {b}, до бар'єра!"];
 /** Виклик до бар'єра перед самими прокляттями */
 export function curseCall(g: CursePublic, byId: Names): string {
   const d = g.duels[g.duel];
   const who = (id: string) => (id === CURSE_NPC ? CURSE_NPC_NAME : name(byId, id));
-  return fresh(CURSE_CALL).replace("{a}", who(d.a.id)).replace("{b}", who(d.b.id));
+  return fresh(g.magic ? MAGIC_CALL : CURSE_CALL).replace("{a}", who(d.a.id)).replace("{b}", who(d.b.id));
 }
 
 // ---------- «Що це за звук?» ----------

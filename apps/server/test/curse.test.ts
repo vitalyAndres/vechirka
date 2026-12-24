@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CURSE_NPC, CURSE_POINTS, curseAdj, curseProblem, curseText, type CurseCard, type CursePrivate, type CursePublic } from "@vechirka/shared";
+import { CURSE_FX, CURSE_NPC, CURSE_POINTS, curseAdj, curseHexed, curseProblem, curseText, type CurseCard, type CurseFx, type CursePrivate, type CursePublic } from "@vechirka/shared";
 import { CURSE_MODES, CurseGame } from "../src/games/curse/CurseGame.ts";
-import { CURSE_CARDS, autoCurse } from "../src/games/curse/content.ts";
+import { CURSE_CARDS, CURSE_MAGIC, CURSE_SPELLS, autoCurse } from "../src/games/curse/content.ts";
 import { fakeContext } from "./fakeContext.ts";
 
 const adj = (text: string): CurseCard => ({ id: text, kind: "adj", text, theme: null });
@@ -38,14 +38,14 @@ test("граматика: рід, коми, побажання в кінці", (
 });
 
 test("слова: без повторів і зайвих знаків, кожна тема має з чого бити", () => {
-  for (const [kind, list] of Object.entries(CURSE_CARDS)) {
+  for (const [kind, list] of [...Object.entries(CURSE_CARDS), ...Object.entries(CURSE_MAGIC)]) {
     assert.equal(new Set(list.map((c) => c.id)).size, list.length, kind);
     for (const c of list) {
       assert.match(c.text, /^[а-щьюяґєії'’«» ,-]+$/iu, c.text);
       assert.ok(c.text.length <= 60 && c.text === c.text.trim(), c.text);
       if (kind === "adj") assert.match(c.text, /(ий|ій)$/, c.text);
     }
-    for (const t of ["food", "beast", "body", "home", "office"]) assert.ok(list.filter((c) => c.theme === t).length >= 2, `${kind}: ${t}`);
+    for (const t of ["food", "beast", "body", "home", "office"]) assert.ok(list.filter((c) => c.theme === t).length >= (list.length > 25 ? 2 : 1), `${kind}: ${t}`);
   }
 });
 
@@ -135,4 +135,55 @@ test("3–8 гравців до фіналу: усі б'ються щораун�
     if (n >= 5) assert.ok(new Set(pairs).size >= pairs.length - 1, `пари, ${n}`);
     assert.ok(f.pub.awards.length > 0);
   }
+});
+
+test("заклинання: на кожен наслідок є вибір, слова не повторюються", () => {
+  assert.equal(new Set(CURSE_SPELLS.map((c) => c.text)).size, CURSE_SPELLS.length);
+  for (const fx of Object.keys(CURSE_FX)) assert.ok(CURSE_SPELLS.filter((c) => c.fx === fx).length >= 4, fx);
+  for (const c of CURSE_SPELLS) assert.ok(/^[а-щьюяґєії' -]+$/iu.test(c.text) && c.text.length <= 24, c.text);
+  const all = [...Object.values(CURSE_CARDS), ...Object.values(CURSE_MAGIC)].flat();
+  assert.equal(new Set(all.map((c) => c.id)).size, all.length, "чарівні слова не дублюють звичайних");
+});
+
+test("наслідок змінює прокляття, а заклинання лишає цілим", () => {
+  const cards: CurseCard[] = [{ id: "s", kind: "spell", text: "Абракадабра", theme: null, fx: "toad" }, adj("цвілий"), noun("відро", "n"), wish("тобі свербіло там, де не дістати")];
+  assert.equal(curseText(cards), "Абракадабра! Ти, цвіле відро! Щоб тобі свербіло там, де не дістати!");
+  assert.equal(curseText(cards, "toad"), "Абракадабра! Ти, цвіле, ква, відро! Щоб тобі, ква, свербіло там, де, ква, не дістати!");
+  assert.equal(curseText(cards, "float"), curseText(cards));
+  assert.match(curseText(cards, "ice"), /^Абракадабра! Ти, ц-ц-цвіле відро!/);
+  assert.equal(curseHexed("Ти, йолоп! Щоб тебе гепнуло!", "fire"), "Ти, йолоп! Ай, пече! Щоб тебе гепнуло!");
+  assert.ok(curseProblem(cards.slice(1), true));
+  assert.ok(curseProblem([cards[0], ...cards], true));
+  assert.equal(curseProblem(cards, true), null);
+});
+
+test("магічна дуель: без заклинання не випускають, програш тягнеться рівно одну ніч", () => {
+  const { f, act, write } = setup(4, "magic");
+  f.until("write");
+  assert.ok(f.pub.magic);
+  const v = f.priv.p0;
+  assert.equal(v.hand.filter((c) => c.kind === "spell").length, 3);
+  assert.equal(new Set(v.hand.filter((c) => c.fx).map((c) => c.fx)).size, 3);
+  const magic = new Set(Object.values(CURSE_MAGIC).flat().map((c) => c.id));
+  assert.ok(v.hand.filter((c) => magic.has(c.id)).length >= 4);
+  act("p0", { t: "ready", ids: autoCurse(v.hand.filter((c) => c.kind !== "spell"), f.ctx.random).map((c) => c.id), manner: "news" });
+  assert.ok(!f.priv.p0.ready);
+  write();
+  assert.ok(f.pub.duels.every((d) => !d.a.spell && !d.a.hex));
+  const want = new Map<string, CurseFx>();
+  for (let k = 0; k < 2; k++) {
+    f.until("vote");
+    const d = f.pub.duels[k];
+    assert.ok(d.a.text!.startsWith(`${d.a.spell!.word}! `));
+    for (const id of f.pub.actors) act(id, { t: "vote", on: d.a.id });
+    want.set(d.b.id, d.a.spell!.fx);
+    f.until("fall");
+  }
+  f.until("write");
+  assert.equal(f.pub.round, 2);
+  for (const p of f.players) assert.equal(f.priv[p.id].hex, want.get(p.id) ?? null);
+  const hexed = f.pub.duels.flatMap((d) => [d.a, d.b]).filter((x) => x.hex);
+  assert.equal(hexed.length, 2);
+  f.advance(900_000);
+  assert.equal(f.pub.phase, "final");
 });

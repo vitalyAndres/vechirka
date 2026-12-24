@@ -1,6 +1,6 @@
 // «Матюкальна дуель»: ТВ + телефони в кімнаті 18+. Телефони підкидають слово, складають прокляття, голосують.
 // Перевіряє, що нічого не вилазить за край, що прокляття звучить цілим і що всі доходять до фіналу.
-// PLAYERS=3..8, MODE=three|quick, THEME=…, CALM=1, SIZE=1920x1080, SHOTS=1, LAZY=1 — один телефон мовчить, LONG=1 — найдовші прокляття,
+// PLAYERS=3..8, MODE=three|quick|magic, THEME=…, CALM=1, SIZE=1920x1080, SHOTS=1, LAZY=1 — один телефон мовчить, LONG=1 — найдовші прокляття,
 // SPOKEN=1 — що сказав ведучий. Сервер: GAME_SPEED=3.
 const { chromium, devices } = require('playwright');
 const { mockVoice } = require('./voiceMock.cjs');
@@ -83,6 +83,7 @@ const spill = (page) => page.evaluate(() => {
           if (!(process.env.LAZY && i === 1)) {
             const word = (kind, n) => p.locator(`.cu-word[data-kind=${kind}][data-on=false]`).nth(n).click(quiet);
             const poisoned = await p.locator('.cu-word[data-poison=true]').count();
+            if (process.env.MODE === 'magic') await p.locator('.cu-word[data-kind=spell]').nth(i % 3).click(quiet);
             await word('adj', 0);
             if (process.env.LONG) await word('adj', 0);
             if (!poisoned || process.env.LONG) await word('noun', i % 3);

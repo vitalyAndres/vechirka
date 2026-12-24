@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import { CURSE_MANNERS, CURSE_NPC, CURSE_POINTS, CURSE_THEMES, type CurseFighter, type CursePublic } from "@vechirka/shared";
+import { CURSE_FX, CURSE_MANNERS, CURSE_NPC, CURSE_POINTS, CURSE_THEMES, type CurseFighter, type CursePublic } from "@vechirka/shared";
 import { Avatar } from "../../components/Avatar";
 import { burst } from "../../lib/confetti";
 import { phaseIn } from "../../lib/phase";
@@ -14,6 +14,7 @@ import { FinalHost } from "../Final";
 import { curseCall, curseLine } from "../narration";
 import type { HostGameProps } from "../types";
 import { Dawn, Duelist, Target, Zoya, fighterName } from "./Field";
+import { Bolt, FxIcon, Midnight } from "./Magic";
 import "./curse.css";
 
 type ById = Map<string, PlayerView>;
@@ -45,21 +46,28 @@ function Meadow({ g, byId, players }: { g: CursePublic; byId: ById; players: Pla
   }, []);
   const stage = ["fight", "vote", "fall"].includes(g.phase);
   return (
-    <div ref={box} className="cu sticker min-h-0 flex-1 overflow-hidden !rounded-2xl" data-testid="curse" data-phase={g.phase} style={{ fontSize: 16 * (u || 1) }}>
-      <Dawn caw={g.phase === "fall"} />
+    <div ref={box} className="cu sticker min-h-0 flex-1 overflow-hidden !rounded-2xl" data-testid="curse" data-phase={g.phase} data-magic={g.magic} style={{ fontSize: 16 * (u || 1) }}>
+      {g.magic ? <Midnight caw={g.phase === "fall"} /> : <Dawn caw={g.phase === "fall"} />}
       {stage ? (
         <Stage key={`${g.round}-${g.duel}`} g={g} byId={byId} players={players} u={u} />
       ) : (
         <motion.div key={`${g.phase}-${g.round}`} {...phaseIn} className="absolute inset-0 flex flex-col" style={{ padding: "1.3em 2em", gap: ".9em" }}>
-          {g.phase === "intro" ? <Intro u={u} /> : <Prepare g={g} byId={byId} />}
+          {g.phase === "intro" ? <Intro u={u} magic={g.magic} /> : <Prepare g={g} byId={byId} />}
         </motion.div>
       )}
     </div>
   );
 }
 
-function Intro({ u }: { u: number }) {
-  const rules: [string, string][] = [
+const MAGIC_RULES: [string, string][] = [
+  ["Одне заклинання", "Сім-салабім, Авада Кедавра чи Сракус Пожарус. Від нього й почнеться прокляття"],
+  ["Добірна лайка", "Далі слова з роздачі. Рід і коми гра розставить сама"],
+  ["Болюче місце", "Слово на тему суперника б'є сильніше й дає бали"],
+  ["Наслідки", "Хто програв, той цілу наступну ніч квакає, заїкається або вибачається"],
+];
+
+function Intro({ u, magic }: { u: number; magic: boolean }) {
+  const rules: [string, string][] = magic ? MAGIC_RULES : [
     ["Роздача лайки", "Складаєш із неї прокляття. Рід і коми гра розставить сама"],
     ["Болюче місце", "У кожного своє. Слово на цю тему б'є сильніше й дає бали"],
     ["Манера", "Базарна сварка, отаманський бас чи ніжно на вушко. Обираєш ти"],
@@ -70,9 +78,9 @@ function Intro({ u }: { u: number }) {
     <>
       <div className="text-center">
         <div className="cu-title" style={{ fontSize: "4em" }}>
-          Матюкальна дуель
+          {magic ? "Магічна дуель" : "Матюкальна дуель"}
         </div>
-        <div style={{ fontSize: "1.35em", fontWeight: 700 }}>До бар'єру, зараза</div>
+        <div className="cu-sub" style={{ fontSize: "1.35em", fontWeight: 700 }}>{magic ? "Змахнути паличкою й матюкнутись" : "До бар'єру, зараза"}</div>
       </div>
       <div className="mx-auto grid grid-cols-2" style={{ width: "40em", gap: ".8em" }}>
         {rules.map(([t, text], i) => (
@@ -91,8 +99,8 @@ function Intro({ u }: { u: number }) {
       </div>
       {u > 0 && (
         <>
-          <Duelist id={CURSE_NPC} p={undefined} side="left" state="stand" px={u} />
-          <Duelist id={CURSE_NPC} p={undefined} side="right" state="stand" px={u} />
+          <Duelist id={CURSE_NPC} p={undefined} side="left" state="stand" px={u} magic={magic} />
+          <Duelist id={CURSE_NPC} p={undefined} side="right" state="stand" px={u} magic={magic} fx={magic ? "toad" : null} />
         </>
       )}
     </>
@@ -139,8 +147,12 @@ const PREP: Partial<Record<CursePublic["phase"], [string, string]>> = {
   write: ["Складаємо прокляття", "Слова в телефоні. Тисніть у тому порядку, в якому хочете їх почути"],
 };
 
+const MAGIC_PREP: typeof PREP = {
+  write: ["Складаємо закляття", "Одне заклинання й лайка до нього. Наслідки понесе суперник"],
+};
+
 function Prepare({ g, byId }: { g: CursePublic; byId: ById }) {
-  const [title, sub] = PREP[g.phase] ?? ["", ""];
+  const [title, sub] = (g.magic && MAGIC_PREP[g.phase]) || PREP[g.phase] || ["", ""];
   const big = g.duels.length <= 2;
   const Side = ({ f }: { f: CurseFighter }) => (
     <div className="flex min-w-0 flex-1 flex-col items-center" style={{ gap: ".25em" }}>
@@ -148,9 +160,18 @@ function Prepare({ g, byId }: { g: CursePublic; byId: ById }) {
       <b className="cu-title w-full truncate text-center" style={{ fontSize: "1.3em" }}>
         {fighterName(f.id, byId)}
       </b>
-      <span className="cu-tag" data-red style={{ fontSize: ".95em" }}>
-        <Target /> {CURSE_THEMES[f.weak]}
+      <span className="flex items-center" style={{ gap: ".3em" }}>
+        <span className="cu-tag" data-red style={{ fontSize: ".95em" }}>
+          <Target /> {CURSE_THEMES[f.weak]}
+        </span>
+        {/* Коли пар багато, на окремий рядок місця нема: лишається значок */}
+        {f.hex && !big && <FxIcon fx={f.hex} />}
       </span>
+      {f.hex && big && (
+        <span className="cu-tag cu-hexed" style={{ fontSize: ".95em" }} data-testid="curse-hexed">
+          <FxIcon fx={f.hex} /> досі {CURSE_FX[f.hex].title}
+        </span>
+      )}
       {g.phase !== "roundIntro" && f.id !== CURSE_NPC && (
         <span className="cu-tag" data-hot={g.done.includes(f.id)} style={{ fontSize: ".95em" }}>
           {g.done.includes(f.id) ? "готово" : g.phase === "poison" ? "обирає" : "думає"}
@@ -165,7 +186,7 @@ function Prepare({ g, byId }: { g: CursePublic; byId: ById }) {
           <div className="flex" style={{ gap: ".5em", marginBottom: ".5em" }}>
             {g.totalRounds > 1 && (
               <span className="cu-tag">
-                Світанок {g.round} з {g.totalRounds}
+                {g.magic ? "Ніч" : "Світанок"} {g.round} з {g.totalRounds}
               </span>
             )}
             {g.multiplier > 1 && (
@@ -177,7 +198,7 @@ function Prepare({ g, byId }: { g: CursePublic; byId: ById }) {
           <div className="cu-title" style={{ fontSize: "2.7em" }}>
             {title}
           </div>
-          <div style={{ fontSize: "1.25em", fontWeight: 700 }}>{sub}</div>
+          <div className="cu-sub" style={{ fontSize: "1.25em", fontWeight: 700 }}>{sub}</div>
         </div>
         {g.phase !== "roundIntro" && <Clock g={g} />}
       </div>
@@ -196,6 +217,9 @@ function Prepare({ g, byId }: { g: CursePublic; byId: ById }) {
   );
 }
 
+/** Після левітації голос пищить, хоч би яку манеру обрано */
+const voiceOf = (f: CurseFighter) => (f.hex === "float" ? { ...CURSE_MANNERS[f.manner], pitch: 1.95, rate: 1.15 } : CURSE_MANNERS[f.manner]);
+
 function Stage({ g, byId, players, u }: { g: CursePublic; byId: ById; players: PlayerView[]; u: number }) {
   const d = g.duels[g.duel];
   const both = [d.a, d.b];
@@ -205,19 +229,30 @@ function Stage({ g, byId, players, u }: { g: CursePublic; byId: ById; players: P
     timer: g.timer,
     serverNow: g.serverNow,
     lineAt: [0, ...g.lineAt],
-    lines: () => [{ text: curseCall(g, byId) }, ...both.map((f) => ({ text: f.text!, style: CURSE_MANNERS[f.manner] }))],
+    lines: () => [{ text: curseCall(g, byId) }, ...both.map((f) => ({ text: f.text!, style: voiceOf(f) }))],
   });
   // 0 — вихід до бар'єра, 1 — говорить лівий, 2 — правий
   const turn = g.phase === "fight" ? Math.max(0, heard - 1) : 0;
   const state = (i: number) => {
     if (g.phase === "fall") return g.fall!.down.includes(both[i].id) ? "down" : "stand";
+    if (g.magic && turn === i + 1) return "shout";
+    if (g.magic) return "stand";
     if (!turn) return "stand";
     return turn === i + 1 ? "shout" : "hurt";
   };
+  // Під час вимовляння ціль уже зачаклована; на голосуванні видно обох, на розв'язці лише тих, хто програв
+  const struck = useStruck(g.magic && turn > 0 ? `${g.duel}-${turn}` : "");
+  const fx = (i: number) => {
+    const by = both[1 - i].spell?.fx ?? null;
+    if (!g.magic || !by) return null;
+    if (g.phase === "fight") return struck && turn === 2 - i ? by : null;
+    return g.phase === "vote" || g.fall?.down.includes(both[i].id) ? by : null;
+  };
   return (
     <>
-      <Duelist id={d.a.id} p={byId.get(d.a.id)} side="left" state={state(0)} px={u} />
-      <Duelist id={d.b.id} p={byId.get(d.b.id)} side="right" state={state(1)} px={u} />
+      <Duelist id={d.a.id} p={byId.get(d.a.id)} side="left" state={state(0)} px={u} magic={g.magic} fx={fx(0)} />
+      <Duelist id={d.b.id} p={byId.get(d.b.id)} side="right" state={state(1)} px={u} magic={g.magic} fx={fx(1)} />
+      {g.magic && turn > 0 && both[turn - 1].spell && <Bolt key={turn} fx={both[turn - 1].spell!.fx} from={turn === 1 ? "left" : "right"} />}
       <div className="absolute flex flex-col items-center" style={{ inset: "1.2em 16.5em 1em", gap: ".7em" }}>
         <div className="flex w-full items-center justify-center" style={{ gap: ".6em" }}>
           <Plate f={d.a} byId={byId} />
@@ -228,7 +263,7 @@ function Stage({ g, byId, players, u }: { g: CursePublic; byId: ById; players: P
         </div>
         {g.phase === "fight" && turn === 0 && (
           <motion.div {...phaseIn} className="cu-title my-auto text-center" style={{ fontSize: "4.2em" }}>
-            До бар'єру!
+            {g.magic ? "Палички готуй!" : "До бар'єру!"}
           </motion.div>
         )}
         {g.phase === "fight" && turn > 0 && <Say key={turn} f={both[turn - 1]} />}
@@ -237,7 +272,7 @@ function Stage({ g, byId, players, u }: { g: CursePublic; byId: ById; players: P
             <Quotes both={both} byId={byId} />
             <div className="mt-auto flex items-center" style={{ gap: ".8em" }}>
               <span className="cu-title" style={{ fontSize: "2em", color: "#fbf1df" }}>
-                Хто влучив болючіше?
+                {g.magic ? "Чиї чари дужчі?" : "Хто влучив болючіше?"}
               </span>
               <Clock g={g} />
             </div>
@@ -250,6 +285,21 @@ function Stage({ g, byId, players, u }: { g: CursePublic; byId: ById; players: P
   );
 }
 
+/** Промінь долітає за секунду з гаком після початку заклинання */
+function useStruck(key: string) {
+  const [hit, setHit] = useState("");
+  useEffect(() => {
+    if (!key) return;
+    sfx.zap();
+    const t = setTimeout(() => {
+      setHit(key);
+      sfx.spell();
+    }, 1250);
+    return () => clearTimeout(t);
+  }, [key]);
+  return !!key && hit === key;
+}
+
 function Plate({ f, byId }: { f: CurseFighter; byId: ById }) {
   return (
     <span className="cu-tag min-w-0" style={{ fontSize: "1.1em" }}>
@@ -258,21 +308,33 @@ function Plate({ f, byId }: { f: CurseFighter; byId: ById }) {
         <Target />
         {CURSE_THEMES[f.weak]}
       </span>
+      {f.hex && <FxIcon fx={f.hex} />}
     </span>
   );
 }
 
 /** Прокляття на весь екран: слова вилітають у темпі голосу */
 function Say({ f }: { f: CurseFighter }) {
-  const words = f.text!.split(" ");
-  const step = ((f.text!.length * 78) / CURSE_MANNERS[f.manner].rate / words.length) * 0.92;
-  const size = f.text!.length > 150 ? 1.75 : f.text!.length > 95 ? 2.1 : 2.6;
+  const text = plain(f);
+  const words = text.split(" ");
+  const pace = 78 / voiceOf(f).rate;
+  const step = ((text.length * pace) / words.length) * 0.92;
+  const wait = f.spell ? 300 + (f.spell.word.length + 2) * pace : 0;
+  const size = (text.length > 150 ? 1.75 : text.length > 95 ? 2.1 : 2.6) * (f.spell ? 0.88 : 1);
   return (
     <div className="my-auto flex w-full flex-col items-center" style={{ gap: ".5em" }} data-testid="curse-say">
-      <span className="cu-tag">{CURSE_MANNERS[f.manner].title}</span>
+      <span className="cu-tag">
+        {CURSE_MANNERS[f.manner].title}
+        {f.hex && `, ${CURSE_FX[f.hex].hex}`}
+      </span>
+      {f.spell && (
+        <div className="cu-title cu-chant" style={{ color: CURSE_FX[f.spell.fx].color }} data-testid="curse-chant">
+          {f.spell.word}!
+        </div>
+      )}
       <div className="cu-card cu-say w-full" style={{ fontSize: `${size}em` }}>
         {words.map((w, i) => (
-          <span key={i} style={{ animationDelay: `${i * step}ms` }}>
+          <span key={i} style={{ animationDelay: `${wait + i * step}ms` }}>
             {w}{" "}
           </span>
         ))}
@@ -280,6 +342,9 @@ function Say({ f }: { f: CurseFighter }) {
     </div>
   );
 }
+
+/** Прокляття без заклинання: воно на екрані окремо */
+const plain = (f: CurseFighter) => (f.spell ? f.text!.slice(f.spell.word.length + 2) : f.text!);
 
 function Quotes({ both, byId, children }: { both: CurseFighter[]; byId: ById; children?: (f: CurseFighter) => ReactNode }) {
   return (
@@ -289,7 +354,13 @@ function Quotes({ both, byId, children }: { both: CurseFighter[]; byId: ById; ch
           <b className="cu-title truncate" style={{ fontSize: "1.25em" }}>
             {fighterName(f.id, byId)}
           </b>
-          <div style={{ fontSize: f.text!.length > 120 ? "1.08em" : "1.25em", fontWeight: 700, overflowWrap: "anywhere" }}>{f.text}</div>
+          {f.spell && (
+            <div className="cu-title flex items-center" style={{ gap: ".35em", fontSize: "1.3em", color: "#6a35a8" }}>
+              <FxIcon fx={f.spell.fx} />
+              {f.spell.word}!
+            </div>
+          )}
+          <div style={{ fontSize: f.text!.length > 150 && f.spell ? ".98em" : f.text!.length > 120 ? "1.08em" : "1.25em", fontWeight: 700, overflowWrap: "anywhere" }}>{plain(f)}</div>
           <div className="mt-auto flex flex-wrap" style={{ gap: ".35em", fontSize: ".95em" }}>
             {f.hits > 0 && (
               <span className="cu-tag" data-red>
@@ -311,7 +382,7 @@ function Fall({ g, both, byId }: { g: CursePublic; both: CurseFighter[]; byId: B
   return (
     <>
       <motion.div initial={{ scale: 0.6 }} animate={{ scale: 1 }} className="cu-title text-center" style={{ fontSize: "2.8em" }} data-testid="curse-fall">
-        {up ? `Лежить ${fighterName(down[0], byId)}` : "Полягли обоє"}
+        {up ? (up.spell ? `${fighterName(down[0], byId)} ${CURSE_FX[up.spell.fx].down}` : `Лежить ${fighterName(down[0], byId)}`) : g.magic ? "Дістали обоє" : "Полягли обоє"}
       </motion.div>
       {byWeak && <span className="cu-tag">Голоси порівну, вирішило болюче місце</span>}
       <Quotes both={both} byId={byId}>
@@ -361,11 +432,11 @@ function useSounds(g: CursePublic | null) {
     prev.current = g;
     if (!g || !p) return;
     if (g.phase === p.phase) return;
-    if (g.phase === "roundIntro") sfx.rooster();
+    if (g.phase === "roundIntro") (g.magic ? sfx.howl : sfx.rooster)();
     if (g.phase === "fight") sfx.drumroll();
     if (g.phase === "fall") {
-      sfx.thud();
-      setTimeout(() => sfx.squawk(), 700);
+      (g.magic ? sfx.boom : sfx.thud)();
+      if (!g.magic) setTimeout(() => sfx.squawk(), 700);
       if (g.fall!.down.length === 1) burst({ x: g.fall!.down[0] === g.duels[g.duel].a.id ? 0.88 : 0.12, y: 0.45, power: 0.6 });
     }
   }, [g]);

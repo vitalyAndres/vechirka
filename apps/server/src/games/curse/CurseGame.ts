@@ -13,6 +13,7 @@ import {
   type CurseDuel,
   type CurseFall,
   type CurseFighter,
+  type CurseFx,
   type CurseManner,
   type CursePhase,
   type CursePrivate,
@@ -23,7 +24,7 @@ import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { albHasTime, albVictim } from "../albatross.ts";
 import { staleness } from "../seen.ts";
 import { shuffle } from "../util.ts";
-import { CURSE_CARDS, autoCurse } from "./content.ts";
+import { CURSE_CARDS, CURSE_MAGIC, CURSE_SPELLS, autoCurse } from "./content.ts";
 
 /** Тривалості фаз, мс */
 export const CURSE_TIMING = {
@@ -44,12 +45,20 @@ const speed = Number(process.env.GAME_SPEED) || 1;
 if (speed !== 1) for (const k of Object.keys(CURSE_TIMING) as (keyof typeof CURSE_TIMING)[]) CURSE_TIMING[k] /= speed;
 
 /** У яких раундах підкидають слово; останній раунд подвійний, якщо їх більше одного */
-export const CURSE_MODES: Record<string, boolean[]> = { three: [false, true, true], quick: [true] };
+export const CURSE_MODES: Record<string, boolean[]> = { three: [false, true, true], quick: [true], magic: [false, true, true] };
+
+/** Для перевірок: CURSE_FX=toad,ice — у роздачі лише ці заклинання */
+const ONLY_FX = process.env.CURSE_FX?.split(",");
+const SPELLS = CURSE_SPELLS.filter((c) => !ONLY_FX || ONLY_FX.includes(c.fx!));
 
 const THEMES = Object.keys(CURSE_THEMES) as CurseTheme[];
 const MANNERS = Object.keys(CURSE_MANNERS) as CurseManner[];
 /** Скільки карток кожного виду в руці */
 const HAND = { adj: 4, noun: 4, tail: 2, wish: 3 } as const;
+/** У магічній ще й три заклинання, тож слів трохи менше */
+const MAGIC_HAND = { adj: 3, noun: 3, tail: 2, wish: 3 } as const;
+const MAGIC_SPELLS = 3;
+type Word = keyof typeof HAND;
 
 interface Seat {
   rival: string;
@@ -63,6 +72,7 @@ interface Seat {
   offer: CurseCard[];
   poisoned: string | null;
   auto: boolean;
+  hex: CurseFx | null;
 }
 
 interface Stats {
@@ -89,11 +99,16 @@ export class CurseGame implements GameInstance {
   private gained: Record<string, number> = {};
   private stats = new Map<string, Stats>();
   private awards: CurseAward[] = [];
+  /** «Магічна дуель»: хто з яким наслідком вийде наступної ночі */
+  private hexes = new Map<string, CurseFx>();
 
   constructor(private ctx: GameContext<CursePublic, CursePrivate>) {}
 
   private get rounds() {
     return CURSE_MODES[this.ctx.mode ?? ""] ?? CURSE_MODES.three;
+  }
+  private get magic() {
+    return this.ctx.mode === "magic";
   }
   private get mult() {
     return this.rounds.length > 1 && this.round === this.rounds.length ? 2 : 1;
@@ -159,8 +174,10 @@ export class CurseGame implements GameInstance {
           offer: this.withPoison ? this.draw("noun", 4, dealt) : [],
           poisoned: null,
           auto: false,
+          hex: this.hexes.get(me) ?? null,
         });
       }
+    this.hexes.clear();
     this.enter("roundIntro", CURSE_TIMING.roundIntro, () => (this.withPoison ? this.enter("poison", CURSE_TIMING.poison, () => this.startWrite()) : this.startWrite()));
   }
 
@@ -191,8 +208,16 @@ export class CurseGame implements GameInstance {
     return out.reverse();
   }
 
-  private draw(kind: CurseCard["kind"], n: number, dealt: Set<string>, theme?: CurseTheme): CurseCard[] {
-    const pool = CURSE_CARDS[kind].filter((c) => !theme || c.theme === theme);
+  private draw(kind: Word, n: number, dealt: Set<string>, theme?: CurseTheme): CurseCard[] {
+    const all = this.magic ? [...CURSE_CARDS[kind], ...CURSE_MAGIC[kind]] : CURSE_CARDS[kind];
+    return this.take(
+      all.filter((c) => !theme || c.theme === theme),
+      n,
+      dealt,
+    );
+  }
+
+  private take(pool: CurseCard[], n: number, dealt: Set<string>): CurseCard[] {
     const free = pool.filter((c) => !dealt.has(c.id));
     const old = staleness(this.ctx.usedContent, pool);
     const got = shuffle(free.length >= n ? free : pool, this.ctx.random)
@@ -208,10 +233,24 @@ export class CurseGame implements GameInstance {
   /** Рука: щонайменше дві картки б'ють у слабке місце суперника */
   private deal(target: CurseTheme, dealt: Set<string>): CurseCard[] {
     const sure = shuffle(["adj", "noun", "wish"] as const, this.ctx.random).slice(0, 2);
-    return (Object.keys(HAND) as (keyof typeof HAND)[]).flatMap((kind) => {
+    const size = this.magic ? MAGIC_HAND : HAND;
+    const words = (Object.keys(size) as Word[]).flatMap((kind) => {
       const first = sure.includes(kind as "adj") ? this.draw(kind, 1, dealt, target) : [];
-      return shuffle([...first, ...this.draw(kind, HAND[kind] - first.length, dealt)], this.ctx.random);
+      if (this.magic) first.push(...this.take(CURSE_MAGIC[kind], 1, dealt));
+      return shuffle([...first, ...this.draw(kind, size[kind] - first.length, dealt)], this.ctx.random);
     });
+    return this.magic ? [...this.dealSpells(dealt), ...words] : words;
+  }
+
+  /** Три заклинання з різними наслідками */
+  private dealSpells(dealt: Set<string>): CurseCard[] {
+    const out: CurseCard[] = [];
+    while (out.length < MAGIC_SPELLS) {
+      const other = SPELLS.filter((c) => !out.some((x) => x.fx === c.fx));
+      const [c] = this.take(other.length ? other : SPELLS.filter((x) => !out.includes(x)), 1, dealt);
+      out.push(c);
+    }
+    return out;
   }
 
   private startWrite() {
@@ -241,6 +280,15 @@ export class CurseGame implements GameInstance {
     return s.picked.map((x) => s.hand.find((c) => c.id === x)!);
   }
 
+  private textOf(id: string) {
+    return curseText(this.cardsOf(id), this.seats.get(id)!.hex);
+  }
+
+  private spellOf(id: string): CurseFighter["spell"] {
+    const c = this.cardsOf(id).find((x) => x.kind === "spell");
+    return c ? { word: c.text, fx: c.fx! } : null;
+  }
+
   private hitsOf(id: string) {
     const weak = this.seats.get(this.seats.get(id)!.rival)!.weak;
     return this.cardsOf(id).filter((c) => c.theme === weak).length;
@@ -253,7 +301,7 @@ export class CurseGame implements GameInstance {
     this.fall = null;
     this.gained = {};
     const [a, b] = this.pairs[this.duel];
-    const long = (id: string) => curseText(this.cardsOf(id)).length * (CURSE_TIMING.char / CURSE_MANNERS[this.seats.get(id)!.manner].rate);
+    const long = (id: string) => this.textOf(id).length * (CURSE_TIMING.char / CURSE_MANNERS[this.seats.get(id)!.manner].rate);
     const first = CURSE_TIMING.lead;
     const second = first + long(a) + CURSE_TIMING.gap;
     this.lineAt = [Math.round(first), Math.round(second)];
@@ -267,6 +315,13 @@ export class CurseGame implements GameInstance {
     const by = Math.sign(n(a) - n(b)) || Math.sign(this.hitsOf(a) - this.hitsOf(b));
     const down = by > 0 ? [b] : by < 0 ? [a] : [a, b];
     this.fall = { votes, down, byWeak: n(a) === n(b) && down.length === 1 };
+    for (const [id, by] of [
+      [a, b],
+      [b, a],
+    ]) {
+      const spell = this.spellOf(by);
+      if (spell && down.includes(id)) this.hexes.set(id, spell.fx);
+    }
     for (const id of [a, b]) {
       if (id === CURSE_NPC) continue;
       const hits = Math.min(3, this.hitsOf(id));
@@ -326,7 +381,7 @@ export class CurseGame implements GameInstance {
     else if (a.t === "ready" && this.phase === "write" && Array.isArray(a.ids) && MANNERS.includes(a.manner)) {
       const cards = [...new Set(a.ids)].map((x) => s.hand.find((c) => c.id === x));
       if (cards.some((c) => !c)) return;
-      if (curseProblem(cards as CurseCard[]) || s.hand.some((c) => c.poison && !cards.includes(c))) return;
+      if (curseProblem(cards as CurseCard[], this.magic) || s.hand.some((c) => c.poison && !cards.includes(c))) return;
       s.picked = (cards as CurseCard[]).map((c) => c.id);
       s.manner = a.manner;
       s.ready = true;
@@ -414,7 +469,7 @@ export class CurseGame implements GameInstance {
 
   private fighter(id: string, open: boolean): CurseFighter {
     const s = this.seats.get(id)!;
-    return { id, weak: s.weak, text: open ? curseText(this.cardsOf(id)) : null, manner: s.manner, hits: open ? this.hitsOf(id) : 0, auto: open && s.auto && id !== CURSE_NPC };
+    return { id, weak: s.weak, text: open ? this.textOf(id) : null, manner: s.manner, hits: open ? this.hitsOf(id) : 0, auto: open && s.auto && id !== CURSE_NPC, spell: open ? this.spellOf(id) : null, hex: s.hex };
   }
 
   private publish() {
@@ -423,6 +478,7 @@ export class CurseGame implements GameInstance {
     const duels: CurseDuel[] = this.phase === "final" || !this.seats.size ? [] : this.pairs.map(([a, b], i) => ({ a: this.fighter(a, stage && i === this.duel), b: this.fighter(b, stage && i === this.duel) }));
     this.ctx.setPublic({
       phase: this.phase,
+      magic: this.magic,
       round: this.round,
       totalRounds: this.rounds.length,
       multiplier: this.mult,
@@ -450,6 +506,7 @@ export class CurseGame implements GameInstance {
         redeal: s?.redeal ?? false,
         poison: this.phase === "poison" ? (s?.offer ?? []) : [],
         poisoned: s?.poisoned ?? null,
+        hex: s?.hex ?? null,
         vote: this.votes.get(id) ?? null,
       });
     }

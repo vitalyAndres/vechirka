@@ -1,8 +1,9 @@
 import type { CSSProperties } from "react";
-import { CURSE_NPC, CURSE_NPC_NAME } from "@vechirka/shared";
+import { CURSE_NPC, CURSE_NPC_NAME, type CurseFx } from "@vechirka/shared";
 import { Avatar } from "../../components/Avatar";
 import type { PlayerView } from "../../lib/types";
 import { Person } from "../sms/Chat";
+import { Beast, Hex, Robe, WizardHat } from "./Magic";
 
 const INK = "#1d1a26";
 const st = { stroke: INK, strokeWidth: 5, strokeLinejoin: "round" as const, strokeLinecap: "round" as const };
@@ -40,6 +41,8 @@ export function Duelist({
   side,
   state,
   px,
+  magic,
+  fx = null,
 }: {
   p: PlayerView | undefined;
   id: string;
@@ -47,11 +50,19 @@ export function Duelist({
   state: "stand" | "shout" | "hurt" | "down";
   /** Розмір одиниці сцени */
   px: number;
+  magic?: boolean;
+  /** Яке заклинання зараз діє на цю постать */
+  fx?: CurseFx | null;
 }) {
   const right = side === "right";
   return (
-    <div className="cu-man" data-side={side} data-state={state} style={{ "--flip": right ? -1 : 1 } as CSSProperties} data-testid={`duelist-${side}`}>
+    <div className="cu-man" data-side={side} data-state={state} data-magic={magic} data-fx={fx ?? undefined} style={{ "--flip": right ? -1 : 1 } as CSSProperties} data-testid={`duelist-${side}`}>
       <div className="cu-man-in">
+        {fx === "toad" || fx === "doom" ? (
+          <Beast fx={fx} />
+        ) : magic ? (
+          <Robe right={right} bare={fx === "pants"} cast={state === "shout"} />
+        ) : (
         <svg viewBox="0 0 220 300" className="cu-body" aria-hidden>
           <g transform={right ? "translate(220 0) scale(-1 1)" : undefined} {...st}>
             <path d="M80 210l-10 78h30l8-60 8 60h30l-10-78z" fill="#33303d" />
@@ -70,7 +81,11 @@ export function Duelist({
             </g>
           </g>
         </svg>
+        )}
         <span className="cu-face">{id === CURSE_NPC ? <Zoya /> : p && px > 0 && <Avatar avatar={p.avatar} size={px * 92} />}</span>
+        {magic ? (
+          <WizardHat right={right} />
+        ) : (
         <svg viewBox="0 0 120 74" className="cu-hat" aria-hidden>
           <g {...st}>
             <path d="M28 58L24 8q36-8 72 0l-4 50z" fill="#2a2634" />
@@ -78,6 +93,8 @@ export function Duelist({
             <path d="M6 58q54 18 108 0 2 10-10 12-44 8-88 0-12-2-10-12z" fill="#2a2634" />
           </g>
         </svg>
+        )}
+        {fx && <Hex fx={fx} />}
       </div>
     </div>
   );
