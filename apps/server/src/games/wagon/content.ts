@@ -1,8 +1,8 @@
-/** Вбудовані питання «До перших півнів». Під час першого запуску переїжджають у базу («Базовий набір»). */
+/** Вбудовані питання «Останнього вагона». Під час першого запуску переїжджають у базу («Базовий набір»). */
 
 /** Версія вбудованих питань: коли питання замінено, уже наповнені бази оновлюють неторкані редактором */
-export const NIGHT_SEED_REVISION = 2;
-export interface NightQuestion {
+export const WG_SEED_REVISION = 2;
+export interface WgQuestion {
   id: string;
   category: string;
   text: string;
@@ -10,9 +10,9 @@ export interface NightQuestion {
   wrong: string[];
 }
 
-const q = (id: string, category: string, text: string, answer: string, wrong: string[]): NightQuestion => ({ id, category, text, answer, wrong });
+const q = (id: string, category: string, text: string, answer: string, wrong: string[]): WgQuestion => ({ id, category, text, answer, wrong });
 
-export const NIGHT_QUESTIONS: NightQuestion[] = [
+export const WG_QUESTIONS: WgQuestion[] = [
   // Нечиста сила й фольклор
   q("n001", "Фольклор", "Який лісовий дух у гуцулів танцює з мавками, доки ті не впадуть?", "Чугайстер", ["Аридник", "Щезник", "Бісиця"]),
   q("n002", "Фольклор", "Яким іменем гуцули називали чорта, щоб не кликати його?", "Щезник", ["Мольфар", "Опир", "Повітруля"]),

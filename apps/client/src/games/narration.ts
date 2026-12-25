@@ -46,11 +46,8 @@ import {
   type RapPublic,
   type EmojiPublic,
   type WordsPublic,
-  type NightHour,
-  type NightPublic,
   type SeaPublic,
   SEA_EVENTS,
-  NIGHT_HOURS,
   type ManualPublic,
   type TalePublic,
   type WhoamiPublic,
@@ -85,6 +82,7 @@ import { CURSE_NPC, CURSE_NPC_NAME, type CurseFx, type CursePublic, type NoisePu
 import { LT_EVENTS, LT_PARTS, type LtPublic } from "@vechirka/shared";
 import { GM_HIT, GM_MISS, type GmPublic } from "@vechirka/shared";
 import { PL_COLORS, PL_FINGERS, type PlPublic } from "@vechirka/shared";
+import { WG_TRIALS, type WgKind, type WgPublic } from "@vechirka/shared";
 import { MV_TWISTS, mvItem, type MvBill, type MvPublic, type MvThing } from "@vechirka/shared";
 import { TT_ARENAS, TT_BOTS, type TtPublic } from "@vechirka/shared";
 import type { PlayerView } from "../lib/types";
@@ -728,88 +726,70 @@ export function wordsLine(g: WordsPublic, byId: Names): Line | null {
   }
 }
 
-// ---------- «До перших півнів» ----------
+// ---------- «Останній вагон» ----------
 
-const NIGHT_VISIT: Record<NightHour, string[]> = {
-  wind: ["Шибки в мене старі, а гроші ваші ще старіші.", "Протяг. Єдиний у цій хаті, хто працює вночі."],
-  mara: ["До мене прийшла Мара. Їй подобається світло. І ви.", "Мара стоїть у кутку. Не махайте їй."],
-  zlydni: ["Злидні прибились. Дивно, що не з вами зайшли.", "Чуєте тупіт? То злидні рахують ваше добро."],
-  viy: ["Заніс його хтось. Самі повіки пудів на вісім.", "Прийшов Вій. Він вас ще не бачив. Пощастило йому."],
-  upyr: ["Упир прокинувся. Очей нема, зате слух кращий, ніж у сусідки.", "Тихіше. У льоху хтось потягнувся."],
-  double: ["Перелічіть одне одного. Точно стільки вас було?", "Хтось із вас сьогодні не той, за кого себе видає. Хоча це й удень так."],
-  blud: ["А ще Блуд причепився. Дорогу до ліжка тепер шукатимете до ранку.", "Блуд ходить по колу. Ви теж ходитимете."],
-  riddle: ["Опівніч. Час подумати. Хто не вміє — біжіть за тими, хто вміє.", "Загадаю три загадки. Двері у мене важкі, пальці бережіть."],
-  rooster: ["Півень утік! Без нього ранок не настане, а ви мені вже набридли.", "Годину до світанку, а півня нема. Ловіть, гості дорогі."],
+const WG_WRONG = ["Не вгадано. Прошу за мною: {n}.", "{n}, на вихід. З речами не обов'язково.", "Помилка в квитку. {n}, пройдімо.", "Так-так. {n}. Сусідній вагон зачекався."];
+const WG_CLEAN = ["Усі праві. Який сором для мене.", "Жодної помилки. Нічого, дорога довга.", "Розумні пасажири. Такі й на смак… цікавіші."];
+const WG_CHECK = "Другий перегін без помилок. Так не буває. Контрольна перевірка, йдуть усі.";
+const WG_NONE = ["Усі живі. Незручно вийшло.", "Ніхто? Я навіть місця звільнила.", "Повертаються всі. Чай стигне, я — ні."];
+const WG_FALL: Record<WgKind, string[]> = {
+  doors: ["{n} виходить без зупинки. Дуже без зупинки.", "За дверима була ніч. {n} уже в курсі.", "{n}, обережно, сходинка. А, пізно."],
+  feet: ["Казала ж: ноги. {n} далі поїде під полицею.", "Візок взяв своє: {n}.", "{n} не заважає більше проходу."],
+  mirror: ["З того боку скла було вільне місце. Тепер зайняте: {n}.", "{n}, помахайте. Ні, це вже не ви махаєте."],
+  oncoming: ["{n} пересідає на зустрічний. Там рахують краще.", "Помилка в лічбі. {n} тепер теж чиясь цифра."],
+  tunnel: ["Гора лишає собі сувенір: {n}.", "Потяг вийшов. {n} — ні."],
+  glass: ["Знак намальовано криво, і за ним прийшли. {n}, відчиніть.", "{n}, це були не прикраси. Це була адреса."],
+  tea: ["Чай сьогодні міцний. {n} уже спить.", "{n}, ви розлили. І чай, і себе.", "Рецепт бабусин. Бабуся теж не допила. Правда, {n}?"],
+  signals: ["Не на той вогонь. {n} їде туди, куди світить.", "Червоне означає стій. {n} стоїть. Довго стоятиме."],
 };
-const NIGHT_BY: Record<string, string[]> = {
-  wind: ["Дмухнуло. {n}, тебе ж просили затулити.", "{n} і протяг. Протяг переміг.", "Мінус вогник: {n}. Кватирку зачиняти хто буде?"],
-  mara: ["Мара обіймає когось. А, це {n}. То нехай.", "{n} світить на всю хату, а потім дивується.", "Мара взяла своє. Тобто твоє, {n}."],
-  zlydni: ["Злидні задмухали: {n}. Навіть красти не було чого.", "{n}, у тебе злидні. Тепер офіційно."],
-  viy: ["Він тебе бачить, {n}. І йому не сподобалось.", "{n} дивиться Вієві у вічі. Сміливо. Коротко.", "За піччю було місце, {n}. Було."],
-  upyr: ["Гупаєш, {n}, як череда на мосту.", "Упир знає ходу кожного. Тепер і твою, {n}.", "{n}, завмерти означає не рухатись. Зовсім."],
-  double: ["{n} іде обніматися не з тим.", "То був не друг, {n}. Друзі так не світяться."],
-  blud: ["Блуд узяв своє: {n}."],
-  albatross: ["Птах дмухнув, {n} згасає."],
-};
-const NIGHT_SWAP = ["{n} повертається до живих. За рахунок: {t}.", "{t}, твій вогник тепер носить {n}. Йому личить.", "Обмін душами. Виграш: {n}. Чек на ім'я: {t}.", "Привид крадькома, свічка бігом. {n} знову дихає.", "{t}, озирнутися — безкоштовно. Наступного разу спробуй."];
-const NIGHT_DARK = ["Темно. Зовсім. Нарешті тиша в хаті.", "Жодної свічки. Оце я розумію, гостинність.", "Усі духи. Ну що, познайомимось ближче?"];
-const NIGHT_COCK = ["Півень у руках: {n}. Тікай, дитино.", "{n} тримає півня. Мара тримає {n} на оці.", "Пір'я летить, {n} біжить. Краса."];
-const NIGHT_ROB = ["{n}, перевір торбу. Легша, правда?", "Злидні дякують: {n} годує всю родину.", "{n} носить, злидні їдять. Так і живемо."];
+const WG_SWAP = ["{n} забирає квиток. {t}, вітаю в безбілетниках.", "{t}, озирніться. Це {n}, і це вже не ваш квиток.", "Квиток міняє кишеню. {t} губить, {n} ховає."];
+const WG_EAT = ["{n}, вашого вагона більше немає.", "Хвіст відчепився. Разом із ним {n}.", "Темрява дякує. Сьогодні подавали: {n}."];
+const WG_MANY = ["Далі без квитка: {n}. Гуртом веселіше.", "Звільнились місця: {n}. Провітримо.", "{n}. Одним махом. Люблю порядок."];
+const WG_RUN = ["Наступні чотири.", "Швидше. Вона ближче.", "Не озирайтесь, сортуйте.", "Ще вагон. Ще чотири речі."];
 
-export function nightLine(g: NightPublic, byId: Names): Line | null {
-  const h = g.hour;
+export function wagonLine(g: WgPublic, byId: Names): Line | null {
+  const st = g.station;
   switch (g.phase) {
     case "intro":
       return {
         key: "intro",
-        text: "Заходьте, гості дорогі. Я — Гапка. Ось вам по свічці. Телефон у руках — це ноги й долоня: ходіть і затуляйте вогник, бо на світло йде нечисть. Носіть зілля в котел. Згасне свічка — станете духом і дмухатимете на чужі. А щогодини хтось заходить у гості. Не до вас. До мене. Але їстиме вас.",
+        text: "Доброї ночі. Я ваша провідниця, Неоніла Безвість. Цього потяга немає в розкладі, а вас уже немає вдома. Правила прості. Я питаю, ви відповідаєте. Хто помилився, йде зі мною в сусідній вагон. Хто не повернувся, їде далі безбілетником: теж відповідає, робить ставки й гупає у вікно. А під ранок усі біжать до локомотива, бо вагони хтось їсть. Вийде лише хтось один.",
       };
-    case "enter": {
-      const rules = g.kinds.map((k) => `${NIGHT_HOURS[k].title}. ${NIGHT_HOURS[k].rule}.`).join(" ");
-      return { key: `e-${h}`, text: `${fresh(NIGHT_VISIT[g.kinds[g.kinds.length - 1]])} ${rules}` };
+    case "ask":
+      return g.question ? { key: `q-${st}`, text: `${g.back.length ? "Пасажирів забракло, а я не вожу порожнє. Квитки повернуто. " : ""}${g.question.text}` } : null;
+    case "reveal": {
+      const q = g.question;
+      if (!q || q.correct === null) return null;
+      const tail = g.why === "check" ? WG_CHECK : g.why === "slow" ? `Усі праві, але хтось думав найдовше. Це ${list(byId, g.who)}.` : g.who.length ? fill(fresh(WG_WRONG), list(byId, g.who)) : fresh(WG_CLEAN);
+      return { key: `r-${st}`, text: `${q.options[q.correct]}. ${tail}` };
     }
-    case "hour": {
-      const r = g.riddle;
-      if (r) {
-        if (r.correct === null) return { key: `q-${h}-${r.n}`, text: r.text };
-        const right = g.order.filter((id) => r.picks[id] === r.correct);
-        const tail = !right.length ? pick(["Ніхто. Темно не лише в хаті.", "Жодного. А з вигляду ж дорослі люди."]) : right.length === g.order.length ? "Усі. Аж прикро." : right.length === 1 ? `Знає лише ${name(byId, right[0])}.` : "";
-        return { key: `r-${h}-${r.n}`, text: `${r.options[r.correct]}. ${tail}`.trim() };
-      }
-      // Подій багато, а Гапка одна: коментує не кожну
-      const e = [...g.log].reverse().find((x) => x.kind === "dark" || (x.kind === "rooster" && !x.from) || (x.id % 3 === 0 && ["out", "swap", "steal", "garlic", "rooster", "spin"].includes(x.kind)));
-      if (!e) return null;
-      const key = `l-${h}-${e.id}`;
-      const [n, t] = [name(byId, e.who), name(byId, e.from)];
-      switch (e.kind) {
-        case "dark":
-          return { key, text: fresh(NIGHT_DARK) };
-        case "out":
-          return { key, text: fill(fresh(NIGHT_BY[e.by ?? "wind"] ?? NIGHT_BY.wind), n) };
-        case "swap":
-          return { key, text: fill(fresh(NIGHT_SWAP), n, t) };
-        case "steal":
-          return { key, text: fill(fresh(NIGHT_ROB), n) };
-        case "rooster":
-          return { key, text: fill(fresh(NIGHT_COCK), n) };
-        case "garlic":
-          return { key, text: `${n} тхне часником. Зате при вогнику.` };
-        default:
-          return { key, text: `${n}, ти де? Отож-бо.` };
-      }
+    case "brief": {
+      if (!g.trial) return { key: "run", text: "Кінцева. Чуєте хрускіт? То хвіст потяга. Біжіть дахами до локомотива. На телефоні чотири речі: кожну кидайте ліворуч або праворуч. Що більше правильних, то далі біжите. Духи, наздоженіть живого, і його квиток ваш. Хто першим добіжить, той зійде." };
+      const t = WG_TRIALS[g.trial.kind];
+      return { key: `b-${st}`, text: `${t.title}. ${t.rule}. ${t.doom}.` };
     }
-    case "after": {
-      const lit = g.order.filter((id) => g.alive[id]);
-      const best = [...g.order].sort((a, b) => (g.gained[b] ?? 0) - (g.gained[a] ?? 0))[0];
-      const text = !lit.length
-        ? "Ні вогника. Добре, що я бачу в темряві."
-        : lit.length === g.order.length
-          ? pick(["Усі живі. Старію.", "Жодної втрати. Гості якісь міцні попалися."])
-          : pick([`Найбільше цієї години намарудила людина на ім'я ${name(byId, best)}.`, `Ще горить: ${list(byId, lit)}. Решті — співчуття й протяг.`]);
-      return { key: `a-${h}`, text };
+    case "trial": {
+      const t = g.trial;
+      if (t?.kind === "oncoming") return t.step === "watch" ? { key: `t-${st}-w`, text: `Рахуйте: ${t.what}.` } : { key: `t-${st}-a`, text: `Скільки було ${t.what}?` };
+      if (t?.kind === "glass" && t.step === "draw") return { key: `t-${st}-d`, text: "А тепер ви." };
+      if (t?.kind === "mirror" && t.found) return { key: `t-${st}-${t.round}`, text: t.twin ? `Номер ${t.wrong + 1}.` : `Номер ${t.wrong + 1}. Його там просто немає.` };
+      return null;
     }
-    case "crow":
-      return { key: "crow", text: g.holder ? `Проспівав! Тримає ${name(byId, g.holder)}. Розходьтеся, нечисте, розвиднілось.` : "Проспівав сам, без вас. Розвиднілось. Чобіт не забудьте." };
+    case "verdict":
+      return { key: `v-${st}`, text: g.dead.length && g.trial ? fill(fresh(g.dead.length > 1 ? WG_MANY : WG_FALL[g.trial.kind]), list(byId, g.dead)) : fresh(WG_NONE) };
+    case "run":
+      return g.run ? { key: `w-${g.run.wave}`, text: `${g.run.wave > 1 ? `${fresh(WG_RUN)} ` : ""}Ліворуч — ${g.run.pair[0]}. Праворуч — ${g.run.pair[1]}.` } : null;
+    case "step": {
+      const r = g.run;
+      if (!r) return null;
+      const key = `s-${r.wave}`;
+      if (r.ticket) return { key, text: `Останній квиток летить на дах. Ловить ${name(byId, r.ticket)}.` };
+      if (r.swaps.length) return { key, text: fill(fresh(WG_SWAP), name(byId, r.swaps[0].ghost), name(byId, r.swaps[0].victim)) };
+      if (r.eaten.length) return { key, text: r.eaten.length > 1 ? `Темрява забирає: ${list(byId, r.eaten)}.` : fill(fresh(WG_EAT), name(byId, r.eaten[0])) };
+      return null;
+    }
+    case "exit":
+      return { key: "exit", text: `Кінцева. На перон виходить ${name(byId, g.winner)}. Решті — приємної дороги. Вона вже не скінчиться.` };
     default:
       return null;
   }

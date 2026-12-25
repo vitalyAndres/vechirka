@@ -25,8 +25,8 @@ import { ManualHost } from "./manual/ManualHost";
 import { ManualPlayer } from "./manual/ManualPlayer";
 import { WordsHost } from "./words/WordsHost";
 import { WordsPlayer } from "./words/WordsPlayer";
-import { NightHost } from "./night/NightHost";
-import { NightPlayer } from "./night/NightPlayer";
+import { WagonHost } from "./wagon/WagonHost";
+import { WagonPlayer } from "./wagon/WagonPlayer";
 import { SeaHost } from "./sea/SeaHost";
 import { SeaPlayer } from "./sea/SeaPlayer";
 import { PowerpointerHost } from "./powerpointer/PowerpointerHost";
@@ -108,7 +108,7 @@ export const GAME_VIEWS: Record<string, GameViews> = {
   emoji: { Host: EmojiHost, Player: EmojiPlayer },
   manual: { Host: ManualHost, Player: ManualPlayer },
   words: { Host: WordsHost, Player: WordsPlayer },
-  night: { Host: NightHost, Player: NightPlayer },
+  wagon: { Host: WagonHost, Player: WagonPlayer },
   sea: { Host: SeaHost, Player: SeaPlayer },
   powerpointer: { Host: PowerpointerHost, Player: PowerpointerPlayer },
   telephone: { Host: TelephoneHost, Player: TelephonePlayer },

@@ -30,7 +30,7 @@ test("сховище: нова гра отримує стартові питан
   const old = new ContentStore(file);
   // Імітуємо базу з попереднього етапу: квізу ще не було, був лише загальний прапорець
   const db = (old as unknown as { db: { exec(sql: string): void } }).db;
-  db.exec("DELETE FROM packs WHERE game IN ('quiz', 'alias', 'closer', 'wisdom', 'night'); DELETE FROM meta; INSERT INTO meta (key, value) VALUES ('seeded', '1');");
+  db.exec("DELETE FROM packs WHERE game IN ('quiz', 'alias', 'closer', 'wisdom', 'wagon'); DELETE FROM meta; INSERT INTO meta (key, value) VALUES ('seeded', '1');");
   const upgraded = new ContentStore(file);
   const base = (s: ContentStore, game: string) => s.listPacks(game).filter((p) => !p.adult);
   assert.equal(base(upgraded, "quiz").length, 1);
@@ -44,6 +44,22 @@ test("сховище: нова гра отримує стартові питан
   upgraded.deletePack(base(upgraded, "quiz")[0].id);
   assert.equal(base(new ContentStore(file), "quiz").length, 0);
   for (const f of [file, file + "-wal", file + "-shm"]) fs.rmSync(f, { force: true });
+});
+
+test("сховище: набори гри, яку замінила інша, переходять до неї разом із прапорцями", () => {
+  const file = path.join(os.tmpdir(), `vk-inherit-${process.pid}-${Date.now()}.db`);
+  const old = new ContentStore(file);
+  const db = (old as unknown as { db: { exec(sql: string): void } }).db;
+  // Так виглядала база, коли грою була «night»
+  const mine = old.createPack({ game: "wagon", title: "Мої питання" });
+  db.exec("UPDATE packs SET game = 'night' WHERE game = 'wagon'; UPDATE meta SET key = replace(key, ':wagon', ':night') WHERE key LIKE '%:wagon';");
+  const before = old.listPacks("night").map((p) => p.id).sort();
+  old.close();
+  const now = new ContentStore(file);
+  assert.equal(now.listPacks("night").length, 0);
+  assert.deepEqual(now.listPacks("wagon").map((p) => p.id).sort(), before, "нічого не загубилось і не здублювалось");
+  assert.ok(before.includes(mine.id));
+  now.close();
 });
 
 test("сховище: оновлені вбудовані питання замінюють неторкані, а правки редактора лишаються", () => {
@@ -200,7 +216,7 @@ test("API: вхід, захист маршрутів, CSRF", async () => {
 
 test("API: набори, елементи, масові дії", async () => {
   const meta = await api("/meta");
-  assert.deepEqual(meta.body.games.map((g: { id: string }) => g.id), ["bluff", "duel", "quiz", "alias", "closer", "wisdom", "night", "powerpointer", "where"]);
+  assert.deepEqual(meta.body.games.map((g: { id: string }) => g.id), ["bluff", "duel", "quiz", "alias", "closer", "wisdom", "wagon", "powerpointer", "where"]);
   const { body: pack } = await api("/packs", { method: "POST", json: { game: "duel", title: "Офіс", adult: true } });
   assert.equal(pack.adult, true);
   const bad = await api(`/packs/${pack.id}/items`, { method: "POST", json: { data: { text: "", kind: "duel" } } });

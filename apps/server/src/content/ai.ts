@@ -150,10 +150,10 @@ ${audience(input.pack)}`;
   return { system, schema: QuizSchema };
 }
 
-function nightPrompt(input: GenerateInput) {
+function wagonPrompt(input: GenerateInput) {
   const system = `${COMMON}
 
-Game "До перших півнів" (spooky-cozy party trivia). Friends spend a night in the hut of a kind-but-mischievous witch Гапка. At midnight she asks riddles: the TV shows a question with four answer options, one per side room of the hut, and players have about 15 seconds to run to the room with the right answer; then the doors slam, and in the wrong rooms the candles go out (those players become ghosts and keep playing).
+Game "Останній вагон" (darkly funny horror party trivia). Friends ride a night train that is in no timetable. Before every station the conductor (Провідниця) asks a question with four answer options; players have about 18 seconds. Those who answer wrong are taken to the next carriage for a deadly trial; the dead keep riding as ghosts and keep answering.
 
 What makes a great item:
 - The correct answer is TRUE and unambiguous: exactly one option is right, the three wrong options are definitely wrong. Include only facts you are confident about; skip disputed, outdated or changing facts.
@@ -239,7 +239,7 @@ export const claudeGenerator: DraftGenerator = async (input) => {
   const prompts: Record<string, Prompt> = {
     bluff: bluffPrompt,
     quiz: quizPrompt,
-    night: nightPrompt,
+    wagon: wagonPrompt,
     alias: aliasPrompt,
     closer: closerPrompt,
     wisdom: wisdomPrompt,

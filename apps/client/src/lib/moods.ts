@@ -29,7 +29,7 @@ const GAME_MOOD: Record<string, Mood> = {
   tale: "circus",
   ad: "neon",
   words: "arcade",
-  night: "spooky",
+  wagon: "spooky",
   sea: "intrigue",
   powerpointer: "lounge",
   telephone: "lounge",

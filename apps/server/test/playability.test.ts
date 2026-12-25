@@ -30,7 +30,6 @@ import {
   type TelPublic,
 } from "@vechirka/shared";
 import {
-  NIGHT_POINTS,
   PIE_CHERRY_POINTS,
   PIE_MORE_POINTS,
   WHEEL_POINTS,
@@ -38,8 +37,8 @@ import {
   wordPoints,
   wordsAdjacent,
   wordsComboBonus,
-  type NightPrivate,
-  type NightPublic,
+  type WgPrivate,
+  type WgPublic,
   type PiePrivate,
   type PiePublic,
   type QuizPrivate,
@@ -56,7 +55,7 @@ import { QuizGame } from "../src/games/quiz/QuizGame.ts";
 import { WordsGame, WORDS_TIMING } from "../src/games/words/WordsGame.ts";
 import { commonWords, solveGrid } from "../src/games/words/dictionary.ts";
 import { WheelGame } from "../src/games/wheel/WheelGame.ts";
-import { NightGame } from "../src/games/night/NightGame.ts";
+import { WagonGame } from "../src/games/wagon/WagonGame.ts";
 import { WhoamiGame } from "../src/games/whoami/WhoamiGame.ts";
 import { PieGame } from "../src/games/pie/PieGame.ts";
 import { BluffGame, POINTS_FOOLED, POINTS_TRUTH } from "../src/games/bluff/BluffGame.ts";
@@ -372,19 +371,21 @@ test("Крути-верти: відгадка в кишені — таємна, 
   game.dispose();
 });
 
-test("До перших півнів: згасла свічка — не кінець, дух забирає чужу й грає далі", () => {
-  const { f, game } = make<NightPublic, NightPrivate>(NightGame, ["Оля", "Петро", "Марта"]);
-  (game as unknown as { plan: string[][] }).plan = [["wind"], ["rooster"]];
-  f.until("hour");
-  const w = (game as unknown as NightGame).world;
-  w.gust = null;
-  const [a, b] = w.people;
-  Object.assign(a, { alive: false, cd: 0 });
-  Object.assign(b, { x: a.x + 40, y: a.y, safe: 0 });
-  game.onAction("p0", { t: "blow" });
-  f.advance(100);
-  assert.deepEqual([f.pub.alive.p0, f.pub.alive.p1], [true, false]);
-  assert.equal(f.scores.p0, NIGHT_POINTS.swap);
+test("Останній вагон: загибель — не кінець, безбілетник відповідає, ставить і забирає чужий квиток", () => {
+  const { f, game } = make<WgPublic, WgPrivate>(WagonGame, ["Оля", "Петро", "Марта"]);
+  (game as unknown as { plan: string[] }).plan = ["tea"];
+  f.until("ask");
+  const q = (game as unknown as { question: { correct: number } }).question;
+  for (const id of ["p0", "p1", "p2"]) game.onAction(id, { t: "answer", i: id === "p0" ? (q.correct + 1) % 4 : q.correct });
+  f.until("brief");
+  game.onAction("p1", { t: "bet", id: "p0" });
+  f.until("verdict");
+  assert.deepEqual([f.pub.alive.p0, f.pub.dead], [false, ["p0"]], "жодної склянки — кінець одинакові");
+  assert.deepEqual([f.pub.gained.p1, f.scores.p1], [50, 150]);
+  f.until("ask");
+  game.onAction("p0", { t: "answer", i: (game as unknown as { question: { correct: number } }).question.correct });
+  f.until("reveal");
+  assert.equal(f.scores.p0, 100, "дух теж заробляє");
   game.dispose();
 });
 

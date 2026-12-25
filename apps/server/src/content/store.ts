@@ -13,7 +13,7 @@ import {
 import { BLUFF_QUESTIONS } from "../games/bluff/content.ts";
 import { DUEL_PROMPTS, SHOWDOWN_PROMPTS } from "../games/duel/content.ts";
 import { QUIZ_QUESTIONS, QUIZ_SEED_REVISION } from "../games/quiz/content.ts";
-import { NIGHT_QUESTIONS, NIGHT_SEED_REVISION } from "../games/night/content.ts";
+import { WG_QUESTIONS, WG_SEED_REVISION } from "../games/wagon/content.ts";
 import { ALIAS_WORDS } from "../games/alias/content.ts";
 import { CLOSER_QUESTIONS, CLOSER_SEED_ADDED, CLOSER_SEED_REVISION } from "../games/closer/content.ts";
 import { WISDOM_SAYINGS } from "../games/wisdom/content.ts";
@@ -90,6 +90,7 @@ export class ContentStore {
         UNIQUE (game, key)
       );
     `);
+    this.inherit("night", "wagon");
     this.seed();
   }
 
@@ -107,6 +108,16 @@ export class ContentStore {
       this.db.exec("ROLLBACK");
       throw e;
     }
+  }
+
+  /** Гру замінила інша з такими самими питаннями: набори (і власні теж), прапорці заповнення й пам'ять про зігране переходять до неї */
+  private inherit(from: string, to: string) {
+    if (!this.db.prepare("SELECT 1 FROM packs WHERE game = ? UNION SELECT 1 FROM meta WHERE key = ? UNION SELECT 1 FROM seen WHERE game = ? LIMIT 1").get(from, `seeded:${from}`, from)) return;
+    this.tx(() => {
+      this.db.prepare("UPDATE packs SET game = ? WHERE game = ?").run(to, from);
+      this.db.prepare("UPDATE OR IGNORE seen SET game = ? WHERE game = ?").run(to, from);
+      this.db.prepare("UPDATE OR IGNORE meta SET key = replace(key, ?, ?) WHERE key LIKE ?").run(`:${from}`, `:${to}`, `%:${from}`);
+    });
   }
 
   // ---------- Початкове наповнення ----------
@@ -145,10 +156,10 @@ export class ContentStore {
           }
         },
       },
-      night: {
-        description: "Стартові питання для ночі в хаті Гапки.",
+      wagon: {
+        description: "Стартові питання для нічного потяга.",
         fill: (packId, now) => {
-          for (const q of NIGHT_QUESTIONS) {
+          for (const q of WG_QUESTIONS) {
             const { id, ...data } = q;
             this.insertItem(packId, { ...data, note: "" }, "approved", "seed", id, now);
           }
@@ -243,7 +254,7 @@ export class ContentStore {
     /** added: у якій версії з'явилися нові вбудовані елементи — їх дописуємо в базовий набір */
     const revisions: Record<string, { rev: number; items: () => { id: string; data: Record<string, unknown> }[]; added?: Record<number, (id: string) => boolean> }> = {
       quiz: { rev: QUIZ_SEED_REVISION, items: () => note(QUIZ_QUESTIONS) },
-      night: { rev: NIGHT_SEED_REVISION, items: () => note(NIGHT_QUESTIONS) },
+      wagon: { rev: WG_SEED_REVISION, items: () => note(WG_QUESTIONS) },
       closer: { rev: CLOSER_SEED_REVISION, items: () => plain(CLOSER_QUESTIONS), added: CLOSER_SEED_ADDED },
     };
     for (const [game, { rev, items, added }] of Object.entries(revisions)) {

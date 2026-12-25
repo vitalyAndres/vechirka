@@ -491,39 +491,37 @@ export const COVERS: Record<string, CoverArt> = {
     ),
   },
 
-  // До перших півнів — хата відьми вночі: темно, горить одне вікно, і звідти хтось дивиться
-  night: {
-    bg: "#13201f",
-    bg2: "#1d2e2b",
-    deep: "#040707",
+  // Останній вагон — паровоз дивиться просто на вас. І всміхається
+  wagon: {
+    bg: "#17333a",
+    bg2: "#1f434a",
+    deep: "#05090c",
     pattern: "dots",
     art: (
       <O>
-        <circle cx="258" cy="112" r="84" fill="#e6dcb6" />
-        <circle cx="282" cy="84" r="13" fill="#cfc291" stroke="none" />
-        <circle cx="232" cy="136" r="18" fill="#cfc291" stroke="none" />
-        <path d="M-900 330q500-40 880-52q110-58 220-24t220-10q400-30 880 40v500H-900z" fill="#070c0c" />
-        <path d="M352 296V176M352 232l-34-40M352 214l30-42M352 188l-14-34" stroke="#070c0c" strokeWidth={12} strokeLinecap="round" />
-        <path d="M108 290l6-104h140l6 104z" fill="#2f2118" />
-        <path d="M82 194q46-30 60-86h86q14 56 60 86-104 22-206 0z" fill="#5d4a26" />
-        <path d="M110 184l14-22M146 192l8-28M184 194v-30M222 192l-8-28M258 184l-14-22" strokeWidth={5} />
+        <path d="M-900 330q560-44 1100-44t1100 44v500H-900z" fill="#0a1418" />
+        <path d="M176 262 62 420M224 262l114 158" stroke="#9dbab3" strokeWidth={10} />
+        <g fill="#8fb0a8" opacity={0.55} stroke="none">
+          <circle cx="146" cy="22" r="30" />
+          <circle cx="104" cy="0" r="40" />
+          <circle cx="250" cy="14" r="34" />
+          <circle cx="300" cy="-14" r="46" />
+        </g>
+        <path d="M174 74l-10-56h72l-10 56z" fill="#141c20" />
+        <path d="M84 186h232v44H84z" fill="#5a2320" />
+        <circle cx="200" cy="146" r="86" fill="#1b2629" />
+        <circle cx="200" cy="146" r="68" fill="#111a1d" />
+        <path d="M200 66v12M200 214v12M120 146h12M268 146h12M143 89l9 9M248 194l9 9M257 89l-9 9M152 194l-9 9" stroke="#d9a441" strokeWidth={7} />
         <g className="cv-flicker">
-          <path d="M126 212h48v40h-48z" fill="#f2a93b" />
+          <circle cx="200" cy="112" r="34" fill="#f0a63a" />
+          <circle cx="200" cy="112" r="15" fill="#fff3cf" stroke="none" />
         </g>
-        <path d="M132 252q2-34 18-34t18 34z" fill="#050707" stroke="none" />
-        <path d="M143 232h.1M157 232h.1" stroke="#fff" strokeWidth={6} />
-        <path d="M150 212v6M126 232h8M166 232h8" strokeWidth={5} />
-        <path d="M196 290v-66h40v66z" fill="#050707" />
-        <g className="cv-crow" style={{ transformOrigin: "188px 108px" }}>
-          <path d="M156 106c-22-2-32-22-30-44 12 12 22 12 34 8 4-22 20-36 40-34 12 2 18 14 14 26 2 28-18 46-58 44z" fill="#a3271f" />
-          <path d="M214 48l18 4-16 10z" fill="#f2a93b" />
-          <path d="M188 38c-4-14 6-18 10-10 4-10 14-6 12 6" fill="#e0563a" />
-          <circle cx="202" cy="50" r="3" fill={INK} />
-        </g>
-        <g stroke="none">
-          <path d="M34 214q7-30 14-30t14 30v36H34z" fill="#f3e6c4" />
-          <path className="cv-flicker" d="M48 138c13 18 12 32 0 42c-12-10-13-24 0-42z" fill="#f2a93b" />
-        </g>
+        <circle cx="112" cy="206" r="12" fill="#c1272d" />
+        <circle cx="288" cy="206" r="12" fill="#c1272d" />
+        <path d="M140 160q60 30 120 0-6 46-60 46t-60-46z" fill="#05090c" />
+        <path d="M148 166l8 18 9-13 9 19 10-16 11 19 10-19 10 17 10-19 8 13 8-19" stroke="#e9dfc4" strokeWidth={7} />
+        <path d="M92 230h216l28 56H64z" fill="#c1272d" />
+        <path d="M118 232l-14 52M152 232l-8 52M184 232l-3 52M216 232l3 52M248 232l8 52M282 232l14 52" stroke="#e9dfc4" strokeWidth={8} />
       </O>
     ),
   },

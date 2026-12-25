@@ -12,7 +12,7 @@ import { rapGame } from "./rap/RapGame.ts";
 import { emojiGame } from "./emoji/EmojiGame.ts";
 import { manualGame } from "./manual/ManualGame.ts";
 import { wordsGame } from "./words/WordsGame.ts";
-import { nightGame } from "./night/NightGame.ts";
+import { wagonGame } from "./wagon/WagonGame.ts";
 import { seaGame } from "./sea/SeaGame.ts";
 import { powerpointerGame } from "./powerpointer/PowerpointerGame.ts";
 import { telephoneGame } from "./telephone/TelephoneGame.ts";
@@ -61,7 +61,7 @@ export const GAME_DEFINITIONS: Record<string, GameDefinition> = {
   [emojiGame.info.id]: emojiGame,
   [manualGame.info.id]: manualGame,
   [wordsGame.info.id]: wordsGame,
-  [nightGame.info.id]: nightGame,
+  [wagonGame.info.id]: wagonGame,
   [seaGame.info.id]: seaGame,
   [powerpointerGame.info.id]: powerpointerGame,
   [telephoneGame.info.id]: telephoneGame,

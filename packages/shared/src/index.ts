@@ -16,7 +16,7 @@ export * from "./manual";
 export * from "./tale";
 export * from "./ad";
 export * from "./words";
-export * from "./night";
+export * from "./wagon";
 export * from "./sea";
 export * from "./powerpointer";
 export * from "./telephone";
