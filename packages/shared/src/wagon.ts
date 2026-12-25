@@ -5,7 +5,7 @@
  */
 
 export type WgPhase = "intro" | "ask" | "reveal" | "brief" | "trial" | "verdict" | "run" | "step" | "exit" | "final";
-export type WgKind = "doors" | "feet" | "mirror" | "oncoming" | "tunnel" | "glass" | "tea" | "signals";
+export type WgKind = "doors" | "feet" | "mirror" | "oncoming" | "tunnel" | "glass" | "tea" | "signals" | "still" | "candle" | "case" | "push" | "board" | "faces";
 
 export interface WgTrialInfo {
   /** Табличка на дверях вагона */
@@ -67,6 +67,42 @@ export const WG_TRIALS: Record<WgKind, WgTrialInfo> = {
     doom: "Хто зіб'ється першим, того світло й забере",
     tip: "Запам'ятай, що блимало",
   },
+  still: {
+    title: "Коридор",
+    rule: "Поки Провідниця стоїть спиною — ідіть до дверей. Обертається — завмріть",
+    doom: "Кого побачить у русі, тому кінець. Нікого — кінець тому, хто найдалі від дверей",
+    tip: "Тримай — ідеш, відпусти — стоїш",
+  },
+  candle: {
+    title: "Свічка",
+    rule: "Покладіть палець на свічку й не відпускайте. Колись вона згасне сама, і тоді хтось схопить за руку",
+    doom: "Схопить — кінець. Нікого не схопить — кінець тому, хто відпустить першим",
+    tip: "Тримай якнайдовше, але не до темряви",
+  },
+  case: {
+    title: "Валіза",
+    rule: "Чужа валіза відкриється на кілька секунд. Запам'ятайте речі. Потім однієї забракне — скажіть, якої. Тричі",
+    doom: "Хто впізнає найменше, поїде у валізі",
+    tip: "Запам'ятай, що лежить у валізі",
+  },
+  push: {
+    title: "Гості",
+    rule: "Хтось пхає двері купе. Тримайте їх: бийте долонями по черзі, лівою і правою. Далі сильніше",
+    doom: "Чиї двері відчиняться першими, до того й зайдуть",
+    tip: "Ліва, права, ліва, права. Швидко",
+  },
+  board: {
+    title: "Табло",
+    rule: "На станції переплутались літери. Складіть із них слово. Тричі",
+    doom: "Хто складе найменше, лишиться чекати на цій станції",
+    tip: "Торкайся літер за порядком",
+  },
+  faces: {
+    title: "Портрети",
+    rule: "На стіні сплять шестеро. Хто розплющить очі, тому їх закрийте. Хто підморгує одним оком — не чіпайте",
+    doom: "Хто закриє найменше, того повісять поруч",
+    tip: "Дивись на ТВ, тисни номер портрета",
+  },
 };
 export const WG_KINDS = Object.keys(WG_TRIALS) as WgKind[];
 
@@ -91,6 +127,14 @@ export const WG_FEET = { hold: 2.4, rest: 3.2, reach: 0.42, back: 0.3 };
 export const WG_TEA = 7;
 export const WG_LAMPS = ["#d8412f", "#e9b23c", "#4fae7b", "#5b8fd0"];
 export const WG_LAMP_NAMES = ["червоний", "жовтий", "зелений", "синій"];
+
+/** Коридор, мс: скільки йти до дверей, як довго Провідниця обертається і скільки прощає після */
+export const WG_STILL = { len: 26_000, walk: 9500, turn: 650, grace: 200 };
+/** Свічка, мс: коли кладуть палець і скільки щонайбільше горить */
+export const WG_CANDLE = { ready: 4000, max: 17_000, solo: 5000 };
+export const WG_PUSH = { len: 22_000, solo: 14_000, tap: 0.03 };
+/** Речі з чужої валізи: порядок — той самий, що й у малюнках */
+export const WG_THINGS = ["череп", "ключ", "годинник", "ножиці", "свічка", "лялька", "пляшечка", "ложка", "щелепа", "портрет", "перо", "дзвоник", "гребінь", "рукавичка", "павук", "око в банці", "лист", "мухомор", "гральна кістка", "квиток"];
 
 /** Попутник: з чого складається людина в цьому потязі */
 export interface WgLook {
@@ -197,7 +241,22 @@ export type WgTrialView =
   | { kind: "tunnel"; enter: number; inside: number; pulls: Record<string, number> | null }
   | { kind: "glass"; step: "show" | "draw" | "told"; sign: string; drawn: Record<string, { strokes: WgStroke[]; score: number }> | null }
   | { kind: "tea"; step: number; told: boolean; cups: Record<string, { left: boolean[]; last: number | null; drunk: number; out: boolean; dead: boolean }> }
-  | { kind: "signals"; step: "play" | "input" | "told"; seq: number[]; level: number; inn: string[]; fell: string[]; beat: number };
+  | { kind: "signals"; step: "play" | "input" | "told"; seq: number[]; level: number; inn: string[]; fell: string[]; beat: number }
+  | {
+      kind: "still";
+      look: "back" | "turn" | "face";
+      /** Мс від початку: коли зміниться погляд і коли виміряно, хто де */
+      since: number;
+      stamp: number;
+      at: Record<string, number>;
+      go: Record<string, boolean>;
+      caught: Record<string, number>;
+    }
+  | { kind: "candle"; lit: boolean; /** Коли згасла і хто скільки тримав — лише після вироку */ out: number | null; held: Record<string, number> | null; grabbed: string[] }
+  | { kind: "case"; step: "show" | "ask" | "told"; round: number; of: number; /** Місця у валізі: номер речі або −1 */ items: number[]; options: number[]; gone: { slot: number; item: number } | null; picks: Record<string, number> | null }
+  | { kind: "push"; gap: Record<string, number>; surge: boolean; broken: string | null }
+  | { kind: "board"; step: "spell" | "told"; round: number; of: number; letters: string[]; word: string | null; got: string[] }
+  | { kind: "faces"; looks: WgLook[]; open: { n: number; i: number; wink: boolean } | null; hold: number; of: number; score: Record<string, number> | null };
 
 /** Кого рахувати в зустрічному потязі */
 export type WgMark = "hat" | "umbrella" | "cat" | "beard" | "glasses" | "suitcase";
@@ -277,7 +336,13 @@ export type WgMine =
   | { kind: "tunnel"; pulled: boolean }
   | { kind: "glass"; sent: boolean }
   | { kind: "tea"; left: boolean[]; drunk: number; out: boolean; pick: number | null; dead: boolean }
-  | { kind: "signals"; got: number[]; inn: boolean; need: number };
+  | { kind: "signals"; got: number[]; inn: boolean; need: number }
+  | { kind: "still"; at: number; caught: boolean; home: boolean }
+  | { kind: "candle"; on: boolean; out: boolean }
+  | { kind: "case"; pick: number | null }
+  | { kind: "push"; gap: number }
+  | { kind: "board"; solved: boolean; misses: number }
+  | { kind: "faces"; n: number; mark: "ok" | "bad" | null; score: number };
 
 export type WgAction =
   | { t: "answer"; i: number }
@@ -291,4 +356,11 @@ export type WgAction =
   | { t: "pull" }
   | { t: "draw"; strokes: WgStroke[]; draft?: boolean }
   | { t: "lamp"; i: number }
+  /** Коридор: іду чи стою; свічка: палець на гноті чи ні */
+  | { t: "go"; on: boolean }
+  | { t: "touch"; on: boolean }
+  | { t: "push"; side: 0 | 1 }
+  /** Табло: номери літер за порядком */
+  | { t: "spell"; order: number[] }
+  | { t: "shut"; i: number }
   | { t: "side"; n: number; side: 0 | 1 };

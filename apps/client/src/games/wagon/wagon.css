@@ -241,6 +241,31 @@
 .wg-pad canvas { max-width: 100%; max-height: 100%; aspect-ratio: 1; touch-action: none; border: 5px solid #8a6a34; background: #17333a; }
 .wg-light { border-radius: 50%; min-height: 0; aspect-ratio: 1; margin: auto; width: min(100%, 24dvh); background: color-mix(in srgb, var(--l) 72%, #0b0d12); border: 7px solid #d9cfb2; color: #fff; }
 .wg-light:active:not(:disabled) { background: var(--l); box-shadow: 0 0 2.4rem var(--l); }
+.wg-wick { height: 100%; max-height: 24rem; position: relative; }
+.wg-hold .wg-flame { transform-origin: 50% 95%; scale: 0.35; opacity: 0.35; transition: scale 0.25s, opacity 0.25s; }
+.wg-hold .wg-wick-on .wg-flame { scale: 1; opacity: 1; animation: wg-flame 0.35s ease-in-out infinite alternate; }
+@keyframes wg-flame { from { rotate: -3deg; } to { rotate: 3deg; scale: 0.94 1.05; } }
+.wg-grid .wg-thing { padding: 0.35rem; }
+.wg-thing canvas { height: 100%; width: 100%; min-height: 0; object-fit: contain; }
+.wg-gap-bar { height: 1.5rem; background: #1c2a30; border: 3px solid #8a6a34; }
+.wg-gap-bar i { display: block; height: 100%; background: var(--amber); transition: width 0.2s linear; }
+.wg-palm { touch-action: none; background: #5c2a24; }
+.wg-palm .wg-hand { width: 86%; max-width: 10rem; height: auto; max-height: 100%; min-height: 0; opacity: 0.45; }
+.wg-palm-next .wg-hand { opacity: 1; }
+.wg-palm:active .wg-hand { scale: 0.93; }
+.wg-word { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 0.3rem; }
+.wg-word button { height: 3.6rem; background: #06090c; border-block: 2px solid #33424a; color: var(--amber); font-family: var(--title); font-size: clamp(1.6rem, 9vw, 2.4rem); line-height: 1; text-transform: uppercase; }
+.wg-word-bad button { color: #ff7a68; border-color: var(--blood); }
+.wg-word-ok button { color: #9fe0ae; border-color: #7fbf8a; }
+.wg-tiles { display: grid; grid-template-columns: repeat(12, 1fr); flex: 1 1 0; min-height: 0; gap: 0.6rem; }
+.wg-tiles .wg-btn { grid-column: span 3; min-height: 0; padding: 0; font-family: var(--title); font-weight: 400; font-size: clamp(2rem, 12vw, 3.2rem); text-transform: uppercase; touch-action: none; }
+/* 5 літер: 3 + 2, 6: 3 + 3, 7: 4 + 3 */
+.wg-tiles .wg-btn:nth-last-child(n + 5):first-child, .wg-tiles .wg-btn:nth-last-child(n + 5):first-child ~ .wg-btn { grid-column: span 4; }
+.wg-tiles .wg-btn:nth-last-child(5):first-child ~ .wg-btn:nth-child(n + 4) { grid-column: span 6; }
+.wg-tiles .wg-btn:nth-last-child(7):first-child, .wg-tiles .wg-btn:nth-last-child(7):first-child ~ .wg-btn:nth-child(-n + 4) { grid-column: span 3; }
+.wg-frame { touch-action: none; border: 6px solid #8a6a34; background: #22363a; color: var(--bone); }
+.wg-frame.wg-btn-on { background: var(--amber); color: var(--ink); }
+.wg-frame.wg-btn-red { background: var(--blood); }
 .wg-dots { display: flex; justify-content: center; gap: 0.5rem; min-height: 1.3rem; }
 .wg-dots i { width: 1.2rem; height: 1.2rem; border-radius: 50%; border: 2px solid var(--bone); }
 .wg-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
@@ -252,5 +277,5 @@
 .wg-sides .wg-arrow { width: 2.2rem; height: 2.2rem; }
 .wg-swing { transform-origin: 50% 0; animation: wg-swing 2.8s ease-in-out infinite alternate; }
 @keyframes wg-swing { from { rotate: -7deg; } to { rotate: 7deg; } }
-@media (prefers-reduced-motion: reduce) { .wg-swing, .wg-punch { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .wg-swing, .wg-punch, .wg-hold .wg-wick-on .wg-flame { animation: none; } }
 }

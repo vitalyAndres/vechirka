@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AVATARS, WG_TRIALS, type WgPublic } from "@vechirka/shared";
+import { AVATARS, WG_CANDLE, WG_THINGS, WG_TRIALS, type WgPublic } from "@vechirka/shared";
 import { motion } from "framer-motion";
 import { useCountdown, useElapsed, useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
@@ -65,12 +65,12 @@ function Scene({ g, byId, paused }: { g: WgPublic; byId: ById; paused: boolean }
       let frame: (t: number) => void;
       try {
         if (flat) throw new Error("flat");
-        const [{ Theatre }, S, T] = await Promise.all([import("./theatre"), import("./scenes"), import("./trials")]);
+        const [{ Theatre }, S, T, M] = await Promise.all([import("./theatre"), import("./scenes"), import("./trials"), import("./more")]);
         if (gone) return;
         const th = (st = new Theatre(canvas.current!, calm));
         th.labels = names.current;
         th.sound = cue;
-        const KIND = { doors: T.DoorsPiece, feet: T.FeetPiece, mirror: T.MirrorPiece, oncoming: T.OncomingPiece, tunnel: T.TunnelPiece, glass: T.GlassPiece, tea: T.TeaPiece, signals: T.SignalsPiece };
+        const KIND = { doors: T.DoorsPiece, feet: T.FeetPiece, mirror: T.MirrorPiece, oncoming: T.OncomingPiece, tunnel: T.TunnelPiece, glass: T.GlassPiece, tea: T.TeaPiece, signals: T.SignalsPiece, still: M.StillPiece, candle: M.CandlePiece, case: M.CasePiece, push: M.PushPiece, board: M.BoardPiece, faces: M.FacesPiece };
         frame = (t) => {
           const { g, guests, elapsed } = now.current;
           const make = (C: new (st: Theatre, g: WgPublic, guests: Guest[]) => Piece) => () => new C(th, g, guests);
@@ -125,12 +125,13 @@ function Scene({ g, byId, paused }: { g: WgPublic; byId: ById; paused: boolean }
 
   const mirror = g.trial?.kind === "mirror" && g.phase !== "brief";
   const m = g.trial?.kind === "mirror" ? g.trial : null;
+  const faces = g.trial?.kind === "faces" && g.phase !== "brief";
   const put = (id: string) => (el: HTMLElement | null) => void (el ? names.current.set(id, el) : names.current.delete(id));
   return (
     <div ref={box} className="absolute inset-0">
       <canvas key={flat ? "2d" : "gl"} ref={canvas} className="h-full w-full" />
       {guests.map((p) => (
-        <span key={p.id} ref={put(p.id)} className={`wg-tag ${g.alive[p.id] || g.dead.includes(p.id) ? "" : "wg-tag-ghost"} ${g.phase === "ask" && g.done.includes(p.id) ? "wg-tag-done" : ""}`} style={{ "--c": p.color } as React.CSSProperties}>
+        <span key={p.id} ref={put(p.id)} className={`wg-tag ${g.alive[p.id] || g.dead.includes(p.id) ? "" : "wg-tag-ghost"} ${(g.phase === "ask" || (g.phase === "trial" && (g.trial?.kind === "board" || g.trial?.kind === "case"))) && g.done.includes(p.id) ? "wg-tag-done" : ""}`} style={{ "--c": p.color } as React.CSSProperties}>
           {p.name}
           {g.phase === "reveal" && g.question && <b className={g.question.picks[p.id] === g.question.correct ? "wg-ok" : "wg-no"}>{g.question.picks[p.id] === undefined ? "—" : letter(g.question.picks[p.id])}</b>}
         </span>
@@ -138,6 +139,12 @@ function Scene({ g, byId, paused }: { g: WgPublic; byId: ById; paused: boolean }
       {mirror &&
         Array.from({ length: 8 }, (_, i) => (
           <span key={i} ref={put(`m${i}`)} className={`wg-num ${m!.found && m!.wrong === i ? "wg-num-hot" : ""}`}>
+            {i + 1}
+          </span>
+        ))}
+      {faces &&
+        Array.from({ length: 6 }, (_, i) => (
+          <span key={`f${i}`} ref={put(`f${i}`)} className="wg-num">
             {i + 1}
           </span>
         ))}
@@ -326,12 +333,32 @@ function hint(g: WgPublic): ReactNode {
       return t.told ? "До дна" : `Склянка ${t.step}. Пити чи досить?`;
     case "signals":
       return t.step === "play" ? "Дивіться" : t.step === "input" ? `Повторіть: ${t.seq.length}` : t.fell.length ? "Хтось збився" : "Усі пам'ятають";
+    case "still":
+      return t.look === "back" ? "Ідіть. Тихо" : t.look === "turn" ? "Обертається…" : "Стійте!";
+    case "candle":
+      return !t.lit ? "Палець на свічку й не відпускайте" : g.who.length > 1 ? "Хто відпустить першим?" : `Самотужки — щонайменше ${WG_CANDLE.solo / 1000} с`;
+    case "case":
+      return t.step === "show" ? `Запам'ятовуйте. ${t.round} з ${t.of}` : t.gone ? (
+        <>
+          Бракувало: <b>{WG_THINGS[t.gone.item]}</b>
+        </>
+      ) : (
+        "Чого бракує?"
+      );
+    case "push":
+      return t.surge ? "Навалюються!" : "Лівою, правою, лівою, правою";
+    case "board":
+      return t.word ? "Ось яке це було слово" : `Складіть слово. ${t.round} з ${t.of}`;
+    case "faces":
+      return "Розплющить очі — закрийте. Підморгує — не чіпайте";
   }
 }
 
 function TrialHud({ g }: { g: WgPublic }) {
   const t = g.trial!;
-  const live = !(t.kind === "mirror" && t.found) && !(t.kind === "tea" && t.told) && !(t.kind === "signals" && t.step !== "input") && t.kind !== "tunnel" && !(t.kind === "oncoming" && t.step === "watch") && !(t.kind === "glass" && t.step === "show");
+  // Де часу не видно навмисне або він іде сам, годинник лише збив би
+  const quiet = t.kind === "tunnel" || t.kind === "candle" || t.kind === "faces" || (t.kind === "case" && t.step !== "ask") || (t.kind === "board" && t.step === "told");
+  const live = !quiet && !(t.kind === "mirror" && t.found) && !(t.kind === "tea" && t.told) && !(t.kind === "signals" && t.step !== "input") && !(t.kind === "oncoming" && t.step === "watch") && !(t.kind === "glass" && t.step === "show");
   return (
     <>
       <div className="wg-hud">
@@ -341,7 +368,7 @@ function TrialHud({ g }: { g: WgPublic }) {
         </span>
       </div>
       {live && <Clock g={g} />}
-      {t.kind !== "feet" && live && (
+      {t.kind !== "feet" && t.kind !== "still" && t.kind !== "push" && live && (
         <p className="wg-count">
           Готово: {g.done.length} з {t.kind === "signals" ? t.inn.length : g.who.length}
         </p>

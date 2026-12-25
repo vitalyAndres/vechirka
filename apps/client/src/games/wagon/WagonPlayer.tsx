@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Room } from "@colyseus/sdk";
-import { AVATARS, GameMsg, WG_LAMPS, WG_LAMP_NAMES, WG_TEA, WG_TRIALS, type WgAction, type WgMine, type WgPrivate, type WgPublic, type WgStroke } from "@vechirka/shared";
+import { AVATARS, GameMsg, WG_LAMPS, WG_LAMP_NAMES, WG_TEA, WG_THINGS, WG_TRIALS, type WgAction, type WgMine, type WgPrivate, type WgPublic, type WgStroke } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { buzz } from "../../lib/sfx";
 import { useWakeLock } from "../../lib/useWakeLock";
@@ -8,7 +8,7 @@ import type { PlayerView } from "../../lib/types";
 import { FinalPlayer } from "../Final";
 import { Watch } from "../common";
 import type { PlayerGameProps } from "../types";
-import { Figure, Hand, Lantern } from "./Figure";
+import { Figure, Hand, Lantern, Thing } from "./Figure";
 import { letter } from "./WagonHost";
 import "./wagon.css";
 
@@ -227,6 +227,18 @@ function Trial({ g, act, mine }: P & { mine: WgMine }) {
       return <Tea g={g} act={act} m={mine} />;
     case "signals":
       return <Signals g={g} act={act} m={mine} />;
+    case "still":
+      return <Still act={act} m={mine} />;
+    case "candle":
+      return <Candle g={g} act={act} m={mine} />;
+    case "case":
+      return <Case g={g} act={act} m={mine} />;
+    case "push":
+      return <Push act={act} m={mine} />;
+    case "board":
+      return <Board key={g.trial?.kind === "board" ? g.trial.round : 0} g={g} act={act} m={mine} />;
+    case "faces":
+      return <Faces act={act} m={mine} />;
   }
 }
 
@@ -532,6 +544,183 @@ function Signals({ g, act, m }: { g: WgPublic; act: Act; m: Mine<"signals"> }) {
       <div className="wg-grid" style={{ gridTemplateColumns: "1fr 1fr" }} data-testid="wg-lamps">
         {WG_LAMPS.map((c, i) => (
           <button key={i} aria-label={WG_LAMP_NAMES[i]} disabled={!play || full || !!wrong} className="wg-btn wg-light" style={{ "--l": c } as React.CSSProperties} onPointerDown={() => (buzz(18), act({ t: "lamp", i }))} />
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Still({ act, m }: { act: Act; m: Mine<"still"> }) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (m.caught) buzz([200, 60, 200]);
+    else if (m.home) buzz([30, 40, 30]);
+  }, [m.caught, m.home]);
+  return (
+    <>
+      <div className="text-center">
+        <h2>{m.caught ? "Тебе видно!" : m.home ? "За дверима!" : on ? "Ідеш…" : "Стоїш"}</h2>
+        <p className="wg-note min-h-[2.7rem]">{m.caught ? "Тепер можна не ховатись" : m.home ? "Тут вона не дістане. Мабуть" : "Дивись на ТВ. Обертається — відпускай"}</p>
+      </div>
+      <Hold testid="wg-go" disabled={m.caught || m.home} onDown={() => (setOn(true), act({ t: "go", on: true }))} onUp={() => (setOn(false), act({ t: "go", on: false }))}>
+        <i style={{ height: `${m.at * 100}%` }} />
+        <span>{m.home ? "Двері зачинено" : on ? "Крок… крок…" : "Тримай, щоб іти"}</span>
+      </Hold>
+    </>
+  );
+}
+
+function Candle({ g, act, m }: { g: WgPublic; act: Act; m: Mine<"candle"> }) {
+  const lit = g.trial?.kind === "candle" && g.trial.lit;
+  const [on, setOn] = useState(false);
+  return (
+    <>
+      <div className="text-center">
+        <h2>{m.out ? "Палець прибрано" : lit ? "Горить. Тримай" : m.on ? "Так і тримай" : "Палець на свічку"}</h2>
+        <p className="wg-note min-h-[2.7rem]">{m.out ? "Нікому не кажи. На ТВ цього не видно" : lit ? "Відпустиш — назад уже не можна" : "Хто не торкнеться зараз, той відпускає першим"}</p>
+      </div>
+      <Hold testid="wg-wick" disabled={m.out} onDown={() => (setOn(true), act({ t: "touch", on: true }))} onUp={() => (setOn(false), act({ t: "touch", on: false }))}>
+        <svg viewBox="0 0 200 300" className={`wg-wick ${on && !m.out ? "wg-wick-on" : ""}`}>
+          <path className="wg-flame" d="M100 20C140 74 134 116 100 122 66 116 60 74 100 20Z" fill="#f6b13c" stroke="#0b0d12" strokeWidth="7" />
+          <path d="M100 128v-22" stroke="#0b0d12" strokeWidth="8" />
+          <path d="M58 146c26-18 58-18 84 0v128H58z" fill="#e9dfc4" stroke="#0b0d12" strokeWidth="8" />
+          <path d="M60 156c8 44 20 40 22 8 6 60 24 52 28 0 6 26 24 24 30-4" fill="none" stroke="#b9a98c" strokeWidth="8" />
+        </svg>
+      </Hold>
+    </>
+  );
+}
+
+function Case({ g, act, m }: { g: WgPublic; act: Act; m: Mine<"case"> }) {
+  const t = g.trial?.kind === "case" ? g.trial : null;
+  if (!t || t.step === "show")
+    return (
+      <div className="wg-mid">
+        <Lantern height="min(26dvh, 13rem)" />
+        <h2>Запам'ятай речі</h2>
+        <p className="wg-note">Вони на ТВ. Однієї зараз не стане</p>
+      </div>
+    );
+  const right = t.gone ? t.options.indexOf(t.gone.item) : -1;
+  return (
+    <>
+      <div className="text-center">
+        <h2>{t.gone ? (m.pick === right ? "Саме це!" : "Не воно") : "Чого бракує?"}</h2>
+        <p className="wg-note">{t.gone ? `Бракувало: ${WG_THINGS[t.gone.item]}` : m.pick !== null ? "Чекаємо на решту" : "Решти п'яти у валізі й не було"}</p>
+      </div>
+      <div className="wg-grid" style={{ gridTemplateColumns: "1fr 1fr" }} data-testid="wg-things">
+        {t.options.map((x, i) => (
+          <button key={`${t.round}-${i}`} aria-label={WG_THINGS[x]} disabled={m.pick !== null || !!t.gone} className={`wg-btn wg-thing ${right === i ? "wg-btn-on" : m.pick === i ? (t.gone ? "wg-btn-red" : "wg-btn-on") : ""}`} onClick={() => (buzz(20), act({ t: "pick", i }))}>
+            <Thing i={x} />
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Push({ act, m }: { act: Act; m: Mine<"push"> }) {
+  // Яка долоня б'є наступна: дві поспіль однією не рахуються
+  const [last, setLast] = useState<0 | 1 | null>(null);
+  const hot = m.gap >= 0.6;
+  useEffect(() => {
+    if (hot) buzz([50, 40, 50]);
+  }, [hot]);
+  return (
+    <>
+      <div className="text-center">
+        <h2>{hot ? "Відчиняються!" : m.gap > 0.2 ? "Сильніше!" : "Тримаєш"}</h2>
+        <p className="wg-note">Ліва, права, ліва, права</p>
+      </div>
+      <div className="wg-gap-bar">
+        <i style={{ width: `${m.gap * 100}%`, background: hot ? "var(--blood)" : undefined }} />
+      </div>
+      <div className="wg-grid" style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }} data-testid="wg-palms">
+        {([0, 1] as const).map((side) => (
+          <button
+            key={side}
+            aria-label={side ? "Права долоня" : "Ліва долоня"}
+            className={`wg-btn wg-palm ${last === side ? "" : "wg-palm-next"}`}
+            onPointerDown={() => {
+              if (last !== side) buzz(12);
+              setLast(side);
+              act({ t: "push", side });
+            }}
+          >
+            <Hand flip={!!side} />
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Board({ g, act, m }: { g: WgPublic; act: Act; m: Mine<"board"> }) {
+  const t = g.trial?.kind === "board" ? g.trial : null;
+  const [order, setOrder] = useState<number[]>([]);
+  const [bad, setBad] = useState(false);
+  useEffect(() => {
+    if (!m.misses) return;
+    // Не те слово: дати побачити й розсипати
+    buzz([60, 40, 60]);
+    setBad(true);
+    const id = setTimeout(() => (setBad(false), setOrder([])), 550);
+    return () => clearTimeout(id);
+  }, [m.misses]);
+  if (!t) return null;
+  const told = t.step === "told";
+  const n = t.letters.length;
+  const tap = (i: number) => {
+    if (bad || told || m.solved || order.includes(i)) return;
+    buzz(14);
+    const next = [...order, i];
+    setOrder(next);
+    if (next.length === n) act({ t: "spell", order: next });
+  };
+  return (
+    <>
+      <div className="text-center">
+        <h2>{m.solved ? "Є слово!" : told ? "Не встигнуто" : bad ? "Немає такої станції" : "Яке це слово?"}</h2>
+        <p className="wg-note">{m.solved ? "Чекаємо на решту" : told ? "Дивись на табло" : "Торкайся літер за порядком. Помилка — торкнись її вгорі"}</p>
+      </div>
+      <div className={`wg-word ${bad ? "wg-word-bad" : ""} ${m.solved ? "wg-word-ok" : ""}`} style={{ "--n": n } as React.CSSProperties} data-testid="wg-word">
+        {Array.from({ length: n }, (_, k) => {
+          const c = told ? t.word![k] : order[k] !== undefined ? t.letters[order[k]] : "";
+          return (
+            <button key={k} disabled={!c || told || m.solved || bad} aria-label={c ? `Прибрати ${c}` : "порожнє місце"} onClick={() => setOrder(order.slice(0, k))}>
+              {c}
+            </button>
+          );
+        })}
+      </div>
+      <div className="wg-tiles" data-testid="wg-letters">
+        {t.letters.map((c, i) => (
+          <button key={i} className="wg-btn" disabled={order.includes(i) || told || m.solved || bad} onPointerDown={() => tap(i)}>
+            {c}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Faces({ act, m }: { act: Act; m: Mine<"faces"> }) {
+  const [tap, setTap] = useState<{ i: number; n: number } | null>(null);
+  useEffect(() => {
+    if (m.mark === "bad") buzz([80, 40, 80]);
+    else if (m.mark === "ok") buzz(18);
+  }, [m.mark, m.n]);
+  return (
+    <>
+      <div className="text-center">
+        <h2>{m.mark === "ok" ? "Спи далі" : m.mark === "bad" ? "Не того!" : "Дивись на стіну"}</h2>
+        <p className="wg-note">Закрито очей: {Math.max(0, m.score)}</p>
+      </div>
+      <div className="wg-grid" style={{ gridTemplateColumns: "repeat(3, 1fr)" }} data-testid="wg-faces">
+        {Array.from({ length: 6 }, (_, i) => (
+          <button key={i} className={`wg-btn wg-frame ${m.mark && tap?.i === i && tap.n === m.n ? (m.mark === "ok" ? "wg-btn-on" : "wg-btn-red") : ""}`} onPointerDown={() => (setTap({ i, n: m.n }), act({ t: "shut", i }))}>
+            <span className="wg-big">{i + 1}</span>
+          </button>
         ))}
       </div>
     </>

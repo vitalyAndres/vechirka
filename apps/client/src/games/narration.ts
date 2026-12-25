@@ -82,7 +82,7 @@ import { CURSE_NPC, CURSE_NPC_NAME, type CurseFx, type CursePublic, type NoisePu
 import { LT_EVENTS, LT_PARTS, type LtPublic } from "@vechirka/shared";
 import { GM_HIT, GM_MISS, type GmPublic } from "@vechirka/shared";
 import { PL_COLORS, PL_FINGERS, type PlPublic } from "@vechirka/shared";
-import { WG_TRIALS, type WgKind, type WgPublic } from "@vechirka/shared";
+import { WG_THINGS, WG_TRIALS, type WgKind, type WgPublic } from "@vechirka/shared";
 import { MV_TWISTS, mvItem, type MvBill, type MvPublic, type MvThing } from "@vechirka/shared";
 import { TT_ARENAS, TT_BOTS, type TtPublic } from "@vechirka/shared";
 import type { PlayerView } from "../lib/types";
@@ -741,6 +741,12 @@ const WG_FALL: Record<WgKind, string[]> = {
   glass: ["Знак намальовано криво, і за ним прийшли. {n}, відчиніть.", "{n}, це були не прикраси. Це була адреса."],
   tea: ["Чай сьогодні міцний. {n} уже спить.", "{n}, ви розлили. І чай, і себе.", "Рецепт бабусин. Бабуся теж не допила. Правда, {n}?"],
   signals: ["Не на той вогонь. {n} їде туди, куди світить.", "Червоне означає стій. {n} стоїть. Довго стоятиме."],
+  still: ["Я ж бачу. {n}, коридор закінчився.", "{n}, у моєму вагоні не бігають. Уже ні.", "Двері зачинено. {n} лишається зі мною."],
+  candle: ["Свічка згасла, а рука лишилась. {n}, це була не моя рука.", "{n}, темрява теж любить триматися за руки.", "Воску вистачило. Терпіння — ні. {n}, прошу далі без квитка."],
+  case: ["У валізі бракувало однієї речі. Тепер там {n}.", "{n}, залазьте. Ручна поклажа не говорить.", "Чужі речі треба пам'ятати. {n} тепер теж чиясь річ."],
+  push: ["Гості зайшли. {n}, зустрічайте.", "{n}, треба було питати, хто там.", "Двері відчинено, місце звільнено. {n}, дякуємо за гостинність."],
+  board: ["Станція без назви. {n} виходить саме тут.", "Табло оновлено. {n} — рейс скасовано.", "{n}, чекайте на наступний потяг. Його не буде."],
+  faces: ["На стіні з'явилась нова рама. У ній {n}.", "{n}, не кліпайте. Фарба ще свіжа.", "Портрети задоволені. {n} висить рівно."],
 };
 const WG_SWAP = ["{n} забирає квиток. {t}, вітаю в безбілетниках.", "{t}, озирніться. Це {n}, і це вже не ваш квиток.", "Квиток міняє кишеню. {t} губить, {n} ховає."];
 const WG_EAT = ["{n}, вашого вагона більше немає.", "Хвіст відчепився. Разом із ним {n}.", "Темрява дякує. Сьогодні подавали: {n}."];
@@ -772,6 +778,9 @@ export function wagonLine(g: WgPublic, byId: Names): Line | null {
       const t = g.trial;
       if (t?.kind === "oncoming") return t.step === "watch" ? { key: `t-${st}-w`, text: `Рахуйте: ${t.what}.` } : { key: `t-${st}-a`, text: `Скільки було ${t.what}?` };
       if (t?.kind === "glass" && t.step === "draw") return { key: `t-${st}-d`, text: "А тепер ви." };
+      if (t?.kind === "candle") return t.lit ? { key: `t-${st}-l`, text: "Горить." } : { key: `t-${st}-t`, text: "Палець на свічку." };
+      if (t?.kind === "case") return t.step === "ask" ? { key: `t-${st}-c${t.round}`, text: "Чого бракує?" } : t.gone ? { key: `t-${st}-g${t.round}`, text: `Бракувало: ${WG_THINGS[t.gone.item]}.` } : null;
+      if (t?.kind === "board" && t.word) return { key: `t-${st}-b${t.round}`, text: `Це ${t.word}.` };
       if (t?.kind === "mirror" && t.found) return { key: `t-${st}-${t.round}`, text: t.twin ? `Номер ${t.wrong + 1}.` : `Номер ${t.wrong + 1}. Його там просто немає.` };
       return null;
     }

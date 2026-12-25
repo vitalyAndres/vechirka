@@ -2,7 +2,7 @@
 // Перевіряє краї екранів, що підписи на місці й що кожен вид пульта справді натискається.
 // PLAYERS=2..8, BOTS=0..6 — боти з лобі, MODE=full|short|wild, WRONG=0.6 — як часто телефони помиляються, THEME=paper|graphite|…,
 // CALM=1 — без анімацій, SHOTS=1 — знімки, SIZE=1920x1080 — розмір ТВ, NOGL=1 — без WebGL, LIMIT — скільки секунд чекати фіналу.
-// Сервер: GAME_SPEED=1..2, WG_PLAN=doors,feet,mirror,oncoming,tunnel,glass,tea,signals — порядок вагонів, WG_STATIONS=8 — скільки питань.
+// Сервер: GAME_SPEED=1..2, WG_PLAN=doors,feet,mirror,oncoming,tunnel,glass,tea,signals,still,candle,case,push,board,faces — порядок вагонів, WG_STATIONS=8 — скільки питань.
 const { chromium, devices } = require('playwright');
 const { mockVoice } = require('./voiceMock.cjs');
 const S = process.argv[2] ?? require('os').tmpdir();
@@ -98,8 +98,33 @@ async function drive(p, id, mem) {
       if (once) mem.n = 0;
       await tapIn(p, 'wg-lamps', Math.random() < 0.9 ? g.trial.seq[mem.n++] : rnd(4), 'down');
       return sleep(280);
+    case 'still': case 'candle': {
+      const id2 = g.trial.kind === 'still' ? 'wg-go' : 'wg-wick';
+      const b = p.locator(`[data-testid=${id2}]:enabled`);
+      if (!(await b.count().catch(() => 0))) return sleep(300);
+      await b.dispatchEvent('pointerdown', { pointerId: 6, bubbles: true }).catch(() => {});
+      if (id2 === 'wg-wick') await sleep(5000 + rnd(7000));
+      else for (let i = 0; i < 40 && (await look(p)) === 'back'; i++) await sleep(60);
+      await b.dispatchEvent('pointerup', { pointerId: 6, bubbles: true }).catch(() => {});
+      count(id2);
+      while (id2 === 'wg-go' && (await look(p)) && (await look(p)) !== 'back') await sleep(80);
+      return sleep(150);
+    }
+    case 'case': await sleep(700 + rnd(1500)); await tapIn(p, 'wg-things'); return sleep(300);
+    case 'push': mem.side = 1 - (mem.side ?? 0); await tapIn(p, 'wg-palms', mem.side, 'down'); return sleep(60 + rnd(80));
+    case 'board':
+      if (g.trial.step !== 'spell' || g.done.includes(id)) return sleep(250);
+      await tapIn(p, 'wg-letters', undefined, 'down');
+      return sleep(200 + rnd(300));
+    case 'faces':
+      if (!g.trial.open || mem.face === g.trial.open.n || !(mem.face = g.trial.open.n, true)) return sleep(80);
+      await sleep(200 + rnd(400));
+      await tapIn(p, 'wg-faces', Math.random() < 0.85 ? g.trial.open.i : rnd(6), 'down');
+      return sleep(100);
   }
 }
+/** Коридор: куди зараз дивиться Провідниця */
+const look = (p) => p.evaluate(() => window.__gamePublic?.trial?.look ?? null).catch(() => null);
 
 /** Що стирчить за межі екрана чи обрізане */
 const spill = (page) => page.evaluate(() => {
@@ -160,7 +185,7 @@ const tags = (page) => page.evaluate(() => {
     await p.waitForSelector('text=Ти в грі!');
     return p;
   };
-  const names = ['Оля', 'Петро', 'Марта', 'Ярема', 'Бабуся Галя', 'Зорян', 'Квітка', 'Довгоіменний Ко'].slice(0, PLAYERS);
+  const names = ['Оля', 'Петро', 'Марта', 'Ярема', 'Бабуся Галя', 'Зорян', 'Квітка', 'Довгоіменний К'].slice(0, PLAYERS);
   const phones = [await join(names[0], 0)];
   phones.push(...(await Promise.all(names.slice(1).map((n, i) => join(n, i + 1)))));
   for (let i = 0; i < BOTS; i++) await host.click('[data-testid=add-bot]').then(() => sleep(200));

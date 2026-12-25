@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { wgPassenger } from "@vechirka/shared";
 import { coatOf, drawFigure, drawLantern, type Mood, type Pose } from "./draw";
+import { drawThing } from "./things";
 
 /** Постать гравця тими самими руками, що й на ТВ: 400×860 */
 export function Figure({ n, color, pose = "stand", mood = "calm", height }: { n: number; color: string; pose?: Pose; mood?: Mood; height: string }) {
@@ -25,6 +26,17 @@ export function Lantern({ height }: { height: string }) {
     g.restore();
   }, []);
   return <canvas ref={ref} width={200} height={360} className="wg-swing" style={{ height, width: "auto", aspectRatio: "200 / 360" }} />;
+}
+
+/** Річ із чужої валізи */
+export function Thing({ i }: { i: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const g = ref.current!.getContext("2d")!;
+    g.clearRect(0, 0, 200, 200);
+    drawThing(g, i);
+  }, [i]);
+  return <canvas ref={ref} width={200} height={200} />;
 }
 
 /** Відбиток долоні на шибці */

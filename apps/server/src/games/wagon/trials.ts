@@ -1,11 +1,15 @@
 import {
+  WG_CANDLE,
   WG_COATS,
   WG_FEET,
   WG_HATS,
   WG_ITEMS,
   WG_LAMPS,
+  WG_PUSH,
   WG_SIGNS,
+  WG_STILL,
   WG_TEA,
+  WG_THINGS,
   wgAlike,
   wgCart,
   type WgKind,
@@ -322,6 +326,8 @@ export class Mirror extends Trial {
   }
   private tell() {
     this.found = true;
+    // Мовчанка не краща за помилку
+    for (const id of this.h.ids) if (!this.picks.has(id)) this.speedy.set(id, this.speedy.get(id)! + 15_000);
     this.h.step(this.ms(2600), () => {
       if (this.round < 3) return this.next();
       // Однакове число знахідок розсудить швидкість — але лише коли хтось таки схибив
@@ -679,4 +685,472 @@ export class Signals extends Trial {
   }
 }
 
-export const WG_TRIAL_CLASSES: Record<WgKind, new (h: WgHost) => Trial> = { doors: Doors, feet: Feet, mirror: Mirror, oncoming: Oncoming, tunnel: Tunnel, glass: Glass, tea: Tea, signals: Signals };
+// ---------- Коридор ----------
+
+export class Still extends Trial {
+  readonly kind = "still" as const;
+  private look: "back" | "turn" | "face" = "back";
+  private since = 0;
+  private until = 2600;
+  /** Обернулась не до кінця: лякає */
+  private feint = false;
+  private t = 0;
+  private legs = new Map(this.h.ids.map((id) => [id, { hold: false, at: 0, home: false, react: 0 }]));
+  private caught = new Map<string, number>();
+  private over = false;
+
+  start() {
+    const t0 = this.h.now();
+    let last = t0;
+    this.h.every(33, () => {
+      const now = this.h.now();
+      const dt = (now - last) * this.h.speed;
+      last = now;
+      this.tick((now - t0) * this.h.speed, dt);
+    });
+    this.h.step(this.ms(WG_STILL.len), () => this.finish());
+  }
+  private turnTo(t: number) {
+    const r = this.h.random;
+    const k = t / WG_STILL.len;
+    this.since = t;
+    if (this.look === "back") {
+      this.look = "turn";
+      this.feint = r() < 0.22;
+      this.until = t + WG_STILL.turn;
+      for (const l of this.legs.values()) l.react = 180 + r() * 560;
+    } else if (this.look === "turn" && !this.feint) {
+      this.look = "face";
+      this.until = t + 1200 + r() * 1300;
+    } else {
+      this.look = "back";
+      this.until = t + 1500 + r() * (2600 - 900 * k);
+      for (const l of this.legs.values()) l.react = 200 + r() * 500;
+    }
+  }
+  private tick(t: number, dt: number) {
+    if (this.over) return;
+    this.t = t;
+    let show = false;
+    if (t >= this.until) {
+      this.turnTo(t);
+      show = true;
+    }
+    for (const [id, l] of this.legs) {
+      if (l.home || this.caught.has(id)) continue;
+      const was = l.hold;
+      if (this.h.auto(id)) l.hold = this.look === "back" ? t - this.since > l.react : this.look === "turn" ? was && t - this.since < l.react : was && t - this.since + WG_STILL.turn < l.react;
+      if (l.hold !== was) show = true;
+      if (!l.hold) continue;
+      l.at = Math.min(1, l.at + dt / WG_STILL.walk);
+      if (this.look === "face" && t - this.since > WG_STILL.grace) {
+        this.caught.set(id, Math.round(t));
+        this.done.add(id);
+        show = true;
+      } else if (l.at >= 1) {
+        l.home = true;
+        this.done.add(id);
+        show = true;
+      }
+    }
+    if (show) this.h.publish();
+    else if (Math.floor(t / 300) !== Math.floor((t - dt) / 300)) this.h.tell();
+    if (this.done.size === this.h.ids.length) {
+      this.over = true;
+      this.h.later(this.ms(900), () => this.finish());
+    }
+  }
+  act(id: string, a: Record<string, unknown>) {
+    const l = this.legs.get(id);
+    if (a.t !== "go" || !l || l.hold === (a.on === true) || l.home || this.caught.has(id) || this.over) return;
+    l.hold = a.on === true;
+    this.h.publish();
+  }
+  override gone(id: string) {
+    this.act(id, { t: "go", on: false });
+  }
+  private finish() {
+    this.over = true;
+    const at = (id: string) => Math.round(this.legs.get(id)!.at * 100);
+    const dead = judge(this.h.ids, at, 100, [...this.caught.keys()]);
+    this.h.end(dead, Object.fromEntries(this.h.ids.map((id) => [id, this.caught.has(id) ? "зайвий крок" : at(id) >= 100 ? "за дверима" : `${at(id)}% шляху`])));
+  }
+  view(): WgTrialView {
+    return {
+      kind: "still",
+      look: this.look,
+      since: Math.round(this.since),
+      stamp: Math.round(this.t),
+      at: Object.fromEntries([...this.legs].map(([id, l]) => [id, Math.round(l.at * 1000) / 1000])),
+      go: Object.fromEntries([...this.legs].map(([id, l]) => [id, l.hold && !l.home && !this.caught.has(id)])),
+      caught: Object.fromEntries(this.caught),
+    };
+  }
+  mine(id: string): WgMine {
+    const l = this.legs.get(id)!;
+    return { kind: "still", at: Math.round(l.at * 20) / 20, caught: this.caught.has(id), home: l.home };
+  }
+}
+
+// ---------- Свічка ----------
+
+export class Candle extends Trial {
+  readonly kind = "candle" as const;
+  private lit = false;
+  private t0 = 0;
+  private burn = int(this.h.random, 60, WG_CANDLE.max / 100 - 5) * 100;
+  private on = new Set<string>();
+  private held = new Map<string, number>();
+  private grabbed: string[] = [];
+  private over = false;
+
+  start() {
+    const r = this.h.random;
+    this.bots([600, 2500], (id) => this.act(id, { t: "touch", on: true }));
+    this.h.step(this.ms(WG_CANDLE.ready), () => {
+      this.lit = true;
+      this.t0 = this.h.now();
+      for (const id of this.h.ids) if (!this.on.has(id)) this.held.set(id, 0);
+      if (!this.on.size) return this.finish();
+      for (const id of this.on) if (this.h.auto(id)) this.h.later(this.ms(3500 + r() * 8500), () => this.act(id, { t: "touch", on: false }));
+      this.h.later(this.ms(this.burn), () => this.dark());
+      // Таймер — до найдовшого, що може бути: справжнього кінця ніхто не знає
+      this.h.step(this.ms(WG_CANDLE.max), () => this.finish());
+    });
+  }
+  private dark() {
+    if (this.over) return;
+    this.grabbed = [...this.on];
+    for (const id of this.on) this.held.set(id, this.burn);
+    this.finish();
+  }
+  act(id: string, a: Record<string, unknown>) {
+    if (a.t !== "touch" || this.over) return;
+    if (!this.lit) {
+      if (a.on === true) this.on.add(id);
+      else this.on.delete(id);
+      return this.h.publish();
+    }
+    if (a.on === true || !this.on.delete(id)) return;
+    this.held.set(id, Math.round(((this.h.now() - this.t0) * this.h.speed) / 100) * 100);
+    // ТВ мовчить: хто відпустив першим, стане видно потім
+    if (this.on.size) this.h.tell();
+    else this.finish();
+  }
+  override gone(id: string) {
+    this.act(id, { t: "touch", on: false });
+  }
+  private finish() {
+    if (this.over) return;
+    this.over = true;
+    const s = (id: string) => this.held.get(id) ?? 0;
+    const dead = judge(this.h.ids, s, WG_CANDLE.solo, this.grabbed);
+    this.h.end(dead, Object.fromEntries(this.h.ids.map((id) => [id, this.grabbed.includes(id) ? "схопило за руку" : s(id) ? `${(s(id) / 1000).toFixed(1).replace(".", ",")} с` : "палець так і не торкнувся"])));
+  }
+  view(): WgTrialView {
+    return { kind: "candle", lit: this.lit, out: this.over ? this.burn : null, held: this.over ? Object.fromEntries(this.held) : null, grabbed: this.grabbed };
+  }
+  mine(id: string): WgMine {
+    return { kind: "candle", on: this.on.has(id), out: this.lit && !this.on.has(id) };
+  }
+}
+
+// ---------- Валіза ----------
+
+const CASE_SLOTS = 12;
+export class Case extends Trial {
+  readonly kind = "case" as const;
+  private step: "show" | "ask" | "told" = "show";
+  private round = 0;
+  private items: number[] = [];
+  private options: number[] = [];
+  private lost = { slot: 0, item: 0 };
+  private picks = new Map<string, number>();
+  private hits = new Map<string, number>(this.h.ids.map((id) => [id, 0]));
+  private speedy = new Map<string, number>(this.h.ids.map((id) => [id, 0]));
+  private shownAt = 0;
+
+  start() {
+    this.next();
+  }
+  private next() {
+    const r = this.h.random;
+    this.round++;
+    this.step = "show";
+    this.picks.clear();
+    this.done.clear();
+    const all = shuffle(WG_THINGS.map((_, i) => i), r);
+    const n = 5 + this.round * 2;
+    const slots = shuffle(Array.from({ length: CASE_SLOTS }, (_, i) => i), r).slice(0, n);
+    this.items = Array(CASE_SLOTS).fill(-1);
+    slots.forEach((s, i) => (this.items[s] = all[i]));
+    this.lost = { slot: slots[0], item: all[0] };
+    // Решти варіантів у валізі не було зовсім: підглянути відповідь на ТВ не вийде
+    this.options = shuffle([all[0], ...all.slice(n, n + 5)], r);
+    this.h.step(this.ms(5000 + this.round * 700), () => {
+      this.step = "ask";
+      this.items = this.items.map((x, i) => (i === this.lost.slot ? -1 : x));
+      this.shownAt = this.h.now();
+      this.bots([2200, 6500], (id) => this.act(id, { t: "pick", i: r() < 0.6 ? this.options.indexOf(this.lost.item) : int(r, 0, 5) }));
+      this.h.step(this.ms(10_000), () => this.tell());
+    });
+  }
+  private tell() {
+    this.step = "told";
+    for (const id of this.h.ids) if (!this.picks.has(id)) this.speedy.set(id, this.speedy.get(id)! + 15_000);
+    this.h.step(this.ms(2600), () => {
+      if (this.round < 3) return this.next();
+      const s = (id: string) => this.hits.get(id)!;
+      const all = this.h.ids.every((id) => s(id) === 3);
+      const dead = all ? [] : judge(this.h.ids, (id) => s(id) * 100_000 - this.speedy.get(id)!, 200_000 - 60_000);
+      this.h.end(dead, Object.fromEntries(this.h.ids.map((id) => [id, `${s(id)} з 3`])));
+    });
+  }
+  act(id: string, a: Record<string, unknown>) {
+    const i = this.index(a, 6);
+    if (a.t !== "pick" || i === null || this.step !== "ask" || this.picks.has(id)) return;
+    this.picks.set(id, i);
+    this.done.add(id);
+    const ok = this.options[i] === this.lost.item;
+    if (ok) this.hits.set(id, this.hits.get(id)! + 1);
+    this.speedy.set(id, this.speedy.get(id)! + (ok ? Math.min(15_000, (this.h.now() - this.shownAt) * this.h.speed) : 15_000));
+    if (this.done.size === this.h.ids.length) this.tell();
+    else this.h.publish();
+  }
+  view(): WgTrialView {
+    const told = this.step === "told";
+    return { kind: "case", step: this.step, round: this.round, of: 3, items: this.items, options: this.step === "show" ? [] : this.options, gone: told ? this.lost : null, picks: told ? Object.fromEntries(this.picks) : null };
+  }
+  mine(id: string): WgMine {
+    return { kind: "case", pick: this.picks.get(id) ?? null };
+  }
+}
+
+// ---------- Гості ----------
+
+/** Як сильно пхають двері, частка за секунду */
+export const pushForce = (sec: number, surge: boolean) => 0.1 + sec * 0.0135 + (surge ? 0.22 : 0);
+export class Push extends Trial {
+  readonly kind = "push" as const;
+  private len = this.h.ids.length > 1 ? WG_PUSH.len : WG_PUSH.solo;
+  private hands = new Map(this.h.ids.map((id) => [id, { gap: 0.12, side: -1, at: -1e9, pace: 5.5 + this.h.random() * 3 }]));
+  private surge = false;
+  private nextSurge = 2800;
+  private broken: string | null = null;
+  private over = false;
+
+  start() {
+    const t0 = this.h.now();
+    let last = t0;
+    this.h.every(33, () => {
+      const now = this.h.now();
+      const dt = ((now - last) * this.h.speed) / 1000;
+      last = now;
+      this.tick((now - t0) * this.h.speed, dt);
+    });
+    this.h.step(this.ms(this.len), () => this.finish());
+  }
+  private tick(t: number, dt: number) {
+    if (this.over) return;
+    const was = this.surge;
+    if (t >= this.nextSurge) {
+      this.surge = !this.surge;
+      this.nextSurge = t + (this.surge ? 700 : 1900 + this.h.random() * 1500);
+    }
+    const f = pushForce(t / 1000, this.surge);
+    for (const [id, p] of this.hands) {
+      if (this.h.auto(id)) p.gap -= p.pace * WG_PUSH.tap * dt;
+      p.gap = Math.max(0, p.gap + f * dt);
+    }
+    const [id, worst] = [...this.hands].sort((a, b) => b[1].gap - a[1].gap)[0];
+    if (worst.gap >= 1) {
+      this.broken = id;
+      return this.finish();
+    }
+    if (was !== this.surge || Math.floor(t / 200) !== Math.floor((t - dt * 1000) / 200)) this.h.publish();
+  }
+  act(id: string, a: Record<string, unknown>) {
+    const p = this.hands.get(id);
+    if (a.t !== "push" || !p || this.over || (a.side !== 0 && a.side !== 1) || a.side === p.side) return;
+    const now = this.h.now();
+    // Швидше за людину — не рахуємо
+    if (now - p.at < 40) return;
+    p.at = now;
+    p.side = a.side;
+    p.gap = Math.max(0, p.gap - WG_PUSH.tap * this.h.speed);
+  }
+  private finish() {
+    if (this.over) return;
+    this.over = true;
+    const g = (id: string) => Math.round(this.hands.get(id)!.gap * 100);
+    const dead = this.h.ids.length === 1 && !this.broken ? [] : judge(this.h.ids, (id) => -g(id), 0, this.broken ? [this.broken] : []);
+    this.h.end(dead, Object.fromEntries(this.h.ids.map((id) => [id, id === this.broken ? "двері навстіж" : g(id) < 4 ? "двері на замку" : `щілина ${g(id)}%`])));
+  }
+  view(): WgTrialView {
+    return { kind: "push", gap: Object.fromEntries([...this.hands].map(([id, p]) => [id, Math.min(1, Math.round(p.gap * 100) / 100)])), surge: this.surge, broken: this.broken };
+  }
+  mine(id: string): WgMine {
+    return { kind: "push", gap: Math.min(1, Math.round(this.hands.get(id)!.gap * 20) / 20) };
+  }
+}
+
+// ---------- Табло ----------
+
+/** Слова без інших перестановок у словнику: правильна відповідь одна */
+export const WG_WORDS: string[][] = [
+  ["хрест", "мумія", "голка", "потяг", "перон", "шепіт", "мавка", "дзвін", "рейки", "зілля"],
+  ["відьма", "отрута", "стукіт", "чаклун", "пастка", "ворона", "кістка", "свічка", "крипта", "сокира", "гадюка", "ланцюг", "тунель", "валіза", "вокзал", "ліхтар", "квиток", "привид", "могила", "лялька", "полиця"],
+  ["темрява", "примара", "цвинтар", "безодня", "кинджал", "мотузка", "русалка", "семафор", "станція", "пасажир", "самовар", "дрезина", "сутінки"],
+];
+export class Board extends Trial {
+  readonly kind = "board" as const;
+  private step: "spell" | "told" = "spell";
+  private round = 0;
+  private word = "";
+  private letters: string[] = [];
+  private misses = new Map<string, number>();
+  private hits = new Map<string, number>(this.h.ids.map((id) => [id, 0]));
+  private speedy = new Map<string, number>(this.h.ids.map((id) => [id, 0]));
+  private shownAt = 0;
+
+  start() {
+    this.next();
+  }
+  private next() {
+    const r = this.h.random;
+    this.word = pick(r, WG_WORDS[this.round]);
+    this.round++;
+    this.step = "spell";
+    this.done.clear();
+    this.misses.clear();
+    // Літера на своєму місці — зависока підказка: лишаємо щонайбільше одну
+    const same = (a: string[]) => a.filter((c, i) => c === this.word[i]).length;
+    this.letters = shuffle([...this.word], r);
+    for (let i = 0; i < 60 && same(this.letters) > 1; i++) this.letters = shuffle([...this.word], r);
+    this.shownAt = this.h.now();
+    this.bots([5000, 15_000], (id) => r() < 0.72 && this.solve(id));
+    this.h.step(this.ms(14_000 + this.round * 2000), () => this.tell());
+  }
+  private solve(id: string) {
+    if (this.step !== "spell" || this.done.has(id)) return;
+    this.done.add(id);
+    this.hits.set(id, this.hits.get(id)! + 1);
+    this.speedy.set(id, this.speedy.get(id)! + Math.min(25_000, (this.h.now() - this.shownAt) * this.h.speed));
+    if (this.done.size === this.h.ids.length) this.tell();
+    else this.h.publish();
+  }
+  private tell() {
+    this.step = "told";
+    for (const id of this.h.ids) if (!this.done.has(id)) this.speedy.set(id, this.speedy.get(id)! + 25_000);
+    this.h.step(this.ms(2800), () => {
+      if (this.round < 3) return this.next();
+      const s = (id: string) => this.hits.get(id)!;
+      const all = this.h.ids.every((id) => s(id) === 3);
+      const dead = all ? [] : judge(this.h.ids, (id) => s(id) * 100_000 - this.speedy.get(id)!, 200_000 - 76_000);
+      this.h.end(dead, Object.fromEntries(this.h.ids.map((id) => [id, `${plural(s(id), "слово", "слова", "слів")} з 3`])));
+    });
+  }
+  act(id: string, a: Record<string, unknown>) {
+    const n = this.word.length;
+    if (a.t !== "spell" || this.step !== "spell" || this.done.has(id) || !Array.isArray(a.order) || a.order.length !== n) return;
+    const o = a.order as unknown[];
+    if (new Set(o).size !== n || !o.every((i) => Number.isInteger(i) && (i as number) >= 0 && (i as number) < n)) return;
+    if (o.map((i) => this.letters[i as number]).join("") === this.word) return this.solve(id);
+    this.misses.set(id, (this.misses.get(id) ?? 0) + 1);
+    this.h.tell();
+  }
+  view(): WgTrialView {
+    const told = this.step === "told";
+    return { kind: "board", step: this.step, round: this.round, of: 3, letters: this.letters, word: told ? this.word : null, got: [...this.done] };
+  }
+  mine(id: string): WgMine {
+    return { kind: "board", solved: this.done.has(id), misses: this.misses.get(id) ?? 0 };
+  }
+}
+
+// ---------- Портрети ----------
+
+export class Faces extends Trial {
+  readonly kind = "faces" as const;
+  static readonly OF = 14;
+  private looks = Array.from({ length: 6 }, () => ({ ...someone(this.h.random), item: 0 }));
+  private winks = new Set(shuffle([3, 4, 5, 6, 7, 8, 9, 10, 11, 12], this.h.random).slice(0, 3));
+  private n = -1;
+  private open: { n: number; i: number; wink: boolean } | null = null;
+  private last = { n: -1, i: -1, wink: false, till: 0 };
+  private hold = 0;
+  private marks = new Map<string, "ok" | "bad">();
+  private score = new Map<string, number>(this.h.ids.map((id) => [id, 0]));
+  private over = false;
+  private get most() {
+    return Faces.OF - this.winks.size;
+  }
+
+  start() {
+    // Розклад складено наперед: крок один, а погляди — всередині нього
+    const r = this.h.random;
+    let t = 1600;
+    let was = -1;
+    for (let n = 0; n < Faces.OF; n++) {
+      const hold = 1650 - n * 50;
+      const i = (was + int(r, 1, 5) + 6) % 6;
+      was = i;
+      this.h.later(this.ms(t), () => this.wake(n, i, hold));
+      t += hold + 350 + r() * 650;
+    }
+    this.h.step(this.ms(t + 500), () => this.finish());
+  }
+  private wake(n: number, i: number, hold: number) {
+    const r = this.h.random;
+    const wink = this.winks.has(n);
+    this.n = n;
+    this.hold = hold;
+    this.open = { n, i, wink };
+    this.last = { n, i, wink, till: this.h.now() + this.ms(hold + 250) };
+    this.marks.clear();
+    this.done.clear();
+    this.bots([450, 1150], (id) => r() < (wink ? 0.22 : 0.8) && this.act(id, { t: "shut", i }));
+    this.h.later(this.ms(hold), () => {
+      this.open = null;
+      this.h.publish();
+    });
+    this.h.publish();
+  }
+  act(id: string, a: Record<string, unknown>) {
+    const i = this.index(a, 6);
+    if (a.t !== "shut" || i === null || this.over || this.marks.has(id) || this.h.now() > this.last.till) return;
+    const ok = i === this.last.i && !this.last.wink;
+    this.marks.set(id, ok ? "ok" : "bad");
+    this.score.set(id, this.score.get(id)! + (ok ? 1 : -1));
+    if (ok) this.done.add(id);
+    this.h.publish();
+  }
+  private finish() {
+    this.over = true;
+    const s = (id: string) => this.score.get(id)!;
+    this.h.end(judge(this.h.ids, s, 7), Object.fromEntries(this.h.ids.map((id) => [id, `${Math.max(0, s(id))} з ${this.most}`])));
+  }
+  view(): WgTrialView {
+    return { kind: "faces", looks: this.looks, open: this.open, hold: this.hold, of: this.most, score: this.over ? Object.fromEntries(this.score) : null };
+  }
+  mine(id: string): WgMine {
+    return { kind: "faces", n: this.n, mark: this.marks.get(id) ?? null, score: this.score.get(id)! };
+  }
+}
+
+export const WG_TRIAL_CLASSES: Record<WgKind, new (h: WgHost) => Trial> = {
+  doors: Doors,
+  feet: Feet,
+  mirror: Mirror,
+  oncoming: Oncoming,
+  tunnel: Tunnel,
+  glass: Glass,
+  tea: Tea,
+  signals: Signals,
+  still: Still,
+  candle: Candle,
+  case: Case,
+  push: Push,
+  board: Board,
+  faces: Faces,
+};

@@ -330,7 +330,7 @@ export class WagonGame implements GameInstance {
         this.give(id, WG_POINTS.bet);
       }
     const kind = this.trial!.kind;
-    const extra = kind === "doors" ? this.who.length * 1300 : kind === "glass" ? 2500 : kind === "tunnel" ? 2500 : 0;
+    const extra = kind === "doors" ? this.who.length * 1300 : kind === "glass" ? 2500 : kind === "tunnel" ? 2500 : kind === "candle" ? 1500 : 0;
     this.enter("verdict", WG_TIMING.verdict + extra / speed, () => {
       this.trial = null;
       this.afterStation();

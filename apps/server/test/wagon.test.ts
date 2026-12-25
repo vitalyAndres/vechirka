@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { WG_FEET, WG_KINDS, WG_POINTS, WG_RUN_ITEMS, WG_SIGNS, WG_TEA, WG_TRAIN, WG_TRIALS, wgCart, type WgKind, type WgPrivate, type WgPublic } from "@vechirka/shared";
+import { WG_CANDLE, WG_FEET, WG_KINDS, WG_POINTS, WG_RUN_ITEMS, WG_PUSH, WG_SIGNS, WG_STILL, WG_TEA, WG_THINGS, WG_TRAIN, WG_TRIALS, wgCart, type WgKind, type WgPrivate, type WgPublic } from "@vechirka/shared";
 import { WagonGame, WG_TIMING, wgDark } from "../src/games/wagon/WagonGame.ts";
 import { WG_QUESTIONS } from "../src/games/wagon/content.ts";
 import { WG_SORTS } from "../src/games/wagon/sorts.ts";
-import { judge, liar, markOf, someone } from "../src/games/wagon/trials.ts";
+import { WG_WORDS, judge, liar, markOf, pushForce, someone } from "../src/games/wagon/trials.ts";
+import { commonWords, ukWords } from "../src/games/words/dictionary.ts";
 import { fakeContext } from "./fakeContext.ts";
 
 const seeded = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -224,6 +225,184 @@ test("семафор: послідовність росте, хто збився
   t.game.dispose();
 });
 
+/** Двоє йдуть на випробування k */
+function pair(k: WgKind) {
+  const t = make(["Оля", "Петро"], [k]);
+  t.ask(["p0", "p1"]);
+  t.f.until("trial");
+  return t;
+}
+
+test("коридор: рух під поглядом — кінець, хто завмирає вчасно, той іде далі", () => {
+  const t = pair("still");
+  t.game.onAction("p0", { t: "go", on: true });
+  t.game.onAction("p1", { t: "go", on: true });
+  t.f.advance(1000);
+  assert.ok(Math.abs(t.trial("still").at.p0 - 0) < 0.12);
+  for (let i = 0; i < 400 && t.trial("still").look !== "face"; i++) {
+    t.f.advance(50);
+    if (t.trial("still").look === "turn") t.game.onAction("p0", { t: "go", on: false });
+    else if (t.trial("still").look === "back") t.game.onAction("p0", { t: "go", on: true });
+  }
+  const v = t.trial("still");
+  assert.deepEqual(v.caught, {}, "на мить вона прощає");
+  t.f.advance(WG_STILL.grace + 80);
+  const w = t.trial("still");
+  assert.deepEqual(Object.keys(w.caught), ["p1"]);
+  assert.ok(w.at.p0 > 0.1 && !w.go.p0);
+  t.game.onAction("p1", { t: "go", on: true });
+  assert.equal(t.trial("still").go.p1, false, "спійманий далі не йде");
+  t.f.until("verdict");
+  assert.deepEqual(t.f.pub.dead, ["p1"]);
+  t.game.dispose();
+});
+
+test("коридор: нікого не побачено — гине найдальший від дверей", () => {
+  const t = pair("still");
+  t.game.onAction("p0", { t: "go", on: true });
+  t.f.advance(800);
+  t.game.onAction("p0", { t: "go", on: false });
+  t.f.until("verdict");
+  assert.deepEqual(t.f.pub.dead, ["p1"]);
+  t.game.dispose();
+});
+
+test("свічка: ТВ не видає, хто відпустив; гине перший, а коли згасла — той, хто тримав", () => {
+  const t = pair("candle");
+  t.game.onAction("p0", { t: "touch", on: true });
+  t.game.onAction("p1", { t: "touch", on: true });
+  t.f.advance(WG_CANDLE.ready + 1000);
+  assert.equal(t.trial("candle").lit, true);
+  const before = JSON.stringify(t.trial("candle"));
+  t.game.onAction("p0", { t: "touch", on: false });
+  assert.equal(JSON.stringify(t.trial("candle")), before);
+  t.game.onAction("p0", { t: "touch", on: true });
+  assert.equal((t.f.priv.p0.me as { out: boolean }).out, true, "назад не можна");
+  t.f.advance(500);
+  t.game.onAction("p1", { t: "touch", on: false });
+  assert.deepEqual([t.f.pub.phase, t.f.pub.dead, t.f.pub.marks.p0], ["verdict", ["p0"], "1,0 с"]);
+  t.game.dispose();
+
+  const u = pair("candle");
+  u.game.onAction("p0", { t: "touch", on: true });
+  u.game.onAction("p1", { t: "touch", on: true });
+  u.f.advance(WG_CANDLE.ready + 300);
+  u.game.onAction("p1", { t: "touch", on: false });
+  u.f.until("verdict");
+  assert.deepEqual([u.f.pub.dead, u.trial("candle").grabbed], [["p0"], ["p0"]]);
+  assert.ok(u.trial("candle").out! >= 6000 && u.trial("candle").out! < WG_CANDLE.max);
+  u.game.dispose();
+});
+
+test("валіза: зникла річ одна, решти варіантів у валізі не було; мовчанка не краща за помилку", () => {
+  const t = make(["Оля", "Петро", "Марта"], ["case"]);
+  t.ask(["p0", "p1", "p2"]);
+  t.f.until("trial");
+  for (let round = 1; round <= 3; round++) {
+    const was = t.trial("case");
+    assert.deepEqual([was.round, was.step, was.options], [round, "show", []]);
+    const had = was.items.filter((x) => x >= 0);
+    assert.equal(had.length, 5 + round * 2);
+    assert.equal(new Set(had).size, had.length);
+    for (let i = 0; i < 60 && t.trial("case").step === "show"; i++) t.f.advance(250);
+    const v = t.trial("case");
+    const lost = had.filter((x) => !v.items.includes(x));
+    assert.equal(lost.length, 1);
+    assert.equal(v.gone, null, "ТВ не підказує");
+    assert.ok(v.options.length === 6 && v.options.every((x) => x < WG_THINGS.length));
+    assert.deepEqual(v.options.filter((x) => had.includes(x)), lost);
+    t.game.onAction("p0", { t: "pick", i: v.options.indexOf(lost[0]) });
+    t.game.onAction("p1", { t: "pick", i: (v.options.indexOf(lost[0]) + 1) % 6 });
+    if (round > 1) t.game.onAction("p2", { t: "pick", i: v.options.indexOf(lost[0]) });
+    for (let i = 0; i < 80 && t.f.pub.phase === "trial" && t.trial("case").step !== "show"; i++) t.f.advance(250);
+  }
+  assert.deepEqual([t.f.pub.phase, t.f.pub.dead], ["verdict", ["p1"]]);
+  t.game.dispose();
+});
+
+test("гості: рахуються лише долоні по черзі; двері відчиняються в того, хто стукає повільніше", () => {
+  const t = pair("push");
+  for (let i = 0; i < 400 && t.f.pub.phase === "trial"; i++) {
+    t.game.onAction("p0", { t: "push", side: (i % 2) as 0 | 1 });
+    t.game.onAction("p1", { t: "push", side: 0 });
+    t.f.advance(110);
+  }
+  assert.deepEqual([t.f.pub.phase, t.f.pub.dead, t.trial("push").broken], ["verdict", ["p1"], "p1"]);
+  t.game.dispose();
+  // Шість ударів на секунду тримають двері бодай 10 с, а вічно не втримає ніхто
+  const lasts = (rate: number) => {
+    let [gap, s] = [0.12, 0];
+    for (; gap < 1 && s < 60; s += 0.05) gap = Math.max(0, gap + (pushForce(s, s % 3.3 > 2.6) - rate * WG_PUSH.tap) * 0.05);
+    return s;
+  };
+  assert.ok(lasts(6) > 10 && lasts(6) < 18, `${lasts(6)}`);
+  assert.ok(lasts(9) > 17 && lasts(12) > WG_PUSH.len / 1000, `${lasts(9)} ${lasts(12)}`);
+});
+
+test("табло: у кожного слова одна відповідь, хибний порядок не рахується", () => {
+  const key = (w: string) => [...w].sort().join("");
+  const known = new Map<string, Set<string>>();
+  for (const w of [...ukWords().list, ...commonWords().list]) known.set(key(w), (known.get(key(w)) ?? new Set()).add(w));
+  WG_WORDS.forEach((list, i) => {
+    assert.ok(list.length >= 9);
+    for (const w of list) {
+      assert.equal(w.length, 5 + i, w);
+      assert.deepEqual([...(known.get(key(w)) ?? [w])], [w], "інших слів із цих літер нема");
+    }
+  });
+  const t = pair("board");
+  for (let round = 0; round < 3; round++) {
+    const v = t.trial("board");
+    assert.equal(v.word, null);
+    const word = WG_WORDS[round].find((w) => key(w) === key(v.letters.join("")))!;
+    assert.notEqual(v.letters.join(""), word);
+    const left = [...v.letters.keys()];
+    const order = [...word].map((c) => left.splice(left.findIndex((i) => v.letters[i] === c), 1)[0]);
+    t.game.onAction("p1", { t: "spell", order: [...order].reverse() });
+    t.game.onAction("p1", { t: "spell", order: [0, 0, 0, 0, 0] });
+    t.game.onAction("p0", { t: "spell", order });
+    assert.deepEqual(t.trial("board").got, ["p0"]);
+    for (let i = 0; i < 120 && t.f.pub.phase === "trial" && t.trial("board").round === round + 1; i++) t.f.advance(250);
+  }
+  assert.deepEqual([t.f.pub.phase, t.f.pub.dead], ["verdict", ["p1"]]);
+  t.game.dispose();
+});
+
+test("портрети: закрити можна раз на погляд; за підморгування й чужу раму — мінус", () => {
+  const t = pair("faces");
+  let last = -1;
+  let winks = 0;
+  for (let i = 0; i < 1500 && t.f.pub.phase === "trial"; i++) {
+    const o = t.trial("faces").open;
+    if (o && o.n !== last) {
+      last = o.n;
+      if (o.wink) winks++;
+      else for (let k = 0; k < 3; k++) t.game.onAction("p0", { t: "shut", i: o.i });
+      t.game.onAction("p1", { t: "shut", i: o.wink ? o.i : (o.i + 1) % 6 });
+    }
+    t.f.advance(50);
+  }
+  const v = t.trial("faces");
+  assert.equal(winks, 3);
+  assert.deepEqual(v.score, { p0: v.of, p1: -14 });
+  assert.deepEqual([t.f.pub.dead, t.f.pub.marks.p0], [["p1"], `${v.of} з ${v.of}`]);
+  t.game.dispose();
+});
+
+test("усі випробування: на самоті й на вісьмох сервер дограє сам", () => {
+  for (const k of WG_KINDS)
+    for (const n of [1, 8]) {
+      const t = make(["Оля", "Петро", "Марта", "Ярема", "Галя", "Зорян", "Квітка", "Іван"], [k]);
+      for (const p of t.f.players) Object.assign(p, { connected: false });
+      t.ask(t.ids.slice(0, n));
+      t.f.until("trial");
+      assert.equal(t.f.pub.trial!.kind, k);
+      t.f.until("verdict");
+      assert.equal(Object.keys(t.f.pub.marks).length, n, k);
+      t.game.dispose();
+    }
+});
+
 test("вирок: згублені гинуть, інакше найгірший; порівну — живуть усі; одинак проти планки", () => {
   const s = (m: Record<string, number>) => (id: string) => m[id];
   assert.deepEqual(judge(["a", "b"], s({ a: 5, b: 1 }), 0, ["a"]), ["a"]);
@@ -326,6 +505,7 @@ test("сім порожніх крісел: якщо всі зникли, гру
   for (const p of t.f.players) Object.assign(p, { connected: false });
   t.f.until("final");
   assert.ok(t.f.pub.winner);
-  assert.equal(new Set(WG_KINDS.map((k) => WG_TRIALS[k].title)).size, 8);
+  assert.equal(new Set(WG_KINDS.map((k) => WG_TRIALS[k].title)).size, WG_KINDS.length);
+  assert.equal(WG_KINDS.length, 14);
   t.game.dispose();
 });

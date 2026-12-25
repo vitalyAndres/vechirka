@@ -1,5 +1,6 @@
-import { WG_LAMPS, WG_SIGNS, WG_TRAIN, wgCart, wgPassenger, type WgLook, type WgStroke } from "@vechirka/shared";
-import { coatOf, drawConductor, drawFigure, type Mood, type Pose } from "./draw";
+import { WG_CANDLE, WG_LAMPS, WG_SIGNS, WG_STILL, WG_TRAIN, wgCart, wgPassenger, type WgLook, type WgStroke } from "@vechirka/shared";
+import { coatOf, drawConductor, drawConductorBack, drawFigure, drawReach, type Mood, type Pose } from "./draw";
+import { drawThing } from "./things";
 import { Tags } from "./tags";
 import type { Beat, Cue } from "./theatre";
 
@@ -205,6 +206,142 @@ export class FlatTheatre {
       });
       g.globalAlpha = 1;
       row(s.who, h * 0.96, h * 0.38, (id) => (t.inn.includes(id) ? "calm" : "fear"));
+    } else if (t?.kind === "still") {
+      g.fillStyle = "#4a2c24";
+      g.fillRect(0, h * 0.72, w, h * 0.28);
+      g.fillStyle = "#ffb347";
+      g.fillRect(w * 0.93, h * 0.3, w * 0.06, h * 0.45);
+      const seen = told ? s.dead.length > 0 : t.look === "face";
+      const c = seen ? this.pic("boss", 700, 1500, drawConductor) : this.pic("boss-back", 700, 1500, drawConductorBack);
+      const tall = h * 0.66;
+      const tilt = t.look === "turn" && !told ? Math.sin(t0 / 25) * 3 : 0;
+      g.drawImage(c, w * 0.82 - tall * 0.233 + tilt, h * 0.8 - tall, tall * 0.467, tall);
+      if (seen) {
+        g.fillStyle = "#ff3a2030";
+        g.fillRect(0, 0, w, h);
+      }
+      s.who.forEach((id, i) => {
+        const at = Math.min(1, (t.at[id] ?? 0) + (t.go[id] && !told ? Math.min(1500, Math.max(0, k * WG_STILL.len - t.stamp)) / WG_STILL.walk : 0));
+        const x = w * (0.05 + 0.88 * at);
+        const y = h * (0.84 + (0.13 * i) / Math.max(1, s.who.length - 1));
+        this.man(wgPassenger(s.order.indexOf(id)), color(id), "stand", t.caught[id] !== undefined || s.dead.includes(id) ? "fear" : "calm", x, y, h * 0.38);
+        this.place(id, x, y - h * 0.39);
+      });
+    } else if (t?.kind === "candle") {
+      const burn = told ? Math.min(1, (t.out ?? 0) / WG_CANDLE.max) : t.lit ? k : 0;
+      g.fillStyle = "#04060a";
+      g.fillRect(0, 0, w, h);
+      const at = (i: number) => w * (0.08 + (0.84 * (i + 0.5)) / s.who.length);
+      s.who.forEach((id, i) => {
+        const dead = s.dead.includes(id);
+        this.man(wgPassenger(s.order.indexOf(id)), color(id), "sit", dead || burn > 0.45 ? "fear" : "calm", at(i), h * 1.02, h * 0.66);
+        this.place(id, at(i), h * 0.35);
+      });
+      g.fillStyle = "#3a2418";
+      g.fillRect(0, h * 0.82, w, h * 0.18);
+      const hand = this.pic("reach", 260, 760, drawReach);
+      s.who.forEach((id, i) => {
+        const x = at(i) + w * 0.035;
+        const tall = h * 0.24 * (1 - burn * 0.7);
+        g.fillStyle = "#e9dfc4";
+        g.fillRect(x - 11, h * 0.86 - tall, 22, tall);
+        if (told ? !s.dead.includes(id) : t.lit || k * 3 > i * 0.16) {
+          g.fillStyle = "#ffc65a";
+          g.beginPath();
+          g.ellipse(x, h * 0.86 - tall - 18, 8, 17 + Math.sin(t0 / 70 + i) * 2, 0, 0, 7);
+          g.fill();
+        }
+        const low = told ? (s.dead.includes(id) ? 0.5 : 0) : Math.min(1, burn * 1.5) * 0.42;
+        const H = h * 0.56;
+        if (low > 0) g.drawImage(hand, at(i) - w * 0.05, h * low - H, H * 0.342, H);
+      });
+    } else if (t?.kind === "case") {
+      const [W, H] = [w * 0.52, h * 0.76];
+      const [x0, y0] = [(w - W) / 2, h * 0.17];
+      g.fillStyle = "#7a4426";
+      g.fillRect(x0 - 16, y0 - 16, W + 32, H + 32);
+      const open = told ? k < 0.5 || !s.dead.length : t.step !== "show" || (k > 0.04 && k < 0.95);
+      if (open) {
+        g.fillStyle = "#3c1a1e";
+        g.fillRect(x0, y0, W, H);
+        for (let i = 0; i < 12 && !told; i++) {
+          const item = t.gone?.slot === i ? t.gone.item : (t.items[i] ?? -1);
+          if (item < 0) continue;
+          const z = Math.min(W / 4, H / 3) * 0.84;
+          const [x, y] = [x0 + (W * ((i % 4) + 0.5)) / 4 - z / 2, y0 + (H * (Math.floor(i / 4) + 0.5)) / 3 - z / 2];
+          if (t.gone?.slot === i) {
+            g.fillStyle = "#c1272d";
+            g.fillRect(x - 6, y - 6, z + 12, z + 12);
+          }
+          g.drawImage(this.pic(`thing${item}`, 200, 200, (c) => drawThing(c, item)), x, y, z, z);
+        }
+      }
+      const half = Math.ceil(s.who.length / 2);
+      s.who.forEach((id, i) => {
+        const [j, m] = i < half ? [i, half] : [i - half, s.who.length - half];
+        const x = w * ((i < half ? 0.02 : 0.78) + (0.2 * (j + 0.5)) / m);
+        this.man(wgPassenger(s.order.indexOf(id)), color(id), "stand", s.dead.includes(id) ? "fear" : "calm", x, h * 0.97, h * 0.42);
+        this.place(id, x, h * 0.54 - (j % 2) * 26);
+      });
+    } else if (t?.kind === "push") {
+      s.who.forEach((id, i) => {
+        const x = w * (0.08 + (0.84 * (i + 0.5)) / s.who.length);
+        const gap = told ? (s.dead.includes(id) ? 1 : 0) : (t.gap[id] ?? 0);
+        const [W, y] = [Math.min(w * 0.1, h * 0.34), h * 0.2];
+        g.fillStyle = "#8c1512";
+        g.fillRect(x - W / 2, y, W, h * 0.66);
+        g.fillStyle = "#ffd27a";
+        for (const q of [-1, 1]) {
+          g.beginPath();
+          g.arc(x + W / 2 - W * 0.14 + q * W * 0.06, y + h * 0.13, W * 0.032, 0, 7);
+          g.fill();
+        }
+        const jolt = t.surge && !told ? Math.sin(t0 / 22 + i) * 3 : 0;
+        g.fillStyle = "#33505a";
+        g.fillRect(x - W / 2, y, W * (1 - gap * 0.72) + jolt, h * 0.66);
+        this.man(wgPassenger(s.order.indexOf(id)), color(id), "stand", gap > 0.45 ? "fear" : "calm", x - W * 0.1, h * 0.95, h * 0.56);
+        this.place(id, x, h * 0.38);
+      });
+    } else if (t?.kind === "board") {
+      const text = (told ? (s.dead.length ? "кінець" : "далі") : (t.word ?? t.letters.join(""))).toUpperCase();
+      const W = Math.min(w * 0.11, h * 0.24);
+      g.fillStyle = "#1a2428";
+      g.fillRect(w / 2 - W * 3.6, h * 0.14, W * 7.2, W * 1.6);
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.font = `400 ${W * 0.86}px "Yeseva One", Georgia, serif`;
+      [...text].forEach((c, i) => {
+        const x = w / 2 + (i - (text.length - 1) / 2) * W;
+        g.fillStyle = "#0b1013";
+        g.fillRect(x - W * 0.46, h * 0.14 + W * 0.15, W * 0.92, W * 1.3);
+        g.fillStyle = told && s.dead.length ? "#ff5a3a" : t.word && !told ? "#8fe0a0" : "#f0c860";
+        g.fillText(c, x, h * 0.14 + W * 0.84);
+      });
+      g.textBaseline = "alphabetic";
+      row(s.who, h * 0.98, h * 0.36, (id) => (s.dead.includes(id) ? "fear" : "calm"));
+    } else if (t?.kind === "faces") {
+      const H = h * 0.34;
+      for (let i = 0; i < 6; i++) {
+        const [x, y] = [w * (0.28 + (i % 3) * 0.22), h * (i < 3 ? 0.13 : 0.5)];
+        const on = !told && t.open?.i === i ? t.open : null;
+        const mood: Mood = on ? (on.wink ? "wink" : "fear") : told && s.dead.length ? "grin" : "sleep";
+        g.fillStyle = on && !on.wink ? "#c1272d" : "#c2913a";
+        g.fillRect(x - H * 0.48, y, H * 0.96, H);
+        const pic = this.pic(`pt${JSON.stringify(t.looks[i])}${mood}`, 400, 420, (c) => {
+          c.fillStyle = "#26302c";
+          c.fillRect(0, 0, 400, 420);
+          c.translate(20, 26);
+          c.scale(0.9, 0.9);
+          drawFigure(c, t.looks[i], coatOf(t.looks[i]), "stand", mood);
+        });
+        g.drawImage(pic, x - H * 0.4, y + H * 0.08, H * 0.8, H * 0.84);
+        this.place(`f${i}`, x - H * 0.5, y + H);
+      }
+      s.who.forEach((id, i) => {
+        const x = w * (0.04 + (0.92 * (i + 0.5)) / s.who.length);
+        this.man(wgPassenger(s.order.indexOf(id)), color(id), "stand", s.dead.includes(id) ? "fear" : "calm", x, h * 1.22, h * 0.36);
+        this.place(id, x, h * 0.92);
+      });
     } else if (s.run && (s.phase === "run" || s.phase === "step")) {
       const x = (at: number) => w * (0.06 + (0.88 * at) / WG_TRAIN);
       for (let i = 0; i < WG_TRAIN; i += 2) {
