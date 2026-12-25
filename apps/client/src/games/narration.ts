@@ -46,11 +46,11 @@ import {
   type RapPublic,
   type EmojiPublic,
   type WordsPublic,
+  type NightHour,
   type NightPublic,
   type SeaPublic,
   SEA_EVENTS,
-  NIGHT_OMENS,
-  NIGHT_ROOMS,
+  NIGHT_HOURS,
   type ManualPublic,
   type TalePublic,
   type WhoamiPublic,
@@ -730,88 +730,86 @@ export function wordsLine(g: WordsPublic, byId: Names): Line | null {
 
 // ---------- «До перших півнів» ----------
 
+const NIGHT_VISIT: Record<NightHour, string[]> = {
+  wind: ["Шибки в мене старі, а гроші ваші ще старіші.", "Протяг. Єдиний у цій хаті, хто працює вночі."],
+  mara: ["До мене прийшла Мара. Їй подобається світло. І ви.", "Мара стоїть у кутку. Не махайте їй."],
+  zlydni: ["Злидні прибились. Дивно, що не з вами зайшли.", "Чуєте тупіт? То злидні рахують ваше добро."],
+  viy: ["Заніс його хтось. Самі повіки пудів на вісім.", "Прийшов Вій. Він вас ще не бачив. Пощастило йому."],
+  upyr: ["Упир прокинувся. Очей нема, зате слух кращий, ніж у сусідки.", "Тихіше. У льоху хтось потягнувся."],
+  double: ["Перелічіть одне одного. Точно стільки вас було?", "Хтось із вас сьогодні не той, за кого себе видає. Хоча це й удень так."],
+  blud: ["А ще Блуд причепився. Дорогу до ліжка тепер шукатимете до ранку.", "Блуд ходить по колу. Ви теж ходитимете."],
+  riddle: ["Опівніч. Час подумати. Хто не вміє — біжіть за тими, хто вміє.", "Загадаю три загадки. Двері у мене важкі, пальці бережіть."],
+  rooster: ["Півень утік! Без нього ранок не настане, а ви мені вже набридли.", "Годину до світанку, а півня нема. Ловіть, гості дорогі."],
+};
+const NIGHT_BY: Record<string, string[]> = {
+  wind: ["Дмухнуло. {n}, тебе ж просили затулити.", "{n} і протяг. Протяг переміг.", "Мінус вогник: {n}. Кватирку зачиняти хто буде?"],
+  mara: ["Мара обіймає когось. А, це {n}. То нехай.", "{n} світить на всю хату, а потім дивується.", "Мара взяла своє. Тобто твоє, {n}."],
+  zlydni: ["Злидні задмухали: {n}. Навіть красти не було чого.", "{n}, у тебе злидні. Тепер офіційно."],
+  viy: ["Він тебе бачить, {n}. І йому не сподобалось.", "{n} дивиться Вієві у вічі. Сміливо. Коротко.", "За піччю було місце, {n}. Було."],
+  upyr: ["Гупаєш, {n}, як череда на мосту.", "Упир знає ходу кожного. Тепер і твою, {n}.", "{n}, завмерти означає не рухатись. Зовсім."],
+  double: ["{n} іде обніматися не з тим.", "То був не друг, {n}. Друзі так не світяться."],
+  blud: ["Блуд узяв своє: {n}."],
+  albatross: ["Птах дмухнув, {n} згасає."],
+};
+const NIGHT_SWAP = ["{n} повертається до живих. За рахунок: {t}.", "{t}, твій вогник тепер носить {n}. Йому личить.", "Обмін душами. Виграш: {n}. Чек на ім'я: {t}.", "Привид крадькома, свічка бігом. {n} знову дихає.", "{t}, озирнутися — безкоштовно. Наступного разу спробуй."];
+const NIGHT_DARK = ["Темно. Зовсім. Нарешті тиша в хаті.", "Жодної свічки. Оце я розумію, гостинність.", "Усі духи. Ну що, познайомимось ближче?"];
+const NIGHT_COCK = ["Півень у руках: {n}. Тікай, дитино.", "{n} тримає півня. Мара тримає {n} на оці.", "Пір'я летить, {n} біжить. Краса."];
+const NIGHT_ROB = ["{n}, перевір торбу. Легша, правда?", "Злидні дякують: {n} годує всю родину.", "{n} носить, злидні їдять. Так і живемо."];
+
 export function nightLine(g: NightPublic, byId: Names): Line | null {
   const h = g.hour;
-  // Рядки йдуть по колу за годинами: за одну ніч той самий жарт не повториться двічі поспіль
-  const turn = (lines: string[]) => lines[h % lines.length];
   switch (g.phase) {
     case "intro":
       return {
         key: "intro",
-        text: "Заходьте, гості дорогі. Я — Гапка. Переночуєте в мене. Ось вам по свічці. Щогодини обираєте двері. Схибите за ними — вогник гасне. Згаснуть усі три — станете духом, але духи грають далі й можуть повернутися. А під ранок треба перейти подвір'я. Там хтось ходить. Жартую. Мабуть.",
-      };
-    case "doors":
-      return {
-        key: `d-${h}`,
-        text:
-          h === 1
-            ? "Троє дверей. Послухайте, що за ними, і оберіть. Кожному я шепнула щось на телефон."
-            : h === g.hours
-              ? "Остання година перед світанком. Найтемніша. Обирайте двері."
-              : turn([
-                  "Знову троє дверей. Жодні не добрі.",
-                  "Обирайте. Там уже чекають.",
-                  "Куди тепер? Тільки не всі одразу. Хоча ні, саме всі.",
-                  "Чуєте? Ото й воно. Обирайте двері.",
-                  "Перелічіть одне одного. Точно стільки вас було?",
-                ]),
+        text: "Заходьте, гості дорогі. Я — Гапка. Ось вам по свічці. Телефон у руках — це ноги й долоня: ходіть і затуляйте вогник, бо на світло йде нечисть. Носіть зілля в котел. Згасне свічка — станете духом і дмухатимете на чужі. А щогодини хтось заходить у гості. Не до вас. До мене. Але їстиме вас.",
       };
     case "enter": {
-      const room = NIGHT_ROOMS[g.room!];
-      const omen = !g.omen ? "" : g.marked ? ` А ще хтось дивиться. На кого? ${name(byId, g.marked)}. Схибить — згаснуть два вогники.` : ` ${NIGHT_OMENS[g.omen].title}. ${NIGHT_OMENS[g.omen].text}`;
-      return { key: `e-${h}`, text: `${room.title}. ${room.rule}${omen}` };
+      const rules = g.kinds.map((k) => `${NIGHT_HOURS[k].title}. ${NIGHT_HOURS[k].rule}.`).join(" ");
+      return { key: `e-${h}`, text: `${fresh(NIGHT_VISIT[g.kinds[g.kinds.length - 1]])} ${rules}` };
     }
-    case "question":
-      return g.question ? { key: `q-${h}-${g.question.number}`, text: g.room === "stranger" ? `${g.question.text}. Що тут чуже?` : g.question.text } : null;
-    case "reveal": {
-      const q = g.question;
-      if (q?.correct == null) return null;
-      const nobody = !Object.values(g.picks).includes(q.correct);
-      return { key: `r-${h}-${q.number}`, text: `${q.options[q.correct]}. ${nobody ? turn(["Ніхто. Темно не лише в хаті.", "Жодного влучання. Свічки аж засоромились."]) : ""}`.trim() };
+    case "hour": {
+      const r = g.riddle;
+      if (r) {
+        if (r.correct === null) return { key: `q-${h}-${r.n}`, text: r.text };
+        const right = g.order.filter((id) => r.picks[id] === r.correct);
+        const tail = !right.length ? pick(["Ніхто. Темно не лише в хаті.", "Жодного. А з вигляду ж дорослі люди."]) : right.length === g.order.length ? "Усі. Аж прикро." : right.length === 1 ? `Знає лише ${name(byId, right[0])}.` : "";
+        return { key: `r-${h}-${r.n}`, text: `${r.options[r.correct]}. ${tail}`.trim() };
+      }
+      // Подій багато, а Гапка одна: коментує не кожну
+      const e = [...g.log].reverse().find((x) => x.kind === "dark" || (x.kind === "rooster" && !x.from) || (x.id % 3 === 0 && ["out", "swap", "steal", "garlic", "rooster", "spin"].includes(x.kind)));
+      if (!e) return null;
+      const key = `l-${h}-${e.id}`;
+      const [n, t] = [name(byId, e.who), name(byId, e.from)];
+      switch (e.kind) {
+        case "dark":
+          return { key, text: fresh(NIGHT_DARK) };
+        case "out":
+          return { key, text: fill(fresh(NIGHT_BY[e.by ?? "wind"] ?? NIGHT_BY.wind), n) };
+        case "swap":
+          return { key, text: fill(fresh(NIGHT_SWAP), n, t) };
+        case "steal":
+          return { key, text: fill(fresh(NIGHT_ROB), n) };
+        case "rooster":
+          return { key, text: fill(fresh(NIGHT_COCK), n) };
+        case "garlic":
+          return { key, text: `${n} тхне часником. Зате при вогнику.` };
+        default:
+          return { key, text: `${n}, ти де? Отож-бо.` };
+      }
     }
-    case "trial": {
-      const t = g.trial!;
-      const key = `t-${h}-${t.stage ?? ""}`;
-      if (t.kind === "candle") return { key, text: "Темно. Рахуйте." };
-      if (t.stage === "search") return { key, text: turn(["Раз, два, три… Воно йде шукати.", "Тихо. Воно вже в хаті."]) };
-      if (t.stage === "vote") return { key, text: "Одне з цих слів про інше. Хто двійник?" };
-      return null;
+    case "after": {
+      const lit = g.order.filter((id) => g.alive[id]);
+      const best = [...g.order].sort((a, b) => (g.gained[b] ?? 0) - (g.gained[a] ?? 0))[0];
+      const text = !lit.length
+        ? "Ні вогника. Добре, що я бачу в темряві."
+        : lit.length === g.order.length
+          ? pick(["Усі живі. Старію.", "Жодної втрати. Гості якісь міцні попалися."])
+          : pick([`Найбільше цієї години намарудила людина на ім'я ${name(byId, best)}.`, `Ще горить: ${list(byId, lit)}. Решті — співчуття й протяг.`]);
+      return { key: `a-${h}`, text };
     }
-    case "verdict": {
-      const v = g.verdict!;
-      const parts: string[] = [];
-      if (v.died.length)
-        parts.push(
-          turn([
-            `Згасла свічка. ${list(byId, v.died)}, ласкаво прошу на той бік.`,
-            `${list(byId, v.died)}. Тепер ${v.died.length > 1 ? "духи" : "дух"}. Протяг у хаті стане сильнішим.`,
-            `Прощальне слово: ${list(byId, v.died)}. Розуму це не додало, зате додало прозорості.`,
-          ]),
-        );
-      if (v.revived.length) parts.push(`${list(byId, v.revived)} повертається з того світу. Там теж не витримали.`);
-      if (v.pardoned) parts.push(`Гапка милує: ${name(byId, v.pardoned)}. Мені ж треба когось лякати.`);
-      const burned = Object.keys(v.burned).filter((id) => !v.died.includes(id));
-      if (!parts.length)
-        parts.push(
-          burned.length > 3
-            ? turn(["Вогники гаснуть один за одним. Гарно як.", "Дмухнуло на всіх одразу. Давно не було в мене таких легких гостей.", "Майже всім потемніло. Удома, мабуть, теж так."])
-            : burned.length
-            ? turn([`Темнішає. Вогник гасне: ${list(byId, burned)}.`, `${list(byId, burned)}. Мінус вогник. Мізків, бачу, теж небагато горіло.`, `Дмухнуло. Цього разу: ${list(byId, burned)}.`])
-            : turn(["Усі цілі. Аж прикро.", "Нікого. Що ж, ніч довга."]),
-        );
-      if (v.saved.length) parts.push(`Часник уберіг: ${list(byId, v.saved)}. Тхне, зате живе.`);
-      return { key: `v-${h}`, text: parts.join(" ") };
-    }
-    case "yardIntro":
-      return {
-        key: "yi",
-        text: "Скоро світанок. Дійдіть до воріт. Плануйте кроки потай, підете всі разом. На подвір'ї ходить Мара. Вона вас чує. А духи заберуть чужу свічку, якщо доторкнуться.",
-      };
-    case "plan": {
-      const y = g.yard!;
-      if (y.turn === y.turns) return { key: "p-last", text: "Останній хід. Півень уже набирає повітря." };
-      return y.turn === 1 ? { key: "p-1", text: "Рушайте. Тихо." } : null;
-    }
+    case "crow":
+      return { key: "crow", text: g.holder ? `Проспівав! Тримає ${name(byId, g.holder)}. Розходьтеся, нечисте, розвиднілось.` : "Проспівав сам, без вас. Розвиднілось. Чобіт не забудьте." };
     default:
       return null;
   }

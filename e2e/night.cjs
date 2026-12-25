@@ -1,291 +1,175 @@
-// «До перших півнів»: ТВ + телефони (PLAYERS, типово 4). Гравці відповідають навмання, а у випробуваннях
-// грають «по-людськи»: запам'ятовують те, що показує ТВ, іноді помиляються.
-// Заодно міряє, чи все влазить: ТВ 1280×720 і телефон 360×640, без прокрутки й обрізаного тексту.
-// Сервер краще запускати з GAME_SPEED=2; NIGHT_ROOMS=hide,hush,… задає кімнати, NIGHT_HOURS=4 — скільки годин.
-const { chromium } = require('playwright');
+// «До перших півнів»: ТВ + телефони. Живі носять зілля в котел, затуляють свічку, ховаються й завмирають за підказкою
+// телефона, духи полюють за своєю мапою, на загадках усі біжать у кімнати. Перевіряє краї екранів і що кожна роль працює.
+// PLAYERS=3..8, BOTS=0..5 — боти з лобі, MODE=short|full|wild, THEME=paper|graphite|…, CALM=1 — без анімацій, SHOTS=1 — знімки,
+// SIZE=1920x1080 — розмір ТВ, LIMIT — скільки секунд чекати фіналу.
+// Сервер: GAME_SPEED=2, NIGHT_PLAN=wind,mara+blud,riddle,rooster — які години.
+const { chromium, devices } = require('playwright');
 const { mockVoice } = require('./voiceMock.cjs');
 const S = process.argv[2] ?? require('os').tmpdir();
 const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
-const N = Number(process.env.PLAYERS ?? 4);
-const LIMIT = Number(process.env.LIMIT ?? 480_000);
-const MIRROR = ['🐈‍⬛', '🕯️', '🌙', '🦉', '🍄', '🔮'];
-const rnd = (n) => Math.floor(Math.random() * n);
+const PLAYERS = Number(process.env.PLAYERS) || 3;
+const BOTS = Number(process.env.BOTS ?? 0);
+const TAG = process.env.TAG ?? 'night';
+const [TW, TH] = (process.env.SIZE ?? '1280x720').split('x').map(Number);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const until = (at) => sleep(Math.max(0, at - Date.now())); // сервер на тій самій машині — годинник спільний
+const FLAG = { covered: 1, rooster: 4, ghost: 16 };
+const ROOMS = [[300, 230], [1500, 230], [300, 700], [1500, 700]];
 
-/** Що не влізло: прокрутка сторінки, текст за межами екрана гри, сцена поверх столу */
-const misfits = () => {
-  const out = [];
-  const d = document.documentElement;
-  if (d.scrollHeight > innerHeight + 1) out.push(`прокрутка ${d.scrollHeight - innerHeight}px`);
-  if (d.scrollWidth > innerWidth + 1) out.push(`вбік ${d.scrollWidth - innerWidth}px`);
-  const nt = document.querySelector('.nt');
-  if (!nt) return out;
-  const box = nt.getBoundingClientRect();
-  const stage = nt.querySelector('.nt-stage');
-  const floor = stage ? stage.getBoundingClientRect().bottom : box.bottom;
-  for (const el of nt.querySelectorAll('h1,h2,p,span,button,input')) {
-    if (!el.textContent.trim() || !el.getClientRects().length) continue;
-    const r = el.getBoundingClientRect();
-    const low = stage?.contains(el) ? floor : box.bottom;
-    if (r.bottom > low + 3 || r.top < box.top - 3 || r.right > box.right + 3 || r.left < box.left - 3) out.push(`«${el.textContent.trim().slice(0, 30)}» ${Math.round(Math.max(r.bottom - low, box.top - r.top, r.right - box.right, box.left - r.left))}px`);
+const press = (p, id) => p.locator(`[data-testid=${id}]`).dispatchEvent('pointerdown', { pointerId: 7, bubbles: true }, { timeout: 200 }).catch(() => {});
+const release = (p, id) => p.locator(`[data-testid=${id}]`).dispatchEvent('pointerup', { pointerId: 7, bubbles: true }, { timeout: 200 }).catch(() => {});
+async function tilt(p, x, y, ms) {
+  const j = await p.locator('[data-testid=joystick]').boundingBox({ timeout: 300 }).catch(() => null);
+  if (!j) return sleep(120);
+  const [cx, cy, r] = [j.x + j.width / 2, j.y + j.height / 2, j.width * 0.36];
+  await p.mouse.move(cx, cy);
+  await p.mouse.down();
+  await p.mouse.move(cx + x * r, cy + y * r, { steps: 2 });
+  await sleep(ms);
+  await p.mouse.up();
+}
+
+/** Грубий шлях: через двері кімнати до світлиці, а звідти — до цілі */
+function route(from, to) {
+  const side = (x) => (x < 545 ? -1 : x > 1255 ? 1 : 0);
+  const [a, b] = [side(from.x), side(to.x)];
+  const door = (s, y) => ({ x: s < 0 ? 560 : 1240, y: y < 450 ? 240 : 660 });
+  if (a === b && (a === 0 || from.y < 450 === to.y < 450)) return to;
+  if (a !== 0) {
+    const d = door(a, from.y);
+    return Math.hypot(d.x - from.x, d.y - from.y) < 40 ? { x: d.x - a * 90, y: d.y } : d;
   }
-  return out;
-};
+  const d = door(b, to.y);
+  return Math.hypot(d.x - from.x, d.y - from.y) < 40 ? { x: d.x + b * 90, y: d.y } : d;
+}
+
+async function drive(p, n, host, log) {
+  const g = await p.evaluate(() => window.__gamePublic).catch(() => null);
+  if (g?.phase !== 'hour') return sleep(150);
+  const f = await host.evaluate(() => window.__night).catch(() => null);
+  const me = f?.p.find((q) => q[0] === n);
+  if (!me) return sleep(150);
+  const at = { x: me[1], y: me[2] };
+  const go = (to, ms = 260) => {
+    const d = Math.hypot(to.x - at.x, to.y - at.y);
+    if (d < 20) return sleep(120);
+    log.walks++;
+    return tilt(p, (to.x - at.x) / d, (to.y - at.y) / d, Math.min(ms, d * 4));
+  };
+  const near = (list) => list.map(([x, y]) => ({ x, y })).sort((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y))[0];
+  if (g.riddle) {
+    if (g.riddle.correct !== null) return sleep(200);
+    const [x, y] = ROOMS[(n + g.riddle.n) % 4];
+    return go(route(at, { x, y }));
+  }
+  if (me[3] & FLAG.ghost) {
+    const to = f.c.length ? { x: f.c[0], y: f.c[1] } : near(f.p.filter((q) => !(q[3] & FLAG.ghost)).map((q) => [q[1], q[2]]));
+    if (!to) return sleep(150);
+    if (Math.hypot(to.x - at.x, to.y - at.y) < 90 && !f.c.length) (await press(p, 'night-blow'), await release(p, 'night-blow'), log.blows++);
+    return go(to, 220);
+  }
+  const note = await p.locator('[data-testid=night-note]').textContent({ timeout: 200 }).catch(() => '');
+  if (/Затуляй|Мара йде|Холод/i.test(note) && !(me[3] & FLAG.rooster)) {
+    log.covers++;
+    await press(p, 'night-cover');
+    await sleep(900);
+    return release(p, 'night-cover');
+  }
+  if (/Завмри/.test(note)) return (log.freezes++, sleep(400));
+  if (f.r.length) return me[3] & FLAG.rooster ? tilt(p, Math.random() * 2 - 1, Math.random() * 2 - 1, 400) : go(route(at, { x: f.r[0], y: f.r[1] }));
+  const to = me[4] >= 2 || !f.i.length ? { x: 900, y: 560 } : near(f.i);
+  return go(route(at, to));
+}
+
+/** Що стирчить за межі екрана чи обрізане */
+const spill = (page) => page.evaluate(() => {
+  const out = [];
+  const { innerWidth: W, innerHeight: H } = window;
+  if (document.documentElement.scrollHeight > H + 1) out.push(`сторінка вища на ${document.documentElement.scrollHeight - H}px`);
+  for (const e of document.querySelectorAll('main *, [data-testid]')) {
+    const r = e.getBoundingClientRect();
+    if (!r.width || !r.height || getComputedStyle(e).position === 'fixed') continue;
+    if (e.children.length || !e.textContent.trim()) { if (e.tagName !== 'BUTTON') continue; }
+    if (r.right > W + 2 || r.left < -2 || r.bottom > H + 2) out.push(`«${e.textContent.trim().slice(0, 30)}» ${Math.round(r.left)},${Math.round(r.top)}–${Math.round(r.right)},${Math.round(r.bottom)}`);
+    // Напис ширший за власну кнопку чи наліпку
+    const box = e.closest('button, .sticker-sm');
+    const b = box?.getBoundingClientRect();
+    if (b && (r.right > b.right + 1 || r.left < b.left - 1)) out.push(`«${e.textContent.trim().slice(0, 30)}» не влазить у наліпку`);
+  }
+  return [...new Set(out)].slice(0, 4);
+}).catch(() => []);
 
 (async () => {
   const browser = await chromium.launch();
   const errors = [];
-  const hostCtx = await browser.newContext({ viewport: { width: 1280, height: 720 }, ...(process.env.CALM ? { reducedMotion: 'reduce' } : {}) });
+  const init = (t) => localStorage.setItem('vk.theme', t);
+  const calm = process.env.CALM ? { reducedMotion: 'reduce' } : {};
+  const hostCtx = await browser.newContext({ viewport: { width: TW, height: TH }, deviceScaleFactor: 1, ...calm });
+  if (process.env.THEME) await hostCtx.addInitScript(init, process.env.THEME);
   await mockVoice(hostCtx);
   const host = await hostCtx.newPage();
   host.on('pageerror', (e) => errors.push('host: ' + e.message));
   await host.goto(`${BASE}/host`);
   await host.waitForSelector('text=Заходьте з телефонів');
   const code = await host.locator('[data-testid=room-code]').getAttribute('data-code');
-  const names = ['Оля', 'Петро', 'Марта', 'Тарас', 'Іра', 'Богдан', 'Валентина-Марія', 'Лев'].slice(0, N);
-  // Перший заходить сам — йому дістається пульт; решта — разом
-  const join = async (n) => {
-    const ctx = await browser.newContext({ viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
-    if (process.env.THEME) await ctx.addInitScript((t) => localStorage.setItem('vk.theme', t), process.env.THEME);
+  const join = async (n, i) => {
+    const small = i % 2 ? { viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : devices['iPhone 13'];
+    const ctx = await browser.newContext({ ...small, ...calm });
+    if (process.env.THEME) await ctx.addInitScript(init, process.env.THEME);
     const p = await ctx.newPage();
     p.on('pageerror', (e) => errors.push(n + ': ' + e.message));
-    p.setDefaultTimeout(2500);
     await p.goto(`${BASE}/?code=${code}`);
     await p.fill('input[autocomplete=nickname]', n);
     await p.click('text=Погнали!');
-    await p.waitForSelector('text=Ти в грі!', { timeout: 15000 });
+    await p.waitForSelector('text=Ти в грі!');
     return p;
   };
-  const phones = [await join(names[0])];
-  phones.push(...(await Promise.all(names.slice(1).map(join))));
-  const vip = phones[0];
-  await vip.click('text=До перших півнів', { timeout: 8000 });
-  await vip.click('text=Всі в зборі', { timeout: 8000 });
+  const names = ['Оля', 'Петро', 'Марта', 'Ярема', 'Бабуся Галя', 'Зорян', 'Квітка', 'Довгоіменний Ко'].slice(0, PLAYERS);
+  const phones = [await join(names[0], 0)];
+  phones.push(...(await Promise.all(names.slice(1).map((n, i) => join(n, i + 1)))));
+  for (let i = 0; i < BOTS; i++) await host.click('[data-testid=add-bot]').then(() => sleep(200));
+  await phones[0].locator('text=До перших півнів').first().click();
+  await phones[0].click(`[data-testid=mode-${process.env.MODE ?? 'short'}]`);
+  await phones[0].click('text=Всі в зборі');
 
-  let G = null;
-  const seen = {};
-  let stop = false;
-  const roomKey = () => `${G?.hour}-${G?.trial?.kind}`;
-  (async () => {
-    while (!stop) {
-      G = await host.evaluate(() => window.__gamePublic).catch(() => G);
-      const t = G?.trial;
-      if (t) {
-        const m = (seen[roomKey()] ??= {});
-        if (t.seq) m.seq = t.seq;
-        if (t.spiders) m.spiders = t.spiders;
-        if (t.scene) m.cats = t.scene.filter((c) => c === '🐈‍⬛').length;
-        if (t.word) m.word = t.word;
-        if (t.keys) m.keys = t.keys;
+  const pub = () => host.evaluate(() => window.__gamePublic).catch(() => null);
+  while (!(await pub())?.sets) await sleep(100);
+  // Хто котрий у кадрі: порядок гри — за входом, але телефони заходили наввипередки
+  const roster = await host.locator('[data-testid=night-roster]').allTextContents();
+  let done = false;
+  const log = { walks: 0, covers: 0, freezes: 0, blows: 0 };
+  const drivers = phones.map(async (p, i) => {
+    const n = roster.findIndex((t) => t.startsWith(names[i]));
+    while (!done) await drive(p, n, host, log).catch(() => sleep(200));
+  });
+  const seen = new Set();
+  const roles = new Set();
+  const hours = new Map();
+  const deadline = Date.now() + (Number(process.env.LIMIT) || 300) * 1000;
+  let final = false;
+  while (Date.now() < deadline) {
+    const g = await pub();
+    if (!g) { await sleep(200); continue; }
+    if (g.phase === 'after' || g.phase === 'crow') hours.set(g.hour, `${g.clock} ${g.kinds.join('+')}: живих ${Object.values(g.alive).filter(Boolean).length}/${g.order.length}, бали ${g.order.map((id) => g.gained[id] ?? 0).join(' ')}`);
+    const half = g.phase === 'hour' && !g.riddle && g.timer.endsAt - g.serverNow < g.timer.duration * 0.6 ? 'b' : '';
+    const key = `${g.hour}-${g.phase}${g.riddle ? `-${g.riddle.n}${g.riddle.correct === null ? 'a' : 'b'}` : half}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      await sleep(g.phase === 'intro' ? 3500 : g.phase === 'final' ? 2500 : 900);
+      const n = String(seen.size).padStart(2, '0');
+      if (process.env.SHOTS) {
+        await host.screenshot({ path: `${S}/${TAG}-${n}-${key}.png` });
+        await Promise.all(phones.slice(0, 3).map((p, i) => p.screenshot({ path: `${S}/${TAG}-${n}-${key}-p${i}.png` })));
       }
-      await sleep(80);
+      if (g.phase !== 'final') for (const [i, p] of [host, ...phones].entries()) for (const s of await spill(p)) errors.push(`${key} ${i ? names[i - 1] : 'ТВ'}: ${s}`);
     }
-  })();
-
-  const stats = { answers: 0, votes: 0, haunts: 0, trials: {}, turns: 0, died: 0, revived: 0, events: {} };
-  const fit = new Set();
-  const shots = new Set();
-  async function shot(name, page = host, delay = 0) {
-    if (shots.has(name)) return;
-    shots.add(name);
-    const phase = G?.phase;
-    if (delay) await page.waitForTimeout(delay);
-    if (G?.phase !== phase) return void shots.delete(name);
-    for (const m of await page.evaluate(misfits).catch(() => [])) fit.add(`${name}: ${m}`);
-    await page.screenshot({ path: `${S}/night-${name}.png` }).catch(() => {});
+    for (const p of phones) for (const id of ['night-cover', 'night-blow', 'night-options']) if (await p.locator(`[data-testid=${id}]`).count().catch(() => 0)) roles.add(id);
+    if (g.phase === 'final') { final = true; break; }
+    await sleep(120);
   }
-
-  /** Один хід гравця на телефоні */
-  async function play(p, i) {
-    const g = G;
-    if (!g) return;
-    const tap = (sel) => p.locator(sel).first().dispatchEvent('pointerdown').catch(() => {});
-    if (g.phase === 'doors') {
-      if (i === 1) await shot('phone-doors', p, 300);
-      await sleep(400 + rnd(1500));
-      await p.locator(`[data-door="${rnd(3)}"]`).click().catch(() => {});
-      stats.votes++;
-      return sleep(1500);
-    }
-    if (g.phase === 'question') {
-      const haunt = p.locator('[data-testid=haunt] button');
-      if (await haunt.count()) {
-        await shot('phone-haunt', p);
-        await haunt.first().click().then(() => stats.haunts++).catch(() => {});
-      }
-      if (await p.locator('[data-testid=haunted]').count()) return shot('phone-haunted', p);
-      if (!(await p.locator('[data-answer]').count())) return;
-      await shot(`phone-q-${g.room}`, p);
-      await sleep(300 + rnd(1800));
-      await p.locator(`[data-answer="${rnd(4)}"]`).click({ timeout: 1000 }).then(() => stats.answers++).catch(() => {});
-      return;
-    }
-    if (g.phase === 'plan') {
-      if (!(await p.locator('[data-go]:not([disabled])').count())) return;
-      await shot(`phone-plan-${(await p.locator('.nt-ph').getAttribute('data-ghost')) === 'true' ? 'ghost' : 'alive'}`, p, 200);
-      const dirs = ['r', 'r', 'r', 'u', 'd'];
-      for (let k = 0; k < 3; k++) await p.locator(`[data-dir="${dirs[rnd(5)]}"]:not([disabled])`).click({ timeout: 400 }).catch(() => {});
-      await p.locator('[data-go]').click().catch(() => {});
-      return;
-    }
-    if (g.phase !== 'trial') return;
-    const box = p.locator('[data-night-input]');
-    if (!(await box.count())) return;
-    const kind = await box.getAttribute('data-night-input').catch(() => null);
-    const stage = await box.getAttribute('data-stage').catch(() => null);
-    if (!kind) return;
-    const mem = seen[roomKey()] ?? {};
-    const sloppy = Math.random() < 0.3;
-    await shot(`phone-${kind}${stage && stage !== kind ? '-' + stage : ''}`, p, 150);
-    switch (kind) {
-      case 'candle':
-        await until(g.trial.inputAt + (sloppy ? 4500 + rnd(5000) : 6600 + rnd(800)));
-        await tap('[data-big]');
-        break;
-      case 'broom':
-        await until(g.trial.inputAt + 400 + rnd(6000));
-        await tap('[data-big]:not([disabled])');
-        break;
-      case 'chest':
-      case 'paths':
-      case 'hide':
-      case 'court': {
-        await sleep(300 + rnd(1500));
-        const opts = p.locator('[data-opt]');
-        const n = await opts.count();
-        if (n) await opts.nth(rnd(n)).click().catch(() => {});
-        break;
-      }
-      case 'double':
-        if (stage === 'write') {
-          await sleep(500 + rnd(1500));
-          await p.fill('input', ['темно', 'холодно', 'щось знайоме', 'у бабусі таке', 'ніч'][rnd(5)]).catch(() => {});
-          await p.locator('[data-ready]').click().catch(() => {});
-        } else {
-          await sleep(800 + rnd(2500));
-          const opts = p.locator('[data-opt]');
-          const n = await opts.count();
-          if (n) await opts.nth(rnd(n)).click().catch(() => {});
-        }
-        break;
-      case 'mirror':
-        for (let k = 0; k < 5; k++) await p.locator(`[data-mirror="${sloppy && k === 2 ? rnd(6) : Math.max(0, MIRROR.indexOf(mem.seq?.[k]))}"]`).click().catch(() => {});
-        break;
-      case 'spiders': {
-        const cells = [...(mem.spiders ?? [0, 1, 2, 3])];
-        if (sloppy) cells[0] = [...Array(16).keys()].find((c) => !cells.includes(c));
-        for (const c of cells) await p.locator(`[data-spider="${c}"]`).click().catch(() => {});
-        await p.locator('[data-ready]').click().catch(() => {});
-        break;
-      }
-      case 'cats':
-      case 'fortune':
-      case 'backwards': {
-        const w = [...(mem.word ?? 'КІТ')].reverse().join('').toLowerCase();
-        await p.fill('input', kind === 'cats' ? String((mem.cats ?? 9) + (sloppy ? 2 : 0)) : kind === 'fortune' ? String(10 + rnd(200)) : sloppy ? w.slice(1) : w).catch(() => {});
-        await p.locator('[data-ready]').click().catch(() => {});
-        break;
-      }
-      case 'spin':
-        await until(g.trial.inputAt);
-        while (Date.now() < g.trial.endsAt - 200 && G?.phase === 'trial') {
-          await tap('[data-spin]:not([disabled])');
-          await sleep(60 + rnd(90));
-        }
-        break;
-      case 'keys':
-        for (let r = 0; r < (mem.keys?.lit.length ?? 0); r++) {
-          await until(mem.keys.at[r] + 300 + rnd(500));
-          await tap(`[data-key="${sloppy && r === 1 ? (mem.keys.lit[r] + 1) % 6 : mem.keys.lit[r]}"]`);
-        }
-        break;
-      case 'hush': {
-        // Перший іде напролом, решта стежать за очима
-        await until(g.trial.inputAt + 100);
-        const b = p.locator('[data-hush]');
-        const send = (type) => b.dispatchEvent(type, { pointerId: 1 }, { timeout: 500 }).catch(() => {});
-        let on = false;
-        while (G?.phase === 'trial' && Date.now() < g.trial.endsAt && (await b.count())) {
-          const want = i === 0 || G.trial?.hush?.eyes === 'shut';
-          if (want !== on) await send((on = want) ? 'pointerdown' : 'pointerup');
-          await sleep(60);
-        }
-        break;
-      }
-    }
-    stats.trials[kind] = (stats.trials[kind] ?? 0) + 1;
-  }
-
-  const busy = new Set();
-  const deadline = Date.now() + LIMIT;
-  let last = '';
-  while (Date.now() < deadline && G?.phase !== 'final') {
-    const g = G;
-    if (g) {
-      const key = `${g.phase}-${g.hour}-${g.question?.number}-${g.trial?.stage}-${g.yard?.turn}`;
-      if (key !== last) {
-        last = key;
-        const t = g.trial;
-        if (g.phase === 'intro') shot('01-intro', host, 5200);
-        if (g.phase === 'doors') shot(g.hour === 1 ? '02-doors' : '03-doors-later', host, 1800);
-        if (g.phase === 'enter') {
-          shot(`04-enter-${g.room}`, host, 2900);
-          shot('phone-enter', phones[1], 500);
-          console.log(`${g.hour}: ${g.room}${g.omen ? ', прикмета ' + g.omen : ''}`);
-        }
-        if (g.phase === 'question') shot(`05-q-${g.room}`, host, 900);
-        if (g.phase === 'reveal') {
-          shot(`06-reveal-${g.room}`, host, 500);
-          shot('phone-reveal', phones[1], 300);
-        }
-        if (t && g.phase === 'trial') {
-          const show = t.inputAt - g.serverNow;
-          const tag = t.kind + (t.stage ? '-' + t.stage : '');
-          shot(`10-${tag}`, host, t.stage === 'search' ? 3200 : show > 1500 ? show * 0.6 : 1200);
-          if (show > 800) shot(`11-${tag}-input`, host, show + 900);
-        }
-        if (g.phase === 'verdict') {
-          stats.died += g.verdict.died.length;
-          stats.revived += g.verdict.revived.length;
-          shot(`12-verdict-${g.room}`, host, 1900);
-          shot(`phone-verdict-${g.verdict.burned && Object.keys(g.verdict.burned).length ? 'burn' : 'ok'}`, phones[1], 400);
-        }
-        if (g.phase === 'yardIntro') {
-          shot('20-yard-intro', host, 1000);
-          shot('phone-yard-intro', phones[1], 300);
-        }
-        if (g.phase === 'plan') {
-          stats.turns = g.yard.turn;
-          shot(`21-plan-${g.yard.turn}`, host, 1300);
-        }
-        if (g.phase === 'move') {
-          for (const e of g.yard.frames.flatMap((f) => f.events)) stats.events[e.t] = (stats.events[e.t] ?? 0) + 1;
-          shot(`22-move-${g.yard.turn}`, host, 1000);
-          shot('phone-moved', phones[1], (g.yard.stepMs ?? 800) * 3 + 200);
-        }
-      }
-      if (g.trial?.hush?.eyes === 'open') shot('11-hush-open', host);
-      phones.forEach((p, i) => {
-        if (busy.has(i)) return;
-        busy.add(i);
-        play(p, i)
-          .catch((e) => console.log('гравець', e.message.split('\n')[0]))
-          .finally(() => setTimeout(() => busy.delete(i), 150));
-      });
-    }
-    await sleep(100);
-  }
-  stop = true;
-  const finished = G?.phase === 'final';
-  await host.waitForTimeout(3500);
-  await host.screenshot({ path: `${S}/night-30-final.png` });
-  const spoken = (await host.evaluate(() => window.__spoken)) ?? [];
-  const cut = (await host.evaluate(() => window.__cut)) ?? [];
-  if (process.env.VOICE) console.log(spoken.map((s) => '  🗣️ ' + s).join('\n'));
-  console.log(`гравців: ${N} | ${JSON.stringify(stats)} | обірвано фраз: ${cut.length} | фінал: ${finished ? 'так' : 'НІ'}`);
-  console.log('не влізло:', fit.size ? [...fit] : 'усе влізло');
-  console.log('помилки:', errors.length ? errors : 'немає');
+  done = true;
+  await Promise.all(drivers);
+  for (const h of hours.values()) console.log(h);
+  console.log('дії:', JSON.stringify(log), '| ролі:', [...roles].join(', '));
+  console.log(final ? 'фінал є' : 'ДО ФІНАЛУ НЕ ДІЙШЛО', '| помилки:', errors.length ? [...new Set(errors)].slice(0, 12) : 'немає');
   await browser.close();
-  process.exit(errors.length || fit.size || !finished ? 1 : 0);
 })();

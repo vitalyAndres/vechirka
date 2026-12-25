@@ -56,7 +56,7 @@ import { QuizGame } from "../src/games/quiz/QuizGame.ts";
 import { WordsGame, WORDS_TIMING } from "../src/games/words/WordsGame.ts";
 import { commonWords, solveGrid } from "../src/games/words/dictionary.ts";
 import { WheelGame } from "../src/games/wheel/WheelGame.ts";
-import { NightGame, NIGHT_TIMING } from "../src/games/night/NightGame.ts";
+import { NightGame } from "../src/games/night/NightGame.ts";
 import { WhoamiGame } from "../src/games/whoami/WhoamiGame.ts";
 import { PieGame } from "../src/games/pie/PieGame.ts";
 import { BluffGame, POINTS_FOOLED, POINTS_TRUTH } from "../src/games/bluff/BluffGame.ts";
@@ -372,23 +372,19 @@ test("Крути-верти: відгадка в кишені — таємна, 
   game.dispose();
 });
 
-test("До перших півнів: дух лякає живого — варіанти зникають, помилка жертви дає духу бали", () => {
+test("До перших півнів: згасла свічка — не кінець, дух забирає чужу й грає далі", () => {
   const { f, game } = make<NightPublic, NightPrivate>(NightGame, ["Оля", "Петро", "Марта"]);
-  (game as unknown as { forced: string[] }).forced = ["riddle"];
-  f.until("question");
-  (game as unknown as { flames: Record<string, number> }).flames.p0 = 0;
-  game.onAction("p1", { type: "haunt", target: "p2" });
-  assert.deepEqual(f.pub.haunts, [], "живі не лякають");
-  game.onAction("p0", { type: "haunt", target: "p1" });
-  assert.equal(f.priv.p1.haunted!.by, "p0");
-  game.onAction("p1", { type: "answer", index: 0 });
-  assert.equal(f.priv.p1.answer, null, "поки страшно — не відповісти");
-  f.advance(NIGHT_TIMING.haunt + 10);
-  const q = (game as unknown as { question: { correct: number } }).question;
-  game.onAction("p1", { type: "answer", index: (q.correct + 1) % 4 });
-  game.onAction("p2", { type: "answer", index: q.correct });
-  f.until("reveal");
-  assert.equal(f.scores.p0, NIGHT_POINTS.haunt);
+  (game as unknown as { plan: string[][] }).plan = [["wind"], ["rooster"]];
+  f.until("hour");
+  const w = (game as unknown as NightGame).world;
+  w.gust = null;
+  const [a, b] = w.people;
+  Object.assign(a, { alive: false, cd: 0 });
+  Object.assign(b, { x: a.x + 40, y: a.y, safe: 0 });
+  game.onAction("p0", { t: "blow" });
+  f.advance(100);
+  assert.deepEqual([f.pub.alive.p0, f.pub.alive.p1], [true, false]);
+  assert.equal(f.scores.p0, NIGHT_POINTS.swap);
   game.dispose();
 });
 
