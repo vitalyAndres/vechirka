@@ -80,7 +80,8 @@ function Lyrics({ p, cur, t, old }: { p: RapPerformanceView; cur: number; t: num
           <Words line={x.line} />
         </div>
       ))}
-      <div className="mc-now relative" data-role={b.role} data-testid="rap-now">
+      {/* key: новий рядок починається з чистого аркуша, інакше слова попереднього на мить показали б його весь */}
+      <div key={b.at} className="mc-now relative" data-role={b.role} data-testid="rap-now">
         <Words line={b.line} part={Math.min(1, (t - b.at) / (b.ms * 0.86) + 0.04)} />
         <Bang bar={b} />
       </div>
