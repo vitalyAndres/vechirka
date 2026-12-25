@@ -70,6 +70,7 @@ import {
   BOT_TALE,
   BOT_WISDOM,
 } from "./texts.ts";
+import { RAP_FACTS, RAP_NO_RHYME, RAP_OPENERS } from "../games/rap/bars.ts";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -768,9 +769,13 @@ export const BRAINS: Record<string, Brain> = {
   rap(v) {
     const { pub, priv } = v;
     if (!priv) return null;
-    if (pub.phase === "nick" && priv.nickOptions && !pub.nicks[v.me] && ready(v, 0.1, 0.3)) {
-      const o = priv.nickOptions;
-      return { type: "nick", prefix: pick(v, o.prefixes as { id: string }[])!.id, suffix: pick(v, o.suffixes) };
+    if (pub.phase === "nick") {
+      if (priv.nickOptions && !pub.nicks[v.me]) {
+        const o = priv.nickOptions;
+        return ready(v, 0.1, 0.3) ? { type: "nick", prefix: pick(v, o.prefixes as { id: string }[])!.id, suffix: pick(v, o.suffixes) } : null;
+      }
+      if (priv.facts) return { type: "facts", facts: (priv.facts as { id: string }[]).map((f) => pick(v, RAP_FACTS.find((q) => q.id === f.id)!.bots)) };
+      return null;
     }
     if (pub.phase === "write" && priv.blanks.length) {
       const filled = (priv.blanks as { value: string | null }[]).every((b) => b.value);
@@ -779,27 +784,43 @@ export const BRAINS: Record<string, Brain> = {
       if (filled && !priv.mode) return { type: "mode", mode: "tts" };
       return null;
     }
-    const perf = pub.performance;
-    if ((pub.phase === "stage" || pub.phase === "perform") && perf && perf.author !== v.me) {
-      const key = `hype-${pub.round}-${perf.author}`;
-      if (v.mem.hypeKey !== key) {
-        v.mem.hypeKey = key;
-        v.mem.hypeLeft = Math.floor(v.rnd() * 6);
-      }
-      if (v.mem.hypeLeft <= 0) return null;
-      v.mem.hypeLeft--;
-      v.mem.wait = 500 + v.rnd() * 1500;
-      return { type: "hype" };
+    if (pub.phase === "write" && priv.tasks.length && !pub.done.includes(v.me) && ready(v, 0.15, 0.45)) {
+      // Місце в списку гравців своє в кожного бота — тож і закінчення різні
+      const seat = Math.max(0, v.players.findIndex((p) => p.id === v.me));
+      return {
+        type: "lines",
+        mode: "tts",
+        lines: (priv.tasks as { options: { id: string }[] }[]).map((t, k) => {
+          const at = Math.floor(v.rnd() * t.options.length);
+          const o = RAP_OPENERS.get(t.options[at].id)!;
+          return { pick: at, text: o.finish[seat] ?? RAP_NO_RHYME[(seat + k * 3) % RAP_NO_RHYME.length] };
+        }),
+      };
     }
-    if (pub.phase === "vote") {
-      const ballot = (pub.ballot as { author: string }[]).filter((b) => b.author !== v.me);
-      const limit = Math.min(pub.votesEach, ballot.length);
-      if (priv.myVotes.length >= limit || !ready(v, 0.1, 0.35)) return null;
+    const perf = pub.performance;
+    if (pub.phase === "perform" && perf && !perf.performers.includes(v.me)) {
+      const key = `${pub.round}-${perf.index}`;
+      if (v.mem.rapKey !== key) {
+        v.mem.rapKey = key;
+        // Хтось чує ритм, а хтось — не дуже
+        v.mem.rapEar = 0.25 + v.rnd() * 0.6;
+      }
+      if (perf.kind === "battle") {
+        if (priv.ohoLeft <= 0) return null;
+        v.mem.wait = 1500 + v.rnd() * 3500;
+        return v.rnd() < 0.35 ? { type: "oho" } : null;
+      }
+      v.mem.wait = perf.beatMs;
+      return v.rnd() < v.mem.rapEar ? { type: "groove" } : null;
+    }
+    if (pub.phase === "vote" && pub.actors.includes(v.me)) {
+      const ballot = (pub.ballot as { id: string }[]).filter((b) => !priv.own.includes(b.id));
+      if (priv.myVotes.length >= Math.min(pub.votesEach, ballot.length) || !ready(v, 0.1, 0.35)) return null;
       const b = pick(
         v,
-        ballot.filter((b) => !priv.myVotes.includes(b.author)),
+        ballot.filter((b) => !priv.myVotes.includes(b.id)),
       );
-      return b && { type: "vote", author: b.author };
+      return b && { type: "vote", id: b.id };
     }
     return null;
   },

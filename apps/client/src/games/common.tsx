@@ -162,7 +162,7 @@ export function MiniScores({ players }: { players: PlayerView[] }) {
 }
 
 /** Екран очікування на телефоні: «дивись на ТВ» */
-export function Watch({ room, emoji, title, text, children }: { room: Room; emoji: string; title: string; text?: string; children?: React.ReactNode }) {
+export function Watch({ room, emoji, title, text, children }: { room: Room; emoji: ReactNode; title: string; text?: string; children?: React.ReactNode }) {
   return (
     <div className="flex flex-1 flex-col gap-4">
       <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">

@@ -493,6 +493,49 @@ export function speak(text: string, opts: { queue?: boolean; force?: boolean; be
   pump();
 }
 
+/** Фраза, завантажена наперед: її можна запустити точно на долю біту */
+export interface Cue {
+  audio: HTMLAudioElement;
+  /** Де в записі починається голос, с */
+  lead: number;
+  /** Скільки він звучить без тиші по краях, с */
+  length: number;
+}
+
+/** Чи голос зараз узагалі звучить і яким способом */
+export function voiceKind(): "server" | "browser" | null {
+  const engine = activeEngine();
+  if (!engine || !settings.on || isMuted()) return null;
+  return engine === "browser" ? "browser" : "server";
+}
+
+/**
+ * Готує фразу серверного голосу для читання під біт: вантажить запис і знаходить, де в ньому справді говорять
+ * (рушії лишають тишу на початку й у кінці, і рядок з'їжджав би з долі). null — голосу нема або рушій не відповів.
+ */
+export async function loadCue(text: string, style?: SpeechStyle): Promise<Cue | null> {
+  const engine = activeEngine();
+  const clean = cleanForSpeech(text);
+  if (!clean || !engine || voiceKind() !== "server") return null;
+  try {
+    const res = await fetch(ttsUrl(engine as ServerEngine, clean, style));
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    const wave = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await blob.arrayBuffer());
+    const d = wave.getChannelData(0);
+    let from = 0;
+    let to = d.length - 1;
+    while (from < to && Math.abs(d[from]) < 0.02) from++;
+    while (to > from && Math.abs(d[to]) < 0.02) to--;
+    const audio = new Audio(URL.createObjectURL(blob));
+    audio.preload = "auto";
+    const lead = Math.max(0, from / wave.sampleRate - 0.02);
+    return { audio, lead, length: Math.max(0.2, to / wave.sampleRate - lead) };
+  } catch {
+    return null;
+  }
+}
+
 /** Обірвати лише те, що звучить зараз (черга лишається) */
 function interruptCurrent() {
   const u = current;

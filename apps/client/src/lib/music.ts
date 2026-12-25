@@ -331,6 +331,11 @@ export function useBackgroundMusic() {
   }, []);
 }
 
+/** Гучність для гри, яка грає музику сама («Енімем»): 0 — музику вимкнено, 1 — звичний рівень */
+export function getMusicLevel() {
+  return settings.on ? Math.min(1.6, settings.volume / 0.35) : 0;
+}
+
 /** Гра просить тиші: фонова музика плавно стихає, поки on (наприклад, звучить рекламний джингл) */
 export function useMusicHold(on: boolean) {
   useEffect(() => {

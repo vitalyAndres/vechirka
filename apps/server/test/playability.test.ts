@@ -239,20 +239,20 @@ test("енімем: фіт підміняє слово в чужому трек�
   for (let i = 0; i < 3; i++) {
     f.until("perform");
     const perf = f.pub.performance!;
-    const has = rapLineText(perf.lines.flat()).includes("троянда");
+    const has = rapLineText(perf.bars.flatMap((x) => x.line)).includes("троянда");
     assert.equal(has, perf.feat === "p0");
     if (has) {
-      host = perf.author;
-      assert.equal(perf.lines.flat().filter((s) => s.f).length > 0, true);
-      assert.ok(perf.say.join(" ").includes("троянда"), "голос теж читає підміну");
+      host = perf.performers[0];
+      assert.equal(perf.bars.flatMap((x) => x.line).filter((s) => s.f).length > 0, true);
+      assert.ok(perf.bars.map((x) => x.say).join(" ").includes("троянда"), "голос теж читає підміну");
     }
     if (i < 2) f.until("stage");
   }
   assert.ok(host && host !== "p0");
   f.until("vote");
   const third = f.players.find((p) => p.id !== "p0" && p.id !== host)!.id;
-  g.onAction("p0", { type: "vote", author: host });
-  g.onAction(third, { type: "vote", author: host });
+  g.onAction("p0", { type: "vote", id: host });
+  g.onAction(third, { type: "vote", id: host });
   f.until("result");
   assert.deepEqual(f.pub.results.find((r) => r.author === host)!.feat, { by: "p0", points: RAP_FEAT_POINTS }, "власний голос гостя не рахується");
   f.until("scores");

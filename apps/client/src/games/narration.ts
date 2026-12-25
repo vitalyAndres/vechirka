@@ -500,40 +500,53 @@ export function golfLine(g: GolfPublic, byId: Names): Line | null {
 
 export function rapLine(g: RapPublic, byId: Names): Line | null {
   const nick = (id: string | null | undefined) => (id ? (g.nickSay[id] ?? name(byId, id)) : "");
+  const kind = g.roundInfo?.kind;
   switch (g.phase) {
     case "intro":
       return {
         key: "intro",
-        text: "Енімем! Обираємо реп-псевдоніми, вписуємо слова за підказками — і вони самі складаються в трек. Зачитуйте власним голосом або довірте це мені. А зал обере найсмішніший.",
+        text: "Енімем! Три раунди. Спершу вписуєте слова наосліп — і вони самі стають треком. Далі сайфер: я кидаю рядок, а ви закінчуєте його в риму. А наприкінці батл, один на один. Біт граю я, а зал плескає в долю на телефонах: за це теж дають бали.",
       };
     case "nick":
-      return { key: "nick", text: pick(["Хто ви на сцені? Склейте псевдонім з двох половинок!", "Обирайте псевдоніми. Справжній репер без псевдоніма — як вареник без начинки."]) };
-    case "roundIntro":
-      return g.roundInfo
-        ? {
-            key: `round-${g.round}`,
-            text: g.roundInfo.kind === "diss" ? "Раунд другий — батл! Кожен пише дис на суперника. Очки подвоюються." : "Раунд перший — знайомство. Трек про себе.",
-          }
-        : null;
+      return { key: "nick", text: pick(["Склейте псевдонім і зізнайтеся у двох речах. Обіцяю, нікому не скажу. До третього раунду.", "Обирайте псевдоніми й заповнюйте досьє. Що щиріше, то болючіше буде потім."]) };
+    case "roundIntro": {
+      if (!kind) return null;
+      const text = {
+        blind: "Раунд перший, наосліп. Вірша не видно, лише питання. І не проґавте фіт: можна підмінити слово в чужому треку.",
+        cypher: "Раунд другий, сайфер. Два рядки від мене, два закінчення від кожного. Влучна рима приносить бонус.",
+        battle: "Раунд третій, батл! Пам'ятаєте свої зізнання? Суперник теж пам'ятає.",
+      }[kind];
+      return { key: `round-${g.round}`, text };
+    }
     case "write":
-      return { key: `write-${g.round}`, text: pick(["Пишемо! Вірша не видно — лише питання.", "Вписуйте слова. Що з них вийде — дізнаємось на сцені."]) + (g.round > 1 ? " І не забудьте про диверсію: у дисі на себе можна підмінити слово!" : " А потім — фіт: підмініть слово в чужому треку!") };
+      if (kind === "blind") return { key: "write-1", text: pick(["Пишемо! Відповідайте на питання, а рими — моя турбота.", "Вписуйте слова. Що з них вийде, дізнаємось на сцені."]) };
+      if (kind === "cypher") return { key: "write-2", text: g.openers.join(" … ") };
+      return g.step === 1
+        ? { key: "write-3-1", text: pick(["Готуйте диси. Зброя вже на телефонах.", "Обирайте зачин і добивайте в риму."]) }
+        : { key: "write-3-2", text: pick(["А тепер прочитайте, що про вас написали. Відповідайте!", "Дис отримано. Мовчати не можна."]) };
     case "stage": {
       const p = g.performance;
       if (!p) return null;
-      const rival = p.rival ? ` З дисом на ${nick(p.rival)}!` : "";
-      const feat = p.feat ? (p.rival ? " Обережно, у тексті диверсія!" : ` Фіт — ${nick(p.feat)}.`) : "";
-      return { key: `stage-${g.round}-${p.index}`, text: `${pick(["На сцені", "Зустрічайте", "Мікрофон передається"])} — ${nick(p.author)}!${rival}${feat}` };
+      const key = `stage-${g.round}-${p.index}`;
+      if (p.kind === "cypher") return { key, text: p.index === 1 ? "Коло перше. Чий рядок — вгадуйте самі." : "Коло друге!" };
+      if (p.kind === "battle") return { key, text: `${p.performers.map(nick).join(" проти ")}!` };
+      return { key, text: `${pick(["На сцені", "Зустрічайте", "Мікрофон тримає"])} ${nick(p.performers[0])}!${p.rival ? ` Дис на ${nick(p.rival)}.` : ""}` };
     }
     case "vote":
-      return { key: `vote-${g.round}`, text: "Голосуйте за найсмішніший трек!" };
+      return {
+        key: `vote-${g.timer?.endsAt}`,
+        text: kind === "blind" ? "Голосуйте за найкращий трек!" : kind === "cypher" ? "Чия рима найкраща?" : "Хто бере батл? Слово за залом.",
+      };
     case "result": {
+      const key = `result-${g.timer?.endsAt}`;
       const win = g.results.filter((r) => r.winner).map((r) => nick(r.author));
-      if (!win.length) return { key: `result-${g.round}`, text: "Голосів немає — зал онімів від захвату." };
-      return { key: `result-${g.round}`, text: win.length > 1 ? `Хіти раунду: ${win.join(" і ")}!` : `Хіт раунду — ${win[0]}!` };
+      if (!win.length) return { key, text: "Голосів немає: зал онімів." };
+      if (win.length > 1) return { key, text: `Нічия! ${win.join(" і ")}.` };
+      return { key, text: kind === "blind" ? `Хіт раунду — ${win[0]}!` : kind === "cypher" ? `Коло бере ${win[0]}!` : `Батл бере ${win[0]}!` };
     }
     case "final": {
       const top = Object.keys(g.nicks).map((id) => byId.get(id)).filter(Boolean).sort((a, b) => b!.score - a!.score)[0];
-      return top ? { key: "final", text: `Реп-батл завершено! Перше місце — ${nick(top.id)}!` } : null;
+      return top ? { key: "final", text: `Мікрофони вимкнено. Перше місце — ${nick(top.id)}!` } : null;
     }
     default:
       return null;

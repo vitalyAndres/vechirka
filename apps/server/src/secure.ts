@@ -96,6 +96,8 @@ export function listenSecure(port: number, target: number, dataDir: string, lan:
     server.once("error", () => resolve(null));
     server.listen(port, () => {
       server.on("error", () => {});
+      // Процес тримає основний сервер; сам по собі https-порт не має заважати завершенню
+      server.unref();
       resolve(port);
     });
   });

@@ -219,6 +219,7 @@ test("альбатрос жує плівку, коли людина готуєт
   assert.equal(f.pub.play.what, "back");
   g.act(f.pub.rec!.by, { type: "rec", on: true });
   assert.equal(g.game.albatross!(), null, "під час запису не заважає");
+  g.close();
 });
 
 test("запис: тиша — ще раз, переписати можна раз, повтори скінченні", async () => {

@@ -121,6 +121,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       // Енімем: обрати псевдонім і режим читання
       if (GAME === 'rap') {
         await p.click('[data-testid=nick-ok]', { timeout: 100 }).catch(() => {});
+        await p.click('[data-testid=facts-ok]', { timeout: 100 }).catch(() => {});
         if (process.env.SUBMIT) await p.click('[data-testid=mode-tts]', { timeout: 100 }).catch(() => {});
       }
       // Емодзі: автор складає ребус
