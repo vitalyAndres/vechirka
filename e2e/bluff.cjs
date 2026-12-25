@@ -76,7 +76,7 @@ const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
   await phones[0].click('text=Ще раз');
   await host.waitForSelector('h1:has-text("Вигадай!")');
   host.once('dialog', (d) => d.accept());
-  await host.click('text=⏹ Зупинити');
+  await host.click('text=Зупинити');
   await host.waitForSelector('text=Заходьте з телефонів');
 
   if (errors.length) throw new Error('Помилки на сторінках: ' + errors.join('; '));

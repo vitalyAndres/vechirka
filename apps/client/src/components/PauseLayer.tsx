@@ -7,7 +7,7 @@ import { useMusicHold } from "../lib/music";
 import { buzz, sfx } from "../lib/sfx";
 import { useStrict } from "../lib/theme";
 
-/** Кнопки керування грою для ведучого: пауза й «пропустити етап» */
+/** Кнопки керування грою для ведучого: пауза, «пропустити етап» і «зупинити» */
 export function HostGameControls({ room, paused }: { room: Room; paused: boolean }) {
   // P — пауза/продовжити з клавіатури (зручно з пульта-клавіатури біля ТВ)
   useEffect(() => {
@@ -23,11 +23,12 @@ export function HostGameControls({ room, paused }: { room: Room; paused: boolean
       <button
         className="sticker-sm flex h-11 items-center gap-2 bg-night-2 px-3 text-sm font-black"
         data-testid="pause"
-        title="Пауза (клавіша P)"
+        title={paused ? "Продовжити гру (клавіша P)" : "Пауза (клавіша P)"}
         onClick={() => room.send(Msg.Pause, !paused)}
       >
         <PauseGlyph paused={paused} size={14} />
-        {paused ? "Продовжити" : "Пауза"}
+        {/* Однакова довжина, щоб шапка не переносилась на паузі */}
+        {paused ? "Грати" : "Пауза"}
       </button>
       <button
         className="sticker-sm flex h-11 items-center gap-2 bg-night-2 px-3 text-sm font-black"
@@ -40,6 +41,15 @@ export function HostGameControls({ room, paused }: { room: Room; paused: boolean
       >
         <SkipGlyph size={14} />
         Пропустити
+      </button>
+      <button
+        className="sticker-sm flex h-11 items-center gap-2 bg-night-2 px-3 text-sm font-black"
+        data-testid="stop"
+        title="Зупинити гру й повернутися в лобі"
+        onClick={() => confirm("Зупинити гру і повернутися в лобі?") && room.send(GameMsg.BackToLobby)}
+      >
+        <StopGlyph size={14} />
+        Зупинити
       </button>
     </div>
   );
@@ -62,6 +72,14 @@ function SkipGlyph({ size }: { size: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 10 10" aria-hidden>
       <path d="M1 1.5 L5.5 5 L1 8.5 Z M5 1.5 L9.5 5 L5 8.5 Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function StopGlyph({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 10 10" aria-hidden>
+      <rect x="1.3" y="1.3" width="7.4" height="7.4" rx="0.8" fill="currentColor" />
     </svg>
   );
 }
