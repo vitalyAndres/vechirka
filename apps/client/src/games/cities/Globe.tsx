@@ -18,6 +18,7 @@ interface Props {
 }
 
 export function Globe({ g, byId, clock }: Props) {
+  const box = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLCanvasElement>(null);
   const front = useRef<HTMLCanvasElement>(null);
   const calm = !!useReducedMotion();
@@ -28,6 +29,7 @@ export function Globe({ g, byId, clock }: Props) {
     // Полотна беремо собі: останній кадр може спрацювати вже після того, як React їх прибрав
     const still = back.current!;
     const over = front.current!;
+    const frameBox = box.current!;
     let data: GlobeData | null = null;
     let raf = 0;
     let dead = false;
@@ -50,6 +52,7 @@ export function Globe({ g, byId, clock }: Props) {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       eye.w = b.clientWidth;
       eye.h = b.clientHeight;
+      eye.top = parseFloat(getComputedStyle(frameBox).paddingTop) || 0;
       for (const c of [b, f]) {
         c.width = Math.round(eye.w * dpr);
         c.height = Math.round(eye.h * dpr);
@@ -67,7 +70,9 @@ export function Globe({ g, byId, clock }: Props) {
       const { g, byId, clock, calm } = live.current;
       const { w, h } = eye;
       if (w < 10 || !g.from) return;
-      const u = Math.min(h / 100, w / 192);
+      /** Висота без смуги під панеллю: куля за розміром і місцем рахується від неї */
+      const tall = h - eye.top;
+      const u = Math.min(tall / 100, w / 192);
       /** Праворуч стоїть табло */
       const free = w - 66 * u;
       const home = g.area === "ukraine";
@@ -86,9 +91,9 @@ export function Globe({ g, byId, clock }: Props) {
       const trip = g.phase === "trip" ? cut(p / 0.8) * (g.trail.length - 1) : null;
 
       // ---------- Камера ----------
-      const base = h * 0.45;
+      const base = tall * 0.45;
       let want: Cam;
-      if (home) want = { at: HOME, r: Math.min(free / 0.262, h / 0.178) };
+      if (home) want = { at: HOME, r: Math.min(free / 0.262, tall / 0.178) };
       else if (g.phase === "intro") want = { at: vec([28, 30 - p * 200]), r: base };
       else if (trip !== null) {
         const i = Math.min(g.trail.length - 2, Math.floor(trip));
@@ -109,7 +114,7 @@ export function Globe({ g, byId, clock }: Props) {
       const k = calm || !cam ? 1 : 1 - Math.exp(-dt * (following ? 6 : 2.4));
       cam = cam ? { at: angle(cam.at, want.at) < 1e-4 ? want.at : slerp(cam.at, want.at, k), r: Math.abs(cam.r - want.r) < 0.5 ? want.r : cam.r + (want.r - cam.r) * k } : want;
       eye.x = free / 2;
-      eye.y = home ? h * 0.5 : h * 0.47;
+      eye.y = eye.top + tall * (home ? 0.5 : 0.48);
       eye.aim(cam.at, cam.r);
 
       // ---------- Нерухомий шар ----------
@@ -201,9 +206,9 @@ export function Globe({ g, byId, clock }: Props) {
   }, []);
 
   return (
-    <>
+    <div ref={box} className="tv-stage-box">
       <canvas ref={back} className="absolute inset-0 h-full w-full" />
       <canvas ref={front} className="absolute inset-0 h-full w-full" data-testid="cit-globe" />
-    </>
+    </div>
   );
 }

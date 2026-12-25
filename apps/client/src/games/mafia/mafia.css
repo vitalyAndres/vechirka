@@ -23,13 +23,8 @@
   font-variant-numeric: lining-nums;
   color-scheme: dark;
 }
-.mf-tv {
-  container-type: size;
-  flex: 1 1 0;
-  min-height: 0;
-}
 .mf-in {
-  --u: min(1cqh, 0.52cqw);
+  --u: min(calc((100cqh - var(--bar)) / 100), 0.52cqw);
   --v: calc(100cqw / 1800);
   position: absolute;
   inset: 0;
@@ -39,6 +34,11 @@
   inset: 0;
   width: 100%;
   height: 100%;
+}
+/* Завіси й тіні з .tv-stage-top мають накрити й смугу під панеллю */
+.mf-full {
+  position: absolute;
+  inset: calc(var(--bar) * -1) 0 0;
 }
 /* Підписи, нитки й аватарки їдуть за камерою сцени */
 .mf-layer {
@@ -282,4 +282,39 @@
   to {
     transform: translateX(9%);
   }
+}
+
+/* ---------- Панель платформи, поки триває гра (stage.css) ---------- */
+:root[data-stage="mafia"] {
+  --st-fg: #f1e7d2;
+  --st-hot: #f0c674;
+  --st-title: "Playfair Display Variable", Georgia, serif;
+  --st-title-w: 800;
+  --st-logo: grayscale(1) sepia(0.4);
+  --st-shade: #070813;
+  --st-ink: #100c14;
+  --st-ink-2: #1b1620;
+  --st-ink-3: #2a2331;
+  --st-edge: #a07f42;
+  --st-line: #57472f;
+  --st-radius: 4px;
+  --st-ok: #a9e6b9;
+  --st-main: #b32432;
+  --st-main-2: #7c1622;
+  --st-main-fg: #fff;
+  --st-second: #ece0c4;
+  --st-second-fg: #1c1512;
+  --st-code: #1f3a6b;
+  --st-code-fg: #f4f1e6;
+  --st-code-num: #fff;
+}
+/* Код кімнати — емальована табличка з вулиці: біла рамка, два цвяхи */
+:root[data-stage="mafia"] .tv-tools > div.tv-code.sticker-sm {
+  padding: 0.35em 1.5em;
+  border-radius: 0.35em;
+  background:
+    radial-gradient(circle at 0.75em 50%, #0a1226 0.11em, #cfd6e4 0.13em 0.2em, #0000 0.23em),
+    radial-gradient(circle at calc(100% - 0.75em) 50%, #0a1226 0.11em, #cfd6e4 0.13em 0.2em, #0000 0.23em),
+    linear-gradient(168deg, #35589a, #1f3a6b 45%, #172c54);
+  box-shadow: inset 0 0 0 0.14em #1a3160, inset 0 0 0 0.24em #f4f1e6, 0 2px 8px #000a;
 }

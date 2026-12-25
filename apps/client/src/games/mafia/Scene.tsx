@@ -45,6 +45,7 @@ export function useHouses(g: MafiaPublic): TownHouse[] {
 
 /** Полотно вулиці та шар, що рухається разом із камерою */
 export function Scene({ g, houses, byId, clock, children }: { g: MafiaPublic; houses: TownHouse[]; byId: ById; clock: number; children?: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const town = useRef<Town | null>(null);
@@ -70,7 +71,7 @@ export function Scene({ g, houses, byId, clock, children }: { g: MafiaPublic; ho
       if (layer.current) layer.current.style.transform = m;
     });
     town.current = t;
-    const fit = () => t.resize(el.clientWidth, el.clientHeight);
+    const fit = () => t.resize(el.clientWidth, el.clientHeight, parseFloat(getComputedStyle(box.current!).paddingTop));
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
@@ -110,7 +111,9 @@ export function Scene({ g, houses, byId, clock, children }: { g: MafiaPublic; ho
 
   return (
     <>
-      <canvas ref={canvas} className="mf-canvas" aria-hidden />
+      <div ref={box} className="tv-stage-box">
+        <canvas ref={canvas} className="mf-canvas" aria-hidden />
+      </div>
       <div ref={layer} className="mf-layer">
         {g.phase !== "truth" && houses.map((h) => (
           <Resident key={h.id} g={g} h={h} p={byId.get(h.id)} room={Math.min(290, 1720 / houses.length)} />

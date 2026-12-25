@@ -788,7 +788,8 @@ export interface Town {
   set(view: TownView): void;
   /** Проїзд: чорне авто вночі або потяг із вигнанцем */
   play(what: "car" | "train" | "walker" | "flash"): void;
-  resize(w: number, h: number): void;
+  /** top — висота панелі платформи, що лежить поверх неба */
+  resize(w: number, h: number, top: number): void;
   dispose(): void;
 }
 
@@ -823,6 +824,8 @@ export function createTown(el: HTMLCanvasElement, first: TownView, onCamera: (cs
   let S = 1;
   /** Скільки неба видно над землею (у світових одиницях) */
   let skyH = 700;
+  /** Те саме, але без смуги під панеллю: вище місяць і хмари не піднімаються */
+  let openH = 700;
   let raf = 0;
   let last = 0;
   let from: Palette = PALETTES[view.sky];
@@ -914,7 +917,7 @@ export function createTown(el: HTMLCanvasElement, first: TownView, onCamera: (cs
     if (pal.moon > 0.02) {
       const R = 46 + 118 * moonK;
       const mx = TOWN_W * (0.8 - 0.3 * moonK);
-      const my = (-skyH + 110) * (1 - moonK) - MOON_Y * moonK;
+      const my = (-openH + 110) * (1 - moonK) - MOON_Y * moonK;
       spot(cold, mx, my, R * 3.1, pal.moon * 0.42);
       g.globalAlpha = pal.moon;
       const m = g.createRadialGradient(mx - R * 0.3, my - R * 0.3, R * 0.1, mx, my, R);
@@ -945,7 +948,7 @@ export function createTown(el: HTMLCanvasElement, first: TownView, onCamera: (cs
       const W = 520 * c.s;
       const x = ((c.x + (view.calm ? 0 : t * c.v)) % (TOWN_W + W * 2)) - W;
       g.globalAlpha = 0.5 * pal.cloud;
-      g.drawImage(clouds[c.k], x, -skyH + 20 + c.y * (skyH - 540), W, 170 * c.s);
+      g.drawImage(clouds[c.k], x, -openH + 20 + c.y * (openH - 540), W, 170 * c.s);
     }
     g.globalAlpha = 1;
   }
@@ -1372,13 +1375,14 @@ export function createTown(el: HTMLCanvasElement, first: TownView, onCamera: (cs
     play(what) {
       act = { what, at: performance.now() / 1000 };
     },
-    resize(cw, ch) {
+    resize(cw, ch, top) {
       // Більше за 1920 точок у ширину сцені не треба
       dpr = Math.min(window.devicePixelRatio || 1, 1920 / Math.max(1, cw));
       w = el.width = Math.max(1, Math.round(cw * dpr));
       h = el.height = Math.max(1, Math.round(ch * dpr));
       S = w / TOWN_W;
       skyH = Math.max(420, h / S - STREET_H);
+      openH = Math.max(420, skyH - (top * dpr) / S);
       tinted = null;
       bake();
     },

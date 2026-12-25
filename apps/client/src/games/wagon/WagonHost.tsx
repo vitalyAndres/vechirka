@@ -30,10 +30,10 @@ export function WagonHost({ room, state, players }: HostGameProps) {
   if (!g) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
   return (
-    <div className="wg wg-tv" data-testid="wagon" data-phase={g.phase}>
+    <div className="wg tv-stage" data-testid="wagon" data-phase={g.phase}>
       <div className={`wg-in ${g.order.length > 5 ? "wg-many" : ""}`}>
         <Scene g={g} byId={byId} paused={!!state.paused} />
-        <div className="wg-top">
+        <div className="tv-stage-top">
           <i className="wg-lamp" data-alb="wg-lamp" />
           <Overlay g={g} byId={byId} paused={!!state.paused} />
           <Knocks g={g} byId={byId} />
@@ -133,7 +133,7 @@ function Scene({ g, byId, paused }: { g: WgPublic; byId: ById; paused: boolean }
   const faces = g.trial?.kind === "faces" && g.phase !== "brief";
   const put = (id: string) => (el: HTMLElement | null) => void (el ? names.current.set(id, el) : names.current.delete(id));
   return (
-    <div ref={box} className="wg-box">
+    <div ref={box} className="tv-stage-box">
       <canvas key={flat ? "2d" : "gl"} ref={canvas} className="absolute inset-0 h-full w-full" />
       {guests.map((p) => (
         <span key={p.id} ref={put(p.id)} className={`wg-tag ${g.alive[p.id] || g.dead.includes(p.id) ? "" : "wg-tag-ghost"} ${(g.phase === "ask" || (g.phase === "trial" && (g.trial?.kind === "board" || g.trial?.kind === "case"))) && g.done.includes(p.id) ? "wg-tag-done" : ""}`} style={{ "--c": p.color } as React.CSSProperties}>

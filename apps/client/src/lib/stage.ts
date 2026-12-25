@@ -1,11 +1,12 @@
 import { useLayoutEffect } from "react";
+import "../stage.css";
 
 /** Скільки миша має постояти, щоб кнопки панелі пригасли */
 const IDLE_MS = 4000;
 
 /**
  * Гра на весь екран ТВ: сцена лежить під верхньою панеллю, а панель перевдягається в стиль гри.
- * Ставить на <html> data-stage="назва" (стилі `:root[data-stage="…"] .tv-bar` живуть поруч із грою)
+ * Ставить на <html> data-stage="назва" (вигляд панелі — у stage.css, а кольори --st-* гра дає у своєму css)
  * і data-idle, коли миші давно не чути. null — звичайна панель платформи.
  */
 export function useStage(name: string | null) {

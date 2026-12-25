@@ -6,6 +6,7 @@ import { once } from "../../lib/once";
 import { phaseIn } from "../../lib/phase";
 import { sfx } from "../../lib/sfx";
 import { useNarration } from "../../lib/speech";
+import { useStage } from "../../lib/stage";
 import { useCountdown, useGamePublic } from "../../lib/useGame";
 import type { PlayerView } from "../../lib/types";
 import { FinalHost } from "../Final";
@@ -38,14 +39,17 @@ export function CitiesHost({ room, state, players }: HostGameProps) {
     const t = timer.current;
     return t ? Math.max(0, Math.min(1, 1 - (t.endsAt - Date.now() - offset.current) / t.duration)) : 1;
   });
+  useStage(g && g.phase !== "final" ? "cities" : null);
   if (!g) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
   return (
-    <div className="ct ct-tv -mx-6 -mb-6 lg:-mx-12 lg:-mb-8" data-testid="cities" data-phase={g.phase}>
+    <div className="ct tv-stage" data-testid="cities" data-phase={g.phase}>
       <div className="ct-in">
         <Globe g={g} byId={byId} clock={clock.current} />
-        <div className="ct-panel">
-          <Panel g={g} byId={byId} at={at} flying={flying} />
+        <div className="tv-stage-top">
+          <div className="ct-panel">
+            <Panel g={g} byId={byId} at={at} flying={flying} />
+          </div>
         </div>
         {g.phase !== "intro" && g.phase !== "trip" && (
           <div className="ct-road">

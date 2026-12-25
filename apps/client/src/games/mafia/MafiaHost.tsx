@@ -6,6 +6,7 @@ import { once } from "../../lib/once";
 import { phaseIn } from "../../lib/phase";
 import { sfx } from "../../lib/sfx";
 import { useNarration } from "../../lib/speech";
+import { useStage } from "../../lib/stage";
 import { useCountdown, useGamePublic } from "../../lib/useGame";
 import type { PlayerView } from "../../lib/types";
 import { FinalHost } from "../Final";
@@ -35,6 +36,7 @@ export function MafiaHost({ room, state, players }: HostGameProps) {
   const night = !!g && ["dusk", "night", "dawn"].includes(g.phase);
   useNightTown(night, !!g && g.day % 3 === 2);
   useSounds(g);
+  useStage(g && g.phase !== "final" ? "mafia" : null);
   if (!g) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
   return <Stage g={g} byId={byId} />;
@@ -72,16 +74,18 @@ function Stage({ g, byId }: { g: MafiaPublic; byId: ById }) {
   const passed = useElapsed(g);
   const shown = g.phase === "count" ? Math.max(0, Math.floor((passed - 1400) / 600)) : g.tally ? 99 : 0;
   return (
-    <div className="mf mf-tv -mx-6 -mb-6 lg:-mx-12 lg:-mb-8" data-testid="mafia" data-phase={g.phase}>
+    <div className="mf tv-stage" data-testid="mafia" data-phase={g.phase}>
       <div className="mf-in">
         <Scene g={g} houses={houses} byId={byId} clock={1 - fraction}>
           {g.phase === "talk" && <Strings g={g} houses={houses} />}
           {["vote", "revote", "count"].includes(g.phase) && <Ballots g={g} houses={houses} byId={byId} shown={shown} />}
         </Scene>
-        <motion.div key={`${g.phase}-${g.day}-${g.turn}`} {...phaseIn} className="absolute inset-0">
-          <Overlay g={g} byId={byId} passed={passed} shown={shown} houses={houses} />
-        </motion.div>
-        {timed && <Clock seconds={seconds} fraction={fraction} />}
+        <div className="tv-stage-top">
+          <motion.div key={`${g.phase}-${g.day}-${g.turn}`} {...phaseIn} className="absolute inset-0">
+            <Overlay g={g} byId={byId} passed={passed} shown={shown} houses={houses} />
+          </motion.div>
+          {timed && <Clock seconds={seconds} fraction={fraction} />}
+        </div>
       </div>
     </div>
   );
@@ -205,7 +209,7 @@ function Card({ role, style, title = true }: { role: MafiaRole; style?: CSSPrope
     <div className="relative overflow-hidden" style={{ borderRadius: u(1.2), boxShadow: "inset 0 0 0 2px #e2b76580, 0 8px 26px #000a", ...style }}>
       <RoleArt role={role} className="h-full w-full" />
       {title && (
-        <span className="mf-h1 absolute inset-x-0 text-center" style={{ bottom: u(1), fontSize: "min(2.7cqh, 1.4cqw)", textShadow: "0 1px 6px #000" }}>
+        <span className="mf-h1 absolute inset-x-0 text-center" style={{ bottom: u(1), fontSize: u(2.7), textShadow: "0 1px 6px #000" }}>
           {MAFIA_ROLES[role].title}
         </span>
       )}
@@ -220,7 +224,7 @@ function Intro({ g }: { g: MafiaPublic }) {
     { art: <RoleArt role="cop" className="h-full w-full" />, title: "День", text: g.mode === "classic" ? "Говоріть, звинувачуйте й голосуйте, кого вигнати" : "Читайте докази в газеті, сперечайтесь і голосуйте" },
   ];
   return (
-    <div className="absolute inset-0 flex flex-col items-center" style={{ padding: `${u(4)} ${u(6)}`, background: "linear-gradient(180deg, #070a16a0, #070a16e6 70%)" }} data-testid="mafia-intro">
+    <div className="mf-full flex flex-col items-center" style={{ padding: `calc(var(--bar) + ${u(2)}) ${u(6)} ${u(4)}`, background: "linear-gradient(180deg, #070a16a0, #070a16e6 70%)" }} data-testid="mafia-intro">
       <h2 className="mf-h1 mf-shade" style={{ fontSize: u(12) }}>
         Мафія
       </h2>
@@ -311,7 +315,7 @@ function Night({ g }: { g: MafiaPublic }) {
 function Reveal({ p, role, open, title, note, side }: { p?: PlayerView; role: MafiaRole; open: boolean; title: string; note?: ReactNode; side: 1 | -1 }) {
   return (
     <>
-    <div className="absolute inset-0" style={{ background: `linear-gradient(${side === 1 ? 90 : 270}deg, #0a0810eb 0%, #0a0810c4 42%, #0a081000 64%)` }} />
+    <div className="mf-full" style={{ background: `linear-gradient(${side === 1 ? 90 : 270}deg, #0a0810eb 0%, #0a0810c4 42%, #0a081000 64%)` }} />
     <div className="absolute flex items-center" style={{ [side === 1 ? "left" : "right"]: u(5), width: "52%", top: "46%", transform: "translateY(-50%)", gap: u(4) }}>
       <div className="mf-flip shrink-0" data-open={open} style={{ width: u(46), height: u(57) }} data-testid="mafia-reveal">
         <div>
@@ -394,7 +398,7 @@ function Paper({ g, byId }: { g: MafiaPublic; byId: ById }) {
   const role = m.victim ? g.gone[m.victim]?.role : null;
   const clues = m.clues.map((c) => mafiaClueText(c, name));
   return (
-    <div className="absolute inset-0 flex items-center justify-center" style={{ background: "#0a0810a6" }} data-testid="mafia-paper">
+    <div className="mf-full flex items-center justify-center" style={{ background: "#0a0810a6", paddingTop: "var(--bar)" }} data-testid="mafia-paper">
       <motion.article
         initial={calm ? { opacity: 0 } : { rotate: -200, scale: 0.15, opacity: 0 }}
         animate={{ rotate: calm ? 0 : -1.2, scale: 1, opacity: 1 }}
@@ -562,7 +566,7 @@ function Truth({ g, byId }: { g: MafiaPublic; byId: ById }) {
     })[l.kind];
   const order = [...g.order].sort((a, b) => Object.keys(MAFIA_ROLES).indexOf(tr.roles[a]) - Object.keys(MAFIA_ROLES).indexOf(tr.roles[b]));
   return (
-    <div className="absolute inset-0 flex flex-col" style={{ background: "#0a0810d9", padding: `${u(3)} ${u(5)}`, gap: u(2) }} data-testid="mafia-truth">
+    <div className="mf-full flex flex-col" style={{ background: "#0a0810d9", padding: `calc(var(--bar) + ${u(2)}) ${u(5)} ${u(3)}`, gap: u(2) }} data-testid="mafia-truth">
       <h2 className="mf-h1 text-center" style={{ fontSize: u(9), color: tr.winner === "mafia" ? "#ff8a6b" : "var(--gold)" }}>
         {tr.winner === "mafia" ? "Місто належить мафії" : "Місто перемагає"}
       </h2>

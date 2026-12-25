@@ -1,0 +1,108 @@
+/*
+ * Ігри на весь екран ТВ (lib/stage.ts): сцена лежить під панеллю платформи, а панель, її віконця й завіса паузи
+ * беруть кольори та шрифт гри. Гра дає лише змінні --st-* у своєму файлі: :root[data-stage="назва"] { … }
+ *   --st-fg напис, --st-hot під мишею, --st-title / --st-title-w шрифт заголовків, --st-shade тінь під панеллю (--st-cover її щільність, --st-dim пригаслі кнопки: для світлих сцен),
+ *   --st-ink … --st-ink-3 тло віконець, --st-edge / --st-line рамки, --st-radius кути, --st-ok добре,
+ *   --st-main / --st-main-2 / --st-main-fg головна кнопка, --st-second / --st-second-fg друга кнопка,
+ *   --st-code / --st-code-fg / --st-code-num табличка з кодом, --st-logo фільтр логотипа
+ * Поза шарами: має переважити стилі будь-якої теми.
+ */
+
+/* Каркас: .tv-stage > .tv-stage-box (полотно на весь екран) + .tv-stage-top (усе, що нижче панелі). --bar — висота панелі */
+.tv-stage {
+  --bar: clamp(52px, 8.15vh, 92px);
+  container-type: size;
+  position: fixed;
+  inset: 0;
+}
+/* Відступ зверху — лише щоб полотно могло прочитати висоту панелі */
+.tv-stage-box { position: absolute; inset: 0; padding-top: var(--bar); }
+/* Тінь під панеллю: не смуга, тож сцена не обривається */
+.tv-stage-box::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(var(--bar) * 1.7);
+  background: linear-gradient(color-mix(in srgb, var(--st-shade, #000) 88%, #0000), color-mix(in srgb, var(--st-shade, #000) var(--st-cover, 60%), #0000) 45%, color-mix(in srgb, var(--st-shade, #000) 0%, #0000));
+  pointer-events: none;
+}
+.tv-stage-top { position: absolute; inset: var(--bar) 0 0; }
+
+:root[data-stage] .tv-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 30;
+  height: clamp(52px, 8.15vh, 92px);
+  padding: 0 clamp(14px, 1.5vw, 32px);
+  font-size: clamp(13px, 1.95vh, 20px);
+}
+:root[data-stage] .tv-bar > :first-child { gap: 0.6em; }
+:root[data-stage] .tv-bar > :first-child svg { width: 1.9em; height: 1.9em; filter: var(--st-logo); }
+:root[data-stage] .tv-bar > :first-child * { font-family: var(--st-title); font-weight: var(--st-title-w); font-size: 1.08em; line-height: 1; rotate: none; transform: none; color: var(--st-fg); -webkit-text-stroke: 0; text-shadow: 0 1px 3px #000; }
+:root[data-stage] .tv-tools { gap: 0.2em; }
+:root[data-stage] .tv-tools > div:first-child { gap: 0.2em; }
+:root[data-stage] .tv-tools :is(button, div).sticker-sm:not(.card *) {
+  width: auto;
+  height: 2.6em;
+  padding: 0 0.75em;
+  gap: 0.5em;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  transform: none;
+  color: var(--st-fg);
+  font-family: "Golos Text Variable", system-ui, sans-serif;
+  font-size: 1em;
+  font-weight: 650;
+  text-shadow: 0 1px 3px #000;
+  transition: opacity 0.6s, color 0.15s, box-shadow 0.15s;
+}
+:root[data-stage] .tv-tools button.sticker-sm:not(.card *) .text-sm { font-size: 1em; }
+:root[data-stage] .tv-tools button.sticker-sm:not(.card *):is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--st-hot); box-shadow: inset 0 -2px 0 var(--st-hot); outline: none; }
+:root[data-stage] .tv-tools button.sticker-sm:not(.card *) svg { flex: none; width: 1em; height: 1em; }
+:root[data-stage] .tv-tools button.sticker-sm:not(.card *) svg.bar-glyph { width: 1.2em; height: 1.2em; }
+:root[data-stage] .tv-tools .bar-emoji { display: none; }
+:root[data-stage] .tv-tools .bar-glyph { display: block; }
+/* Підказка «клацни, щоб увімкнути звук» має кидатись у вічі */
+:root[data-stage] .tv-tools > div.sticker-sm.bg-sun { display: flex; align-items: center; color: var(--st-hot); }
+/* Код кімнати — предмет зі світу гри */
+:root[data-stage] .tv-tools > div.tv-code.sticker-sm {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  height: auto;
+  margin-left: 0.7em;
+  padding: 0.3em 1.2em;
+  background: var(--st-code);
+  color: var(--st-code-fg);
+  text-shadow: none;
+}
+:root[data-stage] .tv-code b { color: var(--st-code-num); font-family: var(--st-title); font-weight: var(--st-title-w); font-size: 1.55em; line-height: 1; letter-spacing: 0.04em; font-variant-numeric: lining-nums; }
+/* Миша лежить — кнопки пригасають, код лишається */
+:root[data-stage][data-idle] .tv-bar:not(:focus-within, :has(.card)) .tv-tools > :not(.tv-code, .bg-sun),
+:root[data-stage][data-idle] .tv-bar:not(:focus-within, :has(.card)) > :first-child { opacity: var(--st-dim, 0.4); }
+:root[data-stage] .tv-tools > *, :root[data-stage] .tv-bar > :first-child { transition: opacity 0.6s; }
+/* Віконця панелі й завіса паузи */
+:root[data-stage] :is(.tv-bar .card, [data-testid="pause-overlay"]) {
+  --color-ink: var(--st-ink);
+  --color-night: var(--st-ink);
+  --color-night-2: var(--st-ink-2);
+  --color-night-3: var(--st-ink-3);
+  --color-cream: var(--st-fg);
+  --color-sun: var(--st-hot);
+  --color-mint: var(--st-ok);
+  --color-buoy: var(--st-main);
+  --color-buoy-dark: var(--st-main-2);
+  --font-display: var(--st-title);
+  --ui-line: var(--st-line);
+  --ui-shadow: none;
+  --ui-shadow-sm: none;
+  color: var(--color-cream);
+  color-scheme: dark;
+}
+:root[data-stage] .tv-bar .card { background: var(--st-ink); border: 2px solid var(--st-edge); border-radius: var(--st-radius); box-shadow: 0 12px 40px #000c; }
+:root[data-stage] .tv-bar .card :is(button, select, .rounded-xl) { border-color: var(--st-line); border-radius: var(--st-radius); box-shadow: none; }
+:root[data-stage] :is(.tv-bar .card, [data-testid="pause-overlay"]) .font-display { font-weight: var(--st-title-w); }
+:root[data-stage] [data-testid="pause-overlay"] .btn-primary { background: var(--st-main); color: var(--st-main-fg); border: 0; border-radius: var(--st-radius); box-shadow: none; }
+:root[data-stage] [data-testid="pause-overlay"] .btn-secondary { background: var(--st-second); color: var(--st-second-fg); border: 0; border-radius: var(--st-radius); box-shadow: none; }

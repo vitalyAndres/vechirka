@@ -1,6 +1,6 @@
 /*
  * «Міста»: аеропортна навігація й табло-перекидка. Власна палітра, від теми платформи не залежить.
- * ТВ — контейнер: --u — сота частка висоти.
+ * ТВ — контейнер: --u — сота частка висоти під панеллю.
  */
 @layer components {
 .ct {
@@ -16,19 +16,14 @@
   font-variant-numeric: lining-nums;
   color-scheme: dark;
 }
-.ct-tv {
-  container-type: size;
-  flex: 1 1 0;
-  min-height: 0;
-}
 .ct-in {
-  --u: min(1cqh, 0.52cqw);
+  --u: min(calc((100cqh - var(--bar)) / 100), 0.52cqw);
   position: absolute;
   inset: 0;
 }
 .ct-panel {
   position: absolute;
-  top: calc(var(--u) * 2.5);
+  top: calc(var(--u) * 1);
   right: calc(var(--u) * 2.5);
   bottom: calc(var(--u) * 2.5);
   width: calc(var(--u) * 65);
@@ -167,3 +162,33 @@
   .ct-bar i { transition: none; }
 }
 }
+
+/* ---------- Панель платформи, поки триває політ (stage.css) ---------- */
+:root[data-stage="cities"] {
+  --st-fg: #fff;
+  --st-hot: #ffc814;
+  --st-title: "Golos Text Variable", system-ui, sans-serif;
+  --st-title-w: 800;
+  --st-logo: grayscale(1) brightness(1.15);
+  --st-shade: #0c141c;
+  --st-cover: 84%;
+  --st-dim: 0.62;
+  --st-ink: #0f161e;
+  --st-ink-2: #1a232d;
+  --st-ink-3: #2b3641;
+  --st-edge: #2b3641;
+  --st-line: #3a4754;
+  --st-radius: 8px;
+  --st-ok: #8fd6a8;
+  --st-main: #ffc814;
+  --st-main-2: #c99700;
+  --st-main-fg: #16202b;
+  --st-second: #2b3641;
+  --st-second-fg: #fff;
+  --st-code: #ffc814;
+  --st-code-fg: #16202b;
+  --st-code-num: #16202b;
+}
+/* Код кімнати — жовтий покажчик, як до виходу на посадку */
+:root[data-stage="cities"] .tv-tools > div.tv-code.sticker-sm { padding: 0.32em 0.8em; border-radius: 0.35em; }
+:root[data-stage="cities"] .tv-code b { font-weight: 900; }

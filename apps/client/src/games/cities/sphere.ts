@@ -105,6 +105,8 @@ export class Eye {
   y = 0;
   w = 1;
   h = 1;
+  /** Смуга зверху під панеллю платформи: підписи туди не лізуть */
+  top = 0;
   r = 300;
   f: Vec = [1, 0, 0];
   e: Vec = [0, 1, 0];
@@ -249,7 +251,7 @@ export function drawGlobe(ctx: CanvasRenderingContext2D, data: GlobeData | null,
 export function drawDots(ctx: CanvasRenderingContext2D, data: GlobeData | null, eye: Eye, letter: string, area: CitArea, alpha: number) {
   const list = data?.dots[letter];
   if (!list || alpha <= 0) return;
-  const u = eye.h / 100;
+  const u = (eye.h - eye.top) / 100;
   for (const [v, rare, ua] of list) {
     if (area === "ukraine" && !ua) continue;
     const p = eye.see(v);
@@ -358,7 +360,7 @@ export function drawTag(ctx: CanvasRenderingContext2D, eye: Eye, p: [number, num
   const h = size * 1.5;
   const x = Math.max(4, Math.min(right - w - 4, p[0] - w / 2));
   const above = p[1] - h - size * 0.75;
-  const y = above > 4 ? above : p[1] + size * 0.75;
+  const y = above > eye.top + 4 ? above : p[1] + size * 0.75;
   ctx.fillStyle = bg;
   ctx.strokeStyle = INK.ink;
   ctx.lineWidth = size * 0.13;

@@ -21,17 +21,6 @@
   overflow: hidden;
   background: var(--ink);
 }
-/* Сцена на весь екран; --bar — висота панелі платформи, що лежить поверх неї */
-.wg-tv {
-  --bar: clamp(52px, 8.15vh, 92px);
-  container-type: size;
-  position: fixed;
-  inset: 0;
-}
-.wg-box { position: absolute; inset: 0; padding-top: var(--bar); }
-/* Тінь від стелі під панеллю: не смуга, тож сцена не обривається */
-.wg-box::after { content: ""; position: absolute; inset: 0 0 auto; height: calc(var(--bar) * 1.7); background: linear-gradient(#04070be0, #04070b99 45%, #04070b00); pointer-events: none; }
-.wg-top { position: absolute; inset: var(--bar) 0 0; }
 .wg-in {
   --u: min(calc((100cqh - var(--bar)) / 100), 0.52cqw);
   position: absolute;
@@ -286,88 +275,32 @@
 @media (prefers-reduced-motion: reduce) { .wg-swing, .wg-punch, .wg-hold .wg-wick-on .wg-flame { animation: none; } }
 }
 
-/* ---------- Панель платформи, поки їде потяг (lib/stage.ts) ---------- */
-/* Поза шарами: має переважити стилі будь-якої теми. Віконця налаштувань (.card) лишаються як у темі */
-:root[data-stage="wagon"] .tv-bar {
-  --bone: #e9dfc4;
-  --amber: #f0a63a;
-  --title: "Yeseva One", Georgia, serif;
-  position: fixed;
-  inset: 0 0 auto;
-  z-index: 30;
-  height: clamp(52px, 8.15vh, 92px);
-  padding: 0 clamp(14px, 1.5vw, 32px);
-  font-size: clamp(13px, 1.95vh, 20px);
+/* ---------- Панель платформи, поки їде потяг (stage.css) ---------- */
+:root[data-stage="wagon"] {
+  --st-fg: #e9dfc4;
+  --st-hot: #f0a63a;
+  --st-title: "Yeseva One", Georgia, serif;
+  --st-title-w: 400;
+  --st-logo: grayscale(1) sepia(0.55) brightness(0.92);
+  --st-shade: #04070b;
+  --st-ink: #0b0d12;
+  --st-ink-2: #14191f;
+  --st-ink-3: #1e262d;
+  --st-edge: #8a6a34;
+  --st-line: #5a4a2c;
+  --st-radius: 0;
+  --st-ok: #9dbab3;
+  --st-main: #c1272d;
+  --st-main-2: #8c1512;
+  --st-main-fg: #fff;
+  --st-second: #dccfa9;
+  --st-second-fg: #0b0d12;
+  --st-code: #dccfa9;
+  --st-code-fg: #0b0d12;
+  --st-code-num: #8c1512;
 }
-:root[data-stage="wagon"] .tv-bar > :first-child { gap: 0.6em; }
-:root[data-stage="wagon"] .tv-bar > :first-child svg { width: 1.9em; height: 1.9em; filter: grayscale(1) sepia(0.55) brightness(0.92); }
-:root[data-stage="wagon"] .tv-bar > :first-child * { font-family: var(--title); font-weight: 400; font-size: 1.08em; line-height: 1; rotate: none; transform: none; color: var(--bone); -webkit-text-stroke: 0; text-shadow: 0 1px 3px #000; }
-:root[data-stage="wagon"] .tv-tools { gap: 0.2em; }
-:root[data-stage="wagon"] .tv-tools > div:first-child { gap: 0.2em; }
-:root[data-stage="wagon"] .tv-tools :is(button, div).sticker-sm:not(.card *) {
-  width: auto;
-  height: 2.6em;
-  padding: 0 0.75em;
-  gap: 0.5em;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-  transform: none;
-  color: var(--bone);
-  font-family: "Golos Text Variable", system-ui, sans-serif;
-  font-size: 1em;
-  font-weight: 650;
-  text-shadow: 0 1px 3px #000;
-  transition: opacity 0.6s, color 0.15s, box-shadow 0.15s;
-}
-:root[data-stage="wagon"] .tv-tools button.sticker-sm:not(.card *) .text-sm { font-size: 1em; }
-:root[data-stage="wagon"] .tv-tools button.sticker-sm:not(.card *):is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--amber); box-shadow: inset 0 -2px 0 var(--amber); outline: none; }
-:root[data-stage="wagon"] .tv-tools button.sticker-sm:not(.card *) svg { flex: none; width: 1em; height: 1em; }
-:root[data-stage="wagon"] .tv-tools button.sticker-sm:not(.card *) svg.bar-glyph { width: 1.2em; height: 1.2em; }
-:root[data-stage="wagon"] .tv-tools .bar-emoji { display: none; }
-:root[data-stage="wagon"] .tv-tools .bar-glyph { display: block; }
-/* Підказка «клацни, щоб увімкнути звук» має кидатись у вічі */
-:root[data-stage="wagon"] .tv-tools > div.sticker-sm.bg-sun { display: flex; align-items: center; color: var(--amber); }
 /* Код кімнати — картонний квиток */
 :root[data-stage="wagon"] .tv-tools > div.tv-code.sticker-sm {
-  display: flex;
-  align-items: center;
-  gap: 0.4em;
-  height: auto;
-  margin-left: 0.7em;
-  padding: 0.3em 1.2em;
-  background: #dccfa9;
-  color: #0b0d12;
-  text-shadow: none;
   -webkit-mask: radial-gradient(circle 0.42em at 0 50%, #0000 97%, #000) left / 51% 100% no-repeat, radial-gradient(circle 0.42em at 100% 50%, #0000 97%, #000) right / 51% 100% no-repeat;
   mask: radial-gradient(circle 0.42em at 0 50%, #0000 97%, #000) left / 51% 100% no-repeat, radial-gradient(circle 0.42em at 100% 50%, #0000 97%, #000) right / 51% 100% no-repeat;
 }
-:root[data-stage="wagon"] .tv-code b { color: #8c1512; font-family: var(--title); font-weight: 400; font-size: 1.55em; line-height: 1; letter-spacing: 0.04em; }
-/* Миша лежить — кнопки пригасають, квиток із кодом лишається */
-:root[data-stage="wagon"][data-idle] .tv-bar:not(:focus-within, :has(.card)) .tv-tools > :not(.tv-code, .bg-sun),
-:root[data-stage="wagon"][data-idle] .tv-bar:not(:focus-within, :has(.card)) > :first-child { opacity: 0.4; }
-:root[data-stage="wagon"] .tv-tools > *, :root[data-stage="wagon"] .tv-bar > :first-child { transition: opacity 0.6s; }
-/* Віконця панелі й завіса паузи — та сама друкована ніч замість кольорів теми */
-:root[data-stage="wagon"] :is(.tv-bar .card, [data-testid="pause-overlay"]) {
-  --color-ink: #0b0d12;
-  --color-night: #0b0d12;
-  --color-night-2: #14191f;
-  --color-night-3: #1e262d;
-  --color-cream: #e9dfc4;
-  --color-sun: #f0a63a;
-  --color-mint: #9dbab3;
-  --color-buoy: #c1272d;
-  --color-buoy-dark: #8c1512;
-  --font-display: "Yeseva One", Georgia, serif;
-  --ui-line: #5a4a2c;
-  --ui-shadow: none;
-  --ui-shadow-sm: none;
-  color: var(--color-cream);
-  color-scheme: dark;
-}
-:root[data-stage="wagon"] .tv-bar .card { background: #0b0d12; border: 2px solid #8a6a34; border-radius: 0; box-shadow: 0 12px 40px #000c; }
-:root[data-stage="wagon"] .tv-bar .card :is(button, select, .rounded-xl) { border-color: #5a4a2c; border-radius: 0; box-shadow: none; }
-:root[data-stage="wagon"] :is(.tv-bar .card, [data-testid="pause-overlay"]) .font-display { font-weight: 400; }
-:root[data-stage="wagon"] [data-testid="pause-overlay"] .btn-primary { background: #c1272d; color: #fff; border: 0; border-radius: 0; box-shadow: none; }
-:root[data-stage="wagon"] [data-testid="pause-overlay"] .btn-secondary { background: #dccfa9; color: #0b0d12; border: 0; border-radius: 0; box-shadow: none; }
