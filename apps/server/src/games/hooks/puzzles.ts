@@ -671,10 +671,13 @@ const laser: Build = (w, n) => {
     const b = Math.atan2(ny - y, nx - x);
     return (a + b) / 2;
   });
+  const STIFF = 9;
+  const joints: RevoluteJoint[] = [];
   const things = pivots.map(([x, y], i) => {
     const t = w.add({ look: "mirror", name: "Дзеркало", x, y, a: want[i] + (w.random() < 0.5 ? 1 : -1) * (0.55 + w.random() * 0.5), shapes: [rect(L * 2, 0.34)], w: 0.7, snap: 0, layered: true, home: false, loose: true });
-    // Тугий шарнір: відпустиш — стоїть, як лишили
-    w.world.createJoint(new RevoluteJoint({ enableMotor: true, motorSpeed: 0, maxMotorTorque: 9 }, w.ground, t.body, new Vec2(x, y)));
+    // Тугий шарнір: відпустиш — стоїть, як лишили. У руці м'якшає, інакше взявши біля осі не довернеш
+    const pin = w.world.createJoint(new RevoluteJoint({ enableMotor: true, motorSpeed: 0, maxMotorTorque: STIFF }, w.ground, t.body, new Vec2(x, y)))!;
+    joints.push(pin);
     t.body.setAngularDamping(4);
     t.body.setGravityScale(0);
     return t;
@@ -737,6 +740,7 @@ const laser: Build = (w, n) => {
       // Майже влучили й відпустили — дзеркало саме стає в найближчу засічку
       things.forEach((t, i) => {
         const d = off(i);
+        joints[i].setMaxMotorTorque(w.held(t) ? 0 : STIFF);
         if (!w.held(t) && d && Math.abs(d) < 0.07) w.place(t, ...pivots[i], t.body.getAngle() + d * Math.min(1, dt * 7));
       });
       trace();
@@ -756,7 +760,7 @@ const laser: Build = (w, n) => {
                 grips: [[1.25, 0], [-1.25, 0]],
                 to: (h) => {
                   const d = off(i);
-                  if (Math.abs(d) < 0.015 && Math.abs(t.body.getAngularVelocity()) < 0.1) return "drop";
+                  if (Math.abs(d) < 0.05 && Math.abs(t.body.getAngularVelocity()) < 0.1) return "drop";
                   const a = t.body.getAngle() + Math.max(-0.5, Math.min(0.5, d * 1.15));
                   const { x, y } = h.local;
                   return [pivots[i][0] + Math.cos(a) * x - Math.sin(a) * y, pivots[i][1] + Math.sin(a) * x + Math.cos(a) * y];
@@ -870,10 +874,10 @@ const jugs: Build = (w, n) => {
     extra: () => [target, ...lit],
     jobs() {
       const plan = pourPlan(caps, lit, target)!;
-      // Один стоїть на другому — спершу зняти верхній
+      // Один стоїть на другому — спершу зняти верхній і відвести вбік, а тоді вже думати далі
       const [p, q] = things.map(pos);
       const top = p.y > q.y ? 0 : 1;
-      if (Math.abs(p.x - q.x) < 2.4 && Math.abs(p.y - q.y) > 1 && !w.held(things[top]) && (poured || w.held(things[1 - top]))) return [bring(w, things[top], HOME[top], 6.5, 1)];
+      if (Math.abs(p.x - q.x) < 2.4 && Math.abs(p.y - q.y) > 1 && (poured || (!w.held(things[top]) && w.held(things[1 - top])))) return [bring(w, things[top], HOME[top], 6.5, 1)];
       const at = (t: Thing, x: number, y: number, cruise = 6.4, tol = 0.5): Job => ({ thing: t, hands: w.need(t), to: (h) => carry(t, h, x, y, cruise, tol) });
       const high = (i: number) => size(caps[i])[1] / 2;
       /** Поставити глечик на підлогу; місце зайняте іншим — спершу відсунути того */

@@ -197,7 +197,8 @@ export class HooksGame implements GameInstance {
     if (twist === "tied") for (let k = 0; k + 1 < this.ids.length; k += 2) this.pairs.push([k, k + 1]);
     w.pairs = this.pairs;
     // У головоломках боти лише помагають: інакше вони розв'язали б усе самі, бо знають відповідь
-    const people = this.ids.some((id) => !this.bots.some((b) => b.id === id));
+    // HOOKS_LAZY=off — боти працюють на повну й при людях (для перевірок)
+    const people = process.env.HOOKS_LAZY !== "off" && this.ids.some((id) => !this.bots.some((b) => b.id === id));
     for (const b of this.bots) b.reset(order.brain && people ? this.bots.length : 0);
     this.progress = 0;
     this.result = null;
