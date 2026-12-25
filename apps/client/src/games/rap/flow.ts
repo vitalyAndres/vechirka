@@ -1,23 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { RapBar, RapPerformanceView, RapPublic } from "@vechirka/shared";
+import { useElapsed } from "../../lib/useGame";
 import { startRapBeat } from "../../lib/rapBeat";
 import { loadCue, speak, stopSpeech, voiceKind, type Cue, type SpeechStyle } from "../../lib/speech";
 
-/** Скільки мс минуло від початку фази — за годинником сервера; на паузі стоїть */
-export function useElapsed(g: RapPublic, paused: boolean): () => number {
-  const r = useRef({ key: "", offset: -Infinity, start: 0, frozen: null as number | null });
-  const s = r.current;
-  const key = `${g.timer?.endsAt}|${paused}`;
-  if (s.key !== key) {
-    s.key = key;
-    s.offset = -Infinity;
-    s.start = g.timer ? g.timer.endsAt - g.timer.duration : g.serverNow;
-    s.frozen = paused ? g.serverNow - s.start : null;
-  }
-  // Кожне повідомлення трохи запізнюється мережею; найшвидше з них — найточніше
-  s.offset = Math.max(s.offset, g.serverNow - Date.now());
-  return () => s.frozen ?? Date.now() + s.offset - s.start;
-}
+export { useElapsed };
 
 /** Перемальовує компонент кілька разів на секунду, поки on */
 export function useTick(on: boolean, ms = 60) {

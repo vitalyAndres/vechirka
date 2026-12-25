@@ -45,3 +45,19 @@ export function useCountdown(timer: { endsAt: number; duration: number } | null,
   const left = Math.max(0, timer.endsAt - (Date.now() + offset.current));
   return { seconds: Math.ceil(left / 1000), fraction: timer.duration ? left / timer.duration : 0, active: true };
 }
+
+/** Скільки мс минуло від початку фази — за годинником сервера; на паузі стоїть */
+export function useElapsed(g: { timer: { endsAt: number; duration: number } | null; serverNow: number }, paused: boolean): () => number {
+  const r = useRef({ key: "", offset: -Infinity, start: 0, frozen: null as number | null });
+  const s = r.current;
+  const key = `${g.timer?.endsAt}|${paused}`;
+  if (s.key !== key) {
+    s.key = key;
+    s.offset = -Infinity;
+    s.start = g.timer ? g.timer.endsAt - g.timer.duration : g.serverNow;
+    s.frozen = paused ? g.serverNow - s.start : null;
+  }
+  // Кожне повідомлення трохи запізнюється мережею; найшвидше з них — найточніше
+  s.offset = Math.max(s.offset, g.serverNow - Date.now());
+  return () => s.frozen ?? Date.now() + s.offset - s.start;
+}

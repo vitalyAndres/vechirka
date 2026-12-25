@@ -454,6 +454,17 @@ const SOUNDS = {
     noise(0.4, 0.13, 0.08, 3400, { to: 1500, attack: 0.05 });
     [0.18, 0.27, 0.4, 0.52].forEach((d) => tone({ freq: vary(520, 0.3), to: vary(1000, 0.2), dur: 0.05, vol: 0.06, delay: d, pan: side(0.6) }));
   },
+  /** Рідина піднімається в колбі: булькає дедалі вище, поки не стане на свій градус */
+  pour: (dur = 3, k = 0.5) => {
+    noise(dur, 0.16, 0, 340, { to: 500 + k * 1500, q: 0.9, attack: 0.3, wet: 0.2 });
+    tone({ freq: 110, to: 130 + k * 330, dur, type: "triangle", vol: 0.08, attack: 0.4, wet: 0.2 });
+    const n = Math.round(dur * 9);
+    for (let i = 0; i < n; i++) {
+      const f = 220 + (i / n) * k * 900 + Math.random() * 140;
+      tone({ freq: f, to: f * 1.8, dur: 0.06, vol: 0.05 + Math.random() * 0.05, delay: (i / n) * dur + Math.random() * 0.08, pan: side(0.7) });
+    }
+    accent(dur);
+  },
   /** Шубовсть у воду */
   plop: () => {
     tone({ freq: 190, to: 620, dur: 0.1, vol: 0.28, attack: 0.004 });

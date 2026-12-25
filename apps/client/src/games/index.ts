@@ -47,6 +47,8 @@ import { LototronHost } from "./lototron/LototronHost";
 import { LototronPlayer } from "./lototron/LototronPlayer";
 import { ToteHost } from "./tote/ToteHost";
 import { TotePlayer } from "./tote/TotePlayer";
+import { GradusHost } from "./gradus/GradusHost";
+import { GradusPlayer } from "./gradus/GradusPlayer";
 import { SmsHost } from "./sms/SmsHost";
 import { SmsPlayer } from "./sms/SmsPlayer";
 import { IceHost } from "./ice/IceHost";
@@ -113,6 +115,7 @@ export const GAME_VIEWS: Record<string, GameViews> = {
   review: { Host: ReviewHost, Player: ReviewPlayer },
   lototron: { Host: LototronHost, Player: LototronPlayer },
   tote: { Host: ToteHost, Player: TotePlayer },
+  gradus: { Host: GradusHost, Player: GradusPlayer },
   sms: { Host: SmsHost, Player: SmsPlayer },
   ice: { Host: IceHost, Player: IcePlayer },
   claw: { Host: ClawHost, Player: ClawPlayer },

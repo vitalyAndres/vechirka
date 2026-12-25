@@ -1233,6 +1233,43 @@ export const COVERS: Record<string, CoverArt> = {
     ),
   },
 
+  // Градус маразму — колба, що закипає смугами
+  gradus: {
+    bg: "#f0cd52",
+    bg2: "#f6dc7c",
+    deep: "#4a1238",
+    pattern: "waves",
+    art: (
+      <O>
+        <clipPath id="cv-gradus">
+          <path d="M164 60V140L84 268q-14 36 26 36H290q40 0 26-36L236 140V60z" />
+        </clipPath>
+        <path d="M164 60V140L84 268q-14 36 26 36H290q40 0 26-36L236 140V60z" fill={CREAM} />
+        <g clipPath="url(#cv-gradus)" strokeWidth={4}>
+          <path d="M40 122q40-16 80 0t80 0 80 0 80 0V320H40z" fill="#de432f" />
+          <path d="M40 160q40 16 80 0t80 0 80 0 80 0V320H40z" fill="#f0762f" />
+          <path d="M40 196q40-16 80 0t80 0 80 0 80 0V320H40z" fill="#83bb78" />
+          <path d="M40 232q40 16 80 0t80 0 80 0 80 0V320H40z" fill="#2b9c90" />
+          <path d="M40 268q40-16 80 0t80 0 80 0 80 0V320H40z" fill="#163b57" />
+        </g>
+        <path d="M164 60V140L84 268q-14 36 26 36H290q40 0 26-36L236 140V60z" fill="none" />
+        <path d="M150 58H250" strokeWidth={16} />
+        <circle cx="168" cy="216" r="20" fill="#fff" />
+        <circle cx="230" cy="210" r="27" fill="#fff" />
+        <circle cx="174" cy="220" r="6" fill={INK} />
+        <circle cx="222" cy="216" r="7" fill={INK} />
+        <path d="M160 262q42 26 82-8" fill="none" strokeWidth={9} />
+        <g className="cv-float">
+          <circle cx="190" cy="26" r="13" fill="#de432f" />
+          <circle cx="226" cy="8" r="9" fill="#f0762f" />
+        </g>
+        <g className="cv-bounce">
+          <path d="M296 70l20 12 22-8-4 23 18 15-23 6-6 23-17-17-24 5 10-21-14-19 23 1z" fill="#2b9c90" />
+          <Letter x={312} y={104} ch="7" size={34} fill="#fff" />
+        </g>
+      </O>
+    ),
+  },
   // Пінбол — фліпери й кулька
   tote: {
     bg: "#2f4a3c",

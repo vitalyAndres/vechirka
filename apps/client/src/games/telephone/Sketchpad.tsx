@@ -89,7 +89,7 @@ export function Sketchpad({ onChange, challenge = null, color: forced = 0, initi
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="relative mx-auto w-full" style={{ width: padWidth }}>
+      <div className="relative mx-auto w-full max-w-full" style={{ width: padWidth }}>
       {blind && <div className="pointer-events-none absolute inset-0 grid place-items-center text-center text-2xl font-black text-black/25">🙈 Малюй — ми все бачимо</div>}
       <canvas
         ref={ref}

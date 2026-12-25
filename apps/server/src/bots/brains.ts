@@ -51,6 +51,7 @@ import { EMOJI_TITLES, EMOJI_TITLES_ADULT } from "../games/emoji/content.ts";
 import { WHO_PEOPLE, WHO_THINGS, deckAnswer, type WhoCard } from "../games/whoami/content.ts";
 import { whoMatches } from "../games/whoami/WhoamiGame.ts";
 import { autoCurse } from "../games/curse/content.ts";
+import { GM_BOT_TEXT } from "../games/gradus/content.ts";
 import { REVIEW_NIGHTS, REVIEW_REPLIES } from "../games/review/content.ts";
 import { SMS_BOT } from "../games/sms/content.ts";
 import { normalizeAnswer } from "../games/util.ts";
@@ -158,6 +159,39 @@ function gridWords(grid: string[]): { word: string; cells: number[] }[] {
 }
 
 // ---------- Малюнок для «Зіпсованого телефона» ----------
+
+/**
+ * «Градус маразму»: бот малює градус буквально. Пика тим більша, червоніша й щасливіша, чим він вищий;
+ * у гібриді кола — перша річ, квадрати — друга (на одну фігуру може збрехати).
+ */
+function gradusDoodle(v: BotView, target: number, mix: boolean) {
+  const ring = (rx: number, ry: number, x: number, y: number, from = 0, to = Math.PI * 2) =>
+    Array.from({ length: 25 }, (_, k) => from + ((to - from) * k) / 24).flatMap((a) => [Math.round(x + Math.cos(a) * rx), Math.round(y + Math.sin(a) * ry)]);
+  if (mix) {
+    const n = Math.min(10, Math.max(0, Math.round(target / 10) + (v.rnd() < 0.5 ? 0 : v.rnd() < 0.5 ? 1 : -1)));
+    return Array.from({ length: 10 }, (_, i) => {
+      const x = 130 + (i % 5) * 185;
+      const y = 240 + Math.floor(i / 5) * 270;
+      return i < n ? { c: 1, w: 2, p: ring(62, 62, x, y) } : { c: 5, w: 2, p: [x - 60, y - 60, x + 60, y - 60, x + 60, y + 60, x - 60, y + 60, x - 60, y - 60] };
+    });
+  }
+  const k = target / 100;
+  const r = 90 + k * 200;
+  const smile = (k - 0.45) * r;
+  const strokes = [
+    { c: k < 0.3 ? 5 : k < 0.5 ? 4 : k < 0.7 ? 3 : k < 0.9 ? 2 : 1, w: 2, p: ring(r, r, 500, 375) },
+    { c: 0, w: 2, p: ring(r * 0.07, r * 0.07, 500 - r * 0.36, 375 - r * 0.25) },
+    { c: 0, w: 2, p: ring(r * 0.07, r * 0.07, 500 + r * 0.36, 375 - r * 0.25) },
+    { c: 0, w: 1, p: [-1, -0.5, 0, 0.5, 1].flatMap((x) => [Math.round(500 + x * r * 0.5), Math.round(375 + r * 0.32 + smile * 0.5 * (1 - x * x * 2) * 0.6)]) },
+  ];
+  // Що вищий градус, то більше іскор навколо
+  for (let i = 0; i < Math.round(k * 9); i++) {
+    const a = (i / 9) * Math.PI * 2 + v.rnd() * 0.4;
+    const at = (q: number) => [Math.round(500 + Math.cos(a) * r * q * 1.2), Math.round(375 + Math.sin(a) * Math.min(340, r * q))];
+    strokes.push({ c: 1 + (i % 7), w: 1, p: [...at(1.12), ...at(1.35)] });
+  }
+  return strokes;
+}
 
 /** Каракуля: коло-голова, очі, усмішка і пара рисок — «я художник, я так бачу» */
 function doodle(v: BotView) {
@@ -699,6 +733,19 @@ export const BRAINS: Record<string, Brain> = {
     const cands = (v.mem.gridWords as { word: string; cells: number[] }[]).filter((w) => !found.has(w.word) && (w.word.length <= 5 || v.rnd() < 0.3));
     const w = pick(v, cands);
     return w && { type: "word", cells: w.cells };
+  },
+
+  gradus(v) {
+    const { pub, priv } = v;
+    if (!priv) return null;
+    if (pub.phase === "make" && priv.task && !priv.submitted && ready(v, 0.15, 0.4)) {
+      if (pub.info.medium === "draw") return { type: "submit", drawing: gradusDoodle(v, priv.task.target, pub.info.mix) };
+      const t = priv.task;
+      const mix = t.target <= 30 ? `Здебільшого ${t.other}, але звідкись стирчить ${t.what}` : t.target >= 70 ? `Справжнісінький ${t.what}, лише пахне інакше: ${t.other}` : `Навпіл: зліва ${t.what}, справа ${t.other}, посередині жаль`;
+      return { type: "submit", text: pub.info.mix ? mix : pick(v, GM_BOT_TEXT[t.target <= 30 ? "low" : t.target >= 70 ? "high" : "mid"]) };
+    }
+    if (pub.phase === "guess" && priv.hunch !== undefined && !priv.guess?.locked && ready(v, 0.2, 0.6)) return { type: "guess", at: priv.hunch, sure: priv.chips > 0 && v.rnd() < 0.15 };
+    return null;
   },
 
   telephone(v) {

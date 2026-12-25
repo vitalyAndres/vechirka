@@ -83,6 +83,7 @@ import {
 import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPublic, type HkPublic, type IcePublic, ROB_TEAMS, ROB_TWISTS, type RobPublic } from "@vechirka/shared";
 import { CURSE_NPC, CURSE_NPC_NAME, type CurseFx, type CursePublic, type NoisePublic, type ReviewPublic, type SmsPublic } from "@vechirka/shared";
 import { LT_EVENTS, LT_PARTS, type LtPublic } from "@vechirka/shared";
+import { GM_HIT, GM_MISS, type GmPublic } from "@vechirka/shared";
 import { TT_ARENAS, TT_BOTS, type TtPublic } from "@vechirka/shared";
 import type { PlayerView } from "../lib/types";
 
@@ -2629,6 +2630,51 @@ export function toteLine(g: TtPublic, byId: Names): Line | null {
       const top = g.result[0];
       const rich = top.points > 0 ? ` Найбільше в касі отримує ${name(byId, top.id)}: ${top.points}.` : " Каса не платить нікому. Каса щаслива.";
       return { key: line.key, text: line.text.replaceAll("{o}", String(odds).replace(".", " і ")) + rich };
+    }
+    default:
+      return null;
+  }
+}
+
+// ---------- «Градус маразму» ----------
+
+const GM_MAKE = {
+  draw: ["Малюйте! І пам'ятайте: сім з десяти — це не десять.", "Олівці до бою. Градус тримаємо в таємниці.", "Малюйте чесно, на свій градус. Талант тут тільки заважає."],
+  text: ["Пишіть! Цифри під забороною, натяки під питанням.", "Одне речення на точний відсоток. Наука ще такого не бачила.", "Добираємо слова, як сіль у борщ: обережно."],
+};
+const GM_ALL = ["Точно в ціль! Усі! Це вже не гра, це секта.", "Усі влучили. Ви там домовились чи просто давно дружите?"];
+const GM_NONE = ["Усі повз! Автор зараз пояснить. Або ні.", "Жодного влучання. Або це шедевр, або діагноз.", "Повз, повз і ще раз повз. Градус є, порозуміння немає."];
+const GM_SOME = ["{who} влучає!", "Точно в позначку: {who}. Решті дякуємо за участь.", "{who} читає думки. Обережніше поруч."];
+const GM_NEAR = ["Близько, але колба не пробачає.", "Майже. А майже, як відомо, на хліб не намажеш.", "Десь поруч. Як завжди."];
+const GM_BURN = [" А чуйка підвела: {who}.", " Ставка згоріла, димить: {who}.", " {who} і чуйка тепер не розмовляють."];
+
+export function gradusLine(g: GmPublic, byId: Names): Line | null {
+  const w = g.work;
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: `Градус маразму! Кожен отримує завдання і таємний градус: намалювати щось миле на три з десяти або жахливе на вісім. Роботи показую всім, а ви вгадуєте, на яку позначку цілився автор. Є певність? Ставте на чуйку: влучання дає тисячу, промах забирає п'ятсот. А у фіналі схрестимо дві речі в одну.`,
+      };
+    case "roundIntro":
+      return { key: `round-${g.round}`, text: g.info!.mult > 1 ? `Фінал. Гібрид! ${g.info!.text}.` : `Раунд ${g.round}. ${g.info!.title}. ${g.info!.text}.` };
+    case "make":
+      return { key: `make-${g.round}`, text: fresh(GM_MAKE[g.info!.medium]) };
+    case "guess": {
+      if (!w) return null;
+      const ask = w.task.other ? `${w.task.what} чи ${w.task.other}? І скільки чого?` : `Який тут градус ${w.task.trait}?`;
+      return { key: `guess-${g.round}-${w.index}`, text: `${name(byId, w.author)}. ${w.text ? `${w.text}. ` : ""}${ask}` };
+    }
+    case "result": {
+      if (!w || g.target === null) return null;
+      const off = (x: { at: number }) => Math.abs(x.at - g.target!);
+      const hits = g.guesses.filter((x) => off(x) <= GM_HIT);
+      const burnt = g.guesses.filter((x) => x.bonus < 0);
+      const lines = !g.guesses.length ? ["Ніхто не поставив позначки. Колба образилась."] : hits.length === g.guesses.length && hits.length > 1 ? GM_ALL : hits.length ? GM_SOME : g.guesses.every((x) => off(x) > GM_MISS) ? GM_NONE : GM_NEAR;
+      const value = g.info!.scale === "ten" ? `${g.target / 10} з 10` : `${w.task.other ? `${w.task.what}: ` : ""}${g.target}%`;
+      const quip = fresh(lines).replace("{who}", list(byId, hits.map((x) => x.id)));
+      const burn = burnt.length ? fresh(GM_BURN).replace("{who}", list(byId, burnt.map((x) => x.id))) : "";
+      return { key: `result-${g.round}-${w.index}`, text: `${value}! ${quip}${burn}` };
     }
     default:
       return null;
