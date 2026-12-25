@@ -85,6 +85,7 @@ import { CURSE_NPC, CURSE_NPC_NAME, type CurseFx, type CursePublic, type NoisePu
 import { LT_EVENTS, LT_PARTS, type LtPublic } from "@vechirka/shared";
 import { GM_HIT, GM_MISS, type GmPublic } from "@vechirka/shared";
 import { PL_COLORS, PL_FINGERS, type PlPublic } from "@vechirka/shared";
+import { MV_TWISTS, mvItem, type MvBill, type MvPublic, type MvThing } from "@vechirka/shared";
 import { TT_ARENAS, TT_BOTS, type TtPublic } from "@vechirka/shared";
 import type { PlayerView } from "../lib/types";
 
@@ -2718,4 +2719,55 @@ export function plutLine(g: PlPublic, byId: Names): Line | null {
     default:
       return null;
   }
+}
+
+// ---------- «Переїзд» ----------
+
+const MV_FIRST = ["Перша ходка, без сюрпризів. Бабуся просить обережно. Просила вона і вантажників, тепер їх немає.", "Перша ходка. Водій вийшов покурити й відвернувся. Починаймо.", "Перша ходка. Кузов порожній, совість чиста. Виправимо."];
+const MV_LAST = "Остання ходка, усе вдвічі дорожче. Сервант також.";
+const MV_COLLAPSE = ["Завал! {who}, з вас сервант.", "Купа поїхала! {who}, бабуся вже виписує чек.", "Це був ефект доміно. Автор: {who}. Рахунок за сервант туди ж.", "{who}, архітектура не ваше. Платіть за сервант."];
+const MV_BROKE = ["Сервант розбито! {who}, це був подарунок на весілля.", "Дзень. Кришталь, сорок років, жодної подряпини. {who}, вітаємо.", "Сервант помер молодим. {who}, платіть."];
+const MV_FELL = ["{thing} за бортом! {who}, запишемо.", "{thing} обирає асфальт. {who}, це на ваш рахунок.", "Мінус {thing}. {who}, сусіди вже дякують."];
+const MV_GOOSE_FLY = ["Гусак пішов! Він проти.", "Увага, живий гусак! Маршрут знає тільки він.", "Летить гусак. Документів на нього немає."];
+const MV_SERVANT_FLY = ["Обережно, сервант! Бабуся не дихає.", "Пішов сервант. Дихати через раз.", "Летить сервант. Хто вірує, саме час."];
+const MV_GOOSE_GUILTY = ["Це гусак. Претензії до гусака.", "Винен гусак. Адвоката він уже вщипнув."];
+const MV_GOOD = ["{best} сьогодні тримає цей переїзд на плечах.", "Найбільший заробіток цієї ходки: {best}. Меблям пощастило.", "{best}, вас узяли б у вантажники. Без співбесіди."];
+const MV_CLEAN = "Нічого не випало! Бабуся перерахувала двічі.";
+
+export function moveLine(g: MvPublic, byId: Names): Line | null {
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: "Переїзд! Ліфт не працює, тому речі летять із дев'ятого поверху просто в кузов. Крутіть телефоном, як кермом, і річ повернеться разом із ним. Пальцем ведіть її вбік. Складайте щільно: дорогою буде міст, газ і гальма. Хто завалить купу, той платить за сервант.",
+      };
+    case "brief": {
+      const t = g.twist && MV_TWISTS[g.twist];
+      const base = t ? `${t.title}. ${t.text}.` : fresh(MV_FIRST);
+      return { key: `brief-${g.round}`, text: g.mult > 1 ? `${MV_LAST} ${base}` : base };
+    }
+    case "bill": {
+      const ids = Object.keys(g.gained).sort((a, b) => g.gained[b] - g.gained[a]);
+      const worst = ids[ids.length - 1];
+      const good = ids.length && g.gained[ids[0]] > 0 ? fresh(MV_GOOD).replace("{best}", name(byId, ids[0])) : "Ніхто нічого не заробив. Зате кузов чистий.";
+      const bad = worst && g.gained[worst] < 0 ? ` А ${name(byId, worst)} поки що працює на сервант.` : !g.bills.length ? ` ${MV_CLEAN}` : "";
+      return { key: `bill-${g.round}`, text: good + bad };
+    }
+    default:
+      return null;
+  }
+}
+
+/** Вигук на щойно виписане чи щойно скинуте; найважливіше — перше */
+export function moveShout(g: MvPublic, byId: Names, bills: MvBill[], things: MvThing[]): string | null {
+  const put = (lines: string[], b?: MvBill) => fresh(lines).replace("{who}", b ? list(byId, b.who) : "").replace("{thing}", b ? mvItem(b.kind).name : "");
+  const b = bills.find((x) => x.why === "collapse") ?? bills.find((x) => x.kind === "servant") ?? bills[bills.length - 1];
+  if (b) {
+    if (!b.who.length) return fresh(MV_GOOSE_GUILTY);
+    if (b.why === "collapse") return put(MV_COLLAPSE, b);
+    if (b.why === "broke" && b.kind === "servant") return put(MV_BROKE, b);
+    return b.why === "fell" ? put(MV_FELL, b) : null;
+  }
+  const fly = things.find((t) => t.kind === "servant") ?? things.find((t) => t.kind === "goose");
+  return fly ? fresh(fly.kind === "goose" ? MV_GOOSE_FLY : MV_SERVANT_FLY) : null;
 }

@@ -86,5 +86,5 @@ export function useTilt() {
     joy.current = { x: 0, y: 0 };
   }, []);
 
-  return { status, joy, enable, disable, calibrate };
+  return { status, joy, raw, enable, disable, calibrate };
 }

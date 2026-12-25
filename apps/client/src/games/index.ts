@@ -51,6 +51,8 @@ import { GradusHost } from "./gradus/GradusHost";
 import { GradusPlayer } from "./gradus/GradusPlayer";
 import { PlutHost } from "./plut/PlutHost";
 import { PlutPlayer } from "./plut/PlutPlayer";
+import { MoveHost } from "./move/MoveHost";
+import { MovePlayer } from "./move/MovePlayer";
 import { SmsHost } from "./sms/SmsHost";
 import { SmsPlayer } from "./sms/SmsPlayer";
 import { IceHost } from "./ice/IceHost";
@@ -119,6 +121,7 @@ export const GAME_VIEWS: Record<string, GameViews> = {
   tote: { Host: ToteHost, Player: TotePlayer },
   gradus: { Host: GradusHost, Player: GradusPlayer },
   plut: { Host: PlutHost, Player: PlutPlayer },
+  move: { Host: MoveHost, Player: MovePlayer },
   sms: { Host: SmsHost, Player: SmsPlayer },
   ice: { Host: IceHost, Player: IcePlayer },
   claw: { Host: ClawHost, Player: ClawPlayer },

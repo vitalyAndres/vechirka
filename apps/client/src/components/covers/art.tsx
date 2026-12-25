@@ -1233,6 +1233,40 @@ export const COVERS: Record<string, CoverArt> = {
     ),
   },
 
+  // Переїзд — рояль і гусак летять у кузов на картатій скатертині
+  move: {
+    bg: "#7cc4e8",
+    bg2: "#a9ddf2",
+    deep: "#2b3f7a",
+    pattern: "rays",
+    art: (
+      <O>
+        <g className="cv-bounce">
+          <path d="M112 118L128 190M288 118L272 190M168 112L172 190M232 112L228 190" fill="none" strokeWidth={5} />
+          <path d="M92 118C96 20 304 20 308 118Q281 136 254 118 227 136 200 118 173 136 146 118 119 136 92 118Z" fill="#e4574c" />
+          <path d="M146 116C150 66 166 46 180 44M254 116C250 66 234 46 220 44" fill="none" stroke="#fff" strokeWidth={12} opacity={0.6} />
+          <g transform="rotate(-9 200 205)">
+            <path d="M122 226v44M278 226v44" strokeWidth={17} />
+            <path d="M106 228V184H206Q252 186 294 208V228Z" fill="#2d2940" />
+            <rect x="110" y="206" width="136" height="15" rx="2" fill="#fff" strokeWidth={4} />
+            <path d="M127 206v9M144 206v9M161 206v9M178 206v9M195 206v9M212 206v9M229 206v9" strokeWidth={6} />
+          </g>
+        </g>
+        <g>
+          <path d="M318 214q-6 44 26 44 30 0 32-32 2-16 8-30 6-30-14-30-18 0-16 24 0 12-10 14-22 0-26 10z" fill="#fff" />
+          <path d="M385 178l22 8-22 8z" fill="#ff8a1f" />
+          <circle cx="374" cy="180" r="4" fill={INK} strokeWidth={0} />
+          <path d="M306 194l-20-18M302 214l-26-4" fill="none" strokeWidth={6} />
+        </g>
+        <path d="M-10 288H330V330H-10Z" fill="#3b83cf" />
+        <path d="M330 262h40l24 34 20 8v26h-84z" fill="#3b83cf" />
+        <path d="M344 272h20l16 24h-36z" fill="#cfeaf2" strokeWidth={5} />
+        <path d="M40 288v42M120 288v42M200 288v42M280 288v42" strokeWidth={6} />
+        <path d="M10 288v-46h62v46zM84 288v-30h44v30z" fill="#dba566" />
+        <path d="M41 242v46" stroke="#f1d9a8" strokeWidth={8} />
+      </O>
+    ),
+  },
   // Пальцеплут — два пальці сплелися над тарілками
   plut: {
     bg: "#5cbdb1",

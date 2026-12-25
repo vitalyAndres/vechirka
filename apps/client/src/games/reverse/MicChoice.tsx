@@ -82,7 +82,7 @@ export function MicChoice({ g, me, code, priv, send, open, css = "rv" }: Props) 
 }
 
 let portCache: number | null | undefined;
-function useSecurePort() {
+export function useSecurePort() {
   const [port, setPort] = useState<number | null>(portCache ?? null);
   useEffect(() => {
     if (portCache !== undefined || location.protocol === "https:") return;

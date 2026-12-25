@@ -1,0 +1,41 @@
+/* «Переїзд»: двір, накладні на цупкому папері, картонні коробки. Від теми платформи не залежить */
+.mv {
+  --mi: #1d1a26;
+  --mc: #fff6e2;
+  --mk: #dcb27a;
+  --mr: #d8342c;
+  --my: #ffd23f;
+  --mb: #3b83cf;
+  position: relative;
+  color: var(--mi);
+  font-family: "Rubik Variable", system-ui, sans-serif;
+  font-weight: 700;
+}
+.mv-d { font-family: "Russo One", "Rubik Variable", system-ui, sans-serif; font-weight: 400; }
+.mv-box { background: var(--mc); border: 0.19em solid var(--mi); border-radius: 0.7em; }
+/* Картонна коробка: скотч посередині */
+.mv-carton { background: linear-gradient(90deg, transparent 47%, #f1d9a855 47% 53%, transparent 53%), var(--mk); border: 0.19em solid var(--mi); border-radius: 0.45em; }
+.mv-pill { display: inline-flex; align-items: center; gap: 0.4em; background: var(--mc); border: 0.16em solid var(--mi); border-radius: 9em; }
+.mv-title { color: var(--my); paint-order: stroke fill; -webkit-text-stroke: 0.17em var(--mi); }
+/* Чек із касової стрічки: зубчастий низ */
+.mv-bill {
+  background: #fffdf6;
+  border: 0.19em solid var(--mi);
+  border-bottom: 0;
+  padding-bottom: 0.9em;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 0.5em), 95% 100%, 90% calc(100% - 0.5em), 85% 100%, 80% calc(100% - 0.5em), 75% 100%, 70% calc(100% - 0.5em), 65% 100%, 60% calc(100% - 0.5em), 55% 100%, 50% calc(100% - 0.5em), 45% 100%, 40% calc(100% - 0.5em), 35% 100%, 30% calc(100% - 0.5em), 25% 100%, 20% calc(100% - 0.5em), 15% 100%, 10% calc(100% - 0.5em), 5% 100%, 0 calc(100% - 0.5em));
+}
+.mv-stamp { animation: mv-stamp 0.35s cubic-bezier(0.2, 1.7, 0.4, 1) both; }
+@keyframes mv-stamp { from { transform: scale(1.9) rotate(7deg); opacity: 0; } to { transform: rotate(-3deg); } }
+.mv-in { animation: mv-in 0.22s ease-out; }
+@keyframes mv-in { from { transform: translateY(-0.7em); opacity: 0; } }
+
+/* Телефон */
+.mv-ph { display: flex; flex: 1; flex-direction: column; gap: 0.6rem; min-height: 0; padding: 0.75rem; border: 3px solid var(--mi); border-radius: 1.1rem; overflow: hidden; background: linear-gradient(#7cc4e8, #ffe3b8); }
+.mv-btn { border: 3px solid var(--mi); border-radius: 0.9rem; box-shadow: 0 4px 0 var(--mi); background: var(--mr); color: #fff; touch-action: none; padding: 0.7rem 0.9rem; font-size: 1.25rem; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.mv-btn:active, .mv-btn[data-on="true"] { transform: translateY(3px); box-shadow: 0 1px 0 var(--mi); }
+.mv-btn[data-kind="soft"] { background: var(--mc); color: var(--mi); }
+.mv-pad { position: relative; flex: 1; min-height: 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; }
+.mv-pick { display: flex; min-width: 0; min-height: 0; overflow: hidden; flex: 1; flex-direction: column; align-items: center; border: 3px solid var(--mi); border-radius: 0.9rem; background: var(--mc); padding: 0.5rem; touch-action: manipulation; text-align: center; }
+.mv-pick[data-on="true"] { background: var(--my); box-shadow: inset 0 0 0 3px var(--mi); }
+@media (prefers-reduced-motion: reduce) { .mv-stamp, .mv-in { animation: none; } }
