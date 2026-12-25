@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { HK_COLORS, HK_EVENT, HK_ORDERS, HK_POINTS, HK_SHIFTS, HK_TWIST_LIST, HOOKS, hkOrder, hkPlan, hkStars, type HkFrame, type HkOrderId, type HkPrivate, type HkPublic, type HkTwist } from "@vechirka/shared";
 import { HooksWorld } from "../src/games/hooks/world.ts";
 import { HK_LEVELS } from "../src/games/hooks/levels.ts";
+import { HK_SIGNS, bankSafe, cakeMove, cutCase, ferryNext, pipePath, pourPlan } from "../src/games/hooks/puzzles.ts";
 import { HookBot } from "../src/games/hooks/bot.ts";
 import { HK_TICK, HK_TIMING, HooksGame } from "../src/games/hooks/HooksGame.ts";
 import { fakeContext } from "./fakeContext.ts";
@@ -12,9 +13,10 @@ function rng(seed: number) {
 }
 
 /** Замовлення без гри: світ, рівень і руки */
-function bench(id: HkOrderId, n: number, { seed = 11, twist = null as HkTwist | null, bots = false } = {}) {
+function bench(id: HkOrderId, n: number, { seed = 11, twist = null as HkTwist | null, bots = false, hard = 0 } = {}) {
   const random = rng(seed);
   const w = new HooksWorld(twist, random);
+  w.hard = hard;
   const level = HK_LEVELS[id](w, n);
   const hands = Array.from({ length: n }, (_, i) => w.addHand(`p${i}`, i, n));
   const crew = bots ? hands.map((h) => new HookBot(h.id, random, 0.88)) : [];
@@ -86,6 +88,92 @@ for (const n of [2, 5])
       assert.ok(p >= 1, `${o.id}: ${p.toFixed(2)}`);
     }
   });
+
+test("найскладніші версії замовлень теж мають розв'язок", () => {
+  for (const o of HK_ORDERS) {
+    // Штовханина буває всяка: досить, щоб вийшло бодай в одній із трьох спроб
+    const best = Math.max(...[11, 23, 47].map((seed) => bench(o.id, 4, { bots: true, hard: 2, seed }).run(o.time)));
+    assert.ok(best >= 1, `${o.id}: ${best.toFixed(2)}`);
+  }
+});
+
+test("руки не липнуть до стелі й підлоги на жодному замовленні", () => {
+  for (const o of HK_ORDERS)
+    for (const n of [2, 8]) {
+      const { hands, run } = bench(o.id, n);
+      // Водимо вліво-вправо й заразом униз — рука мусить відійти від стелі, а тоді й від підлоги
+      const wag = (dy: number) => (t: number) =>
+        hands.forEach((h) => {
+          h.jx = Math.sin(t * 6) * 0.7;
+          h.jy = dy;
+        });
+      run(2, wag(-0.7));
+      hands.forEach((h, i) => assert.ok(h.y < 14, `${o.id}: рука ${i} лишилась угорі, y=${h.y}`));
+      run(2.5, wag(0.7));
+      hands.forEach((h, i) => assert.ok(h.y > 3, `${o.id}: рука ${i} лишилась унизу, y=${h.y}`));
+    }
+});
+
+test("зміна з самих головоломок — і звичайна, де їх половина", () => {
+  for (let s = 1; s < 40; s++) {
+    assert.ok(hkPlan(HK_SHIFTS.brain, rng(s * 31), undefined, true).every((o) => o.brain));
+    const mixed = hkPlan(HK_SHIFTS.shift, rng(s * 31)).filter((o) => o.brain).length;
+    assert.ok(mixed >= 2 && mixed <= 4, `головоломок: ${mixed}`);
+  }
+});
+
+test("глечики, торт і човен: план доводить до кінця", () => {
+  assert.equal(pourPlan([3, 5], [0, 0], 4)!.length, 6);
+  assert.equal(pourPlan([2, 4], [0, 0], 3), null);
+
+  // Торт із чотирьох ярусів: п'ятнадцять ходів, більший на менший — ніколи
+  const at = [0, 0, 0, 0];
+  let moves = 0;
+  for (let m = cakeMove(at); m; m = cakeMove(at)) {
+    assert.ok(at.every((x, i) => i >= m[0] || (x !== at[m[0]] && x !== m[1])));
+    at[m[0]] = m[1];
+    moves++;
+  }
+  assert.equal(moves, 15);
+
+  let [right, side, trips] = [0, 0 as 0 | 1, 0];
+  while (right !== 7) {
+    const c = ferryNext(right, side)!;
+    if (c >= 0) right ^= 1 << c;
+    assert.ok(bankSafe(side ? right : 7 & ~right), "на березі без нагляду хтось когось їсть");
+    side = side ? 0 : 1;
+    trips++;
+  }
+  assert.equal(trips, 7);
+});
+
+test("труби доходять до ванни, валіза розрізана без дірок, підказка не містить слова", () => {
+  for (let s = 1; s < 30; s++) {
+    const { path, mask } = pipePath(5, 3, 7, rng(s * 71));
+    assert.ok(path.length >= 7 && path[0] % 5 === 0 && path.at(-1)! % 5 === 4);
+    assert.equal(mask.length, path.length);
+    const parts = cutCase(6, 4, rng(s * 71));
+    assert.deepEqual(parts.flat().sort((a, b) => a - b), Array.from({ length: 24 }, (_, i) => i));
+  }
+  for (const [word, clue] of HK_SIGNS) assert.ok(!clue.toUpperCase().includes(word), word);
+});
+
+test("важіль: рука тримає його, поки натиснуто «Хапай», і телефон про це знає", () => {
+  const { f, game } = startGame(["Оля", "Петро"], ["doors"]);
+  toWork(f);
+  const h = game.world!.hands[0];
+  const lever = game.world!.things.find((t) => t.look === "lever")!;
+  const p = lever.body.getPosition();
+  Object.assign(h, { x: p.x, y: p.y });
+  game.onAction("p0", { t: "grab", on: true });
+  f.advance(300);
+  assert.equal(f.priv.p0?.hold?.look, "lever");
+  assert.ok(game.world!.pressed(lever));
+  game.onAction("p0", { t: "grab", on: false });
+  f.advance(300);
+  assert.equal(f.priv.p0?.hold, null);
+  assert.ok(!game.world!.pressed(lever));
+});
 
 test("піаніно: одна рука не підніме, гуртом — іде вгору", () => {
   const lift = (hands: number) => {

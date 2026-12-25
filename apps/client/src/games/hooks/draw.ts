@@ -104,7 +104,7 @@ export function bounds(shapes: HkShape[]) {
 
 // ---------- Речі ----------
 
-type Paint = (g: G, b: { x: number; y: number; w: number; h: number }, t: HkThing, now: number) => void;
+type Paint = (g: G, b: { x: number; y: number; w: number; h: number }, t: HkThing, now: number, v?: number) => void;
 
 const wood = (g: G, b: { x: number; y: number; w: number; h: number }, fill = "#d98b3a", grain = "#b56a28") => {
   rr(g, b.x, b.y, b.w, b.h, 0.12, fill);
@@ -126,9 +126,561 @@ const flower = (g: G, x: number, y: number, s: number, c: string) => {
   for (let i = 0; i < 5; i++) ci(g, x + Math.cos(i * 1.257) * s, y + Math.sin(i * 1.257) * s, s * 0.62, c, 0);
   ci(g, x, y, s * 0.5, "#ffd23f", 0);
 };
+/** Шестерня; v — напрям і швидкість (0 — стоїть) */
+const cog = (g: G, r: number, c: string, now: number, v = 0, mark = "") => {
+  g.save();
+  g.rotate((now / 900) * v);
+  const n = Math.round(r * 9);
+  g.beginPath();
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const q = Math.PI / n;
+    for (const [d, k] of [[-0.62, 0.9], [-0.34, 1.07], [0.34, 1.07], [0.62, 0.9]]) g.lineTo(Math.cos(a + d * q) * r * k, Math.sin(a + d * q) * r * k);
+  }
+  g.closePath();
+  edge(g, c);
+  for (let i = 0; i < 4; i++) ci(g, Math.cos(i * 1.571) * r * 0.52, Math.sin(i * 1.571) * r * 0.52, r * 0.17, "rgba(27,16,53,.35)", 0);
+  ci(g, 0, 0, r * 0.24, "#fff4df", 0.08);
+  ln(g, [[0, 0], [0, -r * 0.8]], "rgba(255,255,255,.65)", 0.1);
+  g.restore();
+  if (mark) label(g, mark, 0, 0.03, r * 0.36, INK, null);
+};
 const metal = (g: G, b: { x: number; w: number }, c = "#cfd6ea") => tube(g, [[b.x + 0.2, 0], [b.x + b.w - 0.2, 0]], c, 0.3);
 
+const LAMPS = ["#ff4d5e", "#ffc53d", "#36cf6b", "#3aa0ff", "#b06cff"];
+const STUFF = ["#ff7a66", "#ffc53d", "#45b86d", "#4b9cf0", "#b57bf0", "#ff8fc0", "#2fc4b5", "#ff9a3d", "#8fa3c8", "#c9925e"];
+/** Перенести довгий підпис на два рядки */
+const wrap = (text: string, max: number) => {
+  if (text.length <= max) return [text];
+  const words = text.split(" ");
+  let a = "";
+  while (words.length && (a + words[0]).length <= text.length / 2 + 3) a += (a ? " " : "") + words.shift();
+  return [a, words.join(" ")];
+};
+/** Чотири портрети для «Портрета із шматків»: у клітинках 4×3 (або 3×3) по одиниці */
+function portrait(g: G, pic: number, cols: number) {
+  const [w, h] = [cols, 3];
+  const [cx, cy] = [w / 2, 1.62];
+  const [sky1, sky2, skin, coat] = [
+    ["#ffd27a", "#ff9f5a", "#f2b56b", "#3f5fb8"],
+    ["#9fe0d4", "#5fb8c4", "#fff", "#c2413f"],
+    ["#c9b3f2", "#9279d6", "#9aa3b5", "#2f9e5b"],
+    ["#ffb3c7", "#f07c9d", "#8fd16b", "#4a3a7a"],
+  ][pic];
+  g.fillStyle = sky1;
+  g.fillRect(0, 0, w, h);
+  // Промені: за ними видно, з якого боку шматок
+  for (let i = 0; i < 16; i += 2) pl(g, [[cx, cy], [cx + Math.cos(i * 0.3927) * 4, cy + Math.sin(i * 0.3927) * 4], [cx + Math.cos((i + 1) * 0.3927) * 4, cy + Math.sin((i + 1) * 0.3927) * 4]], sky2, 0);
+  const lw = 0.05;
+  // Плечі, комір, медаль
+  g.beginPath();
+  g.moveTo(cx - 1.25, 3.1);
+  g.quadraticCurveTo(cx - 1.2, 2.3, cx - 0.4, 2.2);
+  g.lineTo(cx + 0.4, 2.2);
+  g.quadraticCurveTo(cx + 1.2, 2.3, cx + 1.25, 3.1);
+  edge(g, coat, lw);
+  for (let i = 0; i < 3; i++) ci(g, cx, 2.52 + i * 0.2, 0.045, "#ffd23f", 0.02);
+  ci(g, cx - 0.62, 2.68, 0.12, "#ffd23f", 0.03);
+  ln(g, [[cx - 0.62, 2.42], [cx - 0.62, 2.56]], "#e0283c", 0.08);
+  if (pic === 0) {
+    // Кіт у треуголці
+    for (const k of [-1, 1]) pl(g, [[cx + k * 0.62, 1.2], [cx + k * 0.66, 0.72], [cx + k * 0.24, 0.98]], skin, lw);
+    el(g, cx, 1.55, 0.72, 0.66, skin, lw);
+    el(g, cx, 1.82, 0.32, 0.22, "#fff4df", 0);
+    for (const k of [-1, 1]) for (const d of [-0.08, 0.06]) ln(g, [[cx + k * 0.3, 1.8 + d / 2], [cx + k * 0.95, 1.76 + d * 2]], INK, 0.025);
+    pl(g, [[cx - 0.07, 1.68], [cx + 0.07, 1.68], [cx, 1.77]], "#e8667c", 0.02);
+    pl(g, [[cx - 1, 0.98], [cx - 0.3, 0.42], [cx + 0.5, 0.4], [cx + 1, 0.96], [cx, 0.8]], "#2e2a4f", lw);
+    ci(g, cx + 0.32, 0.66, 0.11, "#e0283c", 0.03);
+  } else if (pic === 1) {
+    // Гусак у короні
+    rr(g, cx - 0.24, 1.5, 0.48, 0.85, 0.2, skin, lw);
+    ci(g, cx, 1.35, 0.52, skin, lw);
+    pl(g, [[cx + 0.36, 1.22], [cx + 1.02, 1.42], [cx + 0.38, 1.62]], "#ff8a2b", lw);
+    pl(g, [[cx - 0.46, 0.96], [cx - 0.54, 0.4], [cx - 0.22, 0.66], [cx, 0.3], [cx + 0.22, 0.66], [cx + 0.54, 0.4], [cx + 0.46, 0.96]], "#ffd23f", lw);
+    ci(g, cx, 0.78, 0.07, "#e0283c", 0.02);
+    el(g, cx, 2.2, 0.62, 0.17, "#fff4df", lw);
+  } else if (pic === 2) {
+    // Кінь із моноклем
+    for (const k of [-1, 1]) pl(g, [[cx + k * 0.46, 0.86], [cx + k * 0.52, 0.34], [cx + k * 0.16, 0.72]], skin, lw);
+    rr(g, cx - 0.5, 0.66, 1, 1.65, 0.42, skin, lw);
+    rr(g, cx - 0.56, 1.62, 1.12, 0.7, 0.32, "#c4cad8", lw);
+    for (const k of [-1, 1]) el(g, cx + k * 0.24, 1.86, 0.07, 0.1, INK, 0);
+    pl(g, [[cx - 0.14, 0.62], [cx + 0.2, 0.5], [cx + 0.1, 1.2], [cx - 0.1, 1.02]], "#5a4636", 0.03);
+    ci(g, cx + 0.27, 1.22, 0.2, "rgba(255,255,255,.5)", 0.05);
+    ln(g, [[cx + 0.45, 1.3], [cx + 0.72, 1.9], [cx + 0.6, 2.5]], "#ffd23f", 0.03);
+  } else {
+    // Жаба з люлькою
+    for (const k of [-1, 1]) ci(g, cx + k * 0.42, 0.94, 0.27, skin, lw);
+    el(g, cx, 1.6, 0.9, 0.62, skin, lw);
+    g.beginPath();
+    g.arc(cx, 1.45, 0.62, 0.35, Math.PI - 0.35);
+    edge(g, null, 0.05);
+    tube(g, [[cx + 0.4, 1.92], [cx + 0.86, 2.1], [cx + 1, 1.86]], "#8c4a2b", 0.1, 0.035);
+    for (let i = 0; i < 3; i++) ci(g, cx + 1.05 + i * 0.1, 1.55 - i * 0.32, 0.1 + i * 0.05, "rgba(255,255,255,.75)", 0.02);
+    rr(g, cx - 0.5, 0.28, 1, 0.46, 0.08, "#2e2a4f", lw);
+    rr(g, cx - 0.72, 0.66, 1.44, 0.12, 0.05, "#2e2a4f", lw);
+  }
+  const eye = [[0.27, 1.48], [0.14, 1.26], [0.27, 1.22], [0.42, 0.92]][pic];
+  for (const k of pic === 1 ? [1] : [-1, 1]) {
+    ci(g, cx + k * eye[0], eye[1], 0.105, "#fff", 0.03);
+    ci(g, cx + k * eye[0] + 0.02, eye[1] + 0.01, 0.055, INK, 0);
+  }
+  // Золота рамка: край — отже, шматок з краю
+  for (const [x, y, a, b] of [[0, 0, w, 0.12], [0, 2.88, w, 0.12], [0, 0, 0.12, h], [w - 0.12, 0, 0.12, h]]) rr(g, x, y, a, b, 0, "#d99a1e", 0);
+}
+
 export const PAINT: Record<string, Paint> = {
+  // --- Уперта гірлянда
+  lamp: (g, _b, t, now, v) => {
+    const c = LAMPS[t.tint ?? 0];
+    if (v) {
+      const gr = g.createRadialGradient(0, 0.1, 0.3, 0, 0.1, 2.3);
+      gr.addColorStop(0, "#fff6c8");
+      gr.addColorStop(0.35, `${c}aa`);
+      gr.addColorStop(1, `${c}00`);
+      g.globalAlpha = 0.85 + Math.sin(now / 240 + t.id) * 0.1;
+      g.fillStyle = gr;
+      g.fillRect(-2.3, -2.2, 4.6, 4.6);
+      g.globalAlpha = 1;
+    }
+    rr(g, -0.34, -1.12, 0.68, 0.5, 0.1, "#3f8f5a");
+    g.beginPath();
+    g.moveTo(0, 1.05);
+    g.bezierCurveTo(-1.25, 0.35, -0.85, -0.7, 0, -0.7);
+    g.bezierCurveTo(0.85, -0.7, 1.25, 0.35, 0, 1.05);
+    edge(g, v ? c : "#3a4159");
+    if (v) el(g, -0.2, -0.12, 0.2, 0.34, "rgba(255,255,255,.75)", 0, 0.3);
+    else ln(g, [[-0.32, -0.2], [-0.4, 0.12]], "#5f6888", 0.1);
+  },
+  // --- Дзвони
+  bell: (g, _b, t, now, v) => {
+    const c = LAMPS[t.tint ?? 0];
+    ln(g, [[0, -14], [0, -1.3]], INK, 0.22);
+    ln(g, [[0, -14], [0, -1.3]], "#c9a37a", 0.1);
+    g.save();
+    g.translate(0, -1.2);
+    g.rotate(v ? Math.sin(now / 45) * 0.22 : 0);
+    if (v) ci(g, 0, 1.2, 1.85, "rgba(255,240,160,.45)", 0);
+    ci(g, 0, 2.55, 0.3, "#8a5a1c");
+    g.beginPath();
+    g.moveTo(-1.35, 2.3);
+    g.quadraticCurveTo(-0.85, 1.9, -0.82, 1);
+    g.quadraticCurveTo(-0.75, 0.05, 0, 0);
+    g.quadraticCurveTo(0.75, 0.05, 0.82, 1);
+    g.quadraticCurveTo(0.85, 1.9, 1.35, 2.3);
+    g.closePath();
+    edge(g, v ? "#fff0a8" : c);
+    ln(g, [[-0.98, 1.72], [0.98, 1.72]], v ? "#e0a52a" : "rgba(255,255,255,.55)", 0.13);
+    ln(g, [[-0.42, 0.55], [-0.46, 1.25]], "rgba(255,255,255,.7)", 0.12);
+    g.restore();
+  },
+  // --- Вивіска
+  signboard: (g, b, t) => {
+    for (const x of [b.x + 1.2, b.x + b.w - 1.2]) tube(g, [[x, b.y - 4], [x, b.y + 0.2]], "#7d8597", 0.16);
+    rr(g, b.x, b.y, b.w, b.h, 0.4, "#2e2a4f", 0.16);
+    rr(g, b.x + 0.25, b.y + 0.25, b.w - 0.5, b.h - 0.5, 0.28, "#46407a", 0);
+    const lines = wrap(t.label ?? "", 24);
+    const size = Math.min(0.72, (b.w - 1) / (Math.max(...lines.map((l) => l.length)) * 0.72));
+    lines.forEach((l, i) => label(g, l, 0, b.y + (lines.length > 1 ? 0.88 : 1.25) + i * 0.92, size, "#ffe27a", null));
+    const n = t.tint ?? 6;
+    const step = (b.w - 0.8) / n;
+    for (let i = 0; i < n; i++) {
+      const x = (i - (n - 1) / 2) * step;
+      const s = Math.min(2.1, step - 0.2);
+      rr(g, x - s / 2, 1 - s / 2, s, s, 0.2, "#241f42", 0.06);
+      ci(g, x, 1, 0.09, "#8f87c4", 0);
+    }
+  },
+  letter: (g, b, t) => {
+    const c = LAMPS[t.tint ?? 0];
+    rr(g, b.x, b.y, b.w, b.h, 0.24, "#fffaf0");
+    rr(g, b.x + 0.13, b.y + 0.13, b.w - 0.26, b.h - 0.26, 0.16, null, 0.05);
+    rr(g, b.x + 0.12, b.y + b.h - 0.34, b.w - 0.24, 0.2, 0.08, c, 0);
+    label(g, t.label ?? "", 0, -0.06, b.w * 0.62, INK, null);
+  },
+  // --- Портрет
+  canvas: (g, b, t) => {
+    rr(g, b.x - 0.35, b.y - 0.35, b.w + 0.7, b.h + 0.7, 0.2, "#d99a1e", 0.16);
+    rr(g, b.x, b.y, b.w, b.h, 0.06, "#3a2f5b");
+    const cols = t.tint ?? 4;
+    const c = (b.w - 0.6) / cols;
+    for (let y = 0; y < 3; y++) for (let x = 0; x < cols; x++) rr(g, b.x + 0.3 + x * c + 0.1, b.y + 0.3 + y * c + 0.1, c - 0.2, c - 0.2, 0.1, "#4b3f75", 0);
+  },
+  shard: (g, b, t) => {
+    const [pic, cols] = (t.label ?? "0:4").split(":").map(Number);
+    const k = t.tint ?? 0;
+    g.save();
+    g.beginPath();
+    g.roundRect(b.x, b.y, b.w, b.h, 0.1);
+    g.clip();
+    g.translate(b.x, b.y);
+    g.scale(b.w, b.h);
+    g.translate(-(k % cols), -Math.floor(k / cols));
+    portrait(g, pic, cols);
+    g.restore();
+    rr(g, b.x, b.y, b.w, b.h, 0.1, null, 0.09);
+  },
+  // --- Сантехнік
+  pipewall: (g, b) => {
+    rr(g, b.x - 0.1, b.y - 0.1, b.w + 0.2, b.h + 0.2, 0.2, "#1c3f50");
+    for (let y = 0; y < 3; y++) for (let x = 0; x < 5; x++) rr(g, b.x + 0.15 + x * 2.5 + 0.14, b.y + 0.15 + y * 2.5 + 0.14, 2.22, 2.22, 0.16, "#2a5568", 0);
+  },
+  concrete: (g, b) => {
+    rr(g, b.x, b.y, b.w, b.h, 0.14, "#8d93a8");
+    for (const [x, y] of [[-0.7, -0.5], [0.4, -0.75], [0.7, 0.3], [-0.3, 0.6]]) ci(g, x, y, 0.13, "#6b7390", 0);
+    ln(g, [[-0.8, 0.2], [-0.2, 0], [0.1, 0.35]], "#6b7390", 0.09);
+  },
+  tap: (g) => {
+    rr(g, -14, -0.5, 14, 1, 0.1, "#9aa3b5");
+    rr(g, -1.5, -0.75, 0.7, 1.5, 0.1, "#cfd6ea");
+    rr(g, -0.5, -0.75, 0.55, 1.5, 0.1, "#cfd6ea");
+    tube(g, [[-1.15, -0.8], [-1.15, -1.5]], "#9aa3b5", 0.2);
+    tube(g, [[-1.75, -1.55], [-0.55, -1.55]], "#ff4d5e", 0.26);
+  },
+  bath: (g, b, _t, _n, v) => {
+    rr(g, -0.05, -0.75, 0.55, 1.5, 0.1, "#cfd6ea");
+    tube(g, [[0.4, 0], [1, 0], [1.3, 0.35]], "#9aa3b5", 0.5);
+    if (v) tube(g, [[1.4, 0.4], [1.5, 1.2]], "#7fd4ff", 0.32, 0);
+    rr(g, 0.55, 0.85, 3.1, 0.35, 0.16, "#fff");
+    g.beginPath();
+    g.moveTo(0.75, 1.2);
+    g.quadraticCurveTo(0.8, 2.3, 1.5, 2.3);
+    g.lineTo(2.8, 2.3);
+    g.quadraticCurveTo(3.45, 2.3, 3.5, 1.2);
+    g.closePath();
+    edge(g, "#fff4df");
+    for (const x of [1.3, 3]) ln(g, [[x, 2.35], [x, 2.6]], INK, 0.2);
+    ci(g, 2.9, 0.62, 0.22, "#ffd23f", 0.06);
+    void b;
+  },
+  tube: (g, b, t, now, v) => {
+    const m = t.tint ?? 0;
+    rr(g, b.x, b.y, b.w, b.h, 0.18, "#e9eef7", 0.09);
+    const ends = ([[0, -1], [1, 0], [0, 1], [-1, 0]] as Pt[]).filter((_, d) => m & (1 << d));
+    const [p, q] = ends;
+    const path = (w: number, c: string) => {
+      g.beginPath();
+      g.moveTo(p[0], p[1]);
+      if (p[0] === -q[0] && p[1] === -q[1]) g.lineTo(q[0], q[1]);
+      else g.quadraticCurveTo(0, 0, q[0], q[1]);
+      g.strokeStyle = c;
+      g.lineWidth = w;
+      g.lineCap = "butt";
+      g.stroke();
+    };
+    path(0.98, INK);
+    path(0.76, v ? "#3aa0ff" : "#e58a3c");
+    if (v) {
+      g.setLineDash([0.3, 0.35]);
+      g.lineDashOffset = -now / 260;
+      path(0.18, "#dff3ff");
+      g.setLineDash([]);
+    } else path(0.16, "#ffc08a");
+    for (const [x, y] of ends) rr(g, x * 0.88 - (y ? 0.6 : 0.13), y * 0.88 - (x ? 0.6 : 0.13), y ? 1.2 : 0.26, x ? 1.2 : 0.26, 0.05, "#b5611c", 0.07);
+  },
+  // --- Годинник
+  peg: (g) => {
+    ci(g, 0, 0, 0.36, "#ffc53d");
+    ci(g, 0, 0, 0.12, INK, 0);
+  },
+  motor: (g, b, _t, now, v) => cog(g, b.w / 2, "#ff7a3d", now, v, "M"),
+  clock: (g, b, _t, now, v) => {
+    const r = b.w / 2;
+    cog(g, r, "#ffd23f", now, v);
+    ci(g, 0, 0, r * 0.78, "#fffaf0", 0.09);
+    for (let i = 0; i < 12; i++) ln(g, [[Math.sin(i * 0.5236) * r * 0.62, -Math.cos(i * 0.5236) * r * 0.62], [Math.sin(i * 0.5236) * r * 0.7, -Math.cos(i * 0.5236) * r * 0.7]], INK, i % 3 ? 0.05 : 0.11);
+    const a = v ? now / 500 : -0.9;
+    ln(g, [[0, 0], [Math.sin(a) * r * 0.55, -Math.cos(a) * r * 0.55]], INK, 0.12);
+    ln(g, [[0, 0], [Math.sin(a / 12 + 1) * r * 0.38, -Math.cos(a / 12 + 1) * r * 0.38]], "#e0283c", 0.15);
+    ci(g, 0, 0, 0.12, INK, 0);
+  },
+  cog: (g, b, t, now, v) => cog(g, b.w / 2, ["#36cf6b", "#3aa0ff", "#b06cff", "#ff6fb5"][t.tint ?? 0], now, v),
+  // --- Ліфт
+  tray: (g, b) => {
+    rr(g, b.x, b.y, b.w, b.h, 0.1, "#6b7390");
+    for (let i = 0; i < 7; i++) pl(g, [[b.x + 0.4 + i * 1.6, b.y + 0.3], [b.x + 1 + i * 1.6, b.y + 0.3], [b.x + 0.7 + i * 1.6, b.y + 0.7], [b.x + 0.1 + i * 1.6, b.y + 0.7]], "#ffc53d", 0);
+    rr(g, b.x, b.y, b.w, 0.25, 0.05, "#aab4cc", 0.08);
+  },
+  traylip: (g, b) => rr(g, b.x, b.y, b.w, b.h, 0.08, "#3b3f58"),
+  shaft: () => {},
+  // --- Промінь
+  screen: (g, b) => {
+    rr(g, b.x, b.y, b.w, b.h, 0.08, "#4a5474");
+    for (let y = b.y + 0.7; y < b.y + b.h - 0.4; y += 1.1) ln(g, [[b.x + 0.25, y + 0.4], [b.x + b.w - 0.25, y]], "#2f3750", 0.13);
+  },
+  torch: (g, b, t) => {
+    g.scale(t.tint ? -1 : 1, 1);
+    rr(g, b.x, b.y + 0.14, 1.3, b.h - 0.28, 0.16, "#e0283c");
+    pl(g, [[0.2, -0.42], [1, -0.68], [1, 0.68], [0.2, 0.42]], "#ffc53d");
+    ln(g, [[1, -0.5], [1, 0.5]], "#fff6c8", 0.16);
+    rr(g, -0.62, -0.62, 0.5, 0.24, 0.06, "#fff4df", 0.07);
+  },
+  sunny: (g, _b, _t, now, v) => {
+    if (v) {
+      const gr = g.createRadialGradient(0, 0, 0.6, 0, 0, 3.4);
+      gr.addColorStop(0, "rgba(255,240,150,.9)");
+      gr.addColorStop(1, "rgba(255,240,150,0)");
+      g.fillStyle = gr;
+      g.fillRect(-3.4, -3.4, 6.8, 6.8);
+    }
+    ci(g, 0, 0, 1.15, v ? "rgba(255,240,150,.35)" : "rgba(27,16,53,.3)", 0.1);
+    pl(g, [[-0.52, 0.42], [0.52, 0.42], [0.38, 1.05], [-0.38, 1.05]], "#e8713a", 0.09);
+    const lift = v ? Math.sin(now / 120) * 0.05 : 0;
+    tube(g, [[-0.26, 0.05], [-0.6, 0.02], [-0.6, -0.3 - lift]], v ? "#45c46d" : "#6b8f74", 0.22, 0.07);
+    tube(g, [[0.26, -0.1], [0.6, -0.12], [0.6, -0.42 - lift]], v ? "#45c46d" : "#6b8f74", 0.22, 0.07);
+    rr(g, -0.32, -0.88 - lift, 0.64, 1.35 + lift, 0.3, v ? "#45c46d" : "#6b8f74", 0.09);
+    if (v) face(g, 0, -0.4 - lift, 0.95);
+    else for (const k of [-1, 1]) ln(g, [[k * 0.18 - 0.07, -0.36], [k * 0.18 + 0.07, -0.36]], INK, 0.06);
+    if (v) flower(g, 0, -1 - lift, 0.14, "#ff6fb5");
+  },
+  mirror: (g, b) => {
+    rr(g, b.x, b.y, b.w, b.h, 0.1, "#bfeaff");
+    ln(g, [[b.x + 0.3, 0], [b.x + b.w - 0.3, 0]], "#fff", 0.1);
+    for (const k of [-1, 1]) ci(g, k * (b.w / 2 - 0.18), 0, 0.27, "#ff8a2b", 0.09);
+    ci(g, 0, 0, 0.2, "#ffc53d", 0.08);
+  },
+  // --- Глечики
+  stand: (g, b, t) => {
+    rr(g, b.x, b.y, b.w, b.h, 0.1, "#c2762a");
+    rr(g, b.x - 0.15, b.y, b.w + 0.3, 0.28, 0.08, "#e0a24f", 0.08);
+    label(g, t.label ?? "", 0, 0.14, 0.66, "#fff");
+  },
+  bigtap: (g, b) => {
+    rr(g, -20, -0.35, 20.3, 0.75, 0.1, "#9aa3b5");
+    tube(g, [[-0.3, 0], [0.2, 0], [0.2, 0.75]], "#9aa3b5", 0.6);
+    rr(g, -0.25, 0.7, 0.9, 0.3, 0.08, "#cfd6ea");
+    tube(g, [[-0.2, -0.4], [-0.2, -1.1]], "#9aa3b5", 0.2);
+    tube(g, [[-0.9, -1.15], [0.5, -1.15]], "#3aa0ff", 0.28);
+    label(g, "НАБРАТИ", 0.2, -2, 0.6, "#fff");
+    void b;
+  },
+  sink: (g, b) => {
+    rr(g, b.x, b.y - 0.05, b.w, 0.3, 0.08, "#3b3f58");
+    for (let i = 0; i < 7; i++) ln(g, [[b.x + 0.5 + i * 0.5, b.y], [b.x + 0.5 + i * 0.5, b.y + 0.18]], "#8d93a8", 0.1);
+    label(g, "ВИЛИТИ", 0, -4.6, 0.6, "#fff");
+    pl(g, [[-0.35, -4], [0.35, -4], [0, -3.4]], "#ff4d5e", 0.08);
+  },
+  jug: (g, b, t, now, v = 0) => {
+    const cap = t.tint ?? 5;
+    const [x, y, w, h] = [b.x, b.y, b.w, b.h];
+    g.beginPath();
+    g.ellipse(x + w, y + h * 0.45, w * 0.22, h * 0.24, 0, -Math.PI / 2, Math.PI / 2);
+    g.strokeStyle = INK;
+    g.lineWidth = 0.36;
+    g.stroke();
+    g.strokeStyle = "#e8713a";
+    g.lineWidth = 0.18;
+    g.stroke();
+    rr(g, x, y, w, h, 0.4, "#ffe9d2");
+    const top = y + h - 0.12 - ((h - 0.3) * v) / cap;
+    if (v > 0.02) {
+      g.save();
+      g.beginPath();
+      g.roundRect(x + 0.06, y + 0.06, w - 0.12, h - 0.12, 0.34);
+      g.clip();
+      g.beginPath();
+      g.moveTo(x, y + h);
+      for (let i = 0; i <= 8; i++) g.lineTo(x + (w * i) / 8, top + Math.sin(i * 1.3 + now / 200) * 0.045);
+      g.lineTo(x + w, y + h);
+      g.closePath();
+      edge(g, "#5fb4ee", 0);
+      g.restore();
+    }
+    for (let i = 1; i < cap; i++) ln(g, [[x + 0.1, y + h - 0.12 - ((h - 0.3) * i) / cap], [x + 0.36, y + h - 0.12 - ((h - 0.3) * i) / cap]], INK, 0.06);
+    rr(g, x - 0.08, y - 0.05, w + 0.16, 0.26, 0.1, "#e8713a", 0.09);
+    label(g, `${Math.round(v)}/${cap}`, 0.1, 0.15, 0.68, "#fff");
+  },
+  // --- Торт
+  cakestand: (g, b, t) => {
+    rr(g, -0.35, b.y + 0.3, 0.7, 1.6, 0.05, "#a9b4d6");
+    rr(g, -1.4, b.y + 1.5, 2.8, 0.3, 0.12, "#a9b4d6");
+    rr(g, b.x, b.y, b.w, b.h, 0.16, t.tint === 2 ? "#ffd23f" : "#fff");
+  },
+  layer: (g, b, t) => {
+    const c = ["#fff4df", "#ffb3cf", "#c9925e", "#ff8f7d"][t.tint ?? 0];
+    const ice = ["#ff6fb5", "#fff4df", "#fff4df", "#8c4a2b"][t.tint ?? 0];
+    rr(g, b.x, b.y + 0.2, b.w, b.h - 0.2, 0.14, c);
+    const n = Math.max(3, Math.round(b.w / 0.8));
+    g.beginPath();
+    g.moveTo(b.x - 0.05, b.y + 0.5);
+    g.lineTo(b.x - 0.05, b.y + 0.18);
+    g.quadraticCurveTo(b.x, b.y, b.x + 0.2, b.y);
+    g.lineTo(b.x + b.w - 0.2, b.y);
+    g.quadraticCurveTo(b.x + b.w, b.y, b.x + b.w + 0.05, b.y + 0.18);
+    g.lineTo(b.x + b.w + 0.05, b.y + 0.5);
+    for (let i = n; i > 0; i--) g.quadraticCurveTo(b.x + ((i - 0.5) * b.w) / n, b.y + (i % 2 ? 1.05 : 0.85), b.x + ((i - 1) * b.w) / n, b.y + 0.5);
+    edge(g, ice);
+    for (let i = 0; i < n; i++) ci(g, b.x + ((i + 0.5) * b.w) / n, b.y + b.h - 0.24, 0.09, "#fff", 0.04);
+    if (!t.tint) {
+      // Наречені на верхівці
+      rr(g, -0.42, b.y - 0.62, 0.36, 0.64, 0.1, "#2e2a4f", 0.07);
+      ci(g, -0.24, b.y - 0.78, 0.18, "#ffcfa3", 0.06);
+      pl(g, [[0.08, b.y], [0.26, b.y - 0.6], [0.46, b.y]], "#fff", 0.07);
+      ci(g, 0.27, b.y - 0.72, 0.18, "#ffcfa3", 0.06);
+    }
+  },
+  // --- Переправа
+  boat: (g) => {
+    pl(g, [[-3, -0.7], [3, -0.7], [2.4, 0.75], [-2.4, 0.75]], "#a8683a");
+    pl(g, [[-3, -0.7], [3, -0.7], [2.9, -0.35], [-2.9, -0.35]], "#e0a24f", 0.08);
+    ln(g, [[-2.5, 0.2], [2.5, 0.2]], "#7a4520", 0.08);
+    for (const x of [-2.3, 2.3]) ci(g, x, 0, 0.2, "#ff8a2b", 0.08);
+  },
+  wolf: (g, _b, _t, now, v) => {
+    pl(g, [[-1, 0.55], [-1.45, -0.05], [-0.7, 0.2]], "#6b7390", 0.09);
+    rr(g, -0.7, -0.05, 1.4, 1, 0.4, "#7d8597");
+    for (const k of [-1, 1]) pl(g, [[k * 0.66, -0.55], [k * 0.72, -1.22], [k * 0.2, -0.85]], "#6b7390", 0.09);
+    ci(g, 0, -0.4, 0.66, "#8d95a8");
+    rr(g, -0.34, -0.36, 0.68, 0.5, 0.2, "#dfe5f1", 0.07);
+    ci(g, 0, -0.32, 0.11, INK, 0);
+    for (const k of [-1, 1]) {
+      ci(g, k * 0.28, -0.58, 0.11, "#ffe27a", 0.04);
+      ci(g, k * 0.26, -0.57, 0.05, INK, 0);
+    }
+    for (const x of [-0.17, 0.08]) pl(g, [[x, -0.02], [x + 0.1, -0.02], [x + 0.05, 0.14]], "#fff", 0.03);
+    if (v) el(g, 0.2, 0.22 + Math.sin(now / 90) * 0.04, 0.13, 0.22, "#ff6f86", 0.05);
+  },
+  goat: (g) => {
+    rr(g, -0.75, -0.1, 1.45, 0.75, 0.34, "#fffaf0");
+    for (const x of [-0.5, -0.2, 0.25, 0.5]) ln(g, [[x, 0.6], [x, 0.94]], INK, 0.14);
+    for (const k of [-1, 1]) {
+      g.beginPath();
+      g.arc(0.35 + k * 0.32, -0.95, 0.32, k > 0 ? Math.PI * 0.6 : Math.PI * 1.7, k > 0 ? Math.PI * 1.3 : Math.PI * 0.4);
+      g.strokeStyle = INK;
+      g.lineWidth = 0.22;
+      g.stroke();
+      g.strokeStyle = "#c9a37a";
+      g.lineWidth = 0.1;
+      g.stroke();
+    }
+    rr(g, 0, -0.85, 0.78, 0.95, 0.3, "#fffaf0");
+    el(g, -0.12, -0.55, 0.22, 0.1, "#ffd9c4", 0.06, 0.4);
+    pl(g, [[0.25, 0.06], [0.55, 0.06], [0.42, 0.42]], "#e6ddcc", 0.06);
+    for (const k of [-1, 1]) ci(g, 0.38 + k * 0.17, -0.48, 0.065, INK, 0);
+    el(g, 0.39, -0.14, 0.17, 0.09, "#ffb3b8", 0.04);
+  },
+  cabbage: (g) => {
+    ci(g, 0, 0.05, 0.86, "#7fcf5e");
+    for (const [a, r] of [[0.4, 0.62], [2.2, 0.62], [4, 0.55]]) el(g, Math.cos(a) * 0.3, 0.05 + Math.sin(a) * 0.3, r, r * 0.8, "#a5e07c", 0.07, a);
+    ci(g, 0, 0.05, 0.36, "#cdf2a6", 0.07);
+    for (const a of [0.3, 1.8, 3.3, 4.8]) ln(g, [[Math.cos(a) * 0.4, 0.05 + Math.sin(a) * 0.4], [Math.cos(a) * 0.72, 0.05 + Math.sin(a) * 0.72]], "#5aa83f", 0.06);
+  },
+  // --- Двері
+  bank: (g, b) => {
+    rr(g, b.x, b.y, b.w, b.h, 0.1, "#4a5474");
+    for (let y = b.y + 1.2; y < b.y + b.h - 1; y += 1.6) for (let x = b.x + 0.6; x < b.x + b.w - 1; x += 1.6) ci(g, x, y, 0.07, "#333b57", 0);
+    rr(g, b.x, b.y + b.h - 0.6, b.w, 0.6, 0.05, "#ffc53d");
+    for (let i = 0; i < b.w / 1.2 - 1; i++) pl(g, [[b.x + 0.3 + i * 1.2, b.y + b.h - 0.05], [b.x + 0.7 + i * 1.2, b.y + b.h - 0.05], [b.x + 1.1 + i * 1.2, b.y + b.h - 0.55], [b.x + 0.7 + i * 1.2, b.y + b.h - 0.55]], INK, 0);
+    label(g, "НЕ ТЯГНУТИ ВСЕ ОДРАЗУ", 0, b.y + 2, 0.62, "#9fe6d8", null);
+  },
+  gate: (g, b, t, _n, v) => {
+    rr(g, b.x, b.y, b.w, b.h, 0.08, v ? "#36cf6b" : "#e0283c");
+    for (let i = 0; i < 5; i++) ln(g, [[b.x + 0.1, b.y + 0.7 + i * 0.75], [b.x + b.w - 0.1, b.y + 0.4 + i * 0.75]], "rgba(27,16,53,.35)", 0.12);
+    void t;
+  },
+  lever: (g, _b, t, _n, v) => {
+    const c = LAMPS[t.tint ?? 0];
+    rr(g, -1, -1.3, 2, 2.6, 0.24, "#dfe5f1");
+    rr(g, -0.2, -0.9, 0.4, 1.8, 0.18, "#3b3f58", 0.07);
+    const y = v ? 0.65 : -0.65;
+    tube(g, [[0, 0], [0, y]], "#aab4cc", 0.2, 0.07);
+    ci(g, 0, y, 0.44, c);
+    ci(g, 0.68, -0.98, 0.14, v ? "#7dff9a" : "#6b7390", 0.05);
+  },
+  safe: (g, b) => {
+    for (const x of [-0.85, 0.85]) ci(g, x, b.y + b.h - 0.12, 0.26, "#6b7390");
+    rr(g, b.x, b.y, b.w, b.h - 0.2, 0.18, "#5f7fae");
+    rr(g, b.x + 0.25, b.y + 0.25, b.w - 0.5, b.h - 0.7, 0.12, "#7d9fd0", 0.08);
+    ci(g, 0, -0.1, 0.5, "#dfe5f1", 0.09);
+    for (let i = 0; i < 4; i++) ln(g, [[0, -0.1], [Math.cos(i * 1.57 + 0.4) * 0.72, -0.1 + Math.sin(i * 1.57 + 0.4) * 0.72]], INK, 0.1);
+    ci(g, 0, -0.1, 0.16, "#ffc53d", 0.06);
+  },
+  // --- Валіза
+  case: (g, b, t) => {
+    const [cols, rows] = [Math.floor((t.tint ?? 63) / 10), (t.tint ?? 63) % 10];
+    rr(g, -1, b.y - 0.95, 2, 0.8, 0.3, null, 0.26);
+    rr(g, b.x - 0.3, b.y - 0.3, b.w + 0.6, b.h + 0.6, 0.5, "#8c4a2b", 0.16);
+    rr(g, b.x, b.y, b.w, b.h, 0.2, "#5a2f1c");
+    const c = (b.w - 0.5) / cols;
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) rr(g, b.x + 0.25 + x * c + 0.07, b.y + 0.25 + y * c + 0.07, c - 0.14, c - 0.14, 0.14, "#74432a", 0);
+  },
+  stuff: (g, _b, t) => {
+    const boxes = t.shapes.flatMap((s) => ("p" in s ? [s.p] : []));
+    const c = STUFF[(t.tint ?? 0) % STUFF.length];
+    const all = (grow: number, fill: string) => {
+      g.fillStyle = fill;
+      for (const p of boxes) {
+        const [x0, y0, x1, y1] = [p[0][0], -p[2][1], p[2][0], -p[0][1]];
+        g.beginPath();
+        g.roundRect(x0 - grow, y0 - grow, x1 - x0 + grow * 2, y1 - y0 + grow * 2, 0.05);
+        g.fill();
+      }
+    };
+    all(0.1, INK);
+    all(0, c);
+    // Шви між клітинками однієї речі зафарбовуємо, щоб читалась ціла фігурка
+    g.fillStyle = c;
+    boxes.forEach((p, i) =>
+      boxes.forEach((q, j) => {
+        if (j <= i) return;
+        const [dx, dy] = [q[0][0] - p[0][0], q[0][1] - p[0][1]];
+        const s = p[2][0] - p[0][0];
+        if (Math.abs(dx) + Math.abs(dy) > s * 1.2) return;
+        const [mx, my] = [(p[0][0] + p[2][0] + dx) / 2, -(p[0][1] + p[2][1] + dy) / 2];
+        g.fillRect(mx - (dx ? 0.12 : s / 2 - 0.06), my - (dy ? 0.12 : s / 2 - 0.06), dx ? 0.24 : s - 0.12, dy ? 0.24 : s - 0.12);
+      }),
+    );
+    boxes.forEach((p, i) => {
+      const [x, y] = [(p[0][0] + p[2][0]) / 2, -(p[0][1] + p[2][1]) / 2];
+      const k = (t.tint ?? 0) % 5;
+      if (k === 0) for (const d of [-0.3, 0, 0.3]) ln(g, [[x - 0.4, y + d], [x + 0.4, y + d]], "rgba(255,255,255,.45)", 0.08);
+      else if (k === 1) ci(g, x, y, 0.26, "rgba(255,255,255,.5)", 0);
+      else if (k === 2) flower(g, x, y, 0.19, "rgba(255,255,255,.75)");
+      else if (k === 3) pl(g, [[x, y - 0.34], [x + 0.3, y], [x, y + 0.34], [x - 0.3, y]], "rgba(255,255,255,.4)", 0);
+      else ln(g, [[x - 0.28, y - 0.28], [x + 0.28, y + 0.28]], "rgba(255,255,255,.5)", 0.12);
+      void i;
+    });
+  },
+  // --- Люстра
+  chandelier: (g, b, _t, now, v = 0) => {
+    ln(g, [[0, b.y - 0.35], [0, b.y + 0.4]], INK, 0.2);
+    ci(g, 0, b.y - 0.25, 0.2, null, 0.1);
+    tube(g, [[-1.3, -0.35], [-1.05, 0.35], [0, 0.5], [1.05, 0.35], [1.3, -0.35]], "#ffc53d", 0.2);
+    tube(g, [[-0.65, -0.4], [-0.5, 0.2], [0, 0.4], [0.5, 0.2], [0.65, -0.4]], "#ffc53d", 0.16);
+    rr(g, -0.2, b.y + 0.3, 0.4, 1.4, 0.16, "#ffd97a");
+    for (const [x, y] of [[-1.3, -0.35], [-0.65, -0.4], [0.65, -0.4], [1.3, -0.35]]) {
+      rr(g, x - 0.12, y - 0.36, 0.24, 0.38, 0.05, "#fffaf0", 0.07);
+      el(g, x, y - 0.52 + Math.sin(now / 130 + x * 5) * 0.02, 0.1, 0.17, "#ff9a3d", 0.05);
+    }
+    for (let i = -3; i <= 3; i++) {
+      const y = 0.62 - Math.abs(i) * 0.09;
+      pl(g, [[i * 0.36, y], [i * 0.36 + 0.13, y + 0.2], [i * 0.36, y + 0.46], [i * 0.36 - 0.13, y + 0.2]], i % 2 ? "#bfeaff" : "#e8fbff", 0.06);
+    }
+    if (v > 0) ln(g, [[-1, -0.1], [-0.6, 0.2], [-0.8, 0.5]], "#e0283c", 0.1);
+    if (v > 1) ln(g, [[0.9, -0.2], [0.5, 0.15], [0.85, 0.5]], "#e0283c", 0.1);
+  },
+  // --- Губка, ваза
+  sponge: (g, b) => {
+    rr(g, b.x, b.y, b.w, b.h, 0.26, "#ffd84a");
+    for (const [x, y, r] of [[-0.6, -0.2, 0.14], [-0.15, 0.22, 0.11], [0.3, -0.22, 0.12], [0.62, 0.16, 0.15], [-0.62, 0.3, 0.08]]) ci(g, x, y, r, "#d9a11e", 0);
+    rr(g, b.x, b.y + b.h - 0.3, b.w, 0.3, 0.12, "#36cf6b", 0.08);
+  },
+  vase: (g, b) => {
+    for (const [x, c] of [[-0.2, "#ff6fb5"], [0.2, "#ffc53d"], [0, "#ff4d5e"]] as const) {
+      ln(g, [[0, b.y + 0.3], [x * 1.6, b.y - 0.35]], "#2f9e5b", 0.07);
+      flower(g, x * 1.7, b.y - 0.42, 0.16, c);
+    }
+    g.beginPath();
+    g.moveTo(-0.3, b.y);
+    g.quadraticCurveTo(-0.15, b.y + 0.4, -0.5, b.y + 0.8);
+    g.quadraticCurveTo(-0.55, b.y + b.h, -0.25, b.y + b.h);
+    g.lineTo(0.25, b.y + b.h);
+    g.quadraticCurveTo(0.55, b.y + b.h, 0.5, b.y + 0.8);
+    g.quadraticCurveTo(0.15, b.y + 0.4, 0.3, b.y);
+    g.closePath();
+    edge(g, "#bfeaff");
+    ln(g, [[-0.25, b.y + 0.85], [-0.28, b.y + 1.2]], "#fff", 0.1);
+  },
   // --- Двір і сміття
   shelf: (g, b) => {
     for (const x of [b.x + 1.2, b.x + b.w - 1.4]) pl(g, [[x, 0.2], [x + 0.3, 0.2], [x + 0.3, 1.9], [x, 1.9]], "#7d8597");
@@ -768,23 +1320,61 @@ export function paintPit(g: G, x0: number, x1: number, top: number) {
   g.fillRect(x0, H - top, x1 - x0, top);
 }
 
-export function paintThing(g: G, t: HkThing, x: number, y: number, a: number, now: number, set: Record<string, Paint> = PAINT) {
+export function paintThing(g: G, t: HkThing, x: number, y: number, a: number, now: number, set: Record<string, Paint> = PAINT, v?: number) {
   const paint = set[t.look];
   if (!paint) return;
   g.save();
   g.translate(x, H - y);
   g.rotate(-a);
-  paint(g, bounds(t.shapes), t, now);
+  paint(g, bounds(t.shapes), t, now, v);
   g.restore();
 }
 
 /** Число на речі — завжди догори ногами вниз */
 export function paintKg(g: G, t: HkThing, x: number, y: number) {
+  if (t.look === "kettle") return label(g, t.label!, x, H - y + 0.16, 0.72);
   ci(g, x, H - y, 0.42, "#fff", 0.08);
   label(g, t.label!, x, H - y + 0.03, 0.5, INK, null);
 }
 
 // ---------- Зони ----------
+
+/** Шахта, поверхи й кабіна «Ліфта на гирях» */
+export function paintLift(g: G, x: number[], now: number) {
+  const [sum, target, at, step, top] = [x[0], x[1], x[2] / 100, x[3] / 100, x[4]];
+  rr(g, 0.4, H - 1 - top * step - 1.5, 5.6, top * step + 1.5, 0.1, "rgba(27,16,53,.38)");
+  for (let f = 0; f <= top; f++) {
+    const y = H - 1 - f * step;
+    const on = f === target;
+    if (on) rr(g, 0.5, y - step + 0.06, 5.4, step - 0.1, 0.08, "#ffc53d", 0);
+    ln(g, [[0.4, y], [6, y]], "rgba(255,255,255,.35)", 0.06);
+    label(g, String(f), 5.4, y - step / 2, on ? 0.82 : 0.56, on ? INK : "rgba(255,255,255,.75)", null);
+  }
+  ln(g, [[2.5, 0], [2.5, H - at - 1.2]], INK, 0.14);
+  const y = H - at;
+  rr(g, 0.8, y - 1.24, 3.4, 1.22, 0.1, sum === target ? "#7dff9a" : "#dfe5f1");
+  rr(g, 1.05, y - 1.04, 2.9, 0.86, 0.06, "#7fc4e8", 0.07);
+  ci(g, 2.5, y - 0.62, 0.3, "#ffcfa3", 0.06);
+  face(g, 2.5, y - 0.64, 0.7, sum === target ? "ok" : "wow");
+  // Хто кличе
+  const c = H - 1 - target * step - step / 2;
+  const k = Math.sin(now / 160) * 0.14;
+  pl(g, [[6.3 + k, c], [7.1 + k, c - 0.42], [7.1 + k, c + 0.42]], "#ffc53d", 0.09);
+  label(g, `Поверх ${target}`, 7.4 + k, c, 0.72, "#ffc53d", INK, "left");
+  label(g, `На платформі ${sum} кг`, 24.3, H - 5.2, 0.85, sum === target ? "#7dff9a" : "#fff");
+}
+
+/** Промінь від ліхтаря через дзеркала */
+export function paintBeam(g: G, x: number[], now: number) {
+  const pts: Pt[] = [];
+  for (let i = 1; i + 1 < x.length; i += 2) pts.push([x[i] / 100, H - x[i + 1] / 100]);
+  g.save();
+  g.globalAlpha = 0.35 + Math.sin(now / 90) * 0.06;
+  ln(g, pts, x[0] ? "#fff6a8" : "#ff8f5a", 0.7);
+  g.restore();
+  ln(g, pts, x[0] ? "#fffbe0" : "#ffe08a", 0.2);
+  for (const p of pts.slice(1)) ci(g, p[0], p[1], 0.22 + Math.sin(now / 70) * 0.04, "#fff", 0);
+}
 
 export function paintZone(g: G, z: HkZone, now: number, level?: number) {
   const [x0, y0, x1, y1] = z.r;

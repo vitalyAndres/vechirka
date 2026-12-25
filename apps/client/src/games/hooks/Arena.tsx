@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Room } from "@colyseus/sdk";
 import { GameMsg, HK_COLORS, HK_EVENT, HOOKS, type HkFrame, type HkOrderId, type HkScene, type HkScenery, type HkThing } from "@vechirka/shared";
 import { sfx } from "../../lib/sfx";
-import { FRONT, INK, bounds, label, paintBackdrop, paintHand, paintKg, paintNames, paintPit, paintThing, paintZone, setFont, type HandView } from "./draw";
+import { FRONT, INK, PAINT, bounds, label, paintBackdrop, paintBeam, paintHand, paintKg, paintLift, paintNames, paintPit, paintThing, paintZone, setFont, type HandView } from "./draw";
 
 /** Затримка відмальовування: буфер згладжує нерівномірний Wi-Fi */
 const RENDER_DELAY = 50;
@@ -64,6 +64,70 @@ function around(list: HkFrame[], t: number) {
   if (a === b || t >= b.t) return { a: b, b, k: 0 };
   return { a, b, k: Math.max(0, Math.min(1, (t - a.t) / Math.max(1, b.t - a.t))) };
 }
+/** Нерухоме, але живе: малюємо щокадру, а не раз у тло */
+const ALIVE = new Set(["bath", "sunny"]);
+
+/** Чим замовлення озивається на помилку */
+const OOPS: Partial<Record<HkOrderId, string>> = {
+  ferry: "З'їдять!",
+  cake: "Більший на менший?!",
+  photo: "Не те місце!",
+  sign: "Не те слово!",
+  bells: "Не той дзвін!",
+  glass: "Дзень!",
+  well: "Губка п'є воду!",
+  gears: "Не той розмір!",
+  pack: "Випало!",
+};
+
+/** Чия вага написана на боці */
+const KG = new Set(["kettle", "pillow", "nail", "iron", "bear", "brick", "cake", "books"]);
+
+/** Що бачить пензель крім місця: лампа світиться, у глечику літри, шестерня крутиться… */
+function valueOf(order: HkOrderId | null, things: HkThing[], x: number[] | undefined): (t: HkThing) => number | undefined {
+  if (!x) return () => undefined;
+  const nth = (look: string) => new Map(things.filter((t) => t.look === look).map((t, i) => [t.id, i]));
+  const bits = (look: string, mask: number) => {
+    const ids = nth(look);
+    return (t: HkThing) => (ids.has(t.id) ? (mask >> ids.get(t.id)!) & 1 : undefined);
+  };
+  switch (order) {
+    case "lamps": {
+      const ids = nth("lamp");
+      return (t) => x[ids.get(t.id) ?? -1];
+    }
+    case "bells": {
+      const ids = nth("bell");
+      return (t) => (ids.get(t.id) === x[0] ? 1 : 0);
+    }
+    case "jugs": {
+      const ids = nth("jug");
+      return (t) => (ids.has(t.id) ? x[1 + ids.get(t.id)!] : undefined);
+    }
+    case "pipes": {
+      const wet = new Set(x.slice(1));
+      return (t) => (t.look === "bath" ? x[0] : wet.has(t.id) ? 1 : 0);
+    }
+    case "gears": {
+      const at = new Map(x.map((id, i) => [id, i]));
+      return (t) => {
+        const i = at.get(t.id);
+        return i === undefined ? 0 : ((i % 2 ? -1 : 1) * 2.4) / bounds(t.shapes).w;
+      };
+    }
+    case "doors": {
+      const [a, b] = [bits("gate", x[0]), bits("lever", x[1])];
+      return (t) => a(t) ?? b(t);
+    }
+    case "laser":
+    case "glass":
+    case "ferry":
+      return () => x[0];
+    default:
+      return () => undefined;
+  }
+}
+
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 interface Props {
@@ -135,7 +199,7 @@ export function HooksCanvas({ room, ...rest }: Props) {
           break;
         case HK_EVENT.bad:
           sfx.boing();
-          pops.push({ x: e.x, y: e.y - 1, born: now, text: "Тьху!", color: "#ff8f9a" });
+          pops.push({ x: e.x, y: e.y - 1, born: now, text: OOPS[props.current.order!] ?? "Тьху!", color: "#ff8f9a" });
           break;
         case HK_EVENT.splash:
           sfx.splash();
@@ -149,6 +213,14 @@ export function HooksCanvas({ room, ...rest }: Props) {
         case HK_EVENT.shot:
           sfx.whoosh();
           sfx.boing();
+          break;
+        case HK_EVENT.bell:
+          sfx.chime(e.f);
+          spray(e, 6, ["#ffd23f", "#fff"], 4, 0.12);
+          break;
+        case HK_EVENT.pour:
+          sfx.splash();
+          spray(e, 12, ["#dff3ff", "#7fc4f5", "#3aa0ff"], 3, 0.15, 1);
           break;
         case HK_EVENT.bleat:
           pops.push({ x: e.x, y: e.y - 0.8, born: now, text: "Бе-е-е!", color: "#fff" });
@@ -180,11 +252,11 @@ export function HooksCanvas({ room, ...rest }: Props) {
         const b = img.getContext("2d")!;
         b.setTransform(scale, 0, 0, scale, 0, 0);
         paintBackdrop(b, scenery);
-        if (order === "sheep") {
+        if (order === "sheep" || order === "ferry") {
           const banks = things.filter((t) => t.look === "cliff" && t.at).map((t) => bounds(t.shapes).h / 2 + t.at![1]);
           if (banks.length) paintPit(b, 0, HOOKS.w, Math.max(...banks));
         }
-        for (const t of things) if (t.at && t.look !== "floor") paintThing(b, t, ...t.at, 0);
+        for (const t of things) if (t.at && t.look !== "floor" && !ALIVE.has(t.look)) paintThing(b, t, ...t.at, 0);
         back = { key, img };
         trail = [];
       }
@@ -200,6 +272,7 @@ export function HooksCanvas({ room, ...rest }: Props) {
       }
       const fr = around(buf.current, t);
       const x = fr?.b.x;
+      const value = valueOf(order, things, x);
       const zones = scene?.zones ?? [];
       for (const z of zones) if (z.kind !== "water") paintZone(g, z, now);
 
@@ -290,15 +363,19 @@ export function HooksCanvas({ room, ...rest }: Props) {
           }
         }
 
+        if (order === "lift" && x) paintLift(g, x, now);
+        if (order === "laser" && x) paintBeam(g, x, now);
+        for (const s of things) if (s.at && ALIVE.has(s.look)) paintThing(g, s, ...s.at, now, PAINT, value(s));
+
         const order2 = [...things].sort((p, q) => rank(p) - rank(q));
         for (const s of order2) {
           const p = at.get(s.id);
-          if (p) paintThing(g, s, ...p, now);
+          if (p) paintThing(g, s, ...p, now, PAINT, value(s));
         }
         for (const s of order2) {
           const p = s.at ?? at.get(s.id);
           if (p && FRONT[s.look]) paintThing(g, s, ...p, now, FRONT);
-          if (p && s.label && !s.at) paintKg(g, s, p[0], p[1]);
+          if (p && s.label && KG.has(s.look)) paintKg(g, s, p[0], p[1]);
         }
         if (order === "sling") band(-1);
         for (const z of zones) if (z.kind === "water") paintZone(g, z, now, order === "well" && x ? x[0] / 100 : undefined);
@@ -422,7 +499,7 @@ export function HooksCanvas({ room, ...rest }: Props) {
 }
 
 /** Що позаду, що попереду */
-const RANK: Record<string, number> = { drum: -2, beam: -1, hippo: -1, pot: -1, hut: -1, roof: -1 };
+const RANK: Record<string, number> = { bin: -2, bank: -2, gate: -2, boat: -1, motor: -1, clock: -1, drum: -2, beam: -1, hippo: -1, pot: -1, hut: -1, roof: -1 };
 const rank = (t: HkThing) => RANK[t.look] ?? 0;
 
 /** Лампа над правою клемою: нуль — темно, іскри — блимає, ланцюг — сяє */

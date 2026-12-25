@@ -23,6 +23,9 @@ export const HK_PHYS = {
 
 const STEP = 1 / 60;
 
+/** Куди рука взагалі може дістатися */
+const EDGE = { x0: 0.3, x1: HOOKS.w - 0.3, y0: 0.6, y1: HOOKS.h - 0.6 };
+
 export interface Thing {
   id: number;
   look: string;
@@ -44,6 +47,13 @@ export interface Thing {
   gone?: boolean;
   /** Хто торкався останнім */
   lastBy: string | null;
+  /** Кнопка, важіль, дзвін: рука не несе, а тисне, поки тримає «Хапай» */
+  press: ((h: Hand) => void) | null;
+  loose: boolean;
+  /** Закріплено на місці (клітинка, кілочок, полиця), поки не схопить рука */
+  pin: [number, number, number] | null;
+  /** Чиє «впустив» записано останнім: стало на місце — отже, не впустив */
+  dropBy: Hand | null;
 }
 
 export interface Hand {
@@ -57,6 +67,10 @@ export interface Hand {
   jy: number;
   want: boolean;
   thing: Thing | null;
+  /** Що тисне: кнопка чи важіль */
+  on: Thing | null;
+  /** Натиснуте вже спрацювало: щоб тиснути знову, треба відпустити */
+  spent: boolean;
   local: Vec2;
   joint: MouseJoint | null;
   wrist: FrictionJoint | null;
@@ -97,6 +111,9 @@ export interface ThingSpec {
   upright?: boolean;
   bullet?: boolean;
   snap?: number;
+  press?: (h: Hand) => void;
+  /** Рука не заважає крутитися (дзеркало на шарнірі) */
+  loose?: boolean;
   /** Такі речі проходять одна повз одну (стоять «у різних рядах») */
   layered?: boolean;
   /** Качка й каміння: пара «light»/«heavy» одне одного не чіпає, решту — так */
@@ -137,6 +154,8 @@ export class HooksWorld {
   power = 1;
   /** Чи можна вже хапати (поки читають умову — ні) */
   open = false;
+  /** Складність: 0 — початок зміни, 2 — кінець */
+  hard = 0;
   private nextId = 1;
   private acc = 0;
   private thudAt = 0;
@@ -158,7 +177,7 @@ export class HooksWorld {
 
   add(spec: ThingSpec): Thing {
     const body = this.world.createBody({
-      type: spec.fixed ? "static" : "dynamic",
+      type: spec.fixed ? "static" : spec.press ? "kinematic" : "dynamic",
       position: new Vec2(spec.x, spec.y),
       angle: spec.a ?? 0,
       linearDamping: 0.15,
@@ -168,7 +187,7 @@ export class HooksWorld {
     });
     const w = spec.w ?? 1;
     const density = spec.fixed ? 0 : (w * HK_PHYS.mass) / spec.shapes.reduce((n, s) => n + area(s), 0);
-    for (const s of spec.shapes) body.createFixture({ shape: toShape(s), density, friction: spec.friction ?? 0.6, restitution: spec.bounce ?? 0.08, filterGroupIndex: spec.layered ? -1 : 0, filterCategoryBits: LANE[spec.lane ?? "none"], filterMaskBits: spec.lane === "light" ? 0xffff & ~LANE.heavy : 0xffff });
+    for (const s of spec.shapes) body.createFixture({ shape: toShape(s), density, friction: spec.friction ?? 0.6, restitution: spec.bounce ?? 0.08, filterGroupIndex: spec.layered ? -1 : 0, filterCategoryBits: LANE[spec.lane ?? "none"], filterMaskBits: spec.press ? 0 : spec.lane === "light" ? 0xffff & ~LANE.heavy : 0xffff });
     const t: Thing = {
       id: this.nextId++,
       look: spec.look,
@@ -176,14 +195,18 @@ export class HooksWorld {
       body,
       shapes: spec.shapes,
       w,
-      grab: !spec.fixed && spec.grab !== false,
-      home: spec.home === false || spec.fixed ? null : [spec.x, spec.y],
+      grab: !spec.fixed && !spec.press && spec.grab !== false,
+      home: spec.home === false || spec.fixed || spec.press ? null : [spec.x, spec.y],
       tag: spec.tag ?? "",
       tint: spec.tint,
       label: spec.label,
       slip: spec.slip,
       snap: spec.snap ?? (spec.shapes.every((s) => "c" in s) ? 0 : Math.PI / 2),
       lastBy: null,
+      press: spec.press ?? null,
+      loose: !!spec.loose,
+      pin: null,
+      dropBy: null,
     };
     this.things.push(t);
     this.byBody.set(body, t);
@@ -192,7 +215,10 @@ export class HooksWorld {
   }
 
   remove(t: Thing) {
-    for (const h of this.hands) if (h.thing === t) this.release(h, false);
+    for (const h of this.hands) {
+      if (h.thing === t) this.release(h, false);
+      if (h.on === t) h.on = null;
+    }
     t.gone = true;
     this.things = this.things.filter((x) => x !== t);
     this.byBody.delete(t.body);
@@ -211,6 +237,32 @@ export class HooksWorld {
 
   held(t: Thing) {
     return this.hands.some((h) => h.thing === t);
+  }
+
+  /** Хто тисне кнопку чи важіль */
+  pressed(t: Thing) {
+    return this.hands.some((h) => h.on === t);
+  }
+
+  /** Закріпити на місці: висить, ні з чим не стикається, доки не схоплять */
+  pin(t: Thing, x: number, y: number, a = 0) {
+    if (!t.pin) this.solid(t, false);
+    t.pin = [x, y, a];
+    if (t.dropBy) t.dropBy.drops--;
+    t.dropBy = null;
+    this.place(t, x, y, a);
+  }
+
+  unpin(t: Thing) {
+    if (!t.pin) return;
+    t.pin = null;
+    this.solid(t, true);
+    t.body.setAwake(true);
+  }
+
+  private solid(t: Thing, on: boolean) {
+    t.body.setGravityScale(on ? 1 : 0);
+    for (let f = t.body.getFixtureList(); f; f = f.getNext()) f.setFilterData({ groupIndex: 0, categoryBits: on ? LANE.none : 0, maskBits: on ? 0xffff : 0 });
   }
 
   /** Скільки рук треба, щоб підняти */
@@ -242,8 +294,7 @@ export class HooksWorld {
     const h: Hand = {
       id,
       bot,
-      x: (HOOKS.w * (i + 1)) / (n + 1),
-      y: 14.5,
+      ...this.free(i, n),
       vx: 0,
       vy: 0,
       jx: 0,
@@ -251,6 +302,8 @@ export class HooksWorld {
       want: false,
       away: false,
       thing: null,
+      on: null,
+      spent: false,
       local: new Vec2(0, 0),
       joint: null,
       wrist: null,
@@ -267,7 +320,17 @@ export class HooksWorld {
     return h;
   }
 
+  /** Де висять руки на старті: рівномірно там, куди їм можна */
+  private free(i: number, n: number) {
+    const y = 14.5;
+    const no = this.zones.filter((z) => z.kind === "nogo" && y > z.r[1] && y < z.r[3]);
+    const ok: number[] = [];
+    for (let x = 1.2; x < HOOKS.w - 1; x += 0.2) if (!no.some((z) => x > z.r[0] - 0.8 && x < z.r[2] + 0.8)) ok.push(x);
+    return { x: ok[Math.min(ok.length - 1, Math.floor((ok.length * (i + 1)) / (n + 1)))] ?? 1, y };
+  }
+
   anchor(h: Hand): Vec2 {
+    if (h.on) return h.on.body.getPosition();
     return h.thing!.body.getWorldPoint(h.local);
   }
 
@@ -276,7 +339,8 @@ export class HooksWorld {
     const R = HOOKS.reach;
     const near: Fixture[] = [];
     this.world.queryAABB(new AABB(new Vec2(h.x - R, h.y - R), new Vec2(h.x + R, h.y + R)), (f) => {
-      if (this.byBody.get(f.getBody())?.grab) near.push(f);
+      const t = this.byBody.get(f.getBody());
+      if (t && (t.grab || t.press)) near.push(f);
       return true;
     });
     if (!near.length) return null;
@@ -296,11 +360,21 @@ export class HooksWorld {
     const hit = this.find(h);
     if (!hit) return;
     const { t, p } = hit;
+    if (t.press) {
+      h.on = t;
+      h.spent = true;
+      h.since = 0;
+      h.work += 0.6;
+      this.emit(HK_EVENT.grab, p.x, p.y);
+      t.press(h);
+      return;
+    }
+    this.unpin(t);
     h.thing = t;
     h.local = t.body.getLocalPoint(p);
     h.since = 0;
     h.joint = this.world.createJoint(new MouseJoint({ maxForce: HK_PHYS.force * this.power, frequencyHz: 4.5, dampingRatio: 0.85 }, this.ground, t.body, p))!;
-    h.wrist = this.world.createJoint(new FrictionJoint({ maxForce: 0, maxTorque: t.snap ? 4 : HK_PHYS.wrist }, this.ground, t.body, p))!;
+    h.wrist = this.world.createJoint(new FrictionJoint({ maxForce: 0, maxTorque: t.loose ? 0 : t.snap ? 4 : HK_PHYS.wrist }, this.ground, t.body, p))!;
     t.body.setAwake(true);
     t.lastBy = h.id;
     this.emit(HK_EVENT.grab, p.x, p.y);
@@ -313,7 +387,10 @@ export class HooksWorld {
     if (h.joint) this.world.destroyJoint(h.joint);
     if (h.wrist) this.world.destroyJoint(h.wrist);
     // Кинуте з висоти — «руки-дірки»
-    if (slipped || (at.y > 6 && h.thing.body.getLinearVelocity().length() < 3)) h.drops++;
+    if (slipped || (at.y > 6 && h.thing.body.getLinearVelocity().length() < 3)) {
+      h.drops++;
+      h.thing.dropBy = h;
+    }
     h.thing = null;
     h.joint = h.wrist = null;
     h.strain = 0;
@@ -329,22 +406,27 @@ export class HooksWorld {
     const jx = this.twist === "mirror" ? -h.jx : h.jx;
     h.vx += (jx * HOOKS.speed - h.vx) * k;
     h.vy += (h.jy * HOOKS.speed - h.vy) * k;
-    h.x += h.vx * dt;
-    h.y += h.vy * dt;
+    h.x = Math.max(EDGE.x0, Math.min(EDGE.x1, h.x + h.vx * dt));
+    h.y = Math.max(EDGE.y0, Math.min(EDGE.y1, h.y + h.vy * dt));
     for (const z of this.zones) {
       if (z.kind !== "nogo") continue;
       const [x0, y0, x1, y1] = z.r;
       if (h.x <= x0 || h.x >= x1 || h.y <= y0 || h.y >= y1) continue;
-      // Виштовхуємо найкоротшим шляхом
-      const d = [h.x - x0, x1 - h.x, h.y - y0, y1 - h.y];
-      const i = d.indexOf(Math.min(...d));
-      if (i === 0) h.x = x0;
-      else if (i === 1) h.x = x1;
-      else if (i === 2) h.y = y0;
-      else h.y = y1;
+      // Виштовхуємо найкоротшим шляхом — але лише туди, де рука взагалі буває:
+      // за край поля не можна, інакше вона назавжди прилипне до стелі чи підлоги
+      const out = [
+        { d: h.x - x0, ok: x0 >= EDGE.x0, go: () => void (h.x = x0) },
+        { d: x1 - h.x, ok: x1 <= EDGE.x1, go: () => void (h.x = x1) },
+        { d: h.y - y0, ok: y0 >= EDGE.y0, go: () => void (h.y = y0) },
+        { d: y1 - h.y, ok: y1 <= EDGE.y1, go: () => void (h.y = y1) },
+      ].filter((o) => o.ok);
+      out.sort((a, b) => a.d - b.d)[0]?.go();
     }
-    h.x = Math.max(0.3, Math.min(HOOKS.w - 0.3, h.x));
-    h.y = Math.max(0.6, Math.min(HOOKS.h - 0.6, h.y));
+    if (h.on) {
+      const p = h.on.body.getPosition();
+      h.x = p.x;
+      h.y = p.y;
+    }
     if (h.thing) {
       const a = this.anchor(h);
       const dx = h.x - a.x;
@@ -372,8 +454,17 @@ export class HooksWorld {
     this.time += dt;
     for (const h of this.hands) {
       this.moveHand(h, dt);
+      if (!h.want || h.away) {
+        h.on = null;
+        h.spent = false;
+      }
+      if (h.on) {
+        h.idle = 0;
+        h.since += dt;
+        continue;
+      }
       if ((!h.want || h.away) && h.thing) this.release(h, false);
-      else if (h.want && !h.away && !h.thing && this.open && this.time >= h.coolUntil) this.tryGrab(h);
+      else if (h.want && !h.away && !h.thing && !h.spent && this.open && this.time >= h.coolUntil) this.tryGrab(h);
       const t = h.thing;
       if (!t) {
         h.idle += dt;
@@ -393,6 +484,10 @@ export class HooksWorld {
     }
     for (const t of this.things) {
       if (!t.body.isDynamic()) continue;
+      if (t.pin) {
+        this.place(t, ...t.pin);
+        continue;
+      }
       const n = this.holders(t).length;
       if (n && t.snap) this.level(t, n);
       if (n && n >= this.need(t)) t.body.applyForceToCenter(new Vec2(0, -this.world.getGravity().y * t.body.getMass() * HK_PHYS.assist), true);
@@ -400,7 +495,7 @@ export class HooksWorld {
     for (const [i, j] of this.pairs) this.tie(this.hands[i], this.hands[j]);
     if (this.twist === "wind") {
       const gust = Math.sin(this.time * 0.9) * Math.max(0.25, Math.sin(this.time * 0.37 + 1)) * HK_PHYS.wind;
-      for (const t of this.things) if (t.body.isDynamic()) t.body.applyForceToCenter(new Vec2(gust * t.body.getMass(), 0), false);
+      for (const t of this.things) if (t.body.isDynamic() && !t.pin) t.body.applyForceToCenter(new Vec2(gust * t.body.getMass(), 0), false);
     }
     this.world.step(dt, 8, 4);
     for (const t of [...this.things]) {

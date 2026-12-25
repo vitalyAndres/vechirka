@@ -278,7 +278,7 @@ function Intro({ g, byId }: { g: HkPublic; byId: Map<string, PlayerView> }) {
         ))}
       </div>
       <p className="mt-4 text-center text-xl font-bold">
-        Замовлень: {g.rounds}. Що швидше — то більше зірок. Бали — спільні, «Золотий гак» — найпрацьовитішій руці.
+        Замовлень: {g.rounds}, і в половині треба ще й подумати. Що швидше — то більше зірок. Бали — спільні, «Золотий гак» — найпрацьовитішій руці.
       </p>
       <div className="mt-3 flex flex-wrap justify-center gap-2">
         {g.hands.map((h) => {

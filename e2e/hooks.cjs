@@ -1,5 +1,6 @@
 // «Руки-гаки»: ТВ + телефони. Боти-гравці з телефонів ведуть джойстик і тримають «Хапай»
 // за живими кадрами з ТВ; решту бригади можна добрати ботами гри (BOTS=2).
+// MODE=short|shift|brain|double — режим.
 // Сервер: GAME_SPEED=2, HOOKS_LEVELS=sofa,piano,… — які замовлення, HOOKS_TWISTS=none|butter,tied,… — які умови.
 const { chromium, devices } = require('playwright');
 const { mockVoice } = require('./voiceMock.cjs');

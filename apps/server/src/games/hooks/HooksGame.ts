@@ -161,7 +161,7 @@ export class HooksGame implements GameInstance {
       .map((id) => hkOrder(id.trim()))
       .filter((o): o is HkOrder => !!o);
     if (forced.length) return forced;
-    const plan = hkPlan(HK_SHIFTS[this.ctx.mode ?? ""] ?? HK_SHIFTS.shift, () => this.ctx.random(), staleness(this.ctx.usedContent, HK_ORDERS.map((o) => o.id), (id) => `hooks:${id}`));
+    const plan = hkPlan(HK_SHIFTS[this.ctx.mode ?? ""] ?? HK_SHIFTS.shift, () => this.ctx.random(), staleness(this.ctx.usedContent, HK_ORDERS.map((o) => o.id), (id) => `hooks:${id}`), this.ctx.mode === "brain");
     return plan;
   }
 
@@ -189,13 +189,16 @@ export class HooksGame implements GameInstance {
     const w = new HooksWorld(twist, () => this.ctx.random());
     const online = this.ids.filter((id) => this.isOnline(id)).length;
     this.builtFor = Math.max(2, online);
+    w.hard = Number(process.env.HOOKS_HARD ?? Math.round((2 * i) / Math.max(1, this.plan.length - 1)));
     this.world = w;
     this.level = HK_LEVELS[order.id](w, this.builtFor);
     this.ids.forEach((id, k) => w.addHand(id, k, this.ids.length, this.bots.some((b) => b.id === id)));
     this.pairs = [];
     if (twist === "tied") for (let k = 0; k + 1 < this.ids.length; k += 2) this.pairs.push([k, k + 1]);
     w.pairs = this.pairs;
-    for (const b of this.bots) b.reset();
+    // У головоломках боти лише помагають: інакше вони розв'язали б усе самі, бо знають відповідь
+    const people = this.ids.some((id) => !this.bots.some((b) => b.id === id));
+    for (const b of this.bots) b.reset(order.brain && people ? this.bots.length : 0);
     this.progress = 0;
     this.result = null;
     this.note = null;
@@ -270,7 +273,7 @@ export class HooksGame implements GameInstance {
     give("work", 8, { id: "jack", emoji: "💪", title: "Живий домкрат" }, () => "тягне за себе, за сусіда й за того хлопця");
     give("drops", 2, { id: "drops", emoji: "🫳", title: "Руки-дірки" }, (n) => `кинуто з висоти: ${n}`);
     give("loud", 45, { id: "loud", emoji: "💥", title: "Гучний вхід" }, () => "найгучніший гуркіт зміни");
-    give("idle", 14, { id: "idle", emoji: "🧘", title: "Духовний наставник" }, (n) => `секунд без діла: ${Math.round(n)}`);
+    give("idle", 25, { id: "idle", emoji: "🧘", title: "Духовний наставник" }, (n) => `секунд без діла: ${Math.round(n)}`);
     give("slips", 3, { id: "slips", emoji: "🧈", title: "Масляний магнат" }, (n) => `вислизнуло з рук: ${n}`);
     return out;
   }
@@ -286,7 +289,7 @@ export class HooksGame implements GameInstance {
     if (!w || !level) return;
     if (this.phase === "work") {
       for (const b of this.bots) b.update(w, level, this.bots);
-      for (const h of w.hands) if (!h.away) this.stats.get(h.id)!.idle += h.thing || Math.hypot(h.jx, h.jy) > 0.1 ? 0 : dt;
+      for (const h of w.hands) if (!h.away) this.stats.get(h.id)!.idle += h.thing || h.on || Math.hypot(h.jx, h.jy) > 0.1 ? 0 : dt;
     }
     w.step(dt, (d) => {
       const p = level.step(d);
@@ -316,8 +319,8 @@ export class HooksGame implements GameInstance {
       r: this.round,
       o: w.snapshot(),
       h: w.hands.map((h) => {
-        const a = h.thing ? w.anchor(h) : h;
-        return [r(h.x * 100), r(h.y * 100), h.away ? 3 : h.thing ? 2 : h.want ? 1 : 0, r(a.x * 100), r(a.y * 100), r(h.strain * 100)];
+        const a = h.thing || h.on ? w.anchor(h) : h;
+        return [r(h.x * 100), r(h.y * 100), h.away ? 3 : h.thing || h.on ? 2 : h.want ? 1 : 0, r(a.x * 100), r(a.y * 100), r(h.strain * 100)];
       }),
       ...(short.length ? { g: short } : {}),
       p: r(this.progress * 1000),
@@ -348,7 +351,7 @@ export class HooksGame implements GameInstance {
         if (say("heavy", h.id)) return;
       }
       if (h.drops >= 3 && say("drops", h.id)) return;
-      if (h.idle > 11 && !this.bots.some((b) => b.id === h.id) && say("idle", h.id)) return;
+      if (h.idle > (this.plan[this.round].brain ? 25 : 11) && !this.bots.some((b) => b.id === h.id) && say("idle", h.id)) return;
       // Двоє тягнуть одне й те саме в різні боки
       const foe = h.thing && w.holders(h.thing).find((o) => o !== h && h.strain > 0.8 && o.strain > 0.8 && (h.x - w.anchor(h).x) * (o.x - w.anchor(o).x) < -0.6);
       if (foe && h.since > 1.5 && foe.since > 1.5 && say("tug", h.id)) return;
@@ -411,10 +414,10 @@ export class HooksGame implements GameInstance {
   private sendPrivate(id: string) {
     const w = this.world;
     const h = w?.hands.find((x) => x.id === id);
-    const t = h?.thing;
+    const t = h?.thing ?? h?.on;
     const view: HkPrivate = {
       color: this.ids.indexOf(id) % HK_COLORS.length,
-      hold: w && t ? { name: t.name, look: t.look, hands: w.holders(t).length, need: w.need(t) } : null,
+      hold: w && t ? { name: t.name, look: t.look, hands: t.press ? 1 : w.holders(t).length, need: t.press ? 1 : w.need(t) } : null,
       slips: h?.slips ?? 0,
     };
     const key = JSON.stringify(view);

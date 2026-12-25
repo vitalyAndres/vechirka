@@ -2,12 +2,22 @@ import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "
 import type { Room } from "@colyseus/sdk";
 import { GameMsg } from "@vechirka/shared";
 
-/** Джойстик: куди тягнеш — туди й рухається. Шле стан ~30 разів на секунду. */
+/** Наскільки палець може заїхати за край, перш ніж центр поїде за ним (1 — край) */
+const SLACK = 1.15;
+
+/**
+ * Джойстик: куди тягнеш — туди й рухається. Шле стан ~30 разів на секунду.
+ * Дивляться на ТВ, а не на телефон, тож палець сповзає за край. Центр тоді їде слідом:
+ * щойно палець рушить назад — рука теж рушить назад, а не липне до стелі чи підлоги.
+ */
 export function Joystick({ room, color, label = "🪖", className = "w-full max-w-[min(19rem,42dvh)]" }: { room: Room; color: string; label?: ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const joy = useRef({ x: 0, y: 0 });
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const active = useRef(false);
+  /** Чий палець веде і де зараз центр (зсув від середини, px) */
+  const finger = useRef<number | null>(null);
+  const center = useRef({ x: 0, y: 0 });
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -21,9 +31,19 @@ export function Joystick({ room, color, label = "🪖", className = "w-full max-
 
   const move = (e: PointerEvent<HTMLDivElement>) => {
     const r = ref.current!.getBoundingClientRect();
-    const rad = r.width / 2;
-    let x = (e.clientX - r.left - rad) / (rad * 0.8);
-    let y = (e.clientY - r.top - rad) / (rad * 0.8);
+    // Висоту може обмежити екран, тож рахуємо її окремо: інакше центр не там, де намальовано
+    const reach = (Math.min(r.width, r.height) / 2) * 0.8;
+    const c = center.current;
+    let x = (e.clientX - r.left - r.width / 2 - c.x) / reach;
+    let y = (e.clientY - r.top - r.height / 2 - c.y) / reach;
+    const far = Math.hypot(x, y);
+    if (far > SLACK) {
+      const k = 1 - SLACK / far;
+      c.x += x * k * reach;
+      c.y += y * k * reach;
+      x *= 1 - k;
+      y *= 1 - k;
+    }
     const m = Math.hypot(x, y);
     if (m > 1) {
       x /= m;
@@ -36,6 +56,8 @@ export function Joystick({ room, color, label = "🪖", className = "w-full max-
   };
   const release = () => {
     active.current = false;
+    finger.current = null;
+    center.current = { x: 0, y: 0 };
     joy.current = { x: 0, y: 0 };
     setKnob({ x: 0, y: 0 });
     room.send(GameMsg.Action, { t: "joy", x: 0, y: 0 });
@@ -46,13 +68,17 @@ export function Joystick({ room, color, label = "🪖", className = "w-full max-
       ref={ref}
       data-testid="joystick"
       onPointerDown={(e) => {
+        // Другий палець на джойстику не перехоплює першого
+        if (finger.current !== null) return;
         e.currentTarget.setPointerCapture(e.pointerId);
+        finger.current = e.pointerId;
         active.current = true;
         move(e);
       }}
-      onPointerMove={(e) => active.current && move(e)}
-      onPointerUp={release}
-      onPointerCancel={release}
+      onPointerMove={(e) => e.pointerId === finger.current && move(e)}
+      onPointerUp={(e) => e.pointerId === finger.current && release()}
+      onPointerCancel={(e) => e.pointerId === finger.current && release()}
+      onLostPointerCapture={(e) => e.pointerId === finger.current && release()}
       className={`relative aspect-square shrink touch-none rounded-full border-[5px] border-ink bg-night-2 ${className}`}
       style={{ maxHeight: "48vh" }}
     >

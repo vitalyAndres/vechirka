@@ -16,6 +16,8 @@ export class HookBot {
   private triedAt = 0;
   private aim: [number, number] = [0, 0];
   private stuck = { x: 0, y: 0, at: 0 };
+  /** Головоломка: скільки ботів ділять роботу на всіх (0 — працюємо без перерв) */
+  private lazy = 0;
 
   constructor(
     readonly id: string,
@@ -24,10 +26,17 @@ export class HookBot {
     private pace = 0.5,
   ) {}
 
-  reset() {
+  reset(lazy = 0) {
     this.job = null;
     this.jobs = [];
-    this.thinkAt = this.restUntil = 0;
+    this.lazy = lazy;
+    this.thinkAt = 0;
+    this.restUntil = this.nap(12);
+  }
+
+  /** Перепочинок: думають люди, бот докладає по речі зрідка */
+  private nap(base: number) {
+    return this.lazy ? base + this.lazy * (4 + this.random() * 5) : 0;
   }
 
   update(w: HooksWorld, level: Level, others: HookBot[]) {
@@ -43,14 +52,25 @@ export class HookBot {
     if (!job || job.thing.gone) {
       h.want = false;
       this.job = null;
-      this.goto(w, h, 5 + ((this.id.length * 7 + w.hands.indexOf(h) * 5) % 22), 13, 0.4);
+      this.goto(w, h, 5 + ((this.id.length * 7 + w.hands.indexOf(h) * 5) % 22), this.lazy ? 16.6 : 13, 0.4);
+      return;
+    }
+    if (h.on) {
+      // Кнопка чи важіль: тримаємо, скільки просять
+      h.jx = h.jy = 0;
+      h.want = h.on === job.thing && job.to(h) === "wait";
+      if (!h.want) {
+        this.restUntil = now + 0.3 / this.pace + this.nap(4);
+        if (this.lazy) this.job = null;
+      }
       return;
     }
     if (h.thing === job.thing) {
       const to = job.to(h);
       if (to === "drop") {
         h.want = false;
-        this.restUntil = now + 0.35 / this.pace;
+        this.restUntil = now + 0.35 / this.pace + this.nap(4);
+        if (this.lazy) this.job = null;
         h.jx = h.jy = 0;
         return;
       }
@@ -105,10 +125,14 @@ export class HookBot {
     }
     if (this.job && this.jobs.some((j) => j.thing === this.job)) return;
     this.job = null;
-    if (w.time < this.restUntil) return;
+    // Комусь бракує рук — тут допомагаємо одразу, навіть коли відпочиваємо
+    const help = (j: Job) => w.held(j.thing) && w.holders(j.thing).length < w.need(j.thing);
+    const rest = w.time < this.restUntil;
+    if (rest && !(this.lazy && this.jobs.some(help))) return;
     let best: Job | null = null;
     let bs = Infinity;
     for (const [i, j] of this.jobs.entries()) {
+      if (rest && !help(j)) continue;
       const same = (b: HookBot) => b !== this && b.job === j.thing && (j.hands > 1 || !j.at || !b.jobAt || (b.jobAt[0] === j.at[0] && b.jobAt[1] === j.at[1]));
       const busy = others.filter(same).length;
       if (busy >= j.hands) continue;

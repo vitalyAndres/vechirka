@@ -91,6 +91,9 @@ function Glove({ color, closed, size = 120 }: { color: string; closed?: boolean;
   );
 }
 
+/** Це не носять, а смикають */
+const LEVERS = new Set(["lamp", "bell"]);
+
 function Controller({ room, g, priv, color }: { room: Room; g: HkPublic; priv: HkPrivate; color: string }) {
   useWakeLock();
   const order = hkOrder(g.order)!;
@@ -119,7 +122,7 @@ function Controller({ room, g, priv, color }: { room: Room; g: HkPublic; priv: H
           <div className="min-w-0 flex-1">
             <div className="font-display truncate text-xl font-black">{hold.name}</div>
             <div className="text-base font-bold">
-              {lacking ? `Важко! Клич ще: ${lacking}` : hold.need > 1 ? "Рук вистачає — несіть!" : "Тримаєш. Відпустиш кнопку — впустиш"}
+              {hold.look === "lever" ? "Тримай! Відпустиш — двері зачиняться" : LEVERS.has(hold.look) ? "Клац!" : lacking ? `Важко! Клич ще: ${lacking}` : hold.need > 1 ? "Рук вистачає — несіть!" : "Тримаєш. Відпустиш кнопку — впустиш"}
             </div>
           </div>
         ) : (

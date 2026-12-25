@@ -1,94 +1,12 @@
 import { Box, RevoluteJoint, RopeJoint, Vec2, type Body } from "planck";
 import { HK_EVENT, HOOKS, type HkOrderId, type HkShape } from "@vechirka/shared";
-import { box, disc, rect, type Hand, type HooksWorld, type Thing } from "./world.ts";
+import { box, disc, rect, type Hand, type Thing } from "./world.ts";
+import { G, Keep, assign, block, calm, carry, crew, floor, inside, pos, speed, upright, type Build, type Job } from "./kit.ts";
+import { PUZZLES } from "./puzzles.ts";
 
-/**
- * Замовлення «Рук-гаків». Кожне розставляє речі у світі й щокроку каже, скільки зроблено.
- * jobs — підказка ботам: що взяти, за яке місце і куди вести (людям її не показують).
- */
-export interface Job {
-  thing: Thing;
-  /** За яку точку речі братися (місцеві координати) */
-  at?: [number, number];
-  /** Або за будь-яку з цих точок */
-  grips?: [number, number][];
-  /** Скільки рук тут зайві вже не потрібні */
-  hands: number;
-  /** Куди вести руку; "drop" — відпустити; "wait" — тримати на місці */
-  to: (h: Hand) => [number, number] | "drop" | "wait";
-}
+export type { Job, Level } from "./kit.ts";
 
-export interface Level {
-  /** Крок замовлення; повертає частку зробленого, 1 — готово */
-  step(dt: number): number;
-  /** Зроблено / треба */
-  count?: () => [number, number];
-  /** Скільки ще протримати, 0…1 (null — не час) */
-  hold?: () => number | null;
-  extra?: () => number[];
-  jobs(): Job[];
-}
-
-const G = 1; // верх підлоги
-/** Скільки рук бере на себе важка річ */
-const crew = (n: number) => Math.max(2, Math.round(n * 0.55));
-
-const pos = (t: Thing) => t.body.getPosition();
-const speed = (t: Thing) => t.body.getLinearVelocity().length();
-const calm = (t: Thing) => speed(t) < 0.35 && Math.abs(t.body.getAngularVelocity()) < 0.35;
-const inside = (x: number, y: number, r: readonly number[]) => x > r[0] && x < r[2] && y > r[1] && y < r[3];
-
-const floor = (w: HooksWorld) => w.add({ look: "floor", x: 0, y: 0, shapes: [box(0, -1, HOOKS.w, G)], fixed: true, friction: 0.8 });
-const block = (w: HooksWorld, look: string, x0: number, y0: number, x1: number, y1: number, more: { friction?: number; label?: string; tint?: number } = {}) =>
-  w.add({ look, x: (x0 + x1) / 2, y: (y0 + y1) / 2, shapes: [rect(x1 - x0, y1 - y0)], fixed: true, friction: 0.7, ...more });
-
-/** Де має бути рука, щоб річ прийшла в точку (x, y), потроху вирівнюючись */
-const upright = (h: Hand, x: number, y: number): [number, number] => {
-  const t = h.thing!;
-  const now = t.body.getAngle();
-  const snap = t.snap || Math.PI * 2;
-  const a = now - (now - Math.round(now / snap) * snap) * 0.2;
-  return [x + h.local.x * Math.cos(a) - h.local.y * Math.sin(a), y + h.local.x * Math.sin(a) + h.local.y * Math.cos(a)];
-};
-
-/** Піднести річ по висоті cruise і поставити в (gx, gy) */
-function carry(t: Thing, h: Hand, gx: number, gy: number, cruise: number, tol = 0.8, near = 0.5): [number, number] | "drop" {
-  const p = pos(t);
-  if (Math.abs(gx - p.x) > (p.y < cruise - 0.4 ? tol * 2.5 : tol)) {
-    if (p.y < cruise - 0.9) return upright(h, p.x + Math.sign(gx - p.x) * 0.15, cruise + 0.6);
-    return upright(h, gx, cruise);
-  }
-  // Уже на щось оперлось, а рука тисне вниз — досить
-  if (h.strain > 0.8 && speed(t) < 0.3 && h.y < t.body.getWorldPoint(h.local).y - 0.5) return "drop";
-  if (p.y > gy + near) return upright(h, gx, Math.max(gy, p.y - 1.6));
-  return "drop";
-}
-
-/** Місця й речі, які взаємозамінні: кожному місцю — найближча вільна (верхня в купі — перша) */
-function assign(w: HooksWorld, slots: number[], things: Thing[]): Thing[] {
-  const free = new Set(things);
-  return slots.map((x) => {
-    const cost = (t: Thing) => Math.abs(pos(t).x - x) - pos(t).y * 0.8 - (w.held(t) ? 4 : 0);
-    const best = [...free].sort((a, b) => cost(a) - cost(b))[0];
-    free.delete(best);
-    return best;
-  });
-}
-
-/** Таймер «протримай»: чужі дрижання не скидають одразу, а потроху з'їдають */
-class Keep {
-  v = 0;
-  constructor(private need: number) {}
-  step(ok: boolean, dt: number) {
-    this.v = Math.max(0, Math.min(this.need, this.v + (ok ? dt : -dt * 2)));
-    return this.v >= this.need;
-  }
-  get left() {
-    return this.v > 0 ? 1 - this.v / this.need : null;
-  }
-}
-
-type Build = (w: HooksWorld, n: number) => Level;
+/** Замовлення, де головне — сила й спритність; головоломки — у puzzles.ts */
 
 // ---------- Сміттєвий баскетбол ----------
 
@@ -110,10 +28,14 @@ const sort: Build = (w, n) => {
   block(w, "lip", 8.2, 9, 8.6, 9.6);
   const X = [13, 20, 27];
   const labels = ["СКЛО", "ПАПІР", "РИБА Й КО"];
-  X.forEach((x, i) =>
+  const bins = X.map((x, i) =>
     w.add({ look: "bin", x, y: G, shapes: [box(-2.6, 0, 2.6, 0.3), box(-2.6, 0.3, -2.25, 3.2), box(2.25, 0.3, 2.6, 3.2)], fixed: true, tint: i, label: labels[i] }),
   );
-  const total = 8 + n;
+  for (const b of bins) b.body.setType("kinematic");
+  /** Кому яке місце: після кожної третини баки роз'їжджаються наново */
+  const spot = [13, 20, 27];
+  let moved = 0;
+  const total = 9 + n + w.hard * 2;
   const bag = Array.from({ length: total }, (_, i) => TRASH[(i * 4 + Math.floor(w.random() * 9)) % 9]);
   let spawned = 0;
   let done = 0;
@@ -122,6 +44,15 @@ const sort: Build = (w, n) => {
   const bad = new Map<Thing, number>();
   return {
     step() {
+      const third = Math.floor((done / total) * 3);
+      if (third > moved && third < 3) {
+        moved = third;
+        spot.push(spot.shift()!);
+      }
+      bins.forEach((b, i) => {
+        b.body.setLinearVelocity(new Vec2(Math.max(-5, Math.min(5, (spot[i] - pos(b).x) * 3)), 0));
+        X[i] = pos(b).x;
+      });
       if (spawned < total && live.length < n + 2 && w.time >= next) {
         const k = bag[spawned++];
         live.push(w.add({ look: k.look, name: k.name, x: 1.6 + w.random() * 4.5, y: 16.5, a: w.random() * 3, shapes: k.shapes, w: 0.45, tag: String(k.bin), bounce: 0.25 }));
@@ -170,7 +101,7 @@ const well: Build = (w, n) => {
   const goal = rim - 0.55;
   const duck = w.add({ look: "duck", name: "Качка", x: 16, y: start, shapes: [disc(0.62)], w: 0.25, grab: false, friction: 0.2, lane: "light" });
   const stones: Thing[] = [];
-  const count = 13;
+  const count = 14;
   for (let i = 0; i < count; i++) {
     const r = 0.85 + ((i * 7) % 5) * 0.07;
     const left = i % 2 === 0;
@@ -183,6 +114,12 @@ const well: Build = (w, n) => {
     });
     stones.push(w.add({ look: "stone", name: "Каменюка", x, y: G + 1 + Math.floor(k / 4) * 2, shapes: [{ p: pts }], w: 0.75 + r * 0.25, friction: 0.7, tint: i % 3, lane: "heavy" }));
   }
+  // Губки п'ють воду: не кожне кругле — камінь
+  const sponges = Array.from({ length: 2 + w.hard }, (_, i) => {
+    const x = i % 2 ? 24.6 + i * 1.5 : 7.4 - i * 1.5;
+    const t = w.add({ look: "sponge", name: "Губка", x, y: G + 4.6, shapes: [rect(1.9, 1.2)], w: 0.5, friction: 0.7, bounce: 0.3, lane: "heavy" });
+    return t;
+  });
   let level = start;
   const wet = new Set<Thing>();
   const inWell = (t: Thing) => {
@@ -200,12 +137,20 @@ const well: Build = (w, n) => {
             wet.add(t);
             w.emit(HK_EVENT.splash, p.x, level, 60);
           }
-          vol += 2.95;
+          vol += 3.15;
           const v = t.body.getLinearVelocity();
           t.body.setLinearVelocity(new Vec2(v.x * 0.96, Math.max(v.y, -3.5)));
         }
       }
-      const want = start + vol / (x1 - x0);
+      for (const t of sponges) {
+        if (!inWell(t)) continue;
+        if (!wet.has(t)) {
+          wet.add(t);
+          w.emit(HK_EVENT.bad, pos(t).x, rim + 1);
+        }
+        vol -= 3;
+      }
+      const want = start + Math.max(-4, vol) / (x1 - x0);
       level += (want - level) * Math.min(1, dt * 3);
       const d = pos(duck);
       const sub = Math.max(0, Math.min(1, (level + 0.5 - d.y) / 1.1));
@@ -214,7 +159,7 @@ const well: Build = (w, n) => {
       const v = duck.body.getLinearVelocity();
       duck.body.setLinearVelocity(new Vec2(v.x * 0.97, v.y * 0.94));
       duck.body.setAngularVelocity(duck.body.getAngularVelocity() * 0.9 - duck.body.getAngle() * 0.4);
-      return Math.min(1, (level - start) / (goal - start - 0.05));
+      return Math.min(1, Math.max(0, level - start) / (goal - start - 0.05));
     },
     extra: () => [Math.round(level * 100)],
     jobs: () =>
@@ -234,7 +179,7 @@ const well: Build = (w, n) => {
 const tower: Build = (w, n) => {
   floor(w);
   block(w, "pedestal", 12.3, G, 19.7, G + 0.6);
-  const line = G + 0.6 + (n <= 2 ? 6 : n <= 4 ? 7.2 : 8.6);
+  const line = G + 0.6 + (n <= 2 ? 6.6 : n <= 4 ? 8 : 9.2);
   w.zones.push({ kind: "line", r: [10.5, line, 21.5, line], label: "СЮДИ" });
   const kit: [string, string, number, number, number][] = [
     ["crate", "Ящик", 2.3, 2.3, 0.9],
@@ -373,18 +318,31 @@ const piano: Build = (w, n) => {
   w.zones.push({ kind: "goal", r: [...goal], label: "БАЛКОН" });
   const k = crew(n);
   const t = w.add({ look: "piano", name: "Піаніно", x: 5, y: G + 1.4, shapes: [rect(4.2, 2.7)], w: k * 1.5, snap: Math.PI * 2, friction: 0.7 });
+  // Піаніно без вази — не піаніно: її ставлять зверху, коли воно вже на балконі
+  const vase = w.add({ look: "vase", name: "Кришталева ваза", x: 17.4, y: G + 0.8, shapes: [rect(1.1, 1.5)], w: 0.45, friction: 0.9, bounce: 0.05, upright: true });
   const keep = new Keep(1);
+  const up = () => inside(pos(t).x, pos(t).y, goal) && !w.held(t) && calm(t) && Math.abs(Math.sin(t.body.getAngle())) < 0.2;
+  const onTop = () => {
+    const q = t.body.getLocalPoint(pos(vase));
+    return Math.abs(q.x) < 2 && q.y > 1.7 && q.y < 2.5 && !w.held(vase) && calm(vase) && Math.abs(Math.sin(vase.body.getAngle())) < 0.3;
+  };
   return {
     step(dt) {
       const p = pos(t);
-      if (keep.step(inside(p.x, p.y, goal) && !w.held(t) && calm(t), dt)) return 1;
-      return Math.min(0.95, Math.max(0, ((p.x - 5) / 20) * 0.6 + Math.min(1, Math.max(0, (p.y - 2.4) / 6)) * 0.35));
+      if (keep.step(up() && onTop(), dt)) return 1;
+      const way = Math.max(0, ((p.x - 5) / 20) * 0.45 + Math.min(1, Math.max(0, (p.y - 2.4) / 6)) * 0.25);
+      return Math.min(0.95, inside(p.x, p.y, goal) ? 0.75 + (onTop() ? 0.2 : 0) : Math.min(0.7, way));
     },
     hold: () => keep.left,
     jobs: () =>
-      inside(pos(t).x, pos(t).y, goal) && pos(t).y < 10.2
-        ? []
-        : [{ thing: t, at: [w.holders(t).length % 2 ? 1.7 : -1.7, 1.1], hands: 8, to: (h) => carry(t, h, 27.4, 8.9, 11.2, 1.6, 1.3) }],
+      inside(pos(t).x, pos(t).y, goal) && Math.abs(Math.sin(t.body.getAngle())) > 0.2
+        ? // Стало сторчма — підняти, хай вирівняється
+          [{ thing: t, at: [w.holders(t).length % 2 ? 1.7 : -1.7, 1.1], hands: 8, to: (h) => upright(h, 26.6, 11.4) }]
+        : inside(pos(t).x, pos(t).y, goal) && pos(t).y < 10.2
+        ? onTop() || w.held(t)
+          ? []
+          : [{ thing: vase, hands: 1, to: (h) => carry(vase, h, pos(t).x, pos(t).y + 2.15, 13, 0.4, 0.25) }]
+        : [{ thing: t, at: [w.holders(t).length % 2 ? 1.7 : -1.7, 1.1], hands: 8, to: (h) => carry(t, h, 26.6, 8.9, 11.4, 1.2, 1.3) }],
   };
 };
 
@@ -392,7 +350,7 @@ const piano: Build = (w, n) => {
 
 const soup: Build = (w) => {
   floor(w);
-  block(w, "counter", 13.2, G, 15.2, 5.4);
+  block(w, "counter", 13.2, G, 15.2, 8.6);
   const top = 4.6;
   block(w, "table", 21.5, top - 0.5, 31, top);
   const pot = w.add({
@@ -407,7 +365,7 @@ const soup: Build = (w) => {
     bounce: 0,
   });
   const total = 12;
-  const need = 9;
+  const need = 10;
   const food = Array.from({ length: total }, (_, i) =>
     w.add({ look: "dumpling", name: "Вареник", x: 4.4 + (i % 4) * 0.74, y: G + 0.8 + Math.floor(i / 4) * 0.75, shapes: [disc(0.35)], w: 0.07, friction: 0.7, bounce: 0.05, tag: "food" }),
   );
@@ -435,7 +393,7 @@ const soup: Build = (w) => {
           out.push({ thing: pot, at: [2.4 * s, 1.85], hands: 1, to: (h) => {
               if (!both) return "wait";
               // Несемо потихеньку: ціль щоразу трохи попереду
-              const to = carry(pot, h, 26, top + 0.1, 7.2, 1);
+              const to = carry(pot, h, 26, top + 0.1, 10.4, 1);
               if (to === "drop") return to;
               const a = w.anchor(h);
               const d = Math.hypot(to[0] - a.x, to[1] - a.y);
@@ -490,9 +448,12 @@ const scales: Build = (w, n) => {
   const count = n <= 3 ? 6 : 8;
   const { kg, left } = evenLoad(count, w.random);
   const spots = [1.4, 3.8, 28.2, 30.6, 1.4, 30.6, 3.8, 28.2];
+  /** На цих речах ваги не написано: покладіть — і порахуйте */
+  const secret = 2 + (w.hard > 1 ? 1 : 0);
   const items = kg.map((m, i) => {
     const [look, name, a, b] = LOAD[i];
-    return w.add({ look, name: `${name}, ${m} кг`, x: spots[i], y: G + b / 2 + 0.1 + (i > 3 ? 2 : 0), shapes: [rect(a, b)], w: 0.3 + m * 0.085, friction: 0.95, bounce: 0, label: String(m) });
+    const hide = i < secret;
+    return w.add({ look, name: hide ? `${name}, хтозна скільки кг` : `${name}, ${m} кг`, x: spots[i], y: G + b / 2 + 0.1 + (i > 3 ? 2 : 0), shapes: [rect(a, b)], w: 0.3 + m * 0.085, friction: 0.95, bounce: 0, label: hide ? "?" : String(m) });
   });
   const side = (t: Thing) => {
     const q = beam.body.getLocalPoint(pos(t));
@@ -571,6 +532,9 @@ const wire: Build = (w, n) => {
     metal.add(t.body);
     return t;
   });
+  // Дерев'яне струму не проводить, хоч і лежить поруч
+  for (let i = 0; i < 2 + w.hard; i++)
+    w.add({ look: "plank", name: "Дошка — дерево!", x: xl + ((i + 0.9) / (3 + w.hard)) * gap, y: G + 2.6 + i * 0.5, shapes: [rect(L, 0.4)], w: 0.5, snap: Math.PI, layered: true, friction: 0.9, bounce: 0 });
   // Струм стрибає через крихітну щілину: навколо металу — трохи ширша «іскрова» зона
   for (const body of metal) body.createFixture({ shape: body.isStatic() ? new Box(1.1, 0.7) : new Box(L / 2 + 0.15, 0.4), isSensor: true });
   const reach = () => {
@@ -644,7 +608,7 @@ const sling: Build = (w, n) => {
   w.add({ look: "slingpost", x: A.x, y: G, shapes: [box(-0.25, 0, 0.25, 2.2)], fixed: true });
   w.zones.push({ kind: "nogo", r: [13.5, 0, HOOKS.w + 1, HOOKS.h + 1] });
   const k = crew(n);
-  const need = n <= 2 ? 2 : 3;
+  const need = (n <= 2 ? 2 : 3) + (w.hard > 1 ? 1 : 0);
   // Паща: їздить угору-вниз, ловить згори
   const mouth = w.add({ look: "hippo", x: 26.5, y: 4, shapes: [box(-2.8, -0.4, 2.9, 0), box(2.4, 0, 2.9, 4.4), box(-2.8, 0, -2.4, 0.6)], w: 1, grab: false, friction: 0.9, home: false });
   mouth.body.setType("kinematic");
@@ -907,7 +871,7 @@ const wreck: Build = (w, n) => {
   for (let r = 0; r < 4; r++)
     for (let c = 0; c < 3; c++)
       bricks.push(w.add({ look: r === 3 ? "roof" : "hut", name: "Стіна", x: 18.3 + c * 1.75, y: base + 0.85 + r * 1.7, shapes: [rect(1.7, 1.66)], w: 0.45, grab: false, friction: 0.55, bounce: 0.02, home: false, tint: (r + c) % 2 }));
-  const need = 8;
+  const need = 10;
   const down = () => bricks.filter((t) => pos(t).y < base + 0.2 || pos(t).x > 23.6 || pos(t).x < 16.6).length;
   let fire = 0;
   let loose = 0;
@@ -941,4 +905,4 @@ const wreck: Build = (w, n) => {
   };
 };
 
-export const HK_LEVELS: Record<HkOrderId, Build> = { sort, well, tower, drum, piano, soup, scales, wire, sling, sofa, sheep, wreck };
+export const HK_LEVELS: Record<HkOrderId, Build> = { ...PUZZLES, sort, well, tower, drum, piano, soup, scales, wire, sling, sofa, sheep, wreck };
