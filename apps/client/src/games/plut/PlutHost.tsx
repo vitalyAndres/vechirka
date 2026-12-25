@@ -349,7 +349,7 @@ function Tables({ g, byId, u }: { g: PlPublic; byId: Names; u: number }) {
           {/* Коли столів багато, імена стають по кутах, щоб столи були більші */}
           <div className={`z-[1] flex shrink-0 justify-between gap-[0.6em] ${n > 2 ? "absolute inset-x-0 top-0" : ""}`}>
             {([0, 1] as const).map((s) => (
-              <Tag key={s} g={g} t={t} s={s} p={byId.get(t.ids[s])} u={u} big={n === 1} />
+              <Tag key={s} g={g} t={t} s={s} p={byId.get(t.ids[s])} u={u} big={n === 1} tight={n > 2} />
             ))}
           </div>
           <div className="relative min-h-0 flex-1">
@@ -373,10 +373,22 @@ function Tables({ g, byId, u }: { g: PlPublic; byId: Names; u: number }) {
   );
 }
 
-function Tag({ g, t, s, p, u, big }: { g: PlPublic; t: PlTable; s: PlSide; p?: PlayerView; u: number; big: boolean }) {
+function Tag({ g, t, s, p, u, big, tight }: { g: PlPublic; t: PlTable; s: PlSide; p?: PlayerView; u: number; big: boolean; tight: boolean }) {
   const lost = t.spots[s].some((x) => x.lost);
   const gained = g.phase === "result" ? (g.gained[t.ids[s]] ?? 0) : null;
   const hot = t.need[s] || lost;
+  const tail = gained === null ? <Lives left={t.lives[s]} /> : <b className="plt-d" style={{ color: "#1d7a34" }}>+{gained}</b>;
+  // Чотири столи: ім'я над рукавом у два рядки, щоб не накривати тарілок
+  if (tight)
+    return (
+      <span className={`flex max-w-[27%] items-center gap-[0.35em] rounded-[0.6em] border-[0.16em] border-[var(--pi)] px-[0.4em] py-[0.1em] text-[1.02em] leading-[1.15] ${s ? "flex-row-reverse text-right" : ""}`} style={{ background: lost ? "var(--pr)" : hot ? "var(--py)" : "var(--pc)", color: lost ? "#fff" : undefined }}>
+        <Avatar avatar={p?.avatar ?? 0} size={26 * u} seed={p?.joinedAt} offline={!p?.connected} />
+        <span className="min-w-0">
+          <b className="block truncate">{p?.name}</b>
+          {tail}
+        </span>
+      </span>
+    );
   return (
     <span className={`plt-pill min-w-0 px-[0.5em] py-[0.12em] ${big ? "text-[1.500em]" : "text-[1.15em]"} ${s ? "flex-row-reverse" : ""}`} style={{ background: lost ? "var(--pr)" : hot ? "var(--py)" : undefined, color: lost ? "#fff" : undefined }}>
       <span className="h-[1.4em] w-[0.75em] shrink-0 rounded-[0.2em]">
@@ -384,7 +396,7 @@ function Tag({ g, t, s, p, u, big }: { g: PlPublic; t: PlTable; s: PlSide; p?: P
       </span>
       <Avatar avatar={p?.avatar ?? 0} size={(big ? 34 : 26) * u} seed={p?.joinedAt} offline={!p?.connected} />
       <b className="truncate">{p?.name}</b>
-      {gained === null ? <Lives left={t.lives[s]} /> : <b className="plt-d" style={{ color: "#1d7a34" }}>+{gained}</b>}
+      {tail}
     </span>
   );
 }
