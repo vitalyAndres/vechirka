@@ -319,7 +319,7 @@ export class Theatre {
   private pass: RenderPass;
   private bloom: UnrealBloomPass;
   private engrave: ShaderPass;
-  private size = { w: 1280, h: 620 };
+  private size = { w: 1280, h: 620, top: 0 };
   aspect = 2;
   private piece: Piece | null = null;
   private pieceKey = "";
@@ -355,10 +355,12 @@ export class Theatre {
     this.composer.addPass(this.bloom);
     this.composer.addPass(this.engrave);
   }
-  resize(w: number, h: number) {
-    if (!w || !h) return;
-    this.size = { w, h };
-    this.aspect = this.camera.aspect = w / h;
+  /** top — смужка вгорі під панеллю: кадр будується нижче неї, а над ним камера просто бачить більше стелі */
+  resize(w: number, h: number, top = 0) {
+    if (!w || h <= top) return;
+    this.size = { w, h, top };
+    this.aspect = this.camera.aspect = w / (h - top);
+    this.camera.setViewOffset(w, h - top, 0, -top, w, h);
     const px = Math.min(window.devicePixelRatio || 1, 1.5) * this.px;
     this.gl.setPixelRatio(px);
     this.gl.setSize(w, h, false);
@@ -380,7 +382,7 @@ export class Theatre {
     else if (this.bloom.enabled) this.bloom.enabled = false;
     else if (this.px > 0.6) this.px = 0.55;
     else return;
-    this.resize(this.size.w, this.size.h);
+    this.resize(this.size.w, this.size.h, this.size.top);
   }
   /** Поставити сцену: зміна — як моргання лампи */
   show(key: string, make: () => Piece) {
@@ -408,11 +410,6 @@ export class Theatre {
     this.v.copy(at).project(this.camera);
     if (Math.abs(this.v.x) > 1.1 || Math.abs(this.v.y) > 1.1 || this.v.z > 1) return;
     this.tags.put(id, (this.v.x * 0.5 + 0.5) * this.size.w, (-this.v.y * 0.5 + 0.5) * this.size.h);
-  }
-  /** Точка сцени в частках екрана */
-  project(at: THREE.Vector3): [number, number] {
-    this.v.copy(at).project(this.camera);
-    return [this.v.x * 0.5 + 0.5, -this.v.y * 0.5 + 0.5];
   }
   render(now: number, b: Omit<Beat, "t" | "dt">) {
     const raw = this.last ? now - this.last : 16;
@@ -444,7 +441,7 @@ export class Theatre {
       this.tags.reset();
     }
     p.update({ ...b, t: this.t, dt });
-    this.tags.flush(this.labels, this.size.w, real);
+    this.tags.flush(this.labels, this.size.w, real, this.size.top);
     // Зміна сцени: світло гасне й двічі смикається
     const s = this.t - this.cutAt;
     const cutK = s < 0.1 ? 1 : this.calm ? clamp(1 - (s - 0.1) * 3) : s < 0.2 ? 0.35 : s < 0.28 ? 1 : s < 0.5 ? clamp(1 - (s - 0.28) * 5) : 0;

@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { MOODS } from "../lib/moods";
 import { nextTrack, playTrack, prevTrack, setMusicSettings, toggleTrack, tracksOf, useMusicState, type MusicChoice } from "../lib/music";
 import { setSfxVolume, sfx, sfxVolume } from "../lib/sfx";
+import { BarIcon } from "./BarIcon";
 
 const CHOICES: { id: MusicChoice; title: string; hint: string }[] = [
   { id: "auto", title: "Під гру", hint: "Кожна гра вмикає музику свого настрою" },
@@ -30,7 +31,8 @@ export function MusicButton() {
         onClick={() => setOpen((o) => !o)}
         data-testid="music-button"
       >
-        🎵<span className="text-sm">{settings.on ? "Музика" : "Без музики"}</span>
+        <BarIcon emoji="🎵" icon="music" />
+        <span className="text-sm">{settings.on ? "Музика" : "Без музики"}</span>
       </button>
       <AnimatePresence>
         {open && (

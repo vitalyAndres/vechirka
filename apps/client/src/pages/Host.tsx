@@ -146,9 +146,9 @@ export default function Host() {
           <ReactionLayer room={room} players={players} />
           <AlbatrossLayer room={room} mode="tv" />
           <ConnectionBanner status={status} />
-          <header className="flex items-center justify-between">
+          <header className="tv-bar flex items-center justify-between">
             <Logo size="sm" />
-            <div className="flex items-center gap-2 min-[1500px]:gap-3">
+            <div className="tv-tools flex items-center gap-2 min-[1500px]:gap-3">
               <HostGameControls room={room} paused={!!state.paused} />
               <ExplainReport room={room} state={state} />
               <SoundUnlockHint />
@@ -156,7 +156,7 @@ export default function Host() {
               <MusicButton />
               <VoiceButton />
               <MuteButton />
-              <div className="sticker-sm bg-night-2 px-3 py-1.5 text-sm whitespace-nowrap text-cream/70 min-[1500px]:px-4 min-[1500px]:text-base">
+              <div className="tv-code sticker-sm bg-night-2 px-3 py-1.5 text-sm whitespace-nowrap text-cream/70 min-[1500px]:px-4 min-[1500px]:text-base">
                 <span data-testid="join-host">{displayHost}</span> · код <b className="font-display text-xl text-sun">{state.code}</b>
               </div>
             </div>

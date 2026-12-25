@@ -9,6 +9,7 @@ export class FlatTheatre {
   private g: CanvasRenderingContext2D;
   private w = 1280;
   private h = 620;
+  private top = 0;
   shake = 0;
   labels = new Map<string, HTMLElement>();
   sound: (cue: Cue, v?: number) => void = () => {};
@@ -18,15 +19,17 @@ export class FlatTheatre {
   constructor(private canvas: HTMLCanvasElement) {
     this.g = canvas.getContext("2d")!;
   }
-  resize(w: number, h: number) {
+  resize(w: number, h: number, top = 0) {
     this.w = this.canvas.width = w;
-    this.h = this.canvas.height = h;
+    this.canvas.height = h;
+    this.h = h - top;
+    this.top = top;
   }
   dispose() {
     this.pics.clear();
   }
   private place(id: string, x: number, y: number) {
-    this.tags.put(id, x, y);
+    this.tags.put(id, x, y + this.top);
   }
   private pic(key: string, w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
     let c = this.pics.get(key);
@@ -64,13 +67,14 @@ export class FlatTheatre {
     }
   }
   render(t0: number, { g: s, k, guests }: Omit<Beat, "t" | "dt">) {
-    const { g, w, h } = this;
+    const { g, w, h, top } = this;
     this.tags.clear();
-    const sky = g.createLinearGradient(0, 0, 0, h);
+    g.setTransform(1, 0, 0, 1, 0, top);
+    const sky = g.createLinearGradient(0, -top, 0, h);
     sky.addColorStop(0, "#0b1a26");
     sky.addColorStop(1, "#33565a");
     g.fillStyle = sky;
-    g.fillRect(0, 0, w, h);
+    g.fillRect(0, -top, w, h + top);
     const n = s.order.length;
     const color = (id: string) => guests.find((x) => x.id === id)?.color;
     const row = (ids: string[], y: number, tall: number, mood: (id: string) => Mood = () => "calm") =>
@@ -218,7 +222,7 @@ export class FlatTheatre {
       g.drawImage(c, w * 0.82 - tall * 0.233 + tilt, h * 0.8 - tall, tall * 0.467, tall);
       if (seen) {
         g.fillStyle = "#ff3a2030";
-        g.fillRect(0, 0, w, h);
+        g.fillRect(0, -top, w, h + top);
       }
       s.who.forEach((id, i) => {
         const at = Math.min(1, (t.at[id] ?? 0) + (t.go[id] && !told ? Math.min(1500, Math.max(0, k * WG_STILL.len - t.stamp)) / WG_STILL.walk : 0));
@@ -230,7 +234,7 @@ export class FlatTheatre {
     } else if (t?.kind === "candle") {
       const burn = told ? Math.min(1, (t.out ?? 0) / WG_CANDLE.max) : t.lit ? k : 0;
       g.fillStyle = "#04060a";
-      g.fillRect(0, 0, w, h);
+      g.fillRect(0, -top, w, h + top);
       const at = (i: number) => w * (0.08 + (0.84 * (i + 0.5)) / s.who.length);
       s.who.forEach((id, i) => {
         const dead = s.dead.includes(id);
@@ -357,7 +361,7 @@ export class FlatTheatre {
       g.fillStyle = "#010102";
       g.fillRect(0, 0, x(s.run.dark), h);
     } else row(s.phase === "exit" && s.winner ? [s.winner] : t ? s.who : s.order, s.phase === "ask" || s.phase === "reveal" ? h * 0.76 : h * 0.98, h * 0.42, (id) => (s.who.includes(id) ? "fear" : "calm"));
-    this.tags.flush(this.labels, w, Math.min(1, (t0 - this.last) / 1000));
+    this.tags.flush(this.labels, w, Math.min(1, (t0 - this.last) / 1000), top);
     this.last = t0;
   }
 }

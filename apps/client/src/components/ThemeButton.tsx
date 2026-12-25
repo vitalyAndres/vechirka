@@ -4,6 +4,7 @@ import type { Room } from "@colyseus/sdk";
 import { THEMES, type ThemeInfo } from "@vechirka/shared";
 import { setRoomTheme, useTheme } from "../lib/theme";
 import { sfx } from "../lib/sfx";
+import { BarIcon } from "./BarIcon";
 
 /** Мініатюра теми: тло, картка й два акценти */
 function Swatch({ t }: { t: ThemeInfo }) {
@@ -38,7 +39,8 @@ export function ThemeButton({ room, compact = false }: { room: Room; compact?: b
         onClick={() => setOpen((o) => !o)}
         data-testid="theme-button"
       >
-        🎨{!compact && <span className="text-sm">{cur.title}</span>}
+        <BarIcon emoji="🎨" icon="theme" />
+        {!compact && <span className="text-sm">{cur.title}</span>}
       </button>
       <AnimatePresence>
         {open && (

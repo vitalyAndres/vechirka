@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { isMuted, setMuted } from "../lib/sfx";
 import { stopSpeech } from "../lib/speech";
+import { BarIcon } from "./BarIcon";
 
 export function MuteButton() {
   const [muted, set] = useState(isMuted());
@@ -14,7 +15,7 @@ export function MuteButton() {
         set(!muted);
       }}
     >
-      {muted ? "🔇" : "🔊"}
+      <BarIcon emoji={muted ? "🔇" : "🔊"} icon={muted ? "mute" : "sound"} />
     </button>
   );
 }

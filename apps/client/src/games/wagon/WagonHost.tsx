@@ -1,3 +1,4 @@
+import { useStage } from "../../lib/stage";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AVATARS, WG_CANDLE, WG_THINGS, WG_TRIALS, type WgPublic } from "@vechirka/shared";
 import { motion } from "framer-motion";
@@ -25,15 +26,18 @@ export function WagonHost({ room, state, players }: HostGameProps) {
   useNarration(g ? wagonLine(g, byId) : null);
   useTrainAmbience(!!g && g.phase !== "final", !g || g.phase === "intro" || g.phase === "exit" ? 0 : g.phase === "run" || g.phase === "step" ? 1.6 : g.phase === "brief" ? 0.8 : 1);
   useHostSounds(g);
+  useStage(g && g.phase !== "final" ? "wagon" : null);
   if (!g) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
   return (
-    <div className="wg wg-tv -mx-6 -mb-6 lg:-mx-12 lg:-mb-8" data-testid="wagon" data-phase={g.phase}>
+    <div className="wg wg-tv" data-testid="wagon" data-phase={g.phase}>
       <div className={`wg-in ${g.order.length > 5 ? "wg-many" : ""}`}>
         <Scene g={g} byId={byId} paused={!!state.paused} />
-        <i className="wg-lamp" data-alb="wg-lamp" />
-        <Overlay g={g} byId={byId} paused={!!state.paused} />
-        <Knocks g={g} byId={byId} />
+        <div className="wg-top">
+          <i className="wg-lamp" data-alb="wg-lamp" />
+          <Overlay g={g} byId={byId} paused={!!state.paused} />
+          <Knocks g={g} byId={byId} />
+        </div>
       </div>
     </div>
   );
@@ -58,7 +62,8 @@ function Scene({ g, byId, paused }: { g: WgPublic; byId: ById; paused: boolean }
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const size = () => {
       const r = box.current?.getBoundingClientRect();
-      if (r && st) st.resize(Math.round(r.width), Math.round(r.height));
+      // Відступ зверху — місце під панеллю: сцена там є, але головне лишається нижче
+      if (r && st) st.resize(Math.round(r.width), Math.round(r.height), Math.round(parseFloat(getComputedStyle(box.current!).paddingTop) || 0));
     };
     const ro = new ResizeObserver(size);
     void (async () => {
@@ -128,8 +133,8 @@ function Scene({ g, byId, paused }: { g: WgPublic; byId: ById; paused: boolean }
   const faces = g.trial?.kind === "faces" && g.phase !== "brief";
   const put = (id: string) => (el: HTMLElement | null) => void (el ? names.current.set(id, el) : names.current.delete(id));
   return (
-    <div ref={box} className="absolute inset-0">
-      <canvas key={flat ? "2d" : "gl"} ref={canvas} className="h-full w-full" />
+    <div ref={box} className="wg-box">
+      <canvas key={flat ? "2d" : "gl"} ref={canvas} className="absolute inset-0 h-full w-full" />
       {guests.map((p) => (
         <span key={p.id} ref={put(p.id)} className={`wg-tag ${g.alive[p.id] || g.dead.includes(p.id) ? "" : "wg-tag-ghost"} ${(g.phase === "ask" || (g.phase === "trial" && (g.trial?.kind === "board" || g.trial?.kind === "case"))) && g.done.includes(p.id) ? "wg-tag-done" : ""}`} style={{ "--c": p.color } as React.CSSProperties}>
           {p.name}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { currentPersona, setVoiceSettings, speak, useVoice, type EngineId } from "../lib/speech";
 import { PERSONAS } from "../lib/persona";
+import { BarIcon } from "./BarIcon";
 
 const sample = () => currentPersona().sample;
 
@@ -41,7 +42,8 @@ export function VoiceButton() {
         onClick={() => setOpen((o) => !o)}
         data-testid="voice-button"
       >
-        🗣️<span className="text-sm">{on ? "Голос" : "Без голосу"}</span>
+        <BarIcon emoji="🗣️" icon="voice" />
+        <span className="text-sm">{on ? "Голос" : "Без голосу"}</span>
       </button>
       <AnimatePresence>
         {open && (
