@@ -508,3 +508,5 @@
   .hero [data-testid="mode-picker"] button { padding: 0.1rem 0.55rem; font-size: 0.78rem; border-width: 2px; }
   .hero [data-testid="mode-picker"] > span { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 }
+/* «Усі ігри»: у світлих темах синій розділ темний, тож текст на ньому світлий */
+:root[data-tone="light"] .all-games-head[data-testid="head-words"] { color: #fff; }

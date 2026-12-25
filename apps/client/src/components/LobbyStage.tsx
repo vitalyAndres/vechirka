@@ -5,7 +5,9 @@ import { GAME_CATEGORIES, type GameInfo } from "@vechirka/shared";
 import { CATEGORY_COLORS, CategoryTabs, ModePicker, PickerTools, PosterButton, fits, type Tab, type useRandomPick } from "./GamePicker";
 import { CoverScene, coverOf, patternCss } from "./covers/Cover";
 import { useStrict } from "../lib/theme";
+import { sfx } from "../lib/sfx";
 import { TIPS } from "../lib/quips";
+import { AllGames, AllGamesCard } from "./AllGames";
 
 /** Поки гру не обрано, афіша сама гортає ігри, що підходять компанії */
 const ATTRACT_MS = 6500;
@@ -157,7 +159,7 @@ export function Hero({ game: info, status, count, adult, mode, blocker, onMode, 
   );
 }
 
-/** Полиця постерів під афішею: вкладки, стрілки, колесо миші й клавіші ← → */
+/** Полиця постерів під афішею: картка «Усі ігри», вкладки, стрілки, колесо миші й клавіші ← → */
 export function Shelf({
   selected,
   count,
@@ -174,6 +176,8 @@ export function Shelf({
   const games = useGames();
   const [tab, setTab] = useState<Tab>("all");
   const [fitOnly, setFitOnly] = useState(false);
+  const [all, setAll] = useState(false);
+  const card = useRef<HTMLButtonElement>(null);
   const rail = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState({ left: false, right: true });
   const cats = GAME_CATEGORIES.filter((c) => tab === "all" || tab === c.id)
@@ -218,13 +222,15 @@ export function Shelf({
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       const r = rail.current;
       const at = document.activeElement as HTMLElement | null;
-      if (!r || (at && at !== document.body && !r.contains(at))) return;
-      const all = [...r.querySelectorAll<HTMLElement>("[data-game]")];
-      const from = all.findIndex((b) => b === at || (!r.contains(at) && b.dataset.game === selected));
-      const to = all[from < 0 ? 0 : Math.max(0, Math.min(all.length - 1, from + (e.key === "ArrowRight" ? 1 : -1)))];
+      const first = card.current;
+      if (!r || !first || (at && at !== document.body && at !== first && !r.contains(at))) return;
+      const row = [first, ...r.querySelectorAll<HTMLElement>("[data-game]")];
+      const from = row.findIndex((b) => b === at || ((!at || at === document.body) && b.dataset.game === selected));
+      const to = row[from < 0 ? 0 : Math.max(0, Math.min(row.length - 1, from + (e.key === "ArrowRight" ? 1 : -1)))];
       if (!to) return;
       e.preventDefault();
       to.focus({ preventScroll: true });
+      if (to === first) return;
       r.scrollTo({ left: to.offsetLeft - (r.clientWidth - to.clientWidth) / 2, behavior: "smooth" });
     };
     window.addEventListener("keydown", onKey);
@@ -248,43 +254,72 @@ export function Shelf({
           />
         </div>
       </div>
-      <div className="relative -mx-2">
-        <div ref={rail} onScroll={measure} data-left={edge.left} data-right={edge.right} className="shelf-rail no-scrollbar relative flex gap-7 overflow-x-auto px-3 pt-5 pb-4" style={{ "--poster-h": "clamp(150px, 23.5vh, 300px)" } as React.CSSProperties}>
-          {cats.map((c) => (
-            <div key={c.id} className="flex gap-3.5">
-              <div className="flex h-[var(--poster-h)] w-6 shrink-0 items-center justify-center rounded-full" style={{ background: CATEGORY_COLORS[c.id] }} title={c.blurb}>
-                <span className="rotate-180 text-[13px] font-black whitespace-nowrap text-ink [writing-mode:vertical-rl]">{c.title}</span>
-              </div>
-              {c.games.map((g) => (
-                <PosterButton
-                  key={g.id}
-                  game={g}
-                  count={count}
-                  selected={selected === g.id}
-                  flash={random.flash === g.id}
-                  onSelect={random.spinning ? undefined : () => onSelect(g.id)}
-                  className="h-[var(--poster-h)]"
-                />
-              ))}
-            </div>
-          ))}
-          {!cats.length && <div className="grid h-[var(--poster-h)] w-full place-items-center font-bold text-cream/50">Для такої компанії тут нічого немає. Гляньте інші розділи 🙂</div>}
+      <div className="-mx-2 flex" style={{ "--poster-h": "clamp(150px, 23.5vh, 300px)" } as React.CSSProperties}>
+        <div className="shrink-0 pt-5 pb-4 pl-3">
+          <AllGamesCard
+            ref={card}
+            onOpen={() => {
+              sfx.pop();
+              setAll(true);
+            }}
+          />
         </div>
-        {(["left", "right"] as const).map(
-          (side) =>
-            edge[side] && (
-              <button
-                key={side}
-                type="button"
-                onClick={() => page(side === "left" ? -1 : 1)}
-                aria-label={side === "left" ? "Гортати ліворуч" : "Гортати праворуч"}
-                className={`sticker-sm absolute top-1/2 z-10 grid h-14 w-11 -translate-y-1/2 pb-1 place-items-center bg-cream text-2xl font-black text-ink hover:brightness-95 ${side === "left" ? "left-0" : "right-0"}`}
-              >
-                {side === "left" ? "‹" : "›"}
-              </button>
-            ),
-        )}
+        <div className="relative min-w-0 flex-1">
+          <div ref={rail} onScroll={measure} data-left={edge.left} data-right={edge.right} className="shelf-rail no-scrollbar relative flex gap-7 overflow-x-auto px-3 pt-5 pb-4">
+            {cats.map((c) => (
+              <div key={c.id} className="flex gap-3.5">
+                <div className="flex h-[var(--poster-h)] w-6 shrink-0 items-center justify-center rounded-full" style={{ background: CATEGORY_COLORS[c.id] }} title={c.blurb}>
+                  <span className="rotate-180 text-[13px] font-black whitespace-nowrap text-ink [writing-mode:vertical-rl]">{c.title}</span>
+                </div>
+                {c.games.map((g) => (
+                  <PosterButton
+                    key={g.id}
+                    game={g}
+                    count={count}
+                    selected={selected === g.id}
+                    flash={random.flash === g.id}
+                    onSelect={random.spinning ? undefined : () => onSelect(g.id)}
+                    className="h-[var(--poster-h)]"
+                  />
+                ))}
+              </div>
+            ))}
+            {!cats.length && <div className="grid h-[var(--poster-h)] w-full place-items-center font-bold text-cream/50">Для такої компанії тут нічого немає. Гляньте інші розділи 🙂</div>}
+          </div>
+          {(["left", "right"] as const).map(
+            (side) =>
+              edge[side] && (
+                <button
+                  key={side}
+                  type="button"
+                  onClick={() => page(side === "left" ? -1 : 1)}
+                  aria-label={side === "left" ? "Гортати ліворуч" : "Гортати праворуч"}
+                  className={`sticker-sm absolute top-1/2 z-10 grid h-14 w-11 -translate-y-1/2 pb-1 place-items-center bg-cream text-2xl font-black text-ink hover:brightness-95 ${side === "left" ? "left-0" : "right-0"}`}
+                >
+                  {side === "left" ? "‹" : "›"}
+                </button>
+              ),
+          )}
+        </div>
       </div>
+      <AnimatePresence>
+        {all && (
+          <AllGames
+            key="all"
+            selected={selected}
+            count={count}
+            onSelect={onSelect}
+            onClose={() => {
+              setAll(false);
+              card.current?.focus({ preventScroll: true });
+            }}
+            random={random}
+            fitOnly={fitOnly}
+            setFitOnly={setFitOnly}
+            extra={extra}
+          />
+        )}
+      </AnimatePresence>
     </section>
   );
 }

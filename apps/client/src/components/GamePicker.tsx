@@ -18,7 +18,7 @@ export const CATEGORY_COLORS: Record<GameCategoryId, string> = {
 export const fits = (g: GameInfo, count: number) => g.available && count >= g.minPlayers && count <= g.maxPlayers;
 
 /** Чому гра не підходить — коротко, для плитки */
-function unfitText(g: GameInfo, count: number) {
+export function unfitText(g: GameInfo, count: number) {
   if (!g.available) return "скоро";
   if (count < g.minPlayers) return `від ${g.minPlayers} ${plural(g.minPlayers, "гравця", "гравців", "гравців")}`;
   return `до ${g.maxPlayers} гравців`;
