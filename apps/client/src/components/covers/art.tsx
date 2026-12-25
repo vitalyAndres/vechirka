@@ -1233,6 +1233,48 @@ export const COVERS: Record<string, CoverArt> = {
     ),
   },
 
+  // Пальцеплут — два пальці сплелися над тарілками
+  plut: {
+    bg: "#5cbdb1",
+    bg2: "#7fd0c4",
+    deep: "#8f1a1c",
+    pattern: "dots",
+    art: (
+      <O>
+        {(
+          [
+            [98, 92, "#d8342c"],
+            [302, 92, "#4fa63a"],
+            [98, 250, "#3b55c9"],
+            [302, 250, "#f7b916"],
+          ] as const
+        ).map(([x, y, c]) => (
+          <g key={c}>
+            <circle cx={x} cy={y} r="56" fill={CREAM} />
+            <circle cx={x} cy={y} r="39" fill={c} strokeWidth={4} />
+            <path d={`M${x - 24} ${y - 12}q5-14 18-17`} fill="none" stroke="#fff" strokeWidth={6} />
+          </g>
+        ))}
+        <g className="cv-bounce" fill="none">
+          <path d="M-10 318Q70 300 128 226T300 96" stroke={INK} strokeWidth={62} />
+          <path d="M-10 318Q70 300 128 226T300 96" stroke="#ff8a3d" strokeWidth={47} />
+          <path d="M410 318Q330 304 272 226 236 178 196 168T98 94" stroke={INK} strokeWidth={62} />
+          <path d="M410 318Q330 304 272 226 236 178 196 168T98 94" stroke="#8d6bf0" strokeWidth={47} />
+          <path d="M-10 318Q70 300 128 226 150 196 178 180" stroke={INK} strokeWidth={62} strokeLinecap="butt" />
+          <path d="M-10 318Q70 300 128 226 150 196 178 180" stroke="#ff8a3d" strokeWidth={47} />
+        </g>
+        {[98, 300].map((x) => (
+          <g key={x} strokeWidth={4}>
+            <circle cx={x - 13} cy="86" r="13" fill="#fff" />
+            <circle cx={x + 13} cy="86" r="13" fill="#fff" />
+            <circle cx={x === 98 ? x - 9 : x - 17} cy="88" r="5" fill={INK} />
+            <circle cx={x === 98 ? x + 17 : x + 9} cy="88" r="5" fill={INK} />
+            <path d={x === 98 ? "M86 110q12 10 24 0" : "M290 114q5-7 10 0t10 0"} fill="none" strokeWidth={6} />
+          </g>
+        ))}
+      </O>
+    ),
+  },
   // Градус маразму — колба, що закипає смугами
   gradus: {
     bg: "#f0cd52",

@@ -84,6 +84,7 @@ import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPubli
 import { CURSE_NPC, CURSE_NPC_NAME, type CurseFx, type CursePublic, type NoisePublic, type ReviewPublic, type SmsPublic } from "@vechirka/shared";
 import { LT_EVENTS, LT_PARTS, type LtPublic } from "@vechirka/shared";
 import { GM_HIT, GM_MISS, type GmPublic } from "@vechirka/shared";
+import { PL_COLORS, PL_FINGERS, type PlPublic } from "@vechirka/shared";
 import { TT_ARENAS, TT_BOTS, type TtPublic } from "@vechirka/shared";
 import type { PlayerView } from "../lib/types";
 
@@ -2675,6 +2676,44 @@ export function gradusLine(g: GmPublic, byId: Names): Line | null {
       const quip = fresh(lines).replace("{who}", list(byId, hits.map((x) => x.id)));
       const burn = burnt.length ? fresh(GM_BURN).replace("{who}", list(byId, burnt.map((x) => x.id))) : "";
       return { key: `result-${g.round}-${w.index}`, text: `${value}! ${quip}${burn}` };
+    }
+    default:
+      return null;
+  }
+}
+
+// ---------- «Пальцеплут» ----------
+
+const PL_SEAT = ["Розсідайтесь по парах. Телефон на стіл, лікті куди вийде.", "Сідайте навпроти. Телефон між вами, перстені зняти, нігті пожаліти.", "По місцях! Друга рука відпочиває, їй ще тримати чай."];
+const PL_SEAT_FINAL = ["Вирішальний раунд, бали подвійні. Хто програє, той розплутує.", "Останній раунд. Усе подвоюємо: і бали, і вузли."];
+const PL_SLIP = ["{who}: {finger} зіскочив просто в {food}.", "{who}, {finger} поїхав. Відпустка в нього, мабуть.", "Усе, {finger} здався. {who}, поговоріть із ним удома."];
+const PL_LATE = ["{who}: {finger} не встиг. Заблукав між тарілками.", "{who}, поки {finger} думав, {food} вистиг.", "Час вийшов, а {finger} ще в дорозі. {who}, буває."];
+const PL_FULL = ["Меню скінчилося, а пальці на місці! Це вже не гра, це макраме.", "Двадцять чотири команди! Викличте когось, хай розв'яже."];
+const PL_DRAW = ["Нічия. Обидва не встигли, зате разом.", "Ніхто не дотягнувся. Борщ у безпеці."];
+
+export function plutLine(g: PlPublic, byId: Names): Line | null {
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: `Пальцеплут! Сідаєте парами, між вами один телефон. Я командую: ложки, мізинець на червоне! Поставили палець, і вже не відпускайте. Покинута тарілка порожніє, тож тягнутися доведеться через чужі руки. ${g.duet ? "Тримаєтесь удвох: чий палець зірветься, той підведе обох." : "Чий палець зірветься або не встигне, той програє."}`,
+      };
+    case "seat": {
+      const chef = g.chef ? ` На кухні ${name(byId, g.chef)}: замовляє кольори.` : "";
+      return { key: `seat-${g.round}`, text: fresh(g.round > 1 && g.mult > 1 ? PL_SEAT_FINAL : PL_SEAT) + chef };
+    }
+    case "result": {
+      const lost = g.tables.filter((t) => t.out && t.out.side !== null);
+      const last = [...lost].sort((a, b) => b.out!.n - a.out!.n)[0];
+      if (g.tables.some((t) => t.out?.why === "full")) return { key: `result-${g.round}`, text: fresh(PL_FULL) };
+      if (!last) return { key: `result-${g.round}`, text: g.tables.every((t) => t.out?.why === "late") ? fresh(PL_DRAW) : "Розходимось миром. Пальці порахували?" };
+      const o = last.out!;
+      const text = fresh(o.why === "slip" ? PL_SLIP : PL_LATE)
+        .replace("{who}", name(byId, last.ids[o.side!]))
+        .replace("{finger}", o.finger === null ? "палець" : PL_FINGERS[o.finger].title)
+        .replace("{food}", PL_COLORS[o.color ?? 0].into);
+      const best = g.tables.length > 1 && g.duet ? ` Найдовше протримались: ${list(byId, [...last.ids])}.` : "";
+      return { key: `result-${g.round}`, text: text + best };
     }
     default:
       return null;

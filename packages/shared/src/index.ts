@@ -51,3 +51,4 @@ export * from "./review";
 export * from "./lototron";
 export * from "./tote";
 export * from "./gradus";
+export * from "./plut";

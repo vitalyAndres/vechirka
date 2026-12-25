@@ -1,0 +1,70 @@
+/* «Пальцеплут»: недільний обід — бірюзова клейонка з лимонами, рушник по краях, тарілки й гумові пальці. Від теми платформи не залежить */
+.plt {
+  --pi: #1b1620;
+  --pc: #fffaf0;
+  --pr: #d8342c;
+  --py: #f7b916;
+  --s0: #ff8a3d;
+  --s1: #8d6bf0;
+  position: relative;
+  color: var(--pi);
+  background-color: #5cbdb1;
+  font-family: "Rubik Variable", system-ui, sans-serif;
+  font-weight: 700;
+}
+.plt-cloth {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='130' fill='none' stroke='%23fff' stroke-width='3'%3E%3Cg opacity='.34'%3E%3Ccircle cx='36' cy='32' r='17'/%3E%3Ccircle cx='36' cy='32' r='12' fill='%23fff3a8' stroke='none'/%3E%3Cpath d='M36 20v24M25.600 26l20.800 12M46.400 26L25.600 38' stroke-width='2'/%3E%3Ccircle cx='111' cy='97' r='17'/%3E%3Ccircle cx='111' cy='97' r='12' fill='%23fff3a8' stroke='none'/%3E%3Cpath d='M111 85v24M100.600 91l20.800 12M121.400 91l-20.800 12' stroke-width='2'/%3E%3Cpath d='M98 26q16-14 28 0-12 14-28 0zM22 96q16-14 28 0-12 14-28 0z' fill='%23d9f5d0' stroke='none'/%3E%3C/g%3E%3C/svg%3E");
+}
+.plt-d { font-family: "Russo One", "Rubik Variable", system-ui, sans-serif; font-weight: 400; letter-spacing: 0.005em; }
+.plt-box { background: var(--pc); border: 0.2em solid var(--pi); border-radius: 0.8em; }
+.plt-pill { display: inline-flex; align-items: center; gap: 0.4em; background: var(--pc); border: 0.16em solid var(--pi); border-radius: 9em; }
+
+/* Вишитий край рушника */
+.plt-hem {
+  height: 1.5em;
+  background: var(--pc) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='24' shape-rendering='crispEdges'%3E%3Cpath fill='%23d8342c' d='M9 3h6v3h3v3h3v6h-3v3h-3v3H9v-3H6v-3H3V9h3V6h3z'/%3E%3Cpath fill='%23fffaf0' d='M9 9h6v6H9z'/%3E%3Cpath fill='%231b1620' d='M33 6h6v3h3v6h-3v3h-6v-3h-3V9h3z'/%3E%3Cpath fill='%23fffaf0' d='M35 10h2v4h-2z'/%3E%3C/svg%3E") center / auto 100%;
+  border-block: 0.16em solid var(--pi);
+}
+
+/* Стіл — велетенський телефон, застелений у клітинку */
+.plt-board {
+  position: absolute;
+  border: 0.32em solid var(--pi);
+  border-radius: 1.3em;
+  background:
+    linear-gradient(90deg, #a9cbe455 50%, transparent 50%) 0 0 / 2.6em 2.6em,
+    linear-gradient(#a9cbe455 50%, transparent 50%) 0 0 / 2.6em 2.6em,
+    #fdf8ec;
+  box-shadow: 0.35em 0.45em 0 #1b162055;
+}
+
+.plt-call { position: relative; display: flex; align-items: center; gap: 1em; overflow: hidden; }
+.plt-call > i { position: absolute; left: 0; bottom: 0; height: 0.5em; background: var(--pr); }
+.plt-hit { animation: plt-hit 0.32s cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes plt-hit { from { transform: scale(0.86) rotate(-1.2deg); opacity: 0.3; } }
+.plt-stamp { animation: plt-stamp 0.4s cubic-bezier(0.2, 1.8, 0.4, 1) both; }
+@keyframes plt-stamp { from { transform: scale(2) rotate(9deg); opacity: 0; } to { transform: rotate(-3deg); } }
+.plt-title { color: var(--pc); paint-order: stroke fill; -webkit-text-stroke: 0.16em var(--pi); }
+
+/* Телефон */
+.plt-ph { display: flex; flex: 1; flex-direction: column; gap: 0.7rem; min-height: 0; padding: 0.9rem; border: 3px solid var(--pi); border-radius: 1.1rem; overflow: hidden; }
+.plt-btn { border: 3px solid var(--pi); border-radius: 0.9rem; box-shadow: 0 4px 0 var(--pi); background: var(--pr); color: #fff; touch-action: manipulation; padding: 0.8rem 1rem; font-size: 1.35rem; }
+.plt-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--pi); }
+.plt-order { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem; border: 3px solid var(--pi); border-radius: 1rem; background: var(--pc); touch-action: manipulation; }
+.plt-order[data-on="true"] { background: var(--py); box-shadow: inset 0 0 0 4px var(--pi); }
+
+/* Поле для пальців — на весь екран, жодних жестів браузера */
+.plt-touch {
+  position: fixed; inset: 0; z-index: 56; display: flex; flex-direction: column;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none;
+}
+.plt-strip { display: flex; align-items: center; justify-content: center; gap: 0.6rem; padding: 0 0.9rem; background: var(--pc); position: relative; overflow: hidden; }
+.plt-strip[data-hot="true"] { background: var(--py); }
+.plt-strip[data-alarm="true"] { background: var(--pr); color: #fff; animation: plt-alarm 0.22s linear infinite alternate; }
+.plt-strip > i { position: absolute; left: 0; bottom: 0; height: 6px; background: var(--pr); }
+@keyframes plt-alarm { to { background: #8f1a1c; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .plt-hit, .plt-stamp, .plt-strip[data-alarm="true"] { animation: none; }
+}
