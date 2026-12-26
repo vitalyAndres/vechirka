@@ -120,7 +120,7 @@ function Clock({ g, x, y }: { g: DuelPublic; x: number; y: number }) {
 
 function Prompt({ text, x, y, w, h, max = 6.4 }: { text: string; x: number; y: number; w: number; h: number; max?: number }) {
   // У два рядки — кегль від висоти, інакше текст вилізе з таблички
-  const cap = text.length * 0.6 * max <= w - 7 ? max : Math.min(max, (h - 1.4) / 2.25);
+  const cap = text.length * 0.6 * max <= w - 7 ? max : Math.min(max, (h - 1.4) / 2.25, (2.8 * (w - 7)) / text.length);
   return (
     <div className="tz-prompt" data-fit style={{ ...box(x, y, w, h), fontSize: u(fit(text, w - 7, h - 3, cap)) }} data-testid="duel-prompt">
       <span>{text}</span>
@@ -215,7 +215,7 @@ function Write({ g, players }: { g: DuelPublic; players: PlayerView[] }) {
       </div>
       <Clock g={g} x={174} y={3} />
       {sd ? (
-        <Prompt text={sd.prompt} x={34} y={3} w={124} h={26} max={9} />
+        <Prompt text={sd.prompt} x={34} y={3} w={124} h={21} max={8.4} />
       ) : (
         <div className="tz-poster" style={box(42, 3, 108, 22)}>
           <h2 className="tz-title" style={{ fontSize: u(8.6) }}>
