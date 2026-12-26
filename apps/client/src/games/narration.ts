@@ -3,6 +3,7 @@
  * репліка звучить один раз, коли ключ змінюється (нова фаза, нове питання, новий удар…).
  * Говоримо коротко: голос не має заважати грі.
  */
+import { cloudQuip } from "./quiz/lines";
 import {
   isMafia,
   MAFIA_EVENTS,
@@ -183,36 +184,46 @@ export function quizLine(g: QuizPublic, byId: Names): Line | null {
   const qk = g.question ? `${g.round.number}-${g.question.index}` : "";
   switch (g.phase) {
     case "intro":
-      return { key: "intro", text: "Бліц-квіз! Що швидша правильна відповідь, то більше балів. Між раундами — пастки на реакцію." };
+      return { key: "intro", text: "Бліц-квіз! Питаю я, Грозова Хмара. Що швидша правильна відповідь, то більше балів. Хто стрибне на хибний дах, того вдарить блискавка. Між раундами — пастки, а деякі питання — про вас самих: там правий той, хто думає, як більшість." };
     case "roundIntro":
       return {
         key: `round-${g.round.number}`,
-        text: g.round.kind === "trap" ? `${g.round.title} Тисни лише на потрібне, і не поспішай!` : g.round.multiplier > 1 ? `${g.round.title}. Очки помножено на ${g.round.multiplier}.` : g.round.title,
+        text:
+          g.round.kind === "trap"
+            ? `${g.round.title} Три випробування на витримку. Лови потрібну річ, дивись на колір, а не на слово, і змотай змія раніше, ніж ударить блискавка.`
+            : g.round.kind === "final"
+              ? "Фінальне питання. Потрійні бали: хто горів, може врятуватися."
+              : g.round.multiplier > 1
+                ? `${g.round.title}. Подвійні бали, подвійні опіки.`
+                : g.round.title,
       };
     case "twist":
       return g.twist ? { key: `twist-${qk}-${g.twist}`, text: `Фішечка! ${QUIZ_TWISTS[g.twist].title}. ${QUIZ_TWISTS[g.twist].text}` } : null;
     case "bet":
-      return { key: "bet", text: "Робіть ставки!" };
+      return { key: "bet", text: "Робіть ставки! Скільки не шкода спалити?" };
     case "question":
       // У «тумані» питання не читаємо — інакше фішечка втратить сенс
       if (!g.question || g.question.twist === "fog") return null;
       return { key: `q-${qk}`, text: g.question.text };
     case "reveal": {
       if (!g.question || !g.reveal) return null;
-      const right = g.question.options[g.reveal.correct];
-      const fast = g.reveal.fastest ? ` Найшвидше — ${name(byId, g.reveal.fastest)}.` : "";
-      return { key: `reveal-${qk}`, text: `Правильна відповідь: ${right}.${fast}` };
+      const r = g.reveal;
+      const quip = cloudQuip(g, byId) ?? "";
+      const right = g.question.crowd ? "" : `Правильна відповідь: ${g.question.options[r.correct]}. `;
+      return { key: `reveal-${qk}`, text: `${right}${quip}` };
     }
     case "trap": {
       const t = g.trap;
       if (!t) return null;
       return {
         key: `trap-${g.round.number}-${g.trapIndex?.index}`,
-        text: t.kind === "flash" ? `Тисни, лише коли побачиш ${t.hint}!` : "Тисни колір літер, а не слово!",
+        text: t.kind === "flash" ? `Тисни, лише коли побачиш ${t.hint}!` : t.kind === "kite" ? "Запускайте зміїв!" : "Тисни колір, а не слово!",
       };
     }
+    case "trapReveal":
+      return { key: `trapr-${g.round.number}-${g.trapIndex?.index}`, text: cloudQuip(g, byId) ?? "" };
     case "scores":
-      return { key: `scores-${g.round.number}`, text: "Подивимось на рахунок." };
+      return { key: `scores-${g.round.number}`, text: "Подивімось, у кого вже хмарочос." };
     default:
       return null;
   }

@@ -1,143 +1,70 @@
-// «Бліц-квіз»: ТВ + 3 телефони, повна гра. Сервер: GAME_SPEED=2, бажано QUIZ_TWISTS=runaway,fog,shuffle,memory,leader,golden,theft,bet.
-// «Бот»: телефони відповідають, у пастках один тисне зарано, інші — читаючи ТВ.
-const { chromium, devices } = require('playwright');
-const { mockVoice } = require('./voiceMock.cjs');
-const S = process.argv[2] ?? require('os').tmpdir();
-const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
+// «Бліц-квіз»: ТВ + телефони, повна гра. Сервер: GAME_SPEED=2, INTRO_HOLD=off, бажано QUIZ_TWISTS=runaway,fog,shuffle,memory,leader,golden,theft,bet.
+// Телефони відповідають навмання; у пастках перший поспішає, решта читає ТВ; зміїв змотують по черзі, останній — ніколи.
+// Змінні — в e2e/textgame.cjs.
+const { play } = require('./textgame.cjs');
 
-(async () => {
-  const browser = await chromium.launch();
-  const errors = [];
-  const hostCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  await mockVoice(hostCtx);
-  const host = await hostCtx.newPage();
-  host.on('pageerror', (e) => errors.push('host: ' + e.message));
-  await host.goto(`${BASE}/host`);
-  await host.waitForSelector('text=Заходьте з телефонів');
-  const code = await host.locator('[data-testid=room-code]').getAttribute('data-code');
-  const names = ['Оля', 'Петро', 'Марта'];
-  const phones = [];
-  for (const n of names) {
-    const p = await (await browser.newContext({ ...devices['iPhone 13'] })).newPage();
-    p.on('pageerror', (e) => errors.push(n + ': ' + e.message));
-    await p.goto(`${BASE}/?code=${code}`);
-    await p.fill('input[autocomplete=nickname]', n);
-    await p.click('text=Погнали!');
-    await p.waitForSelector('text=Ти в грі!');
-    phones.push(p);
-  }
-  await phones[0].click('text=Бліц-квіз');
-  await phones[0].click('text=Всі в зборі');
-
-  const shots = new Set();
-  const shot = async (name, page = host) => {
-    if (shots.has(name)) return;
-    shots.add(name);
-    await page.screenshot({ path: `${S}/quiz-${name}.png` });
-  };
-  const has = (page, sel) => page.locator(sel).count().catch(() => 0);
-
-  const t0 = Date.now();
-  let questions = 0, traps = 0, lastQ = '';
-  while (Date.now() - t0 < 280_000) {
-    if (await has(host, 'text=Ще раз!')) break;
-    if (await has(host, 'text=Бліц-квіз >> visible=true') && !shots.has('01-intro')) {
-      await host.waitForTimeout(900);
-      await shot('01-intro');
+let lastQ = '', lastTrap = 0;
+play({
+  tag: 'quiz',
+  title: 'Бліц-квіз',
+  async tick({ g, host, phones, shot, sleep }) {
+    if (g.phase === 'intro') { await host.locator('[data-testid=quiz] .qz-sign').nth(3).waitFor().catch(() => {}); await sleep(2600); await shot('01-intro'); await shot('01-intro', phones[0], phones[1]); }
+    if (g.phase === 'roundIntro') { await sleep(900); await shot(`02-round-${g.round.kind}`); await shot(`02-round-${g.round.kind}`, phones[1]); }
+    if (g.phase === 'twist') { await sleep(500); await shot(`03-twist-${g.twist}`); await shot('03-twist', phones[1]); }
+    if (g.phase === 'bet') {
+      await shot('04-bet');
+      await shot('04-bet', phones[1]);
+      for (const [i, p] of phones.entries()) await p.click(`text=${['Обережно', 'Ризик', 'Ва-банк'][i % 3]}`, { timeout: 800 }).catch(() => {});
+      await sleep(300);
     }
-    if (await has(host, 'text=Фішечка!')) {
-      const t = (await host.locator('h2').first().innerText().catch(() => '')).trim();
-      await host.waitForTimeout(900);
-      await shot('02-twist-' + t.replace(/[^\p{L}]/gu, ''));
-      await phones[1].screenshot({ path: `${S}/quiz-02-phone-twist.png` }).catch(() => {});
-    }
-    if (await has(host, 'text=Ставки на фінал')) {
-      await shot('03-bet');
-      for (const [i, p] of phones.entries()) await p.click(`text=${['Обережно', 'Ризик', 'Ва-банк'][i]}`).catch(() => {});
-      await phones[2].screenshot({ path: `${S}/quiz-03-phone-bet.png` });
-    }
-    if (await has(host, 'text=Відповіли:')) {
-      const q = await host.locator('h2').first().innerText().catch(() => '');
-      if (q && q !== lastQ) {
-        lastQ = q;
-        questions++;
-        const twist = (await host.locator('span.bg-grape').first().innerText().catch(() => '')).replace(/[^\p{L} ]/gu, '').trim().split(' ')[0] || 'plain';
-        await host.waitForTimeout(twist === 'Туман' ? 600 : 1200);
-        await shot('04-question-' + twist);
-        for (const [i, p] of phones.entries()) {
-          await p.waitForTimeout(200 + i * 300);
-          if (i === 0) await shot('05-phone-' + twist, p);
-          const runaway = p.locator('[data-testid=runaway] button');
-          if (await runaway.count()) {
-            await runaway.nth(i % 4).dispatchEvent('pointerdown').catch(() => {});
-          } else {
-            await p.locator('button.sticker').nth(i % 4).click({ timeout: 1500 }).catch(() => {});
-          }
-        }
-        await host.waitForSelector('text=Правильно, text=Найшвидше', { timeout: 100 }).catch(() => {});
+    if (g.phase === 'question' && g.question.text !== lastQ) {
+      lastQ = g.question.text;
+      const kind = g.question.crowd ? 'crowd' : (g.question.twist ?? 'plain');
+      await sleep(kind === 'fog' ? 300 : 700);
+      await shot(`05-q-${kind}`, phones[0], phones[1]);
+      for (const [i, p] of phones.entries()) {
+        const run = p.locator('[data-testid=runaway] button');
+        if (await run.count()) await run.nth(i % 4).dispatchEvent('pointerdown').catch(() => {});
+        else await p.locator('[data-testid=quiz-answer]').nth(kind === 'crowd' ? i % 2 : i % 4).click({ timeout: 800 }).catch(() => {});
+        if (i === 0) { await sleep(150); await shot(`05-q-${kind}`); await shot('06-answered', p); }
       }
     }
-    if (await has(host, 'text=Ніхто не вгадав, text=⚡ Найшвидше')) await shot('06-reveal');
-    if ((await has(host, 'text=⚡ Найшвидше')) || (await has(host, 'text=Ніхто не вгадав'))) {
-      await host.waitForTimeout(300);
-      await shot('06-reveal');
-      await shot('06-phone-reveal', phones[0]);
+    if (g.phase === 'reveal') {
+      const kind = g.question.crowd ? 'crowd' : 'plain';
+      await sleep(1450);
+      await shot(`07-strike-${kind}`);
+      await sleep(900);
+      await shot(`08-reveal-${kind}`);
+      await shot(`08-reveal-${kind}`, phones[0], phones[1]);
+      if (Object.keys(g.reveal.picks).length > 4) await shot('08-reveal-many');
     }
-    // Пастки
-    const stage = host.locator('[data-item]');
-    if (await stage.count()) {
-      traps++;
-      await shot('07-phone-flash', phones[1]);
-      await phones[0].locator('text=ТИСНИ!').dispatchEvent('pointerdown').catch(() => {}); // зарано
-      const target = await stage.getAttribute('data-target');
-      const until = Date.now() + 15000;
-      let pressed = false;
-      while (Date.now() < until && (await stage.count())) {
-        const item = await stage.getAttribute('data-item').catch(() => null);
-        if (item === target && !pressed) {
-          await shot('07-flash-target');
-          await phones[1].locator('text=ТИСНИ!').dispatchEvent('pointerdown').catch(() => {});
-          await host.waitForTimeout(120);
-          await phones[2].locator('text=ТИСНИ!').dispatchEvent('pointerdown').catch(() => {});
-          pressed = true;
+    if (g.phase === 'trap' && g.trap.startAt !== lastTrap) {
+      lastTrap = g.trap.startAt;
+      const press = (p) => p.locator('[data-testid=quiz-press]').dispatchEvent('pointerdown', {}, { timeout: 800 }).catch(() => {});
+      if (g.trap.kind === 'flash') {
+        await shot('09-flash', phones[1]);
+        const moon = host.locator('[data-target]');
+        let hurried = false;
+        for (const until = Date.now() + 9000; Date.now() < until && (await moon.count()); ) {
+          const item = await moon.getAttribute('data-item', { timeout: 200 }).catch(() => null);
+          if (item) await shot('09-flash');
+          if (item && item !== g.trap.target && !hurried) { hurried = true; await press(phones[0]); }
+          if (item === g.trap.target) { await shot('09-flash-target'); for (const p of phones.slice(1)) await press(p); break; }
+          await sleep(25);
         }
-        await host.waitForTimeout(30);
+      } else if (g.trap.kind === 'stroop') {
+        await host.locator('[data-ink]').waitFor({ timeout: 3000 }).catch(() => {});
+        await shot('10-stroop');
+        await shot('10-stroop', phones[1]);
+        const labels = { red: 'ЧЕРВОНИЙ', blue: 'СИНІЙ', green: 'ЗЕЛЕНИЙ', yellow: 'ЖОВТИЙ' };
+        for (const [i, p] of phones.entries()) await p.locator(`[aria-label="${labels[i ? g.trap.ink : g.trap.word]}"]`).dispatchEvent('pointerdown').catch(() => {});
+      } else {
+        await shot('11-kite', phones[1]);
+        for (const [i, p] of phones.slice(0, -1).entries()) { await sleep(i ? 500 : 900 + 700); await press(p); await shot(`11-kite-${i}`); }
+        await shot('11-kite-done', phones[0]);
       }
     }
-    const ink = host.locator('[data-ink]');
-    if (await ink.count()) {
-      traps++;
-      const c = await ink.getAttribute('data-ink');
-      await shot('08-stroop');
-      const labels = { red: 'ЧЕРВОНИЙ', blue: 'СИНІЙ', green: 'ЗЕЛЕНИЙ', yellow: 'ЖОВТИЙ' };
-      await phones[1].locator(`[aria-label="${labels[c]}"]`).dispatchEvent('pointerdown').catch(() => {});
-      await shot('08-phone-stroop', phones[2]);
-      await phones[2].locator(`[aria-label="ЧЕРВОНИЙ"]`).dispatchEvent('pointerdown').catch(() => {});
-      await host.waitForSelector('text=Встигли', { timeout: 8000 }).catch(() => {});
-    }
-    if (await has(host, 'text=Попалися')) {
-      await host.waitForTimeout(800);
-      await shot('09-trap-reveal');
-    }
-    if (await has(host, 'h2:has-text("Рахунок")')) {
-      await host.waitForTimeout(1500);
-      await shot('10-scores');
-    }
-    await host.waitForTimeout(60);
-  }
-  await host.waitForTimeout(2500);
-  await shot('11-final');
-  await shot('11-phone-final', phones[0]);
-  console.log('питань:', questions, '| пасток побачено:', traps, '| скриншотів:', shots.size);
-  console.log('errors:', errors.length ? errors : 'none');
-  const spoken = await host.evaluate(() => window.__spoken);
-  const cut = await host.evaluate(() => window.__cut);
-  console.log(`обірвано фраз: ${cut.length}${cut.length ? ' — ' + cut.join(' | ') : ''}`);
-  console.log('музика:', JSON.stringify(await host.evaluate(() => window.__music?.())));
-  console.log(`озвучено реплік: ${spoken.length}`);
-  for (const line of spoken.slice(0, 40)) console.log('  🗣️ ' + line);
-  await browser.close();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+    if (g.phase === 'trapReveal') { await sleep(1000); await shot(`12-trap-${g.trap.kind}`); await shot(`12-trap-${g.trap.kind}`, phones[0], phones[phones.length - 1]); }
+    if (g.phase === 'scores') { await sleep(1600); await shot('13-scores'); await shot('13-scores', phones[1]); }
+  },
+}).then((r) => process.exit(r.ended && !r.errors.length ? 0 : 1), (e) => { console.error(e); process.exit(1); });

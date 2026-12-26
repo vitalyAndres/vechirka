@@ -5,11 +5,13 @@ import {
   FLASH_THEMES,
   QUIZ_BETS,
   QUIZ_JOKERS,
+  QUIZ_KITE_FRIED,
   QUIZ_STREAK_MAX,
   QUIZ_STREAK_STEP,
   QUIZ_TWISTS,
   STROOP_COLORS,
   getGame,
+  quizKitePoints,
   type QuizAward,
   type QuizBetLevel,
   type QuizJoker,
@@ -19,6 +21,7 @@ import {
   type QuizQuestionData,
   type QuizRevealView,
   type QuizRoundKind,
+  type QuizTrapKind,
   type QuizTrapResult,
   type QuizTrapView,
   type QuizTwist,
@@ -27,6 +30,7 @@ import {
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { shuffle } from "../util.ts";
 import { QUIZ_QUESTIONS } from "./content.ts";
+import { CROWD_EXTRAS, CROWD_QUESTIONS, CROWD_QUESTIONS_ADULT } from "./crowd.ts";
 import { unseen } from "../seen.ts";
 
 /** Тривалості, мс */
@@ -40,14 +44,17 @@ export const QUIZ_TIMING = {
   /** Питання з фішечками, що заважають, — трохи довше */
   questionHard: 15_000,
   memoryShow: 4000,
-  reveal: 5000,
+  reveal: 7000,
   /** Пауза «Увага!» перед пасткою */
   trapReady: 1500,
   flashItem: 750,
   /** Після зникнення цілі ще приймаємо натискання (затримка мережі) */
   flashGrace: 250,
   stroop: 3500,
-  trapReveal: 3800,
+  /** Змій: блискавка б'є між kiteMin і kiteMax */
+  kiteMin: 2600,
+  kiteMax: 12_000,
+  trapReveal: 5000,
   scores: 6500,
   allDoneGrace: 700,
 };
@@ -64,6 +71,8 @@ export const QUIZ_POINTS = {
   stroopBase: 200,
   stroopSpeed: 300,
   stroopWrong: -200,
+  /** Збіг із більшістю в питанні про компанію */
+  crowd: 800,
 };
 
 const HARD_TWISTS: QuizTwist[] = ["runaway", "fog", "memory"];
@@ -75,12 +84,13 @@ interface Round {
   steps: Step[];
 }
 
-type Step = { type: "question"; twist: QuizTwist | null } | { type: "trap"; kind: "flash" | "stroop" };
+type Step = { type: "question"; twist: QuizTwist | null; crowd?: boolean } | { type: "trap"; kind: QuizTrapKind };
 
 interface Question {
   id: string;
   data: QuizQuestionData;
   options: string[];
+  /** −1 — питання про компанію: правильне визначить більшість */
   correct: number;
 }
 
@@ -93,7 +103,9 @@ interface TrapState {
   view: QuizTrapView;
   /** flash: вікно, коли натискати правильно */
   window?: { from: number; to: number };
-  presses: Map<string, { at: number; result: "ok" | "early" | "late" | "wrong" }>;
+  presses: Map<string, { at: number; result: "ok" | "early" | "late" | "wrong" | "fried" }>;
+  /** Змій: коли вдарить блискавка (телефонам про це не кажемо) */
+  strikeAt?: number;
 }
 
 const round10 = (n: number) => Math.round(n / 10) * 10;
@@ -142,7 +154,9 @@ export class QuizGame implements GameInstance {
   private scores = new Map<string, number>();
   private gained: Record<string, number> = {};
   private last = new Map<string, { points: number; correct: boolean }>();
-  private stats = new Map<string, { correct: number; time: number; early: number; allIn: boolean }>();
+  private stats = new Map<string, { correct: number; time: number; early: number; fried: number; allIn: boolean }>();
+  /** Найвище піднятий і змотаний змій за гру */
+  private kiteBest = { id: "", points: 0 };
   private awards: QuizAward[] = [];
 
   constructor(
@@ -156,22 +170,19 @@ export class QuizGame implements GameInstance {
   start() {
     for (const p of this.ctx.players()) {
       this.scores.set(p.id, 0);
-      this.stats.set(p.id, { correct: 0, time: 0, early: 0, allIn: false });
+      this.stats.set(p.id, { correct: 0, time: 0, early: 0, fried: 0, allIn: false });
     }
     this.twists = this.forcedTwists ?? pickTwists(this.ctx.random);
     this.rounds = this.plan();
-    this.questions = this.pickQuestions(this.rounds.reduce((n, r) => n + r.steps.filter((s) => s.type === "question").length, 0));
+    this.questions = this.pickQuestions(this.rounds.reduce((n, r) => n + r.steps.filter((s) => s.type === "question" && !s.crowd).length, 0));
     this.enter("intro", QUIZ_TIMING.intro, () => this.nextRound());
   }
 
   /** Раунди й місця для фішечок */
   private plan(): Round[] {
     const r = this.ctx.random;
-    const trapKinds = (): Step[] => {
-      const first: "flash" | "stroop" = r() < 0.5 ? "flash" : "stroop";
-      const second = first === "flash" ? "stroop" : "flash";
-      return [first, second, r() < 0.5 ? "flash" : "stroop"].map((kind) => ({ type: "trap", kind }) as Step);
-    };
+    // Змій — завжди наостанок: на ньому найбільше галасу
+    const trapKinds = (): Step[] => [...shuffle<QuizTrapKind>(["flash", "stroop"], r), "kite" as const].map((kind) => ({ type: "trap", kind }));
     const q = (n: number): Step[] => Array.from({ length: n }, () => ({ type: "question", twist: null }));
     const rounds: Round[] = [
       { kind: "quiz", title: "Раунд 1", multiplier: 1, steps: q(5) },
@@ -180,10 +191,14 @@ export class QuizGame implements GameInstance {
       { kind: "trap", title: "Ще одна пастка!", multiplier: 1, steps: trapKinds() },
       { kind: "final", title: "Фінальне питання", multiplier: 3, steps: q(1) },
     ];
+    // По одному питанню про саму компанію в кожному раунді
+    const crowd = [2 + Math.floor(r() * 3), 1 + Math.floor(r() * 4)];
+    rounds[0].steps[crowd[0]] = { type: "question", twist: null, crowd: true };
+    rounds[2].steps[crowd[1]] = { type: "question", twist: null, crowd: true };
     // Перше питання гри — завжди звичайне: хай усі звикнуть
     const slots = [
-      ...[1, 2, 3, 4].map((i) => ({ round: 0, step: i })),
-      ...[0, 1, 2, 3, 4].map((i) => ({ round: 2, step: i })),
+      ...[1, 2, 3, 4].filter((i) => i !== crowd[0]).map((i) => ({ round: 0, step: i })),
+      ...[0, 1, 2, 3, 4].filter((i) => i !== crowd[1]).map((i) => ({ round: 2, step: i })),
     ];
     const free = shuffle(slots, r);
     for (const t of this.twists) {
@@ -217,6 +232,18 @@ export class QuizGame implements GameInstance {
     });
   }
 
+  /** «Хто з вас…»: варіанти — самі гравці, а бракує — сторонні підозрювані */
+  private crowdQuestion(): Question {
+    const r = this.ctx.random;
+    const pool = this.ctx.adult ? [...CROWD_QUESTIONS_ADULT, ...CROWD_QUESTIONS_ADULT, ...CROWD_QUESTIONS] : CROWD_QUESTIONS;
+    const fresh = unseen(this.ctx.usedContent, [...new Set(pool)], 1, r);
+    const list = pool.filter((x) => fresh.includes(x));
+    const text = list[Math.floor(r() * list.length)];
+    const names = shuffle(this.ctx.players().map((p) => p.name), r).slice(0, 4);
+    const extras = shuffle(CROWD_EXTRAS, r).slice(0, 4 - names.length);
+    return { id: text, data: { category: "Про вас", text, answer: "", wrong: [], note: "" }, options: [...shuffle(names, r), ...extras], correct: -1 };
+  }
+
   dispose() {
     this.cancelTimer?.();
     this.cancelGrace?.();
@@ -246,11 +273,11 @@ export class QuizGame implements GameInstance {
       return this.nextRound();
     }
     if (step.type === "trap") return this.startTrap(step.kind);
-    this.prepareQuestion(step.twist);
+    this.prepareQuestion(step.twist, !!step.crowd);
   }
 
-  private prepareQuestion(twist: QuizTwist | null) {
-    this.question = this.questions[this.qNext++] ?? null;
+  private prepareQuestion(twist: QuizTwist | null, crowd: boolean) {
+    this.question = crowd ? this.crowdQuestion() : (this.questions[this.qNext++] ?? null);
     if (this.question) this.ctx.usedContent.add(this.question.id);
     if (!this.question) return this.nextStep();
     this.twist = twist;
@@ -318,6 +345,7 @@ export class QuizGame implements GameInstance {
     this.cancelGrace?.();
     this.cancelGrace = null;
     const q = this.question!;
+    if (q.correct < 0) return this.endCrowd();
     const duration = this.timer?.duration ?? QUIZ_TIMING.question;
     const endsAt = this.timer?.endsAt ?? this.ctx.now();
     const gained: Record<string, number> = {};
@@ -367,6 +395,7 @@ export class QuizGame implements GameInstance {
     for (const [id, pts] of Object.entries(gained)) this.award(id, pts);
     this.reveal = {
       correct: q.correct,
+      right: [q.correct],
       picks,
       gained,
       fastest: fastest?.id ?? null,
@@ -378,9 +407,29 @@ export class QuizGame implements GameInstance {
     this.enter("reveal", QUIZ_TIMING.reveal, () => this.nextStep());
   }
 
+  /** Питання про компанію: бали тим, хто збігся з більшістю. Швидкість не рахується — тут думають про людей */
+  private endCrowd() {
+    const count = [0, 0, 0, 0];
+    for (const a of this.answers.values()) count[a.option]++;
+    const max = Math.max(...count);
+    const right = max >= 2 ? [0, 1, 2, 3].filter((i) => count[i] === max) : [];
+    const picks: Record<string, number> = {};
+    const gained: Record<string, number> = {};
+    for (const p of this.ctx.players()) {
+      const a = this.answers.get(p.id);
+      if (a) picks[p.id] = a.option;
+      const ok = !!a && right.includes(a.option);
+      if (ok) gained[p.id] = QUIZ_POINTS.crowd * this.multiplier;
+      this.last.set(p.id, { points: gained[p.id] ?? 0, correct: ok });
+    }
+    for (const [id, pts] of Object.entries(gained)) this.award(id, pts);
+    this.reveal = { correct: right[0] ?? -1, right, picks, gained, fastest: null, streaks: {}, jokers: Object.fromEntries([...this.peeking].map((id) => [id, "peek"] as const)), theft: null, bets: {} };
+    this.enter("reveal", QUIZ_TIMING.reveal, () => this.nextStep());
+  }
+
   // ---------- Пастки ----------
 
-  private startTrap(kind: "flash" | "stroop") {
+  private startTrap(kind: QuizTrapKind) {
     this.trapInRound++;
     const r = this.ctx.random;
     const now = this.ctx.now();
@@ -413,6 +462,11 @@ export class QuizGame implements GameInstance {
         presses: new Map(),
       };
       duration = QUIZ_TIMING.trapReady + items.length * itemMs + 400;
+    } else if (kind === "kite") {
+      const full = QUIZ_TIMING.kiteMax;
+      const strike = QUIZ_TIMING.kiteMin + r() * (full - QUIZ_TIMING.kiteMin);
+      this.trap = { view: { kind: "kite", startAt, fullMs: full }, strikeAt: startAt + strike, presses: new Map() };
+      duration = QUIZ_TIMING.trapReady + strike;
     } else {
       const colors = Object.keys(STROOP_COLORS) as StroopColor[];
       const word = colors[Math.floor(r() * colors.length)];
@@ -422,32 +476,44 @@ export class QuizGame implements GameInstance {
       duration = QUIZ_TIMING.trapReady + QUIZ_TIMING.stroop;
     }
     this.trapResult = null;
-    this.enter("trap", duration, () => this.endTrap());
+    this.enter("trap", duration, () => this.endTrap(kind === "kite"));
+    // Таймер на екрані видав би, коли вдарить: для змія його не показуємо
+    if (kind === "kite") {
+      this.timer = null;
+      this.publish();
+    }
   }
 
-  private endTrap() {
+  /** struck — змія б'є блискавка. Вирішує таймер, а не годинник: той може відстати на мить, і жадібних не зачепило б */
+  private endTrap(struck = false) {
     this.cancelGrace?.();
     this.cancelGrace = null;
     const trap = this.trap!;
     const gained: Record<string, number> = {};
-    const ok = [...trap.presses].filter(([, p]) => p.result === "ok").sort((a, b) => a[1].at - b[1].at);
-    const failed = [...trap.presses].filter(([, p]) => p.result === "early" || p.result === "wrong").map(([id]) => id);
+    if (struck) for (const p of this.ctx.players()) if (p.connected && !trap.presses.has(p.id)) trap.presses.set(p.id, { at: trap.strikeAt!, result: "fried" });
+    const ok = [...trap.presses].filter(([, p]) => p.result === "ok").sort((a, b) => (trap.view.kind === "kite" ? b[1].at - a[1].at : a[1].at - b[1].at));
+    const failed = [...trap.presses].filter(([, p]) => p.result === "early" || p.result === "wrong" || p.result === "fried").map(([id]) => id);
     const late = [...trap.presses].filter(([, p]) => p.result === "late").map(([id]) => id);
     const v = trap.view;
     ok.forEach(([id, p], i) => {
       if (v.kind === "flash") gained[id] = QUIZ_POINTS.flash[Math.min(i, QUIZ_POINTS.flash.length - 1)];
+      else if (v.kind === "kite") gained[id] = quizKitePoints((p.at - v.startAt) / v.fullMs);
       else {
         const frac = Math.max(0, 1 - (p.at - v.startAt) / QUIZ_TIMING.stroop);
         gained[id] = round10(QUIZ_POINTS.stroopBase + QUIZ_POINTS.stroopSpeed * frac);
       }
     });
     for (const id of failed) {
-      gained[id] = v.kind === "flash" ? QUIZ_POINTS.flashEarly : QUIZ_POINTS.stroopWrong;
+      gained[id] = v.kind === "flash" ? QUIZ_POINTS.flashEarly : v.kind === "kite" ? QUIZ_KITE_FRIED : QUIZ_POINTS.stroopWrong;
       if (v.kind === "flash") this.stats.get(id)!.early++;
+    }
+    if (v.kind === "kite") {
+      for (const id of failed) this.stats.get(id)!.fried++;
+      if (ok.length && this.kiteBest.points < gained[ok[0][0]]) this.kiteBest = { id: ok[0][0], points: gained[ok[0][0]] };
     }
     for (const p of this.ctx.players()) this.last.set(p.id, { points: gained[p.id] ?? 0, correct: (gained[p.id] ?? 0) > 0 });
     for (const [id, pts] of Object.entries(gained)) this.award(id, pts);
-    this.trapResult = { order: ok.map(([id]) => id), failed, late, gained };
+    this.trapResult = { order: ok.map(([id]) => id), failed, late, gained, struckAt: struck ? Math.round(trap.strikeAt! - trap.view.startAt) : null };
     this.enter("trapReveal", QUIZ_TIMING.trapReveal, () => this.nextStep());
   }
 
@@ -472,6 +538,8 @@ export class QuizGame implements GameInstance {
       const joker = a.joker as QuizJoker;
       const used = this.jokersUsed.get(playerId) ?? new Set<QuizJoker>();
       if (!Object.hasOwn(QUIZ_JOKERS, String(joker)) || used.has(joker) || this.answers.has(playerId)) return;
+      // Половинити нічого: правильного варіанта ще немає
+      if (joker === "half" && this.question!.correct < 0) return;
       used.add(joker);
       this.jokersUsed.set(playerId, used);
       if (joker === "peek") this.peeking.add(playerId);
@@ -500,6 +568,10 @@ export class QuizGame implements GameInstance {
     } else if (a.t === "color" && v.kind === "stroop") {
       if (now < v.startAt) return;
       this.trap.presses.set(playerId, { at: now, result: a.color === v.ink ? "ok" : "wrong" });
+      this.afterInput(() => this.endTrap(), this.trap.presses.size);
+    } else if (a.t === "press" && v.kind === "kite") {
+      if (now < v.startAt || now >= this.trap.strikeAt!) return;
+      this.trap.presses.set(playerId, { at: now, result: "ok" });
       this.afterInput(() => this.endTrap(), this.trap.presses.size);
     } else return;
     this.publish();
@@ -542,6 +614,9 @@ export class QuizGame implements GameInstance {
     if (fast) out.push({ id: "lightning", emoji: "⚡", title: "Блискавка", playerId: fast[0], text: `у середньому ${(fast[1] / 1000).toFixed(1)} с` });
     const early = entries.filter(([, s]) => s.early > 0).sort((a, b) => b[1].early - a[1].early)[0];
     if (early) out.push({ id: "impatient", emoji: "🙈", title: "Нетерплячка", playerId: early[0], text: `зарано натиснуто: ${early[1].early}` });
+    if (this.kiteBest.id) out.push({ id: "kite", emoji: "🪁", title: "Володар вітрів", playerId: this.kiteBest.id, text: `змій на ${this.kiteBest.points} балів` });
+    const fried = entries.filter(([, s]) => s.fried >= 2)[0];
+    if (fried) out.push({ id: "fried", emoji: "⚡", title: "Громовідвід", playerId: fried[0], text: `ударів блискавки: ${fried[1].fried}` });
     const allIn = entries.find(([, s]) => s.allIn);
     if (allIn) out.push({ id: "allin", emoji: "🎰", title: "Ва-банк!", playerId: allIn[0], text: "поставили все — і вгадали" });
     return out;
@@ -610,12 +685,17 @@ export class QuizGame implements GameInstance {
               twist: this.twist,
               hideAt: this.hideAt,
               handicapped: this.handicapped,
+              crowd: q.correct < 0,
             }
           : null,
       reveal: this.phase === "reveal" ? this.reveal : null,
       trap: showTrap ? (this.trap?.view ?? null) : null,
       trapIndex: showTrap ? { index: this.trapInRound, total: this.round.steps.length } : null,
       trapResult: this.phase === "trapReveal" ? this.trapResult : null,
+      pulled:
+        showTrap && this.trap?.view.kind === "kite"
+          ? Object.fromEntries([...this.trap.presses].filter(([, p]) => p.result === "ok").map(([id, p]) => [id, Math.round(p.at - this.trap!.view.startAt)]))
+          : {},
       done: this.done(),
       gained: this.gained,
       awards: this.awards,
@@ -632,7 +712,7 @@ export class QuizGame implements GameInstance {
         handicap: this.phase === "question" && this.handicapped.includes(p.id),
         pick: this.answers.get(p.id)?.option ?? null,
         stolen: this.phase === "question" ? (this.stolen.get(p.id) ?? null) : null,
-        jokers: (Object.keys(QUIZ_JOKERS) as QuizJoker[]).filter((j) => !used?.has(j)),
+        jokers: (Object.keys(QUIZ_JOKERS) as QuizJoker[]).filter((j) => !used?.has(j) && !(j === "half" && this.phase === "question" && this.question && this.question.correct < 0)),
         cut: this.phase === "question" ? (this.cuts.get(p.id) ?? []) : [],
         peek: this.phase === "question" && this.peeking.has(p.id) ? counts : null,
         streak: this.streaks.get(p.id) ?? 0,
@@ -654,5 +734,5 @@ export const quizGame: GameDefinition = {
   info: getGame("quiz")!,
   // QUIZ_TWISTS=runaway,memory — увімкнути конкретні фішечки (демонстрація, перевірка)
   create: (ctx) => new QuizGame(ctx, forcedFromEnv()),
-  library: ({ stored }) => stored(),
+  library: ({ stored, adult }) => [...stored(), ...CROWD_QUESTIONS, ...(adult ? CROWD_QUESTIONS_ADULT : [])],
 };

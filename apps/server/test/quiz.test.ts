@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { QUIZ_TWISTS, quizSpec, type QuizPhase, type QuizPrivate, type QuizPublic, type QuizTwist } from "@vechirka/shared";
+import { FLASH_THEMES, QUIZ_KITE_FRIED, QUIZ_TWISTS, quizKitePoints, quizSpec, type QuizPhase, type QuizPrivate, type QuizPublic, type QuizTwist } from "@vechirka/shared";
 import { QuizGame, QUIZ_TIMING, pickTwists } from "../src/games/quiz/QuizGame.ts";
 import { QUIZ_QUESTIONS } from "../src/games/quiz/content.ts";
+import { CROWD_QUESTIONS, CROWD_QUESTIONS_ADULT } from "../src/games/quiz/crowd.ts";
 import { fakeContext } from "./fakeContext.ts";
 
-type Internals = { question: { correct: number } | null; trap: { window?: { from: number; to: number }; view: { kind: string; ink?: string; startAt: number } } | null };
+type Internals = { question: { correct: number } | null; trap: { window?: { from: number; to: number }; view: { kind: string; ink?: string; startAt: number }; strikeAt?: number } | null };
 
 function setup(names: string[], twists: QuizTwist[] = [], content: { id: string; data: unknown }[] = []) {
   const f = fakeContext<QuizPublic, QuizPrivate>(names, content);
@@ -49,18 +50,22 @@ test("валідація питань квізу", () => {
 test("повна гра: 11 питань, 2 пастки по 3, рахунок двічі, фінал з нагородами", () => {
   const f = setup(["Оля", "Петро"]);
   let questions = 0;
+  let crowd = 0;
   const seen = play(f, (f) => {
     questions++;
+    if (f.pub.question!.crowd) return void crowd++;
     f.game.onAction("p0", { t: "answer", option: f.inner.question!.correct });
     f.game.onAction("p1", { t: "answer", option: (f.inner.question!.correct + 1) % 4 });
   });
   assert.equal(questions, 11);
+  assert.equal(crowd, 2);
   assert.equal(seen.filter((p) => p === "trap").length, 6);
   assert.equal(seen.filter((p) => p === "scores").length, 2);
   assert.equal(seen.filter((p) => p === "roundIntro").length, 5);
   assert.equal(f.pub.phase, "final");
-  assert.ok(f.scores.p0 > 10_000, `${f.scores.p0}`);
-  assert.equal(f.scores.p1 ?? 0, 0);
+  assert.ok(f.scores.p0 > 9_000, `${f.scores.p0}`);
+  // У пастках ніхто нічого не тисне: із двох зміїв обидва згоріли
+  assert.equal(f.scores.p1 ?? 0, QUIZ_KITE_FRIED * 2);
   assert.ok(f.pub.awards.some((a) => a.id === "erudite" && a.playerId === "p0"));
   assert.ok(f.pub.awards.some((a) => a.id === "lightning" && a.playerId === "p0"));
 });
@@ -145,9 +150,10 @@ test("фішечка «Ва-банк»: ставка множить виграш
     },
   );
   assert.ok(betSeen);
-  assert.equal(f.scores.p0, 6000, "миттєва відповідь ×2 (фінал) ×3 (ва-банк)");
-  assert.equal(f.scores.p1, -2000);
-  assert.equal(f.scores.p2, -1000);
+  const kites = QUIZ_KITE_FRIED * 2;
+  assert.equal(f.scores.p0, 6000 + kites, "миттєва відповідь ×2 (фінал) ×3 (ва-банк)");
+  assert.equal(f.scores.p1, -2000 + kites);
+  assert.equal(f.scores.p2, -1000 + kites);
   assert.ok(f.pub.awards.some((a) => a.id === "allin" && a.playerId === "p0"));
 });
 
@@ -212,4 +218,90 @@ test("контент з бази має пріоритет над вбудова
   f.until("question");
   assert.match(f.pub.question!.text, /Питання з бази/);
   assert.ok(f.pub.question!.options.includes("так"));
+});
+
+test("питання про компанію: варіанти — гравці, бали тим, хто збігся з більшістю", () => {
+  const f = setup(["Оля", "Петро", "Іван"]);
+  let n = 0;
+  for (let i = 0; i < 4000 && n < 2; i++) {
+    f.advance(50);
+    if (f.pub.phase !== "question" || !f.pub.question?.crowd) continue;
+    n++;
+    const q = f.pub.question;
+    for (const name of ["Оля", "Петро", "Іван"]) assert.ok(q.options.includes(name));
+    assert.equal(new Set(q.options).size, 4);
+    assert.ok(!f.priv.p0.jokers.includes("half"), "половинити нічого");
+    f.game.onAction("p0", { t: "answer", option: 1 });
+    f.game.onAction("p1", { t: "answer", option: 1 });
+    f.game.onAction("p2", { t: "answer", option: n === 1 ? 3 : 1 });
+    f.advance(QUIZ_TIMING.allDoneGrace + 10);
+    const r = f.pub.reveal!;
+    assert.deepEqual(r.right, [1]);
+    assert.deepEqual(r.gained, n === 1 ? { p0: 800, p1: 800 } : { p0: 1600, p1: 1600, p2: 1600 });
+    assert.equal(r.fastest, null);
+  }
+  assert.equal(n, 2);
+});
+
+test("питання про компанію: ніхто не змовився — правильного немає", () => {
+  const f = setup(["Оля", "Петро"]);
+  for (let i = 0; i < 4000 && !(f.pub.phase === "question" && f.pub.question?.crowd); i++) f.advance(50);
+  f.game.onAction("p0", { t: "answer", option: 0 });
+  f.game.onAction("p1", { t: "answer", option: 1 });
+  f.advance(QUIZ_TIMING.allDoneGrace + 10);
+  assert.deepEqual(f.pub.reveal!.right, []);
+  assert.equal(f.pub.reveal!.correct, -1);
+  assert.deepEqual(f.pub.reveal!.gained, {});
+});
+
+const toKite = (f: F) => {
+  for (let i = 0; i < 6000 && !(f.pub.phase === "trap" && f.pub.trap?.kind === "kite"); i++) f.advance(50);
+  const t = f.pub.trap!;
+  assert.equal(t.kind, "kite");
+  return t as Extract<typeof t, { kind: "kite" }>;
+};
+
+test("пастка «Змій»: що вище змотано, то більше балів; хто не встиг — підсмажився", () => {
+  const f = setup(["А", "Б", "В"]);
+  const t = toKite(f);
+  assert.equal(f.pub.timer, null, "таймер не видає, коли вдарить");
+  assert.ok(!JSON.stringify([f.pub, f.priv]).includes(String(f.inner.trap!.strikeAt)), "мить удару не потрапляє на телефони");
+  f.game.onAction("p0", { t: "press" }); // ще не злетів
+  assert.equal(f.priv.p0.pressed, "none");
+  f.advance(t.startAt - f.ctx.now() + 1000);
+  f.game.onAction("p0", { t: "press" });
+  f.advance(1000);
+  f.game.onAction("p1", { t: "press" });
+  assert.deepEqual(f.pub.pulled, { p0: 1000, p1: 2000 });
+  f.until("trapReveal");
+  const r = f.pub.trapResult!;
+  assert.deepEqual(r.order, ["p1", "p0"], "вищий — перший");
+  assert.deepEqual(r.failed, ["p2"]);
+  assert.equal(r.gained.p1, quizKitePoints(2000 / t.fullMs));
+  assert.ok(r.gained.p1 > r.gained.p0);
+  assert.equal(r.gained.p2, QUIZ_KITE_FRIED);
+  assert.ok(r.struckAt! >= QUIZ_TIMING.kiteMin && r.struckAt! <= QUIZ_TIMING.kiteMax);
+});
+
+test("пастка «Змій»: усі змотали — блискавка нікого не чекає", () => {
+  const f = setup(["А", "Б"]);
+  const t = toKite(f);
+  f.advance(t.startAt - f.ctx.now() + 500);
+  f.game.onAction("p0", { t: "press" });
+  f.game.onAction("p1", { t: "press" });
+  f.advance(QUIZ_TIMING.allDoneGrace + 10);
+  assert.equal(f.pub.phase, "trapReveal");
+  assert.equal(f.pub.trapResult!.struckAt, null);
+  assert.deepEqual(f.pub.trapResult!.failed, []);
+});
+
+test("у цілі «Лови» є двійник, а питання про компанію не повторюються", () => {
+  for (const t of FLASH_THEMES) {
+    const [shape] = t.target.split(":");
+    assert.ok(t.decoys.some((d) => d.startsWith(`${shape}:`)), t.id);
+    assert.ok(!(t.decoys as readonly string[]).includes(t.target));
+  }
+  const all = [...CROWD_QUESTIONS, ...CROWD_QUESTIONS_ADULT];
+  assert.equal(new Set(all).size, all.length);
+  assert.ok(all.every((q) => q.endsWith("?") && q.length <= 80), all.filter((q) => q.length > 80).join("|"));
 });

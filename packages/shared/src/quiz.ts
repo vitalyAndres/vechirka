@@ -45,25 +45,21 @@ export const STROOP_COLORS: Record<StroopColor, { word: string; hex: string }> =
   yellow: { word: "ЖОВТИЙ", hex: "#ffc53d" },
 };
 
-/** Варіанти пастки «Лови»: ціль і схожі на неї обманки */
+/**
+ * Пастка «Лови»: повз місяць вітер несе всяку всячину. Річ — «форма:варіант», малює її клієнт.
+ * У кожної цілі є двійник, що відрізняється лише кольором або дрібницею.
+ */
 export const FLASH_THEMES = [
-  { id: "frog", target: "🐸", decoys: ["🐢", "🦎", "🥦", "🍏", "🐊", "🌵", "🥝"], hint: "жабку" },
-  { id: "heart", target: "❤️", decoys: ["🧡", "💗", "🍓", "🌹", "🎈", "💋", "🍒"], hint: "червоне серце" },
-  { id: "ball", target: "⚽", decoys: ["🏀", "🏐", "🎾", "🥎", "🌕", "🍪", "⚾"], hint: "футбольний м'яч" },
-  { id: "red", target: "red", decoys: ["orange", "pink", "purple", "crimson", "brown", "magenta"], hint: "червоне коло" },
-  { id: "cat", target: "🐱", decoys: ["🐯", "🦁", "🐶", "🐹", "🦊", "🐭"], hint: "котика" },
+  { id: "cat", target: "cat:a", decoys: ["cat:b", "goose:a", "hat:a", "boot:b", "umbrella:b"], hint: "чорного кота" },
+  { id: "umbrella", target: "umbrella:a", decoys: ["umbrella:b", "pan:a", "hat:a", "trousers:b", "cat:b"], hint: "червону парасолю" },
+  { id: "trousers", target: "trousers:a", decoys: ["trousers:b", "boot:a", "goose:b", "umbrella:a", "pan:a"], hint: "труси в горошок" },
+  { id: "goose", target: "goose:a", decoys: ["goose:b", "cat:a", "boot:b", "trousers:a", "hat:a"], hint: "гуску в капелюсі" },
+  { id: "boot", target: "boot:a", decoys: ["boot:b", "pan:a", "umbrella:b", "goose:b", "trousers:b"], hint: "жовтий чобіт" },
 ] as const;
 
-/** Кольори кіл для теми «red» (crimson — підступно схожий на червоний) */
-export const FLASH_CIRCLE_COLORS: Record<string, string> = {
-  red: "#ff2a2a",
-  orange: "#ff8c1a",
-  pink: "#ff7eb6",
-  purple: "#9254de",
-  crimson: "#a0153e",
-  brown: "#8b4a2b",
-  magenta: "#e0218a",
-};
+/** «Повітряний змій»: скільки балів набрано на цій висоті (0..1 — частка від найдовшого польоту) */
+export const quizKitePoints = (k: number) => Math.round((1000 * Math.min(1, Math.max(0, k)) ** 1.1) / 10) * 10;
+export const QUIZ_KITE_FRIED = -300;
 
 export interface QuizQuestionView {
   /** Номер у раунді (1-based) і скільки всього в раунді */
@@ -78,6 +74,8 @@ export interface QuizQuestionView {
   hideAt: number | null;
   /** Тягар лідера: хто страждає */
   handicapped: string[];
+  /** Питання про саму компанію: правильно те, що обрала більшість */
+  crowd: boolean;
 }
 
 /** Підказки: кожна — раз на гру, лише поки не дано відповідь */
@@ -91,7 +89,10 @@ export const QUIZ_STREAK_STEP = 100;
 export const QUIZ_STREAK_MAX = 500;
 
 export interface QuizRevealView {
+  /** Правильний варіант; −1 — такого немає (компанія не змовилась) */
   correct: number;
+  /** Усі правильні варіанти: у питанні про компанію їх може бути кілька */
+  right: number[];
   /** playerId → індекс вибраного варіанта */
   picks: Record<string, number>;
   /** Здобуте за питання (може бути від'ємним при ставці) */
@@ -117,7 +118,11 @@ export type QuizTrapView =
       itemMs: number;
       startAt: number;
     }
-  | { kind: "stroop"; word: StroopColor; ink: StroopColor; startAt: number };
+  | { kind: "stroop"; word: StroopColor; ink: StroopColor; startAt: number }
+  /** Змій летить угору й дорожчає; блискавка вдарить будь-якої миті до fullMs */
+  | { kind: "kite"; startAt: number; fullMs: number };
+
+export type QuizTrapKind = QuizTrapView["kind"];
 
 export interface QuizTrapResult {
   /** Успішні в порядку швидкості */
@@ -127,6 +132,8 @@ export interface QuizTrapResult {
   /** Запізнилися */
   late: string[];
   gained: Record<string, number>;
+  /** Змій: коли вдарила блискавка (мс від startAt); null — усі встигли змотати */
+  struckAt: number | null;
 }
 
 export type QuizBetLevel = 1 | 2 | 3;
@@ -157,6 +164,8 @@ export interface QuizPublic {
   /** Номер пастки в раунді і скільки всього */
   trapIndex: { index: number; total: number } | null;
   trapResult: QuizTrapResult | null;
+  /** Змій: хто вже змотав і на якій висоті (мс від startAt) */
+  pulled: Record<string, number>;
   /** Хто вже відповів / натиснув / поставив */
   done: string[];
   /** Здобуте за поточний раунд — для екрана рахунку */
@@ -179,7 +188,7 @@ export interface QuizPrivate {
   peek: number[] | null;
   /** Скільки правильних поспіль */
   streak: number;
-  pressed: "none" | "early" | "ok" | "late" | "wrong";
+  pressed: "none" | "early" | "ok" | "late" | "wrong" | "fried";
   bet: QuizBetLevel | null;
   /** Результат останнього питання/пастки */
   last: { points: number; correct: boolean } | null;

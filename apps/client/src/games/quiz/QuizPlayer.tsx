@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { useEffect, useRef, type ReactNode } from "react";
 import {
   GameMsg,
   QUIZ_BETS,
@@ -14,54 +13,89 @@ import {
   type QuizQuestionView,
   type StroopColor,
 } from "@vechirka/shared";
-import { useGamePublic } from "../../lib/useGame";
+import type { Room } from "@colyseus/sdk";
+import { Avatar } from "../../components/Avatar";
+import { ReactionBar } from "../../components/Reactions";
 import { buzz } from "../../lib/sfx";
+import type { PlayerView } from "../../lib/types";
+import { useGamePublic } from "../../lib/useGame";
+import { useWakeLock } from "../../lib/useWakeLock";
 import { FinalPlayer } from "../Final";
-import { MiniScores, Watch } from "../common";
 import type { PlayerGameProps } from "../types";
 import { useFrame, useServerClock } from "./clock";
-import { FlashTarget } from "./TrapStage";
+import { TRAP_TITLES } from "./lines";
+import { Figure, type FigureState } from "./Storm";
+import { KiteArt, Thing, TwistIcon } from "./Things";
+import "./quiz.css";
 
 type Send = (a: QuizAction) => void;
 
+const COLORS = QUIZ_OPTION_STYLES.map((_, i) => `var(--ans-${i + 1})`);
+
 export function QuizPlayer({ room, state, players, me, priv }: PlayerGameProps<QuizPrivate>) {
+  useWakeLock();
   const g = useGamePublic<QuizPublic>(state);
   if (!g) return null;
+  if (g.phase === "final") return <FinalPlayer players={players} me={me} room={room} awards={g.awards} />;
   const send: Send = (a) => room.send(GameMsg.Action, a);
+  return (
+    <div className="qz qz-ph" data-testid="quiz-phone" data-phase={g.phase}>
+      <Screen g={g} priv={priv} me={me} players={players} send={send} room={room} />
+    </div>
+  );
+}
 
+function Screen({ g, priv, me, players, send, room }: { g: QuizPublic; priv: QuizPrivate | null; me: PlayerView; players: PlayerView[]; send: Send; room: Room }) {
   switch (g.phase) {
-    case "final":
-      return <FinalPlayer players={players} me={me} room={room} awards={g.awards} />;
     case "twist": {
       const t = QUIZ_TWISTS[g.twist!];
-      return <Watch room={room} emoji={t.emoji} title={`Фішечка: ${t.title}!`} text={t.text} />;
+      return <Look me={me} room={room} title={t.title} text={t.text} art={<TwistIcon id={g.twist!} className="h-32" />} />;
     }
     case "bet":
       return <Bet priv={priv} send={send} />;
     case "question":
-      if (priv?.pick !== null && priv?.pick !== undefined) return <Answered g={g} pick={priv.pick} />;
-      return <Answer g={g} q={g.question!} priv={priv} send={send} />;
+      if (priv?.pick !== null && priv?.pick !== undefined) return <Answered g={g} pick={priv.pick} me={me} />;
+      return <Answer g={g} q={g.question!} priv={priv} send={send} players={players} />;
     case "reveal":
-      return <Result last={priv?.last ?? null} g={g} meId={me.id} />;
-    case "trap":
-      return <Trap g={g} priv={priv} send={send} />;
     case "trapReveal":
-      return <Result last={priv?.last ?? null} g={g} meId={me.id} trap />;
-    case "scores":
-      return (
-        <Watch room={room} emoji="📊" title="Рахунок">
-          <MiniScores players={players} />
-        </Watch>
-      );
+      return <Result key={`${g.round.number}-${g.question?.index}-${g.trapIndex?.index}`} last={priv?.last ?? null} g={g} me={me} room={room} />;
+    case "trap":
+      return <Trap g={g} priv={priv} me={me} send={send} />;
+    case "scores": {
+      const rank = [...players].sort((a, b) => b.score - a.score).findIndex((p) => p.id === me.id) + 1;
+      return <Look me={me} room={room} title={`Місце ${rank}`} text={`Балів: ${me.score.toLocaleString("uk")}`} state={rank === 1 ? "dry" : "wait"} />;
+    }
     case "roundIntro":
       return g.round.kind === "trap" ? (
-        <Watch room={room} emoji="🪤" title="Пастка!" text="Дивись на ТВ, а палець тримай над кнопкою. Але не поспішай…" />
+        <Look me={me} room={room} title="Пастка!" text="Дивись на ТВ, а палець тримай над кнопкою. Але не поспішай" art={<Thing id="cat:a" className="h-32" />} />
       ) : (
-        <Watch room={room} emoji={g.round.kind === "final" ? "🏁" : "⚡"} title={g.round.title} text={g.round.multiplier > 1 ? `Очки ×${g.round.multiplier}!` : "Приготуйся!"} />
+        <Look me={me} room={room} title={g.round.title} text={g.round.multiplier > 1 ? `Бали ×${g.round.multiplier}` : "Тримай парасолю напоготові"} />
       );
     default:
-      return <Watch room={room} emoji="⚡" title="Бліц-квіз!" text="Дивись на екран: зараз пояснимо правила" />;
+      return <Look me={me} room={room} title="Бліц-квіз" text="Питання — на ТВ, відповіді — тут. Знаєш — тисни хутко. Не знаєш — теж тисни, але тихо молись" />;
   }
+}
+
+/** Екран, де нічого тиснути: дивимось на ТВ */
+function Look({ me, room, title, text, art, state = "wait" }: { me: PlayerView; room: Room; title: string; text: string; art?: ReactNode; state?: FigureState }) {
+  return (
+    <>
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
+        {art ?? <PhoneFigure me={me} state={state} />}
+        <h2 className="text-3xl">{title}</h2>
+        <p className="max-w-[30ch] text-base leading-snug">{text}</p>
+      </div>
+      <ReactionBar room={room} />
+    </>
+  );
+}
+
+function PhoneFigure({ me, state, size = 150, zapAt = 0 }: { me: PlayerView; state: FigureState; size?: number; zapAt?: number }) {
+  return (
+    <div style={{ "--u": "1px", height: size, marginTop: state === "ready" ? 26 : 0 } as React.CSSProperties}>
+      <Figure avatar={me.avatar} state={state} size={size} zapAt={zapAt} />
+    </div>
+  );
 }
 
 // ---------- Ставка ----------
@@ -70,8 +104,8 @@ function Bet({ priv, send }: { priv: QuizPrivate | null; send: Send }) {
   const mine = priv?.bet ?? null;
   return (
     <div className="flex flex-1 flex-col justify-center gap-4">
-      <h2 className="font-display text-outline text-center text-3xl font-black text-sun">🎰 Твоя ставка</h2>
-      <p className="text-center font-bold text-cream/70">Фінальне питання. Скільки ризикнеш?</p>
+      <h2 className="text-center text-3xl">Твоя ставка</h2>
+      <p className="qz-note">Фінальне питання. Скільки не шкода спалити?</p>
       {([1, 2, 3] as QuizBetLevel[]).map((lvl) => (
         <button
           key={lvl}
@@ -79,26 +113,28 @@ function Bet({ priv, send }: { priv: QuizPrivate | null; send: Send }) {
             buzz(20);
             send({ t: "bet", level: lvl });
           }}
-          className={`sticker flex items-center justify-between px-5 py-4 text-left font-black transition active:scale-95 ${
-            mine === lvl ? "bg-sun text-ink" : lvl === 3 ? "bg-buoy text-white" : "bg-night-2"
-          }`}
+          aria-pressed={mine === lvl}
+          className="qz-btn flex items-center justify-between px-4 py-4 text-left"
+          style={{ "--c": COLORS[[3, 2, 0][lvl - 1]], opacity: mine && mine !== lvl ? 0.45 : 1 } as React.CSSProperties}
         >
-          <span className="font-display text-2xl">{QUIZ_BETS[lvl].title}</span>
-          <span className="text-right text-sm">
+          <span className="text-2xl">{QUIZ_BETS[lvl].title}</span>
+          <span className="text-right text-sm leading-tight">
             виграш ×{QUIZ_BETS[lvl].win}
             <br />
             {QUIZ_BETS[lvl].lose ? `помилка ${QUIZ_BETS[lvl].lose}` : "без ризику"}
           </span>
         </button>
       ))}
-      {mine && <p className="text-center text-sm text-cream/60">Можна передумати, поки йде час</p>}
+      <p className="qz-note opacity-80">{mine ? "Можна передумати, поки йде час" : "\u00a0"}</p>
     </div>
   );
 }
 
 // ---------- Відповідь ----------
 
-function Answer({ g, q, priv, send }: { g: QuizPublic; q: QuizQuestionView; priv: QuizPrivate | null; send: Send }) {
+const ansSize = (n: number) => (n <= 10 ? 23 : n <= 22 ? 19 : n <= 36 ? 16.5 : 15);
+
+function Answer({ g, q, priv, send, players }: { g: QuizPublic; q: QuizQuestionView; priv: QuizPrivate | null; send: Send; players: PlayerView[] }) {
   const pick = (option: number) => {
     buzz(25);
     send({ t: "answer", option });
@@ -114,46 +150,29 @@ function Answer({ g, q, priv, send }: { g: QuizPublic; q: QuizQuestionView; priv
   const shuffled = q.twist === "shuffle";
   const handicap = !!priv?.handicap;
   return (
-    <div className="flex flex-1 flex-col gap-3">
-      <p className="text-center text-sm font-bold text-cream/60">
-        {handicap ? "🙃 Ти лідер — тримайся!" : shuffled ? "🔀 Кнопки перемішані — читай!" : hidden ? "🧠 Пам'ятаєш, де що?" : "Обери відповідь"}
+    <>
+      <p className="qz-note">
+        {q.crowd ? "Обирай те, що обере більшість" : handicap ? "Ти попереду всіх. Тримайся!" : shuffled ? "Кнопки перемішано — читай!" : hidden ? "Пам'ятаєш, де що?" : "На який дах стрибаєш?"}
       </p>
-      <motion.div
-        className="grid flex-1 grid-cols-2 gap-3"
-        style={{ rotate: handicap ? 180 : 0 }}
-        animate={handicap ? { x: [0, -6, 6, -3, 0], y: [0, 4, -4, 2, 0] } : {}}
-        transition={handicap ? { repeat: Infinity, duration: 0.6 } : {}}
-      >
+      <div className={`qz-grid ${handicap ? "qz-shaky" : ""}`} style={{ rotate: handicap ? "180deg" : undefined }}>
         {order.map((i) => {
-          const st = QUIZ_OPTION_STYLES[i];
           // Альбатрос тримає цей варіант у дзьобі — на його місці лише порожня рамка
-          if (priv?.stolen === i)
-            return (
-              <div key={i} data-alb={`quiz-opt-${i}`} className="flex min-h-32 items-center justify-center rounded-3xl border-4 border-dashed border-cream/30 text-4xl opacity-60">
-                🪶
-              </div>
-            );
-          if (priv?.cut.includes(i)) return <div key={i} className="grid min-h-32 place-items-center rounded-3xl border-4 border-dashed border-cream/20 text-3xl opacity-50">✂️</div>;
+          if (priv?.stolen === i) return <div key={i} data-alb={`quiz-opt-${i}`} className="qz-hole text-sm">вкрадено</div>;
+          if (priv?.cut.includes(i)) return <div key={i} className="qz-hole text-sm opacity-70">вирізано</div>;
           const seen = priv?.peek?.[i] ?? 0;
+          const o = q.options[i];
+          const who = q.crowd ? players.find((p) => p.name === o) : undefined;
           return (
-            <motion.button
-              key={i}
-              data-alb={`quiz-opt-${i}`}
-              initial={{ scale: 0.6, rotate: -8 }}
-              animate={{ scale: 1, rotate: 0 }}
-              onClick={() => pick(i)}
-              className="sticker relative flex min-h-32 min-w-0 flex-col items-center justify-center gap-1 p-3 text-center font-black text-ink transition active:scale-95"
-              style={{ background: shuffled ? "#e8e1f5" : st.color }}
-            >
-              {!shuffled && <span className="text-3xl opacity-70">{st.shape}</span>}
-              {!hidden && <span className="max-w-full text-lg leading-tight [overflow-wrap:anywhere] hyphens-auto">{q.options[i]}</span>}
-              {seen > 0 && <span className="sticker-sm absolute -top-2 -right-1 bg-cream px-2 text-base text-ink">👀 {seen}</span>}
-            </motion.button>
+            <button key={i} data-alb={`quiz-opt-${i}`} data-testid="quiz-answer" data-option={i} onClick={() => pick(i)} className="qz-btn qz-ans" style={{ "--c": shuffled ? "#e4dcf4" : COLORS[i], fontSize: ansSize(o.length) } as React.CSSProperties}>
+              {who ? <Avatar avatar={who.avatar} size={46} /> : !shuffled && <i>{QUIZ_OPTION_STYLES[i].shape}</i>}
+              {!hidden && <span>{o}</span>}
+              {seen > 0 && <b className="qz-peek">обрали: {seen}</b>}
+            </button>
           );
         })}
-      </motion.div>
+      </div>
       <Jokers priv={priv} send={send} />
-    </div>
+    </>
   );
 }
 
@@ -161,18 +180,18 @@ function Answer({ g, q, priv, send }: { g: QuizPublic; q: QuizQuestionView; priv
 function Jokers({ priv, send }: { priv: QuizPrivate | null; send: Send }) {
   if (!priv?.jokers.length) return null;
   return (
-    <div className="flex justify-center gap-2" data-testid="quiz-jokers">
+    <div className="qz-jokers" data-testid="quiz-jokers">
       {priv.jokers.map((j) => (
         <button
           key={j}
           aria-label={QUIZ_JOKERS[j].text}
-          className="sticker-sm flex-1 bg-night-2 px-2 py-2 text-sm font-black active:scale-95"
+          className="qz-btn"
           onClick={() => {
             buzz([15, 25, 15]);
             send({ t: "joker", joker: j });
           }}
         >
-          {QUIZ_JOKERS[j].emoji} {QUIZ_JOKERS[j].title}
+          {j === "half" ? "Прибрати два" : "Підглянути"}
         </button>
       ))}
     </div>
@@ -180,7 +199,7 @@ function Jokers({ priv, send }: { priv: QuizPrivate | null; send: Send }) {
 }
 
 /** Відповіді-втікачі: кульки, що відбиваються від стінок */
-function Runaway({ q, pick, cut, below }: { q: QuizQuestionView; pick: (i: number) => void; cut: number[]; below: React.ReactNode }) {
+function Runaway({ q, pick, cut, below }: { q: QuizQuestionView; pick: (i: number) => void; cut: number[]; below: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const els = useRef<(HTMLButtonElement | null)[]>([]);
   useEffect(() => {
@@ -224,9 +243,9 @@ function Runaway({ q, pick, cut, below }: { q: QuizQuestionView; pick: (i: numbe
     return () => cancelAnimationFrame(raf);
   }, []);
   return (
-    <div className="flex flex-1 flex-col gap-2">
-      <p className="text-center text-sm font-bold text-cream/60">🏃 Лови правильну!</p>
-      <div ref={box} className="relative min-h-[52dvh] flex-1 overflow-hidden rounded-3xl border-4 border-ink bg-night-2" data-testid="runaway">
+    <>
+      <p className="qz-note">Відповіді здуло вітром. Лови правильну!</p>
+      <div ref={box} className="relative min-h-0 flex-1 overflow-hidden rounded-2xl border-[3px] border-[#14102a] bg-[#14102a66]" data-testid="runaway">
         {q.options.map((o, i) => (
           <button
             key={i}
@@ -234,37 +253,35 @@ function Runaway({ q, pick, cut, below }: { q: QuizQuestionView; pick: (i: numbe
               els.current[i] = el;
             }}
             onPointerDown={() => pick(i)}
-            className={`sticker absolute top-0 left-0 flex w-[44%] flex-col items-center rounded-full px-2 py-3 text-center font-black text-ink ${cut.includes(i) ? "invisible" : ""}`}
-            style={{ background: QUIZ_OPTION_STYLES[i].color }}
+            data-testid="quiz-answer"
+            className={`qz-btn qz-ans !absolute top-0 left-0 w-[44%] !rounded-full !py-3 !transition-none ${cut.includes(i) ? "invisible" : ""}`}
+            style={{ "--c": COLORS[i], fontSize: Math.min(17, ansSize(o.length)) } as React.CSSProperties}
           >
-            <span className="text-xl opacity-70">{QUIZ_OPTION_STYLES[i].shape}</span>
-            <span className="max-w-full text-sm leading-tight [overflow-wrap:anywhere] hyphens-auto">{o}</span>
+            <span>{o}</span>
           </button>
         ))}
       </div>
       {below}
-    </div>
+    </>
   );
 }
 
-function Answered({ g, pick }: { g: QuizPublic; pick: number }) {
-  const st = QUIZ_OPTION_STYLES[pick];
+function Answered({ g, pick, me }: { g: QuizPublic; pick: number; me: PlayerView }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
-      <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="sticker grid h-28 w-28 place-items-center text-6xl text-ink" style={{ background: st.color }}>
-        {st.shape}
-      </motion.div>
-      <div className="font-display text-2xl font-black">Прийнято!</div>
-      <p className="font-bold text-cream/60">
-        {g.question?.twist === "memory" ? "Сподіваємось, пам'ять не підвела 🤞" : `Твій вибір: ${g.question?.options[pick] ?? ""}`}
+    <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
+      <PhoneFigure me={me} state="ready" />
+      <h2 className="text-2xl">Парасолю розкрито</h2>
+      <p className="qz-btn px-4 py-2 text-lg" style={{ "--c": COLORS[pick] } as React.CSSProperties}>
+        {g.question?.twist === "memory" ? QUIZ_OPTION_STYLES[pick].shape : g.question?.options[pick]}
       </p>
+      <p className="qz-note opacity-85">{g.question?.crowd ? "Сподівайся, що інші думають так само" : "Тепер головне — щоб не довелося ховатись"}</p>
     </div>
   );
 }
 
 // ---------- Пастки ----------
 
-function Trap({ g, priv, send }: { g: QuizPublic; priv: QuizPrivate | null; send: Send }) {
+function Trap({ g, priv, me, send }: { g: QuizPublic; priv: QuizPrivate | null; me: PlayerView; send: Send }) {
   const t = g.trap!;
   const pressed = priv?.pressed ?? "none";
   const now = useServerClock(g.serverNow);
@@ -272,54 +289,44 @@ function Trap({ g, priv, send }: { g: QuizPublic; priv: QuizPrivate | null; send
   const started = now() >= t.startAt;
 
   if (pressed !== "none") {
-    const view = {
-      early: { e: "🙈", text: "Зарано! −300", cls: "bg-buoy text-white" },
-      wrong: { e: "🙈", text: "Не той колір!", cls: "bg-buoy text-white" },
-      ok: { e: "⚡", text: "Є! Чекаємо інших", cls: "bg-mint text-ink" },
-      late: { e: "🐢", text: "Запізно…", cls: "bg-night-3 text-cream" },
-    }[pressed];
+    const text = { early: "Зарано! −300", wrong: "Не той колір!", ok: t.kind === "kite" ? "Змотано. Тепер дивись, як горять інші" : "Є! Чекаємо решту", late: "Запізно", fried: "Підсмажило!" }[pressed];
     return (
-      <div className="flex flex-1 items-center justify-center">
-        <motion.div initial={{ scale: 0.3, rotate: -10 }} animate={{ scale: 1, rotate: 0 }} className={`sticker flex flex-col items-center gap-2 px-8 py-6 ${view.cls}`}>
-          <span className="text-7xl">{view.e}</span>
-          <span className="font-display text-3xl font-black">{view.text}</span>
-        </motion.div>
+      <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
+        <PhoneFigure me={me} state={pressed === "ok" ? "dry" : pressed === "late" ? "wait" : "fried"} />
+        <h2 className="max-w-[16ch] text-3xl">{text}</h2>
       </div>
     );
   }
 
-  if (t.kind === "flash") {
+  if (t.kind !== "stroop") {
+    const kite = t.kind === "kite";
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
-        <p className="text-lg font-bold">
-          Тисни, коли на ТВ з'явиться <FlashTarget trap={t} size={36} />
-        </p>
+        <div className="flex items-center gap-3">
+          {kite ? <KiteArt color="#f2545b" className="h-20" /> : <Thing id={t.target} className="h-20" />}
+          <p className="max-w-[17ch] text-left text-lg leading-tight">{kite ? "Змотай раніше, ніж ударить блискавка" : `Тисни, лише коли побачиш на ТВ ${t.hint}`}</p>
+        </div>
         <button
+          disabled={kite && !started}
           onPointerDown={() => {
             buzz(30);
             send({ t: "press" });
           }}
-          className="font-display aspect-square w-[78%] rounded-full border-[6px] border-ink bg-buoy text-5xl font-black text-white shadow-[0_10px_0_var(--color-ink)] active:translate-y-2 active:shadow-[0_2px_0_var(--color-ink)]"
+          data-testid="quiz-press"
+          className="qz-btn qz-round disabled:opacity-50"
+          style={{ "--c": kite ? "var(--ans-4)" : "var(--ans-1)" } as React.CSSProperties}
         >
-          ТИСНИ!
+          {kite ? "Змотуй!" : "Тисни!"}
         </button>
-        <p className="text-sm text-cream/50">👀 Дивись на екран, а не сюди</p>
+        <p className="qz-note opacity-85">{kite ? "Що довше чекаєш, то більше балів" : "Дивись на ТВ, а не сюди"}</p>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-3">
-      <p className="text-center text-lg font-bold">
-        {started ? (
-          <>
-            Якого кольору <u>літери</u> на ТВ?
-          </>
-        ) : (
-          "Увага… дивись на ТВ"
-        )}
-      </p>
-      <div className="grid flex-1 grid-cols-2 gap-3">
+    <>
+      <h2 className="text-center text-xl">{started ? "Яким кольором світиться вивіска?" : TRAP_TITLES.stroop}</h2>
+      <div className="qz-grid">
         {(Object.keys(STROOP_COLORS) as StroopColor[]).map((c) => (
           <button
             key={c}
@@ -328,54 +335,53 @@ function Trap({ g, priv, send }: { g: QuizPublic; priv: QuizPrivate | null; send
               buzz(25);
               send({ t: "color", color: c });
             }}
-            className="sticker min-h-32 transition active:scale-95 disabled:opacity-30"
-            style={{ background: STROOP_COLORS[c].hex }}
+            className="qz-btn disabled:opacity-30"
+            style={{ "--c": STROOP_COLORS[c].hex } as React.CSSProperties}
             aria-label={STROOP_COLORS[c].word}
           />
         ))}
       </div>
-    </div>
+    </>
   );
 }
 
 // ---------- Результат ----------
 
-function Result({ last, g, meId, trap }: { last: QuizPrivate["last"]; g: QuizPublic; meId: string; trap?: boolean }) {
+function Result({ last, g, me, room }: { last: QuizPrivate["last"]; g: QuizPublic; me: PlayerView; room: Room }) {
   const pts = last?.points ?? 0;
-  const theft = g.reveal?.theft;
+  const r = g.reveal;
+  const trap = g.phase === "trapReveal";
+  // На ТВ блискавка б'є трохи згодом — телефон не поспішає з новиною
+  const wait = trap ? 0 : 1.3;
   useEffect(() => {
-    if (pts > 0) buzz([40, 30, 40]);
-    else if (pts < 0) buzz(300);
+    const id = setTimeout(() => buzz(pts > 0 ? [40, 30, 40] : last?.correct === false && !(trap && !pts) ? [200, 60, 120] : 0), wait * 1000);
+    return () => clearTimeout(id);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const correctText = !trap && g.question ? g.question.options[g.reveal?.correct ?? 0] : null;
-  const good = pts > 0;
+  const picked = r ? r.picks[me.id] !== undefined : true;
+  const burnt = trap ? !!g.trapResult?.failed.includes(me.id) : picked && !last?.correct;
+  const right = r && g.question ? r.right.map((i) => g.question!.options[i]).join(" / ") : "";
+  const notes = [
+    (r?.streaks[me.id] ?? 0) >= 2 && `Серія: ${r!.streaks[me.id]} поспіль`,
+    r?.theft?.to === me.id && `Найхутчіше! Вкрадено ${r.theft.amount}`,
+    r?.theft?.from === me.id && `У тебе вкрали ${r.theft.amount}`,
+  ].filter(Boolean);
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
-      <AnimatePresence>
-        <motion.div
-          initial={{ scale: 0.2, rotate: good ? -20 : 20 }}
-          animate={{ scale: 1, rotate: 0 }}
-          transition={{ type: "spring", stiffness: 220, damping: 12 }}
-          className="text-8xl"
-        >
-          {good ? "🎉" : pts < 0 ? "💥" : last?.correct === false && !trap ? "😬" : "😶"}
-        </motion.div>
-      </AnimatePresence>
-      <div className={`font-display text-outline text-5xl font-black ${good ? "text-mint" : pts < 0 ? "text-buoy" : "text-cream"}`}>
-        {pts > 0 ? `+${pts}` : pts < 0 ? pts : "0"}
+    <>
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
+        <PhoneFigure me={me} state={burnt ? "fried" : last?.correct ? "dry" : "wait"} zapAt={wait} />
+        <div className="qz-late flex flex-col items-center gap-3" style={{ animationDelay: `${wait}s` }}>
+          <div className="qz-pts" style={{ color: pts > 0 ? "var(--ans-4)" : pts < 0 ? "#ff8b90" : "var(--paper)" }}>
+            {pts > 0 ? `+${pts}` : pts}
+          </div>
+          {r && <p className="qz-bubble">{right ? <>Правильно: <b className="text-[#fff]">{right}</b></> : "Компанія не змовилась"}</p>}
+          {notes.map((n) => (
+            <p key={String(n)} className="text-lg text-[var(--hot)]">
+              {n}
+            </p>
+          ))}
+        </div>
       </div>
-      {correctText && (
-        <p className="font-bold text-cream/70">
-          Правильно: <b className="text-cream">{correctText}</b>
-        </p>
-      )}
-      {!trap && (g.reveal?.streaks[meId] ?? 0) >= 2 && (
-        <motion.p initial={{ scale: 0 }} animate={{ scale: 1, rotate: [0, -4, 4, 0] }} className="sticker-sm bg-buoy px-4 py-1 text-xl font-black text-white">
-          🔥 Серія: {g.reveal!.streaks[meId]} поспіль
-        </motion.p>
-      )}
-      {theft && theft.to === meId && <p className="font-black text-sun">🦝 Найшвидше! Вкрадено {theft.amount}</p>}
-      {theft && theft.from === meId && <p className="font-black text-buoy">🦝 У тебе вкрали {theft.amount}!</p>}
-    </div>
+      <ReactionBar room={room} />
+    </>
   );
 }

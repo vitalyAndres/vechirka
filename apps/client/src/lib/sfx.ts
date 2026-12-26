@@ -429,6 +429,14 @@ const SOUNDS = {
     // Сиплються уламки
     for (let i = 0; i < 7; i++) noise(0.04, 0.06, 0.22 + Math.random() * 0.55, vary(2600, 0.5), { q: 3, pan: side(0.9), wet: 0.2 });
   },
+  /** Грім: сухий тріск розряду й довгі перекати */
+  thunder: (power = 1) => {
+    accent(0.8 * power);
+    if (power > 0.5) for (const at of [0, 0.035, 0.09]) noise(0.05, 0.3 * power, at, vary(3400, 0.3), { to: 700, pan: side(0.6) });
+    noise(1.1, 0.42 * power, 0.05, 520, { type: "lowpass", to: 70, wet: 0.5 });
+    tone({ freq: 74, to: 28, dur: 0.9, vol: 0.32 * power, attack: 0.01, delay: 0.05 });
+    for (let i = 0; i < 4; i++) noise(0.7, 0.17 * power, 0.5 + i * 0.34 + Math.random() * 0.15, vary(210, 0.3), { type: "lowpass", to: 60, attack: 0.12, pan: side(0.9), wet: 0.55 });
+  },
   shieldHit: () => {
     bell(vary(880, 0.04), 0.5, 0.13, 0, { ratio: 1.5, bright: 2.2, wet: 0.35 });
     tone({ freq: 1320, to: 560, dur: 0.22, vol: 0.09 });

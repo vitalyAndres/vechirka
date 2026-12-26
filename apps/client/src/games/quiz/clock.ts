@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 
-/** Час сервера на клієнті: оцінка зсуву за serverNow з останнього оновлення стану */
-export function useServerClock(serverNow: number) {
-  const offset = useRef(0);
+/** Час сервера на клієнті: оцінка зсуву за serverNow з останнього оновлення стану; на паузі стоїть */
+export function useServerClock(serverNow: number, paused = false) {
+  const offset = useRef<number | null>(null);
+  if (offset.current === null) offset.current = serverNow - Date.now();
   useEffect(() => {
     offset.current = serverNow - Date.now();
-  }, [serverNow]);
-  return () => Date.now() + offset.current;
+  }, [serverNow, paused]);
+  return () => (paused ? serverNow : Date.now() + offset.current!);
 }
 
 /** Перемальовування з кожним кадром (поки active) */

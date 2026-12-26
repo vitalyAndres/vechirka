@@ -595,12 +595,15 @@ export const BRAINS: Record<string, Brain> = {
           const target = (t.sequence as { at: number; item: string }[]).find((s) => s.item === t.target);
           const base = target && v.rnd() < 0.7 ? target.at : (pick(v, t.sequence as { at: number }[])?.at ?? 0);
           v.mem.pressAt = t.startAt + base + 250 + v.rnd() * 450;
+        } else if (t.kind === "kite") {
+          // Хтось обережний, хтось жадібний
+          v.mem.pressAt = t.startAt + t.fullMs * (0.12 + v.rnd() * 0.6);
         } else {
           v.mem.pressAt = t.startAt + 600 + v.rnd() * 1400;
           v.mem.color = v.rnd() < 0.75 ? t.ink : pick(v, ["red", "blue", "green", "yellow"]);
         }
       }
-      if (v.now >= v.mem.pressAt) return t.kind === "flash" ? { t: "press" } : { t: "color", color: v.mem.color };
+      if (v.now >= v.mem.pressAt) return t.kind !== "stroop" ? { t: "press" } : { t: "color", color: v.mem.color };
     }
     return null;
   },

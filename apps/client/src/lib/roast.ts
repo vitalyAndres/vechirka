@@ -239,7 +239,7 @@ export const ROASTS_ADULT: Partial<Record<RoastKind, string[]>> = {
   ],
 };
 
-const roster: { players: RosterPlayer[]; adult: boolean } = { players: [], adult: false };
+export const roster: { players: RosterPlayer[]; adult: boolean } = { players: [], adult: false };
 
 /** Хто зараз у кімнаті (ТВ оновлює при кожній зміні стану) */
 export function setRoster(players: RosterPlayer[], adult: boolean) {
