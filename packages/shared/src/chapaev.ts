@@ -358,6 +358,12 @@ export interface ChapaevTrack {
   spinFrom?: number;
 }
 
+/**
+ * «Класика»: до скількох перемог воюють і скільки ударів поспіль дають за влучання.
+ * Компанією — до двох, бо кожен чекає свого ходу; серія не дає вибити всіх, перш ніж суперник ударить хоч раз.
+ */
+export const chapaevClassicRules = (players: number) => ({ goal: players === 2 ? 3 : 2, series: players === 3 ? 2 : 3 });
+
 /** Чиїми шашками б'є гравець */
 export const chapaevSeatOf = (seats: ChapaevSeat[], playerId: string | null | undefined) => (playerId ? seats.find((s) => s.crew.includes(playerId)) : undefined);
 

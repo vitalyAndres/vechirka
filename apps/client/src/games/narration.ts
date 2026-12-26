@@ -42,6 +42,7 @@ import {
   ALIAS_LEVELS,
   CLOSER_MODES,
   CLOSER_TWISTS,
+  chapaevClassicRules,
   chapaevTeam,
   getChapaevArena,
   HOCKEY_BONUSES,
@@ -251,10 +252,10 @@ function chapaevClassicLine(g: ChapaevPublic, byId: Names): Line | null {
   const side = (id: string) => chapaevTeam(id)?.title ?? name(byId, id);
   switch (g.phase) {
     case "intro": {
-      const trio = g.seats.length === 3;
+      const { goal, series } = chapaevClassicRules(g.seats.flatMap((s) => s.crew).length);
       return {
         key: "intro",
-        text: `Чапаєв, класика! Обери шашку за номером, відтягни на телефоні, як рогатку, і вибий чужу з дошки. ${teams ? "Граємо стінка на стінку, у кожній команді б'ють по черзі. " : "Б'ємо по черзі. "}Збив чужу, а своїх не втратив — бий ще, але не більше ${trio ? "двох" : "трьох"} ударів поспіль. Хто виграв раунд, стає на ряд ближче. Воюємо до ${trio ? "двох" : "трьох"} перемог.`,
+        text: `Чапаєв, класика! Обери шашку за номером, відтягни на телефоні, як рогатку, і вибий чужу з дошки. ${teams ? "Граємо стінка на стінку, у кожній команді б'ють по черзі. " : "Б'ємо по черзі. "}Збив чужу, а своїх не втратив — бий ще, але не більше ${series === 2 ? "двох" : "трьох"} ударів поспіль. Хто виграв раунд, стає на ряд ближче. Воюємо до ${goal === 2 ? "двох" : "трьох"} перемог.`,
       };
     }
     case "roundIntro":

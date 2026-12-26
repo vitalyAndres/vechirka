@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import { CHAPAEV_ARENAS, CHAPAEV_COLORS, CHAPAEV_FX, CHAPAEV_KINDS, CHAPAEV_PICKUPS, CHAPAEV_POINTS, chapaevSeatOf, chapaevTeam, getChapaevArena, type ChapaevPickupKind, type ChapaevPublic, type ChapaevSeat, type ChapaevShotRow } from "@vechirka/shared";
+import { CHAPAEV_ARENAS, CHAPAEV_COLORS, CHAPAEV_FX, CHAPAEV_KINDS, CHAPAEV_PICKUPS, CHAPAEV_POINTS, chapaevClassicRules, chapaevSeatOf, chapaevTeam, getChapaevArena, type ChapaevPickupKind, type ChapaevPublic, type ChapaevSeat, type ChapaevShotRow } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import { phaseIn } from "../../lib/phase";
@@ -599,11 +599,11 @@ function sceneMarch(g: G, now: number) {
 
 function ClassicIntro({ g, byId }: { g: ChapaevPublic; byId: Names }) {
   const teams = g.seats.some((s) => s.crew.length > 1);
-  const trio = g.seats.length === 3;
+  const { goal, series } = chapaevClassicRules(g.seats.flatMap((s) => s.crew).length);
   const steps = [
     { title: "Цілься", text: "Обери шашку за номером, відтягни на телефоні, як рогатку, і тисни «Удар!»", scene: (q: G, now: number) => sceneAim(q, now, "plain") },
-    { title: "Влучай", text: `Збив чужу, а своїх не втратив — бий ще. Найбільше ${trio ? "два удари" : "три удари"} поспіль`, scene: sceneSeries },
-    { title: "Наступай", text: `Хто виграв раунд, стає на ряд ближче. Воюємо до ${trio ? "двох" : "трьох"} перемог`, scene: sceneMarch },
+    { title: "Влучай", text: `Збив чужу, а своїх не втратив — бий ще. Найбільше ${series === 2 ? "два удари" : "три удари"} поспіль`, scene: sceneSeries },
+    { title: "Наступай", text: `Хто виграв раунд, стає на ряд ближче. Воюємо до ${goal === 2 ? "двох" : "трьох"} перемог`, scene: sceneMarch },
   ];
   return (
     <motion.div {...phaseIn} className="flex min-h-0 flex-1 flex-col justify-center gap-4" data-testid="classic-intro">

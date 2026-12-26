@@ -12,6 +12,7 @@ import {
   CHAPAEV_TEAMS,
   boardBounds,
   chapaevCannon,
+  chapaevClassicRules,
   chapaevSeatOf,
   chapaevTeam,
   discMass,
@@ -71,18 +72,18 @@ const MIN_POWER = 0.06;
 export function chapaevPlan(players: number, mode: ChapaevMode = "all", short = false) {
   if (mode === "classic") {
     const duo = players !== 3;
+    const { goal, series } = chapaevClassicRules(players);
     return {
       duo,
       discs: duo ? 8 : 6,
       /** Воюють до перемог, а не до раундів; стеля — на випадок нічиїх */
-      rounds: duo ? 7 : 5,
-      winsNeeded: duo ? 3 : 2,
+      rounds: goal * 2 + 1,
+      winsNeeded: goal,
       crackFirst: Infinity,
       crackEvery: Infinity,
       /** Стільки ударів на раунд — далі рахуємо, у кого більше шашок */
       limit: duo ? 40 : 45,
-      /** Найбільше ударів поспіль. Без стелі влучна рука вибивала всіх, перш ніж суперник ударить хоч раз */
-      series: duo ? 3 : 2,
+      series,
     };
   }
   const duo = players <= 2;
