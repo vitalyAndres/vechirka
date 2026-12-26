@@ -1,5 +1,5 @@
 // «Чапаєв»: ТВ + телефони (PLAYERS, типово 4). Телефони цілять рогаткою в найближчу чужу шашку, вибулі — з гармати.
-// MODE=turns — по черзі, MODE=short — коротка партія. THEME, VIEW=1280x720, PHONE=360x640 — тема й розміри екранів.
+// MODE=classic — класика (4+ гравців — команди), MODE=turns — по черзі, MODE=short — коротка партія. THEME, VIEW=1280x720, PHONE=360x640 — тема й розміри екранів.
 // Сервер краще запускати з GAME_SPEED=2 INTRO_HOLD=off; дошки — CHAPAEV_ARENAS=well,rink,carousel,cheese.
 const { chromium, devices } = require('playwright');
 const { mockVoice } = require('./voiceMock.cjs');
@@ -12,7 +12,7 @@ const LIMIT = Number(process.env.LIMIT ?? 500) * 1000;
 const [VW, VH] = (process.env.VIEW ?? '1440x900').split('x').map(Number);
 const PHONE = process.env.PHONE?.split('x').map(Number);
 const phoneCtx = PHONE ? { ...devices['iPhone 13'], viewport: { width: PHONE[0], height: PHONE[1] } } : devices['iPhone 13'];
-const TITLE = { turns: 'По черзі', short: 'Коротка партія' }[MODE];
+const TITLE = { classic: 'Класика', turns: 'По черзі', short: 'Коротка партія' }[MODE];
 
 (async () => {
   const browser = await chromium.launch();
@@ -61,13 +61,13 @@ const TITLE = { turns: 'По черзі', short: 'Коротка партія' }
     const p = phones[i];
     ids[i] ??= await p.locator('[data-player]').getAttribute('data-player').catch(() => null);
     const me = ids[i];
-    const seat = g.seats.find((s) => s.id === me);
+    const seat = g.seats.find((s) => s.crew.includes(me));
     if (!seat || g.ready.includes(me) || (g.turn && g.turn !== me)) return;
-    const foes = g.discs.filter((d) => d.alive && d.owner !== me);
-    let mine = g.discs.filter((d) => d.alive && d.owner === me);
+    const foes = g.discs.filter((d) => d.alive && d.owner !== seat.id);
+    let mine = g.discs.filter((d) => d.alive && d.owner === seat.id);
     const cannon = !mine.length;
     if (cannon) {
-      if (g.mode === 'turns') return;
+      if (g.mode !== 'all') return;
       const half = 500 - 125 * g.ring - 28;
       const [cx, cy] = [Math.cos(seat.home), Math.sin(seat.home)];
       const k = half / Math.max(Math.abs(cx), Math.abs(cy));
@@ -121,7 +121,11 @@ const TITLE = { turns: 'По черзі', short: 'Коротка партія' }
         await host.waitForTimeout(260);
         await shot('03-aim');
         if (g.round.number > 1) await shot(`04-aim-${g.round.arena}`);
-      } else if (!shots.has('03-turn')) await shot('03-turn', host, 250);
+      } else {
+        await shot('03-turn', host, 250);
+        if (g.mode === 'classic' && g.bonus) await shot('04-streak');
+        if (g.round.number > 2) await shot('04-advance');
+      }
       await busy;
       if (g.seats.some((s) => !s.discs)) await shot('07-cannon');
     }
@@ -136,6 +140,10 @@ const TITLE = { turns: 'По черзі', short: 'Коротка партія' }
     if (g.phase === 'crumble') await shot('09-crumble', host, 250);
     if (g.phase === 'roundEnd') {
       await shot('10-round-end', host, 500);
+      if (g.champion) {
+        await shot('10-war-end', host, 400);
+        await shot('10-phone-war-end', phones[1]);
+      }
       await shot('10-phone-round-end', phones[0]);
     }
     await host.waitForTimeout(60);

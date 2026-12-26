@@ -42,6 +42,7 @@ import {
   ALIAS_LEVELS,
   CLOSER_MODES,
   CLOSER_TWISTS,
+  chapaevTeam,
   getChapaevArena,
   HOCKEY_BONUSES,
   TANKS_MODES,
@@ -243,7 +244,61 @@ export function hockeyLine(g: HockeyPublic, byId: Names): Line | null {
 
 // ---------- «Чапаєв» ----------
 
+/** «Класика»: дворові правила й інші репліки там, де про обвал і командирів казати нічого */
+function chapaevClassicLine(g: ChapaevPublic, byId: Names): Line | null {
+  const r = g.round;
+  const teams = g.seats.some((s) => s.crew.length > 1);
+  const side = (id: string) => chapaevTeam(id)?.title ?? name(byId, id);
+  switch (g.phase) {
+    case "intro": {
+      const trio = g.seats.length === 3;
+      return {
+        key: "intro",
+        text: `Чапаєв, класика! Обери шашку за номером, відтягни на телефоні, як рогатку, і вибий чужу з дошки. ${teams ? "Граємо стінка на стінку, у кожній команді б'ють по черзі. " : "Б'ємо по черзі. "}Збив чужу, а своїх не втратив — бий ще, але не більше ${trio ? "двох" : "трьох"} ударів поспіль. Хто виграв раунд, стає на ряд ближче. Воюємо до ${trio ? "двох" : "трьох"} перемог.`,
+      };
+    }
+    case "roundIntro":
+      if (!r) return null;
+      return { key: `round-${r.number}`, text: r.number === 1 ? `Раунд перший. Шашки в ряд, пальці на старт! Починає ${name(byId, g.turn!)}.` : `Раунд ${r.number}. ${pick(["Хто виграв, той підступає ближче.", "Ряди зійшлись. Буде тісно.", "Шашки знову в строю."])} Починає ${name(byId, g.turn!)}.` };
+    case "aim": {
+      const who = name(byId, g.turn!);
+      const key = `aim-${r?.number}-${g.shot}-${g.turn}-${g.streak}`;
+      if (g.left === 1) return { key, text: `Останній удар раунду! ${who}, не змарнуй.` };
+      if (g.left === 6) return { key, text: "Щось ви засиділись. Ще шість ударів — і рахуємо шашки!" };
+      if (g.bonus) return { key, text: g.streak === r?.series ? pick([`${who}, останній удар серії!`, "І ще раз. Востаннє!"]) : pick([`${who} б'є ще!`, "Не спиняйся, бий ще!", `Рука гаряча! ${who}, ще раз.`]) };
+      return { key, text: pick([`Б'є ${who}.`, `${who}, твій хід.`, `Цілиться ${who}.`, `${who}, покажи, як у дворі вчили.`]) };
+    }
+    case "result": {
+      const l = g.last;
+      const row = l?.rows[0];
+      if (!l || !row) return null;
+      const who = name(byId, row.id);
+      const out = g.seats.length > 2 ? l.eliminated : [];
+      const tail = out.length ? ` Без шашок: ${out.map(side).join(", ")}.` : "";
+      const key = `result-${r?.number}-${g.shot}`;
+      if (row.knocked && row.lost) return { key, text: pick([`Розмін! ${who} міняє своє на чуже.`, "І чужа, і своя. Чесний обмін, хід далі.", `${who} б'є з розмахом: полетіли всі.`]) + tail };
+      if (row.knocked >= 3) return { key, text: pick([`${who} косить цілий взвод!`, `Одним махом стільки? ${who}, це незаконно.`]) + tail };
+      if (row.knocked === 2) return { key, text: pick([`Дуплет! ${who}, красиво.`, `Двох за раз — ${who} економить удари.`]) + tail };
+      if (row.knocked) return { key, text: pick([`Влучно, ${who}!`, "Чисто! Мінус одна.", "Клац — і нема.", `${who} проріджує стрій.`]) + tail };
+      if (row.lost) return { key, text: pick([`${who} воює проти себе. І програє.`, `${who}, у яму треба чужих!`, "Шашка пішла по-англійськи.", `Ворог може відпочити: ${who} впорається без нього.`]) + tail };
+      return { key, text: pick(["Мимо! Аж вітром повіяло.", "Усі стоять. Навіть не гойднулись.", `${who} лякає повітря.`, "Дошка зітхнула з полегшенням."]) };
+    }
+    case "roundEnd": {
+      if (!r) return null;
+      const key = `end-${r.number}`;
+      if (!g.roundWinner) return { key, text: "Нічия! Перемогла яма." };
+      const w = side(g.roundWinner);
+      const team = !!chapaevTeam(g.roundWinner);
+      if (g.champion) return { key, text: team ? pick([`Війну закінчено! ${w} забирають двір.`, `Перемога! ${w}, можете збирати шашки. І чужі теж.`]) : pick([`Війну закінчено! Король двору — ${w}.`, `Перемога! ${w}, двір твій. Решта — додому, вечеряти.`]) };
+      return { key, text: team ? pick([`${w} беруть раунд і наступають!`, `Раунд за командою. ${w}, на ряд уперед!`]) : pick([`Раунд за гравцем ${w}. Ряд наступає!`, `${w} бере раунд. Шашки, крок уперед!`]) };
+    }
+    default:
+      return null;
+  }
+}
+
 export function chapaevLine(g: ChapaevPublic, byId: Names): Line | null {
+  if (g.mode === "classic") return chapaevClassicLine(g, byId);
   const r = g.round;
   switch (g.phase) {
     case "intro":

@@ -374,7 +374,7 @@ test("по черзі: хід переходить, хто відстає — б
 });
 
 test("боти догравають до фіналу в усіх режимах; бали й перемоги сходяться", () => {
-  for (const [n, mode] of [[2, "all"], [5, "all"], [8, "all"], [3, "turns"], [4, "short"]] as const) {
+  for (const [n, mode] of [[2, "all"], [5, "all"], [8, "all"], [3, "turns"], [4, "short"], [2, "classic"], [3, "classic"], [5, "classic"], [8, "classic"]] as const) {
     const f = fakeContext<Pub, never>(Array.from({ length: n }, (_, i) => `Г${i}`));
     f.ctx.mode = mode;
     const game = new ChapaevGame(f.ctx);
@@ -382,9 +382,10 @@ test("боти догравають до фіналу в усіх режимах
     for (let i = 0; i < 20000 && f.pub.phase !== "final"; i++) {
       if (f.pub.phase === "aim")
         for (const s of f.pub.seats) {
-          if (f.pub.phase !== "aim" || f.pub.ready.includes(s.id) || (f.pub.turn && f.pub.turn !== s.id)) continue;
-          const a = chapaevBotShot(f.pub, s.id, f.ctx.random);
-          if (a) game.onAction(s.id, { t: "shoot", ...a });
+          const me = s.crew.find((id) => id === f.pub.turn) ?? s.id;
+          if (f.pub.phase !== "aim" || f.pub.ready.includes(me) || (f.pub.turn && f.pub.turn !== me)) continue;
+          const a = chapaevBotShot(f.pub, me, f.ctx.random);
+          if (a) game.onAction(me, { t: "shoot", ...a });
         }
       const { discs, seats, phase } = f.pub;
       if (phase === "aim") for (const s of seats) assert.equal(s.discs, discs.filter((d) => d.alive && d.owner === s.id).length);
@@ -392,10 +393,130 @@ test("боти догравають до фіналу в усіх режимах
     }
     assert.equal(f.pub.phase, "final", `${n} ${mode}`);
     const wins = Object.values(f.pub.wins);
-    if (n === 2) assert.ok(Math.max(...wins) === 3 || f.pub.round!.number === f.pub.round!.total);
+    if (mode === "classic") {
+      // Перемога у війні — це перше місце, хоч би як влучав суперник
+      const { id, bonus } = f.pub.champion!;
+      const { crew } = f.pub.seats.find((s) => s.id === id)!;
+      assert.equal(f.pub.wins[id], chapaevPlan(n, "classic").winsNeeded);
+      assert.ok(bonus >= CHAPAEV_POINTS.war);
+      const rest = f.players.filter((p) => !crew.includes(p.id)).map((p) => f.scores[p.id] ?? 0);
+      assert.ok(Math.min(...crew.map((p) => f.scores[p])) > Math.max(...rest));
+    } else if (n === 2) assert.ok(Math.max(...wins) === 3 || f.pub.round!.number === f.pub.round!.total);
     else assert.equal(f.pub.round!.number, chapaevPlan(n, mode === "turns" ? "turns" : "all", mode === "short").rounds);
     assert.ok(Object.values(f.pub.stats).some((s) => s.knocked > 0));
     assert.ok(f.pub.awards.length > 0);
     game.dispose();
   }
+});
+
+test("класика: рівні ряди однакових шашок на простій дошці, без знахідок і обвалу", () => {
+  for (const n of [2, 3, 4, 7]) {
+    const { f, game } = begin(Array.from({ length: n }, (_, i) => `Г${i}`), "classic", "well");
+    const { discs, seats, round } = f.pub;
+    assert.equal(round!.arena, "yard", "дошка завжди звичайна");
+    assert.equal(seats.length, n === 3 ? 3 : 2);
+    assert.deepEqual(seats.flatMap((s) => s.crew).sort(), f.players.map((p) => p.id).sort());
+    if (n > 3) assert.deepEqual(seats.map((s) => s.id), ["reds", "blues"]);
+    assert.ok(discs.every((d) => d.kind === "plain" && d.x > 40 && d.x < 960 && d.y > 40 && d.y < 960));
+    for (const [i, x] of discs.entries()) for (const y of discs.slice(i + 1)) assert.ok(Math.hypot(x.x - y.x, x.y - y.y) > 2 * BOARD.discR);
+    assert.equal(game.wager() === null, n === 2, "у двобої ставок немає");
+    assert.equal(f.pub.cracked, false);
+    game.dispose();
+  }
+});
+
+test("класика: влучив — б'є ще, але не довше за серію; мимо або власна втрата — хід далі", () => {
+  const { f, game, place } = begin(["Оля", "Петро"], "classic");
+  const first = f.pub.turn!;
+  const other = f.pub.seats.find((s) => s.id !== first)!.id;
+  const series = f.pub.round!.series!;
+  assert.equal(series, 3);
+  /** Влучний удар: чужа шашка біля самого краю */
+  const hit = (me: string, foe: string) => {
+    const own = place(me, [500, 500], [500, 700]);
+    const t = place(foe, [900, 500], [200, 200], [200, 300]);
+    assert.ok(t[0].alive);
+    game.onAction(me, shoot(own[0].id, 1, 0));
+    roll(f);
+    assert.equal(f.pub.last!.rows[0].knocked, 1);
+    f.until("aim");
+  };
+  for (let k = 1; k < series; k++) {
+    assert.equal(f.pub.streak, k);
+    hit(first, other);
+    assert.equal(f.pub.turn, first);
+    assert.equal(f.pub.bonus, true);
+  }
+  hit(first, other);
+  assert.equal(f.pub.turn, other, "серію вичерпано");
+  assert.equal(f.pub.bonus, false);
+  assert.equal(f.pub.streak, 1);
+  // Мимо
+  game.onAction(other, tap(f.pub, other));
+  roll(f);
+  f.until("aim");
+  assert.equal(f.pub.turn, first);
+  // Своя шашка летить у яму
+  const own = place(first, [900, 500], [500, 700]);
+  game.onAction(first, shoot(own[0].id, 1, 0));
+  roll(f);
+  assert.equal(f.pub.last!.rows[0].lost, 1);
+  f.until("aim");
+  assert.equal(f.pub.turn, other);
+  game.dispose();
+});
+
+test("класика: у команді б'ють по колу, переможці раунду наступають, починають переможені", () => {
+  const { f, game, place } = begin(["Оля", "Петро", "Марта", "Іван", "Леся"], "classic");
+  const [reds, blues] = f.pub.seats;
+  assert.deepEqual([reds.crew.length, blues.crew.length], [3, 2]);
+  assert.ok(f.pub.discs.every((d) => Math.abs(d.y - (d.owner === "reds" ? 937.5 : 62.5)) < 1));
+  const seen: string[] = [];
+  for (let k = 0; k < 6; k++) {
+    const me = f.pub.turn!;
+    seen.push(me);
+    const mate = f.pub.seats.find((s) => s.crew.includes(me))!;
+    const sleeper = mate.crew.find((id) => id !== me)!;
+    game.onAction(sleeper, tap(f.pub, mate.id));
+    assert.equal(f.pub.phase, "aim", "б'є лише той, чия черга");
+    game.onAction(me, tap(f.pub, mate.id));
+    roll(f);
+    f.until("aim");
+  }
+  assert.deepEqual(new Set(seen).size, 5);
+  assert.deepEqual(seen.filter((id) => reds.crew.includes(id)), reds.crew);
+  // Того, хто зник, команда пропускає
+  const next = f.pub.turn!;
+  const side = f.pub.seats.find((s) => s.crew.includes(next))!;
+  const foe = f.pub.seats.find((s) => s !== side)!;
+  const own = place(side.id, [500, 500], [500, 700]);
+  place(foe.id, [900, 500]);
+  game.onAction(next, shoot(own[0].id, 1, 0));
+  roll(f);
+  f.until("roundEnd");
+  assert.equal(f.pub.roundWinner, side.id);
+  for (const id of side.crew) assert.ok(f.scores[id] >= CHAPAEV_POINTS.roundWin);
+  f.players.find((p) => p.id === foe.crew[0])!.connected = false;
+  f.until("aim");
+  assert.ok(foe.crew.slice(1).includes(f.pub.turn!), "починають переможені, без тих, хто не на зв'язку");
+  assert.equal(f.pub.seats.find((s) => s.id === side.id)!.rank, 1);
+  const row = f.pub.discs.filter((d) => d.owner === side.id).map((d) => d.y);
+  assert.ok(row.every((v) => Math.abs(v - (side.id === "reds" ? 812.5 : 187.5)) < 1));
+  game.dispose();
+});
+
+test("класика: хто тягне час, того зупиняє ліміт ударів", () => {
+  const { f, game, place } = begin(["Оля", "Петро"], "classic");
+  const [a, b] = f.pub.seats.map((s) => s.id);
+  place(a, [300, 700], [400, 700]);
+  place(b, [300, 300]);
+  let warned = 0;
+  for (let i = 0; i < 6000 && f.pub.phase !== "roundEnd"; i++) {
+    if (f.pub.phase === "aim" && f.pub.left !== null) warned = Math.max(warned, f.pub.left);
+    f.advance(250);
+  }
+  assert.equal(f.pub.phase, "roundEnd");
+  assert.equal(warned, 6);
+  assert.equal(f.pub.roundWinner, a);
+  game.dispose();
 });

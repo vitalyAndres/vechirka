@@ -1,6 +1,7 @@
 /**
  * «Чапаєв»: клацни шашкою — збий чужі з дошки.
- * Типово всі цілять водночас і б'ють одним залпом; режим «По черзі» — класика, один удар за хід.
+ * Типово всі цілять водночас і б'ють одним залпом; режим «По черзі» — один удар за хід.
+ * «Класика» — як у дворі: проста дошка, однакові шашки, влучив — б'єш ще, виграв раунд — твій ряд наступає.
  * Щораунду інша дошка, край якої поступово обсипається. Кого вибили, той стріляє з гармати з-за борту.
  * Фізика рахується на сервері одразу на весь залп; ТВ програє траєкторію.
  */
@@ -23,8 +24,15 @@ export const BOARD_PAD = 60;
 export const CHAPAEV_COLORS = ["#ff4d4f", "#40a9ff", "#ffc53d", "#73d13d", "#b37feb", "#ff85c0", "#36cfc9", "#ff9c3d"] as const;
 
 export type ChapaevPhase = "intro" | "roundIntro" | "aim" | "rolling" | "result" | "crumble" | "roundEnd" | "final";
-/** all — усі водночас; turns — по черзі */
-export type ChapaevMode = "all" | "turns";
+/** all — усі водночас; turns — по черзі; classic — дворові правила */
+export type ChapaevMode = "all" | "turns" | "classic";
+
+/** «Класика» від чотирьох гравців — стінка на стінку: дві команди, шашки спільні */
+export const CHAPAEV_TEAMS = [
+  { id: "reds", title: "Червоні", color: 0 },
+  { id: "blues", title: "Сині", color: 1 },
+] as const;
+export const chapaevTeam = (seatId: string) => CHAPAEV_TEAMS.find((t) => t.id === seatId);
 
 // ---------- Шашки ----------
 
@@ -202,7 +210,12 @@ export const CHAPAEV_PICKUPS: Record<ChapaevPickupKind, { title: string; text: s
 // ---------- Стан ----------
 
 export interface ChapaevSeat {
+  /** Id гравця, а для команди — id із CHAPAEV_TEAMS */
   id: string;
+  /** Хто б'є цими шашками: сам гравець або вся команда */
+  crew: string[];
+  /** «Класика»: на скільки рядів військо вже просунулось */
+  rank: number;
   /** Індекс кольору */
   color: number;
   /** Напрям від центру дошки до «дому» гравця, радіани (екран: y донизу) */
@@ -217,7 +230,12 @@ export interface ChapaevRoundView {
   number: number;
   total: number;
   arena: ChapaevArenaId;
+  /** Два війська — одне навпроти одного */
   duo: boolean;
+  /** «Класика»: до скількох виграних раундів воюють */
+  goal: number | null;
+  /** «Класика»: скільки ударів поспіль можна зробити, якщо влучати */
+  series: number | null;
 }
 
 export interface ChapaevAim {
@@ -291,8 +309,10 @@ export interface ChapaevPublic {
   spin: number;
   /** Чий хід (null — б'ють усі) */
   turn: string | null;
-  /** «Друге дихання»: гравець відстає і б'є ще раз поспіль */
+  /** Ще один удар поспіль: «Друге дихання» (хто відстає) або, у «Класиці», нагорода за влучання */
   bonus: boolean;
+  /** Котрий це удар поспіль */
+  streak: number;
   /** Номер удару в грі — ключ для траєкторії */
   shot: number;
   /** Приціли — їх видно всім */
@@ -303,6 +323,10 @@ export interface ChapaevPublic {
   /** Чиї шашки щойно забрала дошка, що обсипалась */
   crumbled: string[];
   roundWinner: string | null;
+  /** «Класика»: скільки ударів лишилось у раунді (null — ще багато) */
+  left: number | null;
+  /** «Класика»: хто виграв війну і скільки балів за це отримав кожен */
+  champion: { id: string; bonus: number } | null;
   wins: Record<string, number>;
   stats: Record<string, ChapaevStats>;
   awards: ChapaevAward[];
@@ -334,6 +358,12 @@ export interface ChapaevTrack {
   spinFrom?: number;
 }
 
+/** Чиїми шашками б'є гравець */
+export const chapaevSeatOf = (seats: ChapaevSeat[], playerId: string | null | undefined) => (playerId ? seats.find((s) => s.crew.includes(playerId)) : undefined);
+
+/** «Класика»: про ліміт ударів попереджаємо, коли їх лишилось стільки */
+export const CHAPAEV_LAST_SHOTS = 6;
+
 /** «Друге дихання» (лише «По черзі»): на скільки шашок треба відставати від лідера, щоб бити ще раз */
 export const CHAPAEV_COMEBACK_GAP = 2;
 
@@ -353,4 +383,8 @@ export const CHAPAEV_POINTS = {
   roundWin: 400,
   /** Друге місце у раунді «усі проти всіх» */
   second: 150,
+  /** «Класика»: виграна війна — щонайменше стільки кожному переможцю */
+  war: 1000,
+  /** «Класика»: ставка на чужий удар */
+  classicBet: 25,
 } as const;

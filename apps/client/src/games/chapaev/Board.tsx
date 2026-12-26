@@ -8,6 +8,8 @@ import {
   GameMsg,
   boardBounds,
   chapaevCannon,
+  chapaevSeatOf,
+  chapaevTeam,
   discRadius,
   discSpeed,
   getChapaevArena,
@@ -15,6 +17,7 @@ import {
   type ChapaevArenaId,
   type ChapaevDisc,
   type ChapaevPublic,
+  type ChapaevSeat,
   type ChapaevTrack,
 } from "@vechirka/shared";
 import { sfx } from "../../lib/sfx";
@@ -59,6 +62,9 @@ export interface BoardProps {
   names: Record<string, string>;
   dim?: boolean;
 }
+
+/** Як звати військо: ім'я гравця або назва команди */
+export const seatName = (seat: ChapaevSeat | undefined, byId: Map<string, { name: string }>) => (seat ? (chapaevTeam(seat.id)?.title ?? byId.get(seat.id)?.name ?? "") : "");
 
 /** Номери шашок гравця — як на його телефоні: за порядком у раунді, від 1 */
 export function discLabels(discs: ChapaevDisc[]): string[] {
@@ -323,7 +329,7 @@ export function BoardCanvas(props: BoardProps) {
           }
         }
       } else {
-        const mine = pub.phase === "aim" && pub.turn;
+        const mine = pub.phase === "aim" && chapaevSeatOf(pub.seats, pub.turn)?.id;
         for (const d of pub.discs) {
           if (!d.alive) continue;
           const t = Math.max(0, Math.min(1, (now - (born[d.id] ?? 0)) / 320));
@@ -356,14 +362,14 @@ export function BoardCanvas(props: BoardProps) {
 
       // Приціли — всі видно на екрані
       if (!live && pub.phase === "aim")
-        for (const s of pub.seats) {
-          const aim = pub.aims[s.id];
-          if (!aim) continue;
+        for (const [who, aim] of Object.entries(pub.aims)) {
+          const s = chapaevSeatOf(pub.seats, who);
+          if (!s) continue;
           const d = pub.discs[aim.disc];
           const from = d ?? chapaevCannon(s.home, ring);
           const r = d ? discRadius(d) : CHAPAEV_BALL.r;
           const way = travel(d ? discSpeed(d) : CHAPAEV_BALL.speed, aim.power, arena.friction);
-          paintAim(g, from.x, from.y, r, aim.dx, aim.dy, Math.min(430, way * 0.55), seatColor(s), pub.ready.includes(s.id), still ? 0 : now);
+          paintAim(g, from.x, from.y, r, aim.dx, aim.dy, Math.min(430, way * 0.55), seatColor(s), pub.ready.includes(who), still ? 0 : now);
         }
 
       if (pub.wind && !still && (pub.phase === "aim" || live)) paintWind(g, pub.wind, now);
@@ -383,10 +389,15 @@ export function BoardCanvas(props: BoardProps) {
       // Хто де стоїть — на початку раунду
       if (pub.phase === "roundIntro" || (pub.phase === "aim" && pub.last === null && ring === 0))
         for (const s of pub.seats) {
-          if (pub.aims[s.id]) continue;
-          const y = C + Math.sin(s.home) * (pub.round?.duo ? 440 : 448);
-          const x = C + Math.cos(s.home) * 405;
-          paintText(g, names[s.id] ?? "", x, y, 32, seatColor(s));
+          if (s.crew.some((id) => pub.aims[id])) continue;
+          // У «Класиці» ряд стоїть на самому краю — підпис перед ним
+          const classic = pub.mode === "classic";
+          // Утрьох бічні підписи опинились би під карткою раунду — покажемо, коли вона зникне
+          if (classic && !pub.round?.duo && pub.phase === "roundIntro") continue;
+          const r = pub.round?.duo ? 437 - s.rank * CELL - 100 : 232 - s.rank * 75;
+          const y = C + Math.sin(s.home) * (classic ? r : pub.round?.duo ? 440 : 448);
+          const x = C + Math.cos(s.home) * (classic ? r : 405);
+          paintText(g, names[s.id] ?? "", x, y, classic ? 44 : 32, seatColor(s));
         }
 
       if (dim) {
