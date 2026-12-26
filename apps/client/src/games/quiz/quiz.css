@@ -97,7 +97,7 @@
 .qz-bolt { position: absolute; z-index: 5; }
 
 /* ---------- Постаті ---------- */
-.qz-wire { position: absolute; left: 0; right: 0; top: calc(var(--u) * 41); height: calc(var(--u) * 20); }
+.qz-wire { position: absolute; z-index: 2; left: 0; right: 0; top: calc(var(--u) * 41); height: calc(var(--u) * 20); }
 .qz-spot { position: absolute; width: 0; height: 0; }
 /* font-size — зріст постаті */
 .qz-fig { position: absolute; left: -.3em; bottom: 0; width: .6em; height: 1em; }

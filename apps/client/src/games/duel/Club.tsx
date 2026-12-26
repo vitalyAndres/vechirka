@@ -57,8 +57,10 @@ const Backdrop = memo(function Backdrop() {
       </defs>
       {/* Мальований задник: хата, соняхи, місяць — робота місцевого художника */}
       <rect width="1930" height="830" fill="url(#tz-sky)" />
-      <circle cx="1052" cy="440" r="66" fill="#ffe7a3" />
-      <path d="M1026 430q9 -12 18 0M1062 430q9 -12 18 0M1026 462q28 26 54 0" stroke="#c98f3a" strokeWidth="7" fill="none" strokeLinecap="round" />
+      <g transform="translate(822 428) scale(.76)">
+        <circle r="66" fill="#ffe7a3" />
+        <path d="M-26 -10q9 -12 18 0M10 -10q9 -12 18 0M-26 22q28 26 54 0" stroke="#c98f3a" strokeWidth="7" fill="none" strokeLinecap="round" />
+      </g>
       {Array.from({ length: 22 }, (_, i) => (
         <path key={i} d={`M${rnd(i) * 1900} ${90 + rnd(i + 40) * 330}l4 10 10 4-10 4-4 10-4 -10-10 -4 10 -4z`} fill="#ffe7a3" opacity=".8" />
       ))}

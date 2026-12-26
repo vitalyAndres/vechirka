@@ -163,7 +163,7 @@ function Write({ g, priv, me, send }: { g: DuelPublic; priv: DuelPrivate; me: Pl
             Уплети слово «<b className="text-[var(--gold)]">{word}</b>»
           </>
         ) : (
-          "Не пишеться? Гусак підкине слово"
+          "Гусак, підкинь слово!"
         )}
       </button>
     </form>

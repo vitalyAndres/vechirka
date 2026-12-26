@@ -119,8 +119,10 @@ function Clock({ g, x, y }: { g: DuelPublic; x: number; y: number }) {
 }
 
 function Prompt({ text, x, y, w, h, max = 6.4 }: { text: string; x: number; y: number; w: number; h: number; max?: number }) {
+  // У два рядки — кегль від висоти, інакше текст вилізе з таблички
+  const cap = text.length * 0.6 * max <= w - 7 ? max : Math.min(max, (h - 1.4) / 2.25);
   return (
-    <div className="tz-prompt" data-fit style={{ ...box(x, y, w, h), fontSize: u(fit(text, w - 7, h - 3, max)) }} data-testid="duel-prompt">
+    <div className="tz-prompt" data-fit style={{ ...box(x, y, w, h), fontSize: u(fit(text, w - 7, h - 3, cap)) }} data-testid="duel-prompt">
       <span>{text}</span>
     </div>
   );
@@ -307,7 +309,7 @@ function Side({ g, s, film, bare, byId }: { g: DuelPublic; s: DuelSide; film: bo
   const drop = won === false && !!r?.knockout;
   return (
     <div className="tz-side" data-won={won}>
-      <motion.div className="tz-at" style={film ? box(s ? 119 : 3, 17, 70) : box(s ? 116 : 4, 18, 72, 25)} initial={{ scale: 0.6, opacity: 0, y: 30 }} animate={{ scale: 1, opacity: 1, y: 0 }} transition={{ delay: 0.25 + s * 0.5, type: "spring", damping: 14 }} data-testid={`duel-answer-${s}`}>
+      <motion.div className="tz-at" style={film ? box(s ? 119 : 3, 17, 70) : { ...box(s ? 116 : 4, 18, 72, 25), zIndex: 2 }} initial={{ scale: 0.6, opacity: 0, y: 30 }} animate={{ scale: 1, opacity: 1, y: 0 }} transition={{ delay: 0.25 + s * 0.5, type: "spring", damping: 14 }} data-testid={`duel-answer-${s}`}>
         {film ? (
           <Scene id={m.scene!} text={text ?? "…"} />
         ) : (
@@ -317,7 +319,7 @@ function Side({ g, s, film, bare, byId }: { g: DuelPublic; s: DuelSide; film: bo
         )}
       </motion.div>
       {drop && <i className="tz-trap" style={{ left: u(cx - 13), top: u(foot - 3.6) }} />}
-      <div className={`tz-at ${drop ? "tz-fall" : ""}`} style={{ left: u(cx - size * 0.31), top: u(foot - size) }}>
+      <div data-swim={drop ? "" : undefined} className={`tz-at ${drop ? "tz-fall" : ""}`} style={{ left: u(cx - size * 0.31), top: u(foot - size) }}>
         {author && bare ? <Star avatar={author.avatar} pose={won === undefined ? "idle" : won ? "win" : "lose"} size={size} splat={won === false ? 3 : 0} /> : <Sack side={s} antic={m.antics[s]} size={size} />}
       </div>
       {author && bare ? (

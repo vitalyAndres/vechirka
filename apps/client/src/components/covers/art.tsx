@@ -47,58 +47,71 @@ const Letter = ({ x, y, ch, size = 40, fill = INK }: { x: number; y: number; ch:
 );
 
 export const COVERS: Record<string, CoverArt> = {
-  // Вигадай! — брехун, у якого росте ніс
+  // Вигадай! — Сом Степанович дивиться на наживку, на яку хтось таки клюне
   bluff: {
-    bg: "#ffb81f",
-    bg2: "#ff9b16",
-    deep: "#7a2d00",
-    pattern: "rays",
+    bg: "#17717b",
+    bg2: "#208590",
+    deep: "#062a38",
+    pattern: "waves",
     art: (
       <O>
-        <path d="M86 300c0-56 30-86 84-86s84 30 84 86z" fill="#7d3cf0" />
-        <path d="M150 214l20 34 20-34" fill={CREAM} />
-        <ellipse cx="168" cy="146" rx="80" ry="84" fill="#ffd9a8" />
-        <path d="M88 132c-8-62 40-92 86-90 48 2 86 34 76 84-26-6-40-26-46-46-22 34-70 46-116 52z" fill="#c2371f" />
-        <path d="M120 124q14-14 28 0M190 118q14-14 28 0" fill="none" />
-        <circle cx="135" cy="142" r="8" fill={INK} />
-        <circle cx="204" cy="138" r="8" fill={INK} />
-        <path d="M134 194q34 22 66-6" fill="none" />
-        <g className="cv-stretch" style={{ transformOrigin: "172px 162px" }}>
-          <path d="M170 150l150-26q20-2 20 14t-18 16l-150 20q-14-12-2-24z" fill="#ffbe85" />
-          <path d="M300 126c4-26 22-34 40-32-2 20-14 34-34 34z" fill="#42c96b" />
-          <path d="M318 128c14-14 30-14 42-4-10 12-26 16-40 10z" fill="#2ea653" />
+        <path d="M322 -300V70" stroke={CREAM} strokeWidth={6} />
+        <g className="cv-sway" style={{ transformOrigin: "322px 40px" }}>
+          <rect x="262" y="66" width="120" height="62" rx="14" fill="#f6c445" transform="rotate(5 322 97)" />
+          <path d="M288 90h66M296 108h48" strokeWidth={8} transform="rotate(5 322 97)" />
+          <path d="M322 130v28q0 24 -22 24t-20 -20l10 8" fill="none" strokeWidth={8} />
         </g>
+        <path d="M44 420Q40 118 176 98q138 20 132 322z" fill="#6d9079" />
+        <path d="M80 420q6-104 96-108t96 108z" fill="#c4d3ac" stroke="none" />
+        <path d="M94 112Q88 40 178 38t88 72q-88-22-172 2z" fill="#2c4f78" />
+        <path d="M90 114q88-30 178-2l18 24q-104-34-214 2z" fill="#16304c" />
+        <path d="M166 66a14 14 0 1 0 26 0M179 56v36M168 70h22" fill="none" stroke="#f6c445" strokeWidth={6} />
+        <ellipse cx="132" cy="172" rx="29" ry="28" fill="#fdf6df" />
+        <ellipse cx="222" cy="170" rx="29" ry="28" fill="#fdf6df" />
+        <circle cx="142" cy="164" r="11" fill={INK} stroke="none" />
+        <circle cx="233" cy="162" r="11" fill={INK} stroke="none" />
+        <path d="M102 144l56-6M194 134q26-16 52 6" fill="none" strokeWidth={11} />
+        <path d="M112 236q72 26 136-10" fill="none" strokeWidth={9} />
+        <path d="M176 210q-34-18-72 6 26 20 72 6 46 14 72-6-38-22-72-6z" fill="#42604f" />
+        <path className="cv-sway" style={{ transformOrigin: "90px 226px" }} d="M88 224Q30 206 6 254M90 240Q46 250 26 300" fill="none" strokeWidth={9} />
       </O>
     ),
   },
 
-  // Хто смішніше? — два мікрофони й регіт
+  // Хто смішніше? — гусак-конферансьє й дуелянт у мішку
   duel: {
-    bg: "#ff5c9e",
-    bg2: "#ff7fb6",
-    deep: "#6b0f3d",
-    pattern: "rays",
+    bg: "#a3283d",
+    bg2: "#b8354b",
+    deep: "#3a0a16",
+    pattern: "stripes",
     art: (
       <O>
-        <g className="cv-sway" style={{ transformOrigin: "200px 260px" }}>
-          <g transform="rotate(-38 200 210)">
-            <path d="M182 150h36l-8 150h-20z" fill="#3b2a78" />
-            <circle cx="200" cy="112" r="46" fill="#ffc83d" />
-            <path d="M160 98h80M156 118h88M182 72v82M218 72v82" fill="none" strokeWidth={4} />
-            <rect x="172" y="146" width="56" height="18" rx="6" fill={CREAM} />
-          </g>
+        <ellipse cx="200" cy="290" rx="240" ry="54" fill="#ffe7a3" opacity={0.28} stroke="none" />
+        <g className="cv-sway" style={{ transformOrigin: "294px 310px" }}>
+          <path d="M262 94l18 24h34l18-24q-16-8-36 0-18-8-34 0z" fill="#b98247" />
+          <path d="M280 120q-44 16-46 86-10 88 12 104 50 12 100 0 22-16 10-104-2-70-42-86z" fill="#cf9a5a" />
+          <path d="M276 120q20 10 40 0" fill="none" stroke="#7a3f22" strokeWidth={10} />
+          <ellipse cx="274" cy="176" rx="19" ry="15" fill={INK} />
+          <ellipse cx="322" cy="176" rx="19" ry="15" fill={INK} />
+          <circle cx="272" cy="176" r="9" fill="#fff" stroke="none" />
+          <circle cx="320" cy="176" r="9" fill="#fff" stroke="none" />
+          <circle cx="268" cy="177" r="4" fill={INK} stroke="none" />
+          <circle cx="316" cy="177" r="4" fill={INK} stroke="none" />
+          <path d="M306 246l30-6 6 28-31 6z" fill="#9c6b3a" strokeWidth={5} />
         </g>
-        <g className="cv-sway cv-rev" style={{ transformOrigin: "200px 260px" }}>
-          <g transform="rotate(38 200 210)">
-            <path d="M182 150h36l-8 150h-20z" fill="#12355f" />
-            <circle cx="200" cy="112" r="46" fill="#3fd0c4" />
-            <path d="M160 98h80M156 118h88M182 72v82M218 72v82" fill="none" strokeWidth={4} />
-            <rect x="172" y="146" width="56" height="18" rx="6" fill={CREAM} />
-          </g>
-        </g>
-        <path d="M124 214q76 34 152 0-6 84-76 84t-76-84z" fill="#7a1030" />
-        <path d="M134 218q66 26 132 0l-4 22q-62 20-124 0z" fill="#fff" />
-        <path d="M160 282q40-34 80 0-40 28-80 0z" fill="#ff8aa6" />
+        <path d="M66 300Q34 260 34 216q40 26 58 30 22-20 24-42V146q0-52 42-52t40 50q0 28-14 44-8 14 0 30 42 32 38 82-38 14-78 14t-78-14z" fill="#fffaf0" />
+        <path d="M96 240q-34 12-30 44 34 12 66-14 2-28-36-30z" fill="#efe3d0" />
+        <path d="M150 212l-32-18v38zM150 212l34-18v38z" fill="#f2bd4a" />
+        <circle cx="150" cy="213" r="8" fill="#c22f45" />
+        <path d="M184 154q26 2 50 10-22 16-50 8z" fill="#d9722b" />
+        <path d="M184 134q38-2 62 22-32 10-62 6z" fill="#f79b3e" />
+        <circle cx="162" cy="136" r="12" fill="#fff" />
+        <circle cx="166" cy="137" r="4" fill={INK} stroke="none" />
+        <path d="M146 120l30 7" fill="none" strokeWidth={9} />
+        <path d="M118 106h84" fill="none" strokeWidth={12} />
+        <path d="M132 104V58q26-10 52 0v46z" fill="#3a2c40" />
+        <path d="M132 92h52" stroke="#c22f45" strokeWidth={10} strokeLinecap="butt" />
+        <path d="M66 44q12-2 14-14 2 12 14 14-12 2-14 14-2-12-14-14zM330 40q10-2 12-12 2 10 12 12-10 2-12 12-2-10-12-12z" fill="#ffd257" strokeWidth={4} />
       </O>
     ),
   },
@@ -131,23 +144,36 @@ export const COVERS: Record<string, CoverArt> = {
     ),
   },
 
-  // Бліц-квіз — лампа-блискавка
+  // Бліц-квіз — грозова хмара цілить блискавкою в дах
   quiz: {
-    bg: "#5b2ee6",
-    bg2: "#6f45f0",
-    deep: "#1f0b66",
-    pattern: "rays",
+    bg: "#2f2a6e",
+    bg2: "#3a3582",
+    deep: "#120d3c",
+    pattern: "plain",
     art: (
       <O>
-        <circle cx="200" cy="146" r="122" fill="#fff" opacity={0.12} stroke="none" className="cv-pulse" style={{ transformOrigin: "200px 146px" }} />
-        <path d="M200 44c60 0 98 42 98 94 0 38-22 58-38 80-6 10-8 18-8 28H148c0-10-2-18-8-28-16-22-38-42-38-80 0-52 38-94 98-94z" fill="#ffd23f" />
-        <path d="M132 120c4-26 22-42 44-46" fill="none" stroke="#fff" strokeWidth={10} />
-        <path d="M150 248h100v22q0 22-22 26h-56q-22-4-22-26z" fill="#c9c4e8" />
-        <path d="M150 268h100" fill="none" />
-        <g className="cv-flash">
-          <path d="M222 72l-66 82h38l-18 70 70-90h-40z" fill="#fff" />
+        <g stroke="#6d78c9" strokeWidth={5} opacity={0.7}>
+          <path d="M40 216l-14 40M84 230l-14 40M330 214l-14 40M372 230l-14 40M296 240l-12 34" />
         </g>
-        <path d="M58 86l26 12M46 158h28M342 86l-26 12M354 158h-28" stroke="#ffd23f" strokeWidth={10} />
+        <path d="M118 400V282l70-50 70 50v118z" fill="#e8a06a" />
+        <path d="M100 290l88-64 88 64" fill="none" strokeWidth={18} />
+        <path d="M100 290l88-64 88 64" fill="none" stroke="#a5495a" strokeWidth={8} />
+        <rect x="166" y="290" width="44" height="44" fill="#ffd257" />
+        <path d="M188 290v44" fill="none" />
+        <g className="cv-flash">
+          <path d="M206 158l-50 60h30l-16 46 62-68h-34z" fill="#ffe14d" />
+        </g>
+        <g className="cv-sway" style={{ transformOrigin: "200px 100px" }}>
+          <path d="M96 190q-52-2-52-50 0-40 38-48 2-50 56-50 20-34 66-30 44 4 56 40 58-8 70 38 40 10 34 52-6 46-58 48z" fill="#8f96bd" />
+          <path d="M96 190q-52-2-52-50 40 40 110 22 70 24 128 0 48 12 82-22-6 48-58 50z" fill="#646aa0" stroke="none" />
+          <path d="M96 190q-52-2-52-50 0-40 38-48 2-50 56-50 20-34 66-30 44 4 56 40 58-8 70 38 40 10 34 52-6 46-58 48z" fill="none" />
+          <ellipse cx="166" cy="104" rx="17" ry="19" fill="#fff" />
+          <ellipse cx="238" cy="104" rx="17" ry="19" fill="#fff" />
+          <circle cx="170" cy="110" r="7" fill={INK} stroke="none" />
+          <circle cx="234" cy="110" r="7" fill={INK} stroke="none" />
+          <path d="M142 78l42 14M262 78l-42 14" fill="none" strokeWidth={11} />
+          <path d="M166 150q36-20 72 0" fill="none" strokeWidth={9} />
+        </g>
       </O>
     ),
   },
