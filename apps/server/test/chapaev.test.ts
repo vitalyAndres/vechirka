@@ -425,44 +425,30 @@ test("класика: рівні ряди однакових шашок на п�
   }
 });
 
-test("класика: влучив — б'є ще, але не довше за серію; мимо або власна втрата — хід далі", () => {
+test("класика: один удар за хід — влучив, схибив чи втратив свою, далі б'є суперник", () => {
   const { f, game, place } = begin(["Оля", "Петро"], "classic");
   const first = f.pub.turn!;
   const other = f.pub.seats.find((s) => s.id !== first)!.id;
-  const series = f.pub.round!.series!;
-  assert.equal(series, 3);
-  /** Влучний удар: чужа шашка біля самого краю */
-  const hit = (me: string, foe: string) => {
-    const own = place(me, [500, 500], [500, 700]);
-    const t = place(foe, [900, 500], [200, 200], [200, 300]);
-    assert.ok(t[0].alive);
-    game.onAction(me, shoot(own[0].id, 1, 0));
+  const passes = (to: string, knocked: number, lost: number) => {
     roll(f);
-    assert.equal(f.pub.last!.rows[0].knocked, 1);
+    const [r] = f.pub.last!.rows;
+    assert.deepEqual([r.knocked, r.lost], [knocked, lost]);
     f.until("aim");
+    assert.equal(f.pub.turn, to);
+    assert.equal(f.pub.bonus, false);
   };
-  for (let k = 1; k < series; k++) {
-    assert.equal(f.pub.streak, k);
-    hit(first, other);
-    assert.equal(f.pub.turn, first);
-    assert.equal(f.pub.bonus, true);
-  }
-  hit(first, other);
-  assert.equal(f.pub.turn, other, "серію вичерпано");
-  assert.equal(f.pub.bonus, false);
-  assert.equal(f.pub.streak, 1);
+  // Влучання: чужа шашка біля самого краю
+  const own = place(first, [500, 500], [500, 700]);
+  place(other, [900, 500], [200, 200], [200, 300]);
+  game.onAction(first, shoot(own[0].id, 1, 0));
+  passes(other, 1, 0);
   // Мимо
   game.onAction(other, tap(f.pub, other));
-  roll(f);
-  f.until("aim");
-  assert.equal(f.pub.turn, first);
+  passes(first, 0, 0);
   // Своя шашка летить у яму
-  const own = place(first, [900, 500], [500, 700]);
+  place(first, [900, 500], [500, 700]);
   game.onAction(first, shoot(own[0].id, 1, 0));
-  roll(f);
-  assert.equal(f.pub.last!.rows[0].lost, 1);
-  f.until("aim");
-  assert.equal(f.pub.turn, other);
+  passes(other, 0, 1);
   game.dispose();
 });
 

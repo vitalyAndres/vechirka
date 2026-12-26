@@ -42,7 +42,7 @@ import {
   ALIAS_LEVELS,
   CLOSER_MODES,
   CLOSER_TWISTS,
-  chapaevClassicRules,
+  chapaevClassicGoal,
   chapaevTeam,
   getChapaevArena,
   HOCKEY_BONUSES,
@@ -252,10 +252,10 @@ function chapaevClassicLine(g: ChapaevPublic, byId: Names): Line | null {
   const side = (id: string) => chapaevTeam(id)?.title ?? name(byId, id);
   switch (g.phase) {
     case "intro": {
-      const { goal, series } = chapaevClassicRules(g.seats.flatMap((s) => s.crew).length);
+      const goal = chapaevClassicGoal(g.seats.flatMap((s) => s.crew).length);
       return {
         key: "intro",
-        text: `Чапаєв, класика! Обери шашку за номером, відтягни на телефоні, як рогатку, і вибий чужу з дошки. ${teams ? "Граємо стінка на стінку, у кожній команді б'ють по черзі. " : "Б'ємо по черзі. "}Збив чужу, а своїх не втратив — бий ще, але не більше ${series === 2 ? "двох" : "трьох"} ударів поспіль. Хто виграв раунд, стає на ряд ближче. Воюємо до ${goal === 2 ? "двох" : "трьох"} перемог.`,
+        text: `Чапаєв, класика! Обери шашку за номером, відтягни на телефоні, як рогатку, і вибий чужу з дошки. ${teams ? "Граємо стінка на стінку, у кожній команді б'ють по черзі. " : "Б'ємо по черзі. "}Один удар — і хід далі, влучив чи ні. Хто виграв раунд, стає на ряд ближче. Воюємо до ${goal === 2 ? "двох" : "трьох"} перемог.`,
       };
     }
     case "roundIntro":
@@ -263,10 +263,9 @@ function chapaevClassicLine(g: ChapaevPublic, byId: Names): Line | null {
       return { key: `round-${r.number}`, text: r.number === 1 ? `Раунд перший. Шашки в ряд, пальці на старт! Починає ${name(byId, g.turn!)}.` : `Раунд ${r.number}. ${pick(["Хто виграв, той підступає ближче.", "Ряди зійшлись. Буде тісно.", "Шашки знову в строю."])} Починає ${name(byId, g.turn!)}.` };
     case "aim": {
       const who = name(byId, g.turn!);
-      const key = `aim-${r?.number}-${g.shot}-${g.turn}-${g.streak}`;
+      const key = `aim-${r?.number}-${g.shot}-${g.turn}`;
       if (g.left === 1) return { key, text: `Останній удар раунду! ${who}, не змарнуй.` };
       if (g.left === 6) return { key, text: "Щось ви засиділись. Ще шість ударів — і рахуємо шашки!" };
-      if (g.bonus) return { key, text: g.streak === r?.series ? pick([`${who}, останній удар серії!`, "І ще раз. Востаннє!"]) : pick([`${who} б'є ще!`, "Не спиняйся, бий ще!", `Рука гаряча! ${who}, ще раз.`]) };
       return { key, text: pick([`Б'є ${who}.`, `${who}, твій хід.`, `Цілиться ${who}.`, `${who}, покажи, як у дворі вчили.`]) };
     }
     case "result": {

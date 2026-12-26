@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import { CHAPAEV_ARENAS, CHAPAEV_COLORS, CHAPAEV_FX, CHAPAEV_KINDS, CHAPAEV_PICKUPS, CHAPAEV_POINTS, chapaevClassicRules, chapaevSeatOf, chapaevTeam, getChapaevArena, type ChapaevPickupKind, type ChapaevPublic, type ChapaevSeat, type ChapaevShotRow } from "@vechirka/shared";
+import { CHAPAEV_ARENAS, CHAPAEV_COLORS, CHAPAEV_FX, CHAPAEV_KINDS, CHAPAEV_PICKUPS, CHAPAEV_POINTS, chapaevClassicGoal, chapaevSeatOf, chapaevTeam, getChapaevArena, type ChapaevPickupKind, type ChapaevPublic, type ChapaevSeat, type ChapaevShotRow } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import { phaseIn } from "../../lib/phase";
@@ -141,7 +141,7 @@ function Status({ g, byId }: { g: ChapaevPublic; byId: Names }) {
               {turn ? turn.name : "Усі цілять!"}
             </div>
             <div className="text-lg leading-tight font-bold text-cream/75">
-              {turn ? (g.bonus ? (g.mode === "classic" ? `Влучання! Удар ${g.streak} з ${g.round!.series}` : "Друге дихання: ще один удар") : "б'є просто зараз") : "Стрілки видно всім. Хтось уже цілить у тебе"}
+              {turn ? (g.bonus ? "Друге дихання: ще один удар" : "б'є просто зараз") : "Стрілки видно всім. Хтось уже цілить у тебе"}
             </div>
           </div>
           <Timer timer={g.timer} serverNow={g.serverNow} size={76} sound />
@@ -553,30 +553,30 @@ function Intro({ turns }: { turns: boolean }) {
   );
 }
 
-/** Влучив — б'єш ще: одна шашка по черзі збиває дві */
-function sceneSeries(g: G, now: number) {
+/** По одному удару: спершу б'ють червоні, у відповідь — сині */
+function sceneTurns(g: G, now: number) {
   g.save();
   g.scale(0.62, 0.62);
   g.translate(8, 8);
   g.fillStyle = "#170c2b";
   g.fillRect(0, 0, 450, 360);
+  g.translate(45, 0);
   ground(g, 4, 4);
-  const t = (now % 3400) / 3400;
+  const t = (now % 3800) / 3800;
   const move = (from: number, to: number) => Math.max(0, Math.min(1, (t - from) / (to - from)));
-  const a = move(0.12, 0.24);
-  const b = move(0.5, 0.62);
-  const flyA = move(0.24, 0.42);
-  const flyB = move(0.62, 0.8);
-  // Спершу верхня, потім нижня
-  const x = 60 + a * 190;
-  const y = 90 + b * 170;
-  if (t < 0.12) paintAim(g, 60, 90, 40, 1, 0, 60, RED, false, now);
-  if (t > 0.42 && t < 0.5) paintAim(g, x, y, 40, 0, 1, 60, RED, false, now);
-  if (flyA < 1) paintDisc(g, 325 + flyA * 95, 90, { color: BLUE, kind: "plain", label: "1", scale: 1 - Math.max(0, flyA - 0.5) * 1.4, alpha: 1 - Math.max(0, flyA - 0.5) * 2 });
-  if (flyB < 1) paintDisc(g, 250, 325 + flyB * 30, { color: BLUE, kind: "plain", label: "2", scale: 1 - flyB * 0.7, alpha: 1 - flyB });
-  paintDisc(g, x, y, { color: RED, kind: "plain", label: "4" });
-  if (t > 0.24 && t < 0.32) star(g, 290, 90, 46, "#fff3c0", 8);
-  if (t > 0.62 && t < 0.7) star(g, 250, 292, 46, "#fff3c0", 8);
+  const red = move(0.14, 0.25);
+  const blueOut = move(0.25, 0.42);
+  const blue = move(0.6, 0.71);
+  const redOut = move(0.71, 0.88);
+  const falling = (u: number) => ({ scale: 1 - Math.max(0, u - 0.4) * 1.1, alpha: 1 - Math.max(0, u - 0.4) * 1.6 });
+  if (t < 0.14) paintAim(g, 50, 90, 40, 1, 0, 70, RED, false, now);
+  if (t > 0.44 && t < 0.6) paintAim(g, 310, 270, 40, -1, 0, 70, BLUE, false, now);
+  if (blueOut < 1) paintDisc(g, 310 + blueOut * 85, 90, { color: BLUE, kind: "plain", label: "1", ...falling(blueOut) });
+  if (redOut < 1) paintDisc(g, 50 - redOut * 85, 270, { color: RED, kind: "plain", label: "2", ...falling(redOut) });
+  paintDisc(g, 50 + red * 182, 90, { color: RED, kind: "plain", label: "1" });
+  paintDisc(g, 310 - blue * 182, 270, { color: BLUE, kind: "plain", label: "2" });
+  if (t > 0.25 && t < 0.33) star(g, 272, 90, 46, "#fff3c0", 8);
+  if (t > 0.71 && t < 0.79) star(g, 90, 270, 46, "#fff3c0", 8);
   g.restore();
 }
 
@@ -599,10 +599,10 @@ function sceneMarch(g: G, now: number) {
 
 function ClassicIntro({ g, byId }: { g: ChapaevPublic; byId: Names }) {
   const teams = g.seats.some((s) => s.crew.length > 1);
-  const { goal, series } = chapaevClassicRules(g.seats.flatMap((s) => s.crew).length);
+  const goal = chapaevClassicGoal(g.seats.flatMap((s) => s.crew).length);
   const steps = [
     { title: "Цілься", text: "Обери шашку за номером, відтягни на телефоні, як рогатку, і тисни «Удар!»", scene: (q: G, now: number) => sceneAim(q, now, "plain") },
-    { title: "Влучай", text: `Збив чужу, а своїх не втратив — бий ще. Найбільше ${series === 2 ? "два удари" : "три удари"} поспіль`, scene: sceneSeries },
+    { title: "По черзі", text: "Один удар — і хід далі, влучив чи ні. Вибий усі чужі шашки, а свої вбережи", scene: sceneTurns },
     { title: "Наступай", text: `Хто виграв раунд, стає на ряд ближче. Воюємо до ${goal === 2 ? "двох" : "трьох"} перемог`, scene: sceneMarch },
   ];
   return (

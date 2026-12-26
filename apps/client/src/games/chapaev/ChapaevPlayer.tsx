@@ -29,7 +29,7 @@ export function ChapaevPlayer({ room, state, players, me }: PlayerGameProps) {
   const locked = !!g?.ready.includes(me.id);
   const canShoot = !!seat && g?.phase === "aim" && !locked && (g.turn ? g.turn === me.id : true);
   // Вібрація: пора цілитись; і ще одна — коли твою шашку збито
-  const key = canShoot ? `${g!.round?.number}-${g!.shot}-${g!.ring}-${g!.bonus}-${g!.streak}` : "";
+  const key = canShoot ? `${g!.round?.number}-${g!.shot}-${g!.ring}-${g!.bonus}` : "";
   useEffect(() => {
     if (key) buzz([40, 60, 40]);
   }, [key]);
@@ -70,7 +70,7 @@ function Banner({ g, me, seat, byId, canShoot, locked }: { g: ChapaevPublic; me:
     text = g.turn ? (g.turn === me.id ? "Починаєш ти!" : `Починає ${turn}`) : "Знайди свої шашки на екрані";
   } else if (g.phase === "aim") {
     if (canShoot) {
-      text = `${g.cracked ? "Край падає! Тікай" : g.bonus ? (g.mode === "classic" ? `Влучання! Бий ще (${g.streak} з ${g.round!.series})` : "Друге дихання: ще удар") : g.turn ? "Твій хід" : "Цілься"} · ${seconds} с`;
+      text = `${g.cracked ? "Край падає! Тікай" : g.bonus ? "Друге дихання: ще удар" : g.turn ? "Твій хід" : "Цілься"} · ${seconds} с`;
       cls = g.cracked ? "bg-buoy text-white" : "bg-sun text-[#1d120a]";
     } else text = locked ? "Заряджено! Чекаємо решту" : `Б'є ${turn}${seat.crew.length > 1 && seat.crew.includes(g.turn ?? "") ? " (за твою команду)" : ""}`;
   } else if (g.phase === "rolling") text = "Вогонь! Дивись на екран";

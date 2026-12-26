@@ -123,7 +123,6 @@ const TITLE = { classic: 'Класика', turns: 'По черзі', short: 'К�
         if (g.round.number > 1) await shot(`04-aim-${g.round.arena}`);
       } else {
         await shot('03-turn', host, 250);
-        if (g.mode === 'classic' && g.bonus) await shot('04-streak');
         if (g.round.number > 2) await shot('04-advance');
       }
       await busy;
