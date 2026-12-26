@@ -101,74 +101,137 @@ test("закриті карти ніхто не бачить: ні ТВ, ні в
   assert.ok(Object.values(f.priv).every((p) => !p.hand.some((c) => secret.includes(c))), seen);
 });
 
-test("перший етап: карта йде туди, куди пасує, а якщо нікуди — на свою стопку", () => {
-  for (let seed = 0; seed < 12; seed++) {
-    const { f, g } = start(4, { seed });
-    f.until("draw");
-    for (let k = 0; k < 24; k++) {
-      const me = f.pub.turn!;
-      const tops = Object.fromEntries(f.pub.seats.map((s) => [s.id, s.stack.at(-1)!]));
-      const sizes = Object.fromEntries(f.pub.seats.map((s) => [s.id, s.stack.length]));
-      // Чужим рукам колоди не торкнутись
-      g.onAction(f.pub.seats.find((s) => s.id !== me)!.id, { t: "pull" });
-      assert.equal(f.pub.drawn, null);
-      g.onAction(me, { t: "pull" });
-      const card = f.pub.drawn!;
-      const fit = Object.keys(tops).filter((id) => slobFits(card, tops[id]));
-      assert.deepEqual([...f.pub.targets].sort(), fit.length ? fit.sort() : [me]);
-      const wrong = f.pub.seats.find((s) => !f.pub.targets.includes(s.id));
-      if (wrong) g.onAction(me, { t: "put", to: wrong.id });
-      assert.equal(f.pub.drawn, card);
-      const to = f.pub.targets.at(-1)!;
-      if (f.pub.targets.length > 1) g.onAction(me, { t: "put", to });
-      else f.advance(SLOB_TIMING.fly + 10);
-      const got = f.pub.seats.find((s) => s.id === to)!;
-      assert.equal(got.stack.at(-1), card);
-      assert.equal(got.stack.length, sizes[to] + 1);
-      f.advance(SLOB_TIMING.gap + 10);
-      if (f.pub.phase === "trump") break;
-      const order = f.pub.seats.map((s) => s.id);
-      assert.equal(f.pub.turn, order[(order.indexOf(me) + 1) % 4]);
-    }
-    assert.equal(f.pub.phase, "trump");
-  }
+/** Ставить перший етап: стопки, колода (остання в масиві — верхня), чий хід */
+function stacks(piles: number[][], stock: number[], at = 0) {
+  const s = start(piles.length);
+  s.f.until("draw");
+  s.g.seats.forEach((p, i) => Object.assign(p, { stack: [...piles[i]], closed: [slobCard(3, 2 + i), slobCard(3, 10 + i)] }));
+  Object.assign(s.raw, { stock, at, skipped: [], trumpCard: null });
+  s.raw.toPull();
+  const id = (i: number) => s.g.seats[i].id;
+  const act = (i: number, a: unknown) => {
+    s.g.onAction(id(i), a);
+    s.f.advance(SLOB_TIMING.gap + 20);
+  };
+  const stack = (i: number) => s.f.pub.seats[i].stack;
+  return { ...s, id, act, stack };
+}
+
+test("роздача: кому віддати, вирішує гравець; одного місця замало, щоб карта пішла сама", () => {
+  const t = stacks([[H(12)], [D(7)], [S(7)], [H(10)]], [D(6), S(9), H(8)]);
+  t.g.onAction(t.id(1), { t: "pull" });
+  assert.equal(t.f.pub.drawn, null, "чужим рукам колоди не торкнутись");
+  t.act(0, { t: "pull" });
+  assert.deepEqual(t.f.pub.offers, [{ card: H(8), to: [t.id(1), t.id(2)] }]);
+  assert.equal(t.f.priv[t.id(0)].step, "put");
+  t.act(0, { t: "give", card: H(8), to: t.id(3) });
+  t.act(0, { t: "give", card: H(12), to: t.id(1) });
+  assert.equal(t.f.pub.drawn, H(8), "куди не пасує, туди не йде");
+  t.act(0, { t: "give", card: H(8), to: t.id(2) });
+  assert.deepEqual(t.stack(2), [S(7), H(8)]);
+  assert.equal(t.f.pub.turn, t.id(1));
+  // Дев'ятка пасує лише одному — і все одно питаємо
+  t.act(1, { t: "pull" });
+  assert.deepEqual(t.f.pub.offers, [{ card: S(9), to: [t.id(2)] }]);
+  t.f.advance(SLOB_TIMING.fly + 200);
+  assert.equal(t.f.pub.drawn, S(9));
 });
 
-test("козир — остання карта колоди; піка — без козирів; перший хід за правилами", () => {
+test("роздача: «Залишити собі» кладе карту на свою стопку й кінчає хід", () => {
+  const t = stacks([[H(12)], [D(7)], [S(9)]], [D(6), H(8)]);
+  t.act(0, { t: "keep" });
+  assert.equal(t.f.pub.turn, t.id(0), "лишати ще нема чого");
+  t.act(0, { t: "pull" });
+  t.act(0, { t: "keep" });
+  assert.deepEqual(t.stack(0), [H(12), H(8)]);
+  assert.equal(t.f.pub.turn, t.id(1));
+});
+
+test("роздача: не пасує нікому — карта лягає на свою стопку сама", () => {
+  const t = stacks([[H(12)], [D(7)], [S(9)]], [D(6), H(14)]);
+  t.act(0, { t: "pull" });
+  assert.deepEqual(t.f.pub.offers, []);
+  t.f.advance(SLOB_TIMING.fly + SLOB_TIMING.gap + 20);
+  assert.deepEqual(t.stack(0), [H(12), H(14)]);
+  assert.equal(t.f.pub.turn, t.id(1));
+});
+
+test("роздача: свою верхню карту теж можна віддати — до того, як тягнути, і після", () => {
+  const t = stacks([[D(10), H(8)], [D(7)], [S(9)]], [D(6), S(9), H(14)]);
+  // До: під вісімкою відкривається десятка, і вона теж комусь пасує
+  assert.equal(t.f.priv[t.id(0)].step, "pull");
+  assert.deepEqual(t.f.pub.offers, [{ card: H(8), to: [t.id(1)] }]);
+  t.act(0, { t: "give", card: H(8), to: t.id(1) });
+  assert.deepEqual(t.stack(1), [D(7), H(8)]);
+  assert.equal(t.f.pub.turn, t.id(0));
+  assert.deepEqual(t.f.pub.offers, [{ card: D(10), to: [t.id(2)] }]);
+  t.act(0, { t: "pull" });
+  // Після: туз нікому не пасує, а своя десятка — так
+  assert.equal(t.f.pub.drawn, H(14));
+  assert.deepEqual(t.f.pub.offers, [{ card: D(10), to: [t.id(2)] }]);
+  t.act(0, { t: "give", card: D(10), to: t.id(2) });
+  t.f.advance(SLOB_TIMING.fly + SLOB_TIMING.gap + 20);
+  assert.deepEqual(t.stack(0), [H(14)]);
+  assert.equal(t.f.pub.turn, t.id(1));
+});
+
+test("роздача: віддана витягнута карта відкриває місце для своєї, а відмовитись можна", () => {
+  const t = stacks([[D(9)], [D(7)], [S(12)]], [D(6), H(8)]);
+  t.act(0, { t: "pull" });
+  t.act(0, { t: "give", card: H(8), to: t.id(1) });
+  assert.deepEqual(t.f.pub.offers, [{ card: D(9), to: [t.id(1)] }]);
+  assert.equal(t.f.pub.turn, t.id(0));
+  t.act(0, { t: "keep" });
+  assert.deepEqual(t.stack(0), [D(9)]);
+  assert.equal(t.f.pub.turn, t.id(1));
+});
+
+test("роздача: хто роздав усю стопку, бере в розіграш дві закриті", () => {
+  const t = stacks([[H(8)], [D(7)], [S(12)]], [D(9)]);
+  t.act(0, { t: "give", card: H(8), to: t.id(1) });
+  assert.deepEqual(t.stack(0), []);
+  t.act(0, { t: "pull" });
+  t.act(0, { t: "give", card: D(9), to: t.id(1) });
+  assert.equal(t.f.pub.phase, "trump");
+  assert.equal(t.g.seats[0].hand.length, 2);
+  assert.deepEqual(t.f.pub.seats[0].closed, []);
+  assert.equal(t.f.pub.seats[0].place, null);
+});
+
+test("козир — остання карта колоди, а коли це піка — попередня; заходить найменший козир", () => {
   let spades = 0;
-  for (let seed = 0; seed < 40; seed++) {
+  for (let seed = 0; seed < 60; seed++) {
     const { f, g, raw } = start(3, { seed, bots: true });
     f.until("draw");
-    const last = raw.stock[0] as number;
+    // Тягнуть з кінця масиву, тож остання карта колоди — перша
+    const order = [...raw.stock] as number[];
+    const at = order.findIndex((c) => slobSuit(c) !== 0);
     f.until("trump");
-    assert.equal(f.pub.trumpCard, last);
-    assert.ok(f.pub.seats.every((s) => !s.stack.length && s.closed.length === 2 && s.hand > 0));
-    if (slobSuit(last) === 0) {
-      spades++;
-      assert.equal(f.pub.trump, null);
-      assert.equal(f.pub.turn, g.seats[raw.lastDrawer].id);
-    } else {
-      assert.equal(f.pub.trump, slobSuit(last));
-      const low = Math.min(...g.seats.flatMap((s) => s.hand.filter((c) => slobSuit(c) === f.pub.trump)));
-      assert.ok(g.seats.find((s) => s.id === f.pub.turn)!.hand.includes(low));
-    }
+    assert.equal(f.pub.trumpCard, order[at]);
+    assert.equal(f.pub.trump, slobSuit(order[at]));
+    assert.notEqual(f.pub.trump, 0);
+    assert.deepEqual([...f.pub.skipped].sort(), order.slice(0, at).sort());
+    if (at) spades++;
+    assert.ok(f.pub.seats.every((s) => !s.stack.length && s.hand > 0));
+    const low = Math.min(...g.seats.flatMap((s) => s.hand.filter((c) => slobSuit(c) === f.pub.trump)));
+    assert.ok(g.seats.find((s) => s.id === f.pub.turn)!.hand.includes(low));
   }
-  assert.ok(spades > 3);
+  assert.ok(spades > 5);
 });
 
-test("розіграш: крити лише тим, чим можна; забирають верхню, і хід іде далі", () => {
+test("розіграш: крити лише тим, чим можна; забирають нижню, а верхню криє вже сусід", () => {
   const t = table([[D(6), D(9)], [D(7), S(8)], [S(6), S(7), D(8)], [H(7), S(9)]], 1);
   t.act(0, { t: "take" });
   assert.equal(t.f.pub.event, null, "забирати нема чого");
   t.act(0, { t: "play", card: D(6) });
-  assert.deepEqual(t.f.priv[t.id(1)], { hand: [D(7), S(8)], can: [D(7)], step: "beat", forced: false });
+  assert.deepEqual(t.f.priv[t.id(1)], { hand: [D(7), S(8)], can: [D(7)], step: "beat" });
   t.act(1, { t: "play", card: S(8) });
   assert.equal(t.f.pub.pile.length, 1);
   t.act(1, { t: "play", card: D(7) });
   t.act(2, { t: "take" });
-  // Верхня пішла в руки, тож сусід криє нижню
-  assert.ok(t.g.seats[2].hand.includes(D(7)));
-  assert.deepEqual(t.f.pub.pile.map((x) => x.card), [D(6)]);
+  assert.ok(t.g.seats[2].hand.includes(D(6)));
+  assert.equal(t.f.pub.event!.card, D(6));
+  assert.deepEqual(t.f.pub.pile.map((x) => x.card), [D(7)]);
   assert.equal(t.f.pub.turn, t.id(3));
   t.act(3, { t: "play", card: H(7) });
   assert.equal(t.f.pub.turn, t.id(0));
@@ -183,21 +246,33 @@ test("стопку розібрали до дна — наступний зах�
   assert.equal(t.f.priv[t.id(2)].can.length, 2);
 });
 
-test("бито: стопка йде у відбій, заходить той, хто побив останнім", () => {
-  const t = table([[S(6), D(6)], [S(7), D(7)], [S(8), D(8)], [S(9), D(9)]], null);
-  assert.equal(t.f.pub.need, SLOB.sweep);
+test("бито: карт на столі стільки, скільки гравців; заходить той, хто побив останнім", () => {
+  const t = table([[S(6), D(6)], [S(7), D(7)], [S(8), D(8)], [S(9), D(9)]], 1);
+  assert.equal(t.f.pub.need, 4);
   t.act(0, { t: "play", card: S(6) });
   t.act(1, { t: "play", card: S(7) });
   t.act(2, { t: "play", card: S(8) });
+  assert.equal(t.f.pub.pile.length, 3, "трьох на чотирьох замало");
+  t.act(3, { t: "play", card: S(9) });
   assert.equal(t.f.pub.pile.length, 0);
-  assert.equal(t.f.pub.discard, 3);
-  assert.equal(t.f.pub.turn, t.id(2));
+  assert.equal(t.f.pub.discard, 4);
+  assert.equal(t.f.pub.turn, t.id(3));
   // Удвох досить двох карт
-  const two = table([[S(6), D(6)], [S(7), D(7)]], null);
+  const two = table([[S(6), D(6)], [S(7), D(7)]], 1);
   two.act(0, { t: "play", card: S(6) });
   two.act(1, { t: "play", card: S(7) });
   assert.equal(two.f.pub.discard, 2);
   assert.equal(two.f.pub.turn, two.id(1));
+});
+
+test("бито: хто скинув усе, того вже не рахують", () => {
+  const t = table([[S(6), D(6)], [S(7)], [S(8), D(8)]], 1);
+  t.act(0, { t: "play", card: S(6) });
+  t.act(1, { t: "play", card: S(7) });
+  assert.equal(t.f.pub.seats[1].place, 1);
+  assert.equal(t.f.pub.discard, 2);
+  assert.equal(t.f.pub.need, 2);
+  assert.equal(t.f.pub.turn, t.id(2), "той, хто побив, вільний, тож заходить наступний");
 });
 
 test("фінал: руки порожні — беруться дві закриті, потім — вільно; останній з картами програє", () => {
@@ -223,28 +298,17 @@ test("бали: рівні сходинки від першого до нуля"
   assert.deepEqual([1, 2, 3, 4, 5, 6].map((p) => slobPoints(p, 6)), [300, 240, 180, 120, 60, 0]);
 });
 
-test("партія скінчиться, навіть якщо всі лише забирають: крити стає обов'язково", () => {
+test("партія скінчиться, навіть якщо всі лише забирають: програє найповніша рука", () => {
   const { f, g } = start(4);
-  let forced = false;
   const t0 = f.ctx.now();
   while (f.pub.phase !== "final") {
     f.advance(200);
     const me = f.pub.turn;
-    if (f.pub.phase === "play" && me && f.priv[me].step) {
-      forced ||= f.priv[me].forced;
-      if (f.priv[me].step === "lead" || f.priv[me].forced) {
-        if (f.priv[me].forced) {
-          const n = f.priv[me].hand.length;
-          g.onAction(me, { t: "take" });
-          assert.equal(f.priv[me].hand.length, n);
-        }
-        g.onAction(me, { t: "play", card: f.priv[me].can[0] });
-      } else g.onAction(me, { t: "take" });
-    }
+    if (f.pub.phase === "play" && me && f.priv[me].step) g.onAction(me, f.priv[me].step === "lead" ? { t: "play", card: f.priv[me].can[0] } : { t: "take" });
     assert.ok(f.ctx.now() - t0 < 60 * 60_000, "нескінченна партія");
   }
-  assert.ok(forced);
   assert.ok(f.pub.loser);
+  assert.deepEqual(f.pub.seats.map((s) => s.place).sort(), [1, 2, 3, 4]);
 });
 
 test("усі карти на місці впродовж партії; рівно один програє; режими й склади", () => {
@@ -274,7 +338,7 @@ test("звання: у звичайній кімнаті «Розгільдяй�
 test("хто мовчить чи зник, той гру не зупиняє; сміття не ламає", () => {
   const { f, g } = start(3);
   f.until("draw");
-  for (const junk of [null, 4, {}, { t: "put" }, { t: "play", card: "x" }, { t: "take" }]) g.onAction(f.pub.turn!, junk);
+  for (const junk of [null, 4, {}, { t: "give" }, { t: "keep" }, { t: "play", card: "x" }, { t: "take" }]) g.onAction(f.pub.turn!, junk);
   assert.equal(f.pub.drawn, null);
   const gone = f.players.find((p) => p.id === f.pub.turn)!;
   gone.connected = false;

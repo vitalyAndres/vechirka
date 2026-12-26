@@ -1,12 +1,13 @@
-import { slobRank, slobSuit, type SlobCard, type SlobSuit } from "@vechirka/shared";
+import { slobRank, slobSuit, type SlobCard, type SlobOffer, type SlobSuit } from "@vechirka/shared";
 import type { SlobPlayer } from "./SlobGame.ts";
 
-/** Куди класти: дрібноту — комусь (бажано тому, в кого й так багато), картинки — собі */
-export function slobBotPut(card: SlobCard, to: SlobPlayer[], me: SlobPlayer, random: () => number): SlobPlayer {
-  const own = to.includes(me);
-  const others = to.filter((s) => s !== me);
-  if (own && (!others.length || slobRank(card) >= 12 || random() < 0.12)) return me;
-  return others.reduce((a, b) => (b.stack.length > a.stack.length ? b : a));
+/** Що й кому віддати: дрібноту — тому, в кого й так багато; картинки лишаємо собі. null — нічого не віддавати */
+export function slobBotGive(offers: SlobOffer[], seats: SlobPlayer[], random: () => number): { card: SlobCard; to: SlobPlayer } | null {
+  for (const { card, to } of offers) {
+    if (slobRank(card) >= 12 || random() < 0.12) continue;
+    return { card, to: seats.filter((s) => to.includes(s.id)).reduce((a, b) => (b.stack.length > a.stack.length ? b : a)) };
+  }
+  return null;
 }
 
 /** Ціна карти: козирі бережемо наостанок */

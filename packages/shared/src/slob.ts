@@ -1,4 +1,4 @@
-/** «Розгільдяй» (у режимі 18+ — «Розпиздяй»): дві стадії, козир з останньої карти, програє той, хто лишився з картами */
+/** «Розгільдяй» (у режимі 18+ — «Розпиздяй»): дві стадії, козир з останньої непікової карти, програє той, хто лишився з картами */
 
 export type SlobMode = "d36" | "d52";
 export type SlobPhase = "intro" | "deal" | "draw" | "trump" | "play" | "loser" | "final";
@@ -44,8 +44,6 @@ export const SLOB = {
   minPlayers: 2,
   maxPlayers: 6,
   closed: 2,
-  /** Щонайбільше стільки карт поспіль ідуть у відбій (якщо гравців менше, то стільки, скільки їх) */
-  sweep: 3,
   /** Бали першому, хто скинув усе; далі рівними сходинками до нуля */
   top: 300,
   bet: 40,
@@ -65,6 +63,12 @@ export interface SlobSeat {
   hand: number;
   /** Яким за ліком усе скинуто */
   place: number | null;
+}
+
+/** Карта, яку зараз можна віддати, і стопки, що вона продовжує */
+export interface SlobOffer {
+  card: SlobCard;
+  to: string[];
 }
 
 /** Остання подія — за нею ТВ пускає карти в політ */
@@ -100,14 +104,16 @@ export interface SlobPublic {
   stock: number;
   /** Щойно витягнута карта, яка ще не лягла */
   drawn: SlobCard | null;
-  /** Куди її можна покласти */
-  targets: string[];
-  /** Козир; null — ще невідомо або без козирів */
+  /** Що той, чий хід, може віддати: витягнуту карту й верхню зі своєї стопки */
+  offers: SlobOffer[];
+  /** Козир; null — ще невідомо */
   trump: SlobSuit | null;
   trumpCard: SlobCard | null;
+  /** Піки, що вийшли з колоди після козиря: піка козирем не буває */
+  skipped: SlobCard[];
   /** Стопка, що розігрується: верхня — остання */
   pile: { card: SlobCard; by: string }[];
-  /** Скільки карт треба зібрати, щоб вийшло «бито» */
+  /** Скільки карт на столі дають «бито»: стільки, скільки гравців ще з картами */
   need: number;
   /** Стопку побито по колу, вона йде у відбій */
   swept: boolean;
@@ -123,10 +129,8 @@ export interface SlobPrivate {
   hand: SlobCard[];
   /** Чим можна ходити чи битися просто зараз */
   can: SlobCard[];
-  /** Що від тебе треба: тягнути, покласти, ходити чи битися */
+  /** Що від тебе треба: тягнути, віддати чи лишити собі, ходити чи битися */
   step: "pull" | "put" | "lead" | "beat" | null;
-  /** Карти задовго ходять по колу: забрати вже не можна, крий */
-  forced: boolean;
 }
 
-export type SlobAction = { t: "pull" } | { t: "put"; to: string } | { t: "play"; card: SlobCard } | { t: "take" };
+export type SlobAction = { t: "pull" } | { t: "give"; card: SlobCard; to: string } | { t: "keep" } | { t: "play"; card: SlobCard } | { t: "take" };

@@ -12,10 +12,20 @@ const TAG = process.env.TAG ?? 'slob';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function drive(p, log) {
-  for (const id of ['slob-pull', 'slob-put']) {
-    const b = p.locator(`[data-testid=${id}]`);
-    if (await b.count()) { await b.first().click({ timeout: 500 }).catch(() => {}); log[id] = (log[id] ?? 0) + 1; return sleep(200); }
+  // Є що віддати: інколи перемикаємо карту, далі віддаємо або лишаємо собі; нема — тягнемо
+  const put = p.locator('[data-testid=slob-put]');
+  if (await put.count()) {
+    log.offers = (log.offers ?? 0) + 1;
+    const picks = p.locator('[data-testid=slob-pick]:enabled');
+    if ((await picks.count()) > 1) { log.two = (log.two ?? 0) + 1; await picks.last().click({ timeout: 500 }).catch(() => {}); }
+    if (process.env.SHOTS && (log.offers <= 3 || ((await p.locator('[data-testid=slob-pick]').count()) > 1 && !log.pickShot++))) await p.screenshot({ path: `${S}/${TAG}-give-${log.offers}.png` });
+    const keep = p.locator('[data-testid=slob-keep]');
+    if ((await keep.count()) && Math.random() < 0.25) { await keep.click({ timeout: 500 }).catch(() => {}); log.keep = (log.keep ?? 0) + 1; }
+    else { await put.first().click({ timeout: 500 }).catch(() => {}); log.give = (log.give ?? 0) + 1; }
+    return sleep(250);
   }
+  const pull = p.locator('[data-testid=slob-pull]');
+  if (await pull.count()) { await pull.click({ timeout: 500 }).catch(() => {}); log['slob-pull'] = (log['slob-pull'] ?? 0) + 1; return sleep(200); }
   const step = await p.locator('[data-testid=slob-phone]').getAttribute('data-step', { timeout: 300 }).catch(() => null);
   if (step === 'beat') {
     // Піку криє лише піка, навіть коли в руці є козирі
@@ -100,7 +110,7 @@ const spill = (page) => page.evaluate(() => {
   const pub = () => host.evaluate(() => window.__gamePublic).catch(() => null);
   while (!(await pub())?.seats) await sleep(100);
   let done = false;
-  const log = {};
+  const log = { pickShot: 0 };
   const drivers = phones.map(async (p) => {
     while (!done) await drive(p, log).catch(() => sleep(200));
   });
@@ -138,6 +148,7 @@ const spill = (page) => page.evaluate(() => {
   if (log.cut) errors.push('рука не вміщається: ' + log.cut);
   if (log.spadeBad) errors.push('піку дають бити не пікою: ' + log.spadeBad);
   if (last?.phase !== 'final') errors.push('гра не дійшла до фіналу');
+  if (!log.give) errors.push('жодної карти не віддано');
   if (!log['slob-pull'] || !log.play) errors.push('телефони не ходили');
   console.log('Помилки:', errors.length ? errors : 'немає');
   await browser.close();

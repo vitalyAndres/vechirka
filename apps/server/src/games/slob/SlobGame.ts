@@ -15,6 +15,7 @@ import {
   type SlobCard,
   type SlobEvent,
   type SlobMode,
+  type SlobOffer,
   type SlobPhase,
   type SlobPrivate,
   type SlobPublic,
@@ -23,13 +24,13 @@ import {
 import { albHasTime, albPick } from "../albatross.ts";
 import type { GameContext, GameDefinition, GameInstance, HallWager } from "../types.ts";
 import { shuffle } from "../util.ts";
-import { slobBotMove, slobBotPut } from "./bot.ts";
+import { slobBotGive, slobBotMove } from "./bot.ts";
 
 /** Тривалості, мс */
 export const SLOB_TIMING = {
   intro: 16_000,
   deal: 4200,
-  /** Час потягнути карту й час обрати, куди її класти */
+  /** Час потягнути карту й час обрати, що й кому віддати */
   pull: 7000,
   put: 12_000,
   /** Карта лягає сама, коли обирати нема з чого */
@@ -50,9 +51,8 @@ export const SLOB_TIMING = {
 const speed = Number(process.env.GAME_SPEED) || 1;
 if (speed !== 1) for (const k of Object.keys(SLOB_TIMING) as (keyof typeof SLOB_TIMING)[]) SLOB_TIMING[k] /= speed;
 
-/** Стільки кіл поспіль самі лише «забираю» — і крити стає обов'язково, інакше партія не скінчиться ніколи */
-const LAZY_LAPS = 4;
-const MAX_LAPS = 10;
+/** Стільки кіл карти ходять по руках, і нікого не меншає, — партію зупиняємо: програє найповніша рука */
+const MAX_LAPS = 15;
 
 export interface SlobPlayer {
   id: string;
@@ -77,16 +77,17 @@ export class SlobGame implements GameInstance {
   private stock: SlobCard[] = [];
   private at = 0;
   private drawn: SlobCard | null = null;
-  private lastDrawer = 0;
+  /** Карту з колоди цього ходу вже взято */
+  private pulled = false;
   private trump: SlobSuit | null = null;
   private trumpCard: SlobCard | null = null;
+  private skipped: SlobCard[] = [];
   private pile: { card: SlobCard; by: string }[] = [];
   private swept = false;
   private discard = 0;
   /** Карта летить: ходити ще не можна */
   private busy = false;
-  /** Ходів від останнього «бито» і ходів, відколи нічия рука не меншала */
-  private idle = 0;
+  /** Ходів, відколи нічия рука не меншала */
   private stale = 0;
   private event: SlobEvent | null = null;
   private eventN = 0;
@@ -165,71 +166,94 @@ export class SlobGame implements GameInstance {
   // ---------- Перший етап: стопки ----------
 
   private toPull() {
-    this.enter("draw", this.wait(SLOB_TIMING.pull), () => this.pull());
-    this.bot(700 + this.ctx.random() * 700, () => this.pull());
+    const auto = () => this.autoDraw();
+    this.enter("draw", this.wait(this.offers().length ? SLOB_TIMING.put : SLOB_TIMING.pull), auto);
+    this.bot(700 + this.ctx.random() * 700, auto);
   }
 
-  /** Куди лягає карта: на будь-яку стопку, яку вона продовжує, а якщо таких нема — на свою */
-  private targets(): SlobPlayer[] {
-    if (this.drawn === null) return [];
-    const fit = this.seats.filter((s) => slobFits(this.drawn!, s.stack[s.stack.length - 1]));
-    return fit.length ? fit : [this.me];
-  }
-
-  private pull() {
-    this.drawn = this.stock.pop()!;
-    if (!this.stock.length) {
-      this.trumpCard = this.drawn;
-      this.lastDrawer = this.at;
-    }
-    const to = this.targets();
-    if (to.length === 1) return this.pause(SLOB_TIMING.fly, () => this.put(to[0]));
-    this.enter("draw", this.wait(SLOB_TIMING.put), () => this.put(slobBotPut(this.drawn!, to, this.me, this.ctx.random)));
-    this.bot(1500 + this.ctx.random() * 1200, () => this.put(slobBotPut(this.drawn!, to, this.me, this.ctx.random)));
-  }
-
-  private put(to: SlobPlayer) {
-    const card = this.drawn!;
-    const gift = to !== this.me;
-    this.drawn = null;
-    to.stack.push(card);
-    if (gift) {
-      this.me.stats.gifts++;
-      to.stats.got++;
-    }
-    this.event = { n: ++this.eventN, kind: gift ? "gift" : "own", by: this.me.id, to: to.id, card, after: null };
-    this.pause(SLOB_TIMING.gap, () => {
-      if (!this.stock.length) return this.toTrump();
-      this.at = (this.at + 1) % this.seats.length;
-      this.toPull();
+  /** Що можна віддати: свою верхню карту й щойно витягнуту — на чужі стопки, які вони продовжують */
+  private offers(): SlobOffer[] {
+    const own = this.me.stack.at(-1);
+    return [own, this.drawn ?? undefined].flatMap((card) => {
+      if (card === undefined) return [];
+      const to = this.seats.filter((s) => s !== this.me && s.stack.length && slobFits(card, s.stack[s.stack.length - 1])).map((s) => s.id);
+      return to.length ? [{ card, to }] : [];
     });
   }
 
+  private pull() {
+    this.pulled = true;
+    this.drawn = this.stock.pop()!;
+    // Козир — остання карта колоди, а коли це піка, то попередня
+    if (slobSuit(this.drawn) === 0) this.skipped.push(this.drawn);
+    else {
+      this.trumpCard = this.drawn;
+      this.skipped = [];
+    }
+    this.toGive();
+  }
+
+  /** Є що віддати — гравець мусить обрати: кому або собі. Нема — карта лягає на свою стопку сама */
+  private toGive() {
+    if (!this.offers().length) return this.drawn === null ? this.endTurn() : this.pause(SLOB_TIMING.fly, () => this.keep());
+    const auto = () => this.autoDraw();
+    this.enter("draw", this.wait(SLOB_TIMING.put), auto);
+    this.bot(1500 + this.ctx.random() * 1200, auto);
+  }
+
+  /** Хід бота або того, хто проґавив час */
+  private autoDraw() {
+    const g = slobBotGive(this.offers(), this.seats, this.ctx.random);
+    if (g) this.give(g.card, g.to);
+    else if (this.pulled) this.keep();
+    else this.pull();
+  }
+
+  private give(card: SlobCard, to: SlobPlayer) {
+    if (card === this.drawn) this.drawn = null;
+    else this.me.stack.pop();
+    to.stack.push(card);
+    this.me.stats.gifts++;
+    to.stats.got++;
+    this.event = { n: ++this.eventN, kind: "gift", by: this.me.id, to: to.id, card, after: null };
+    // Під відданою могла відкритися ще одна, яка комусь пасує
+    this.pause(SLOB_TIMING.gap, () => (this.pulled ? this.toGive() : this.toPull()));
+  }
+
+  /** «Залишити собі»: на цьому хід скінчено */
+  private keep() {
+    const card = this.drawn;
+    if (card === null) return this.endTurn();
+    this.drawn = null;
+    this.me.stack.push(card);
+    this.event = { n: ++this.eventN, kind: "own", by: this.me.id, to: this.me.id, card, after: null };
+    this.pause(SLOB_TIMING.gap, () => this.endTurn());
+  }
+
+  private endTurn() {
+    this.pulled = false;
+    if (!this.stock.length) return this.toTrump();
+    this.at = (this.at + 1) % this.seats.length;
+    this.toPull();
+  }
+
   private toTrump() {
-    const suit = slobSuit(this.trumpCard!);
-    this.trump = suit === 0 ? null : suit;
+    this.trump = slobSuit(this.trumpCard!);
     for (const s of this.seats) {
       s.hand = slobSort(s.stack, this.trump);
       s.stack = [];
     }
     this.at = this.firstMover();
+    // Хто роздав усю стопку, той заходить у розіграш одразу із закритими
+    for (const s of this.seats) this.refill(s);
     this.event = null;
     this.enter("trump", SLOB_TIMING.trump, () => this.toMove());
   }
 
-  /** Найменший козир у руках; без козирів — той, хто взяв останню карту з колоди */
+  /** Заходить найменший козир: сама козирна карта точно в когось у руках */
   private firstMover(): number {
-    if (this.trump === null) return this.lastDrawer;
-    let best = this.lastDrawer;
-    let low = Infinity;
-    this.seats.forEach((s, i) => {
-      for (const c of s.hand)
-        if (slobSuit(c) === this.trump && slobRank(c) < low) {
-          low = slobRank(c);
-          best = i;
-        }
-    });
-    return best;
+    const low = (s: SlobPlayer) => Math.min(...s.hand.filter((c) => slobSuit(c) === this.trump).map(slobRank));
+    return this.seats.reduce((best, s, i) => (low(s) < low(this.seats[best]) ? i : best), 0);
   }
 
   // ---------- Другий етап: розіграш ----------
@@ -241,14 +265,6 @@ export class SlobGame implements GameInstance {
     const top = this.top();
     return top === null ? s.hand : s.hand.filter((c) => slobBeats(c, top, this.trump));
   }
-  /** Скільки карт поспіль дають «бито»: по одній від кожного, а коли довго ніяк — що коло, то на одну менше */
-  private need() {
-    const n = this.active().length;
-    return Math.max(2, Math.min(n, SLOB.sweep) - Math.floor(this.idle / Math.max(1, n)));
-  }
-  private mustBeat() {
-    return this.idle >= LAZY_LAPS * this.active().length;
-  }
 
   private toMove() {
     const can = this.playable(this.me);
@@ -259,7 +275,7 @@ export class SlobGame implements GameInstance {
     };
     this.enter("play", this.wait(can.length ? SLOB_TIMING.move : SLOB_TIMING.stuck), auto);
     this.bot(1300 + this.ctx.random() * 1500, () => {
-      const c = slobBotMove(this.me.hand, this.playable(this.me), this.top(), this.trump, this.mustBeat() ? () => 1 : this.ctx.random);
+      const c = slobBotMove(this.me.hand, this.playable(this.me), this.top(), this.trump, this.ctx.random);
       if (c === null) this.take();
       else this.play(c);
     });
@@ -277,12 +293,11 @@ export class SlobGame implements GameInstance {
     const s = this.me;
     const lead = !this.pile.length;
     if (!lead) s.stats.beats++;
-    const need = this.need();
     s.hand = s.hand.filter((c) => c !== card);
     this.pile.push({ card, by: s.id });
-    const swept = this.pile.length >= need;
     const after = this.refill(s);
-    this.idle = swept || after ? 0 : this.idle + 1;
+    // Бито: карт на столі стільки ж, скільки гравців ще з картами
+    const swept = this.pile.length >= this.active().length;
     this.stale = swept || after || s.hand.length < s.low ? 0 : this.stale + 1;
     s.low = Math.min(s.low, s.hand.length || Infinity);
     this.event = { n: ++this.eventN, kind: lead ? "lead" : "beat", by: s.id, to: null, card, after };
@@ -315,12 +330,12 @@ export class SlobGame implements GameInstance {
     return "out";
   }
 
+  /** Забирають нижню: верхня лишається, і крити її тепер сусідові */
   private take() {
     const s = this.me;
-    const { card } = this.pile.pop()!;
+    const { card } = this.pile.shift()!;
     s.hand = slobSort([...s.hand, card], this.trump);
     s.stats.takes++;
-    this.idle++;
     this.stale++;
     this.event = { n: ++this.eventN, kind: "take", by: s.id, to: null, card, after: null };
     this.pause(SLOB_TIMING.gap, () => {
@@ -345,15 +360,13 @@ export class SlobGame implements GameInstance {
     const a = raw as SlobAction | null;
     if (!a || typeof a !== "object" || this.busy || this.me?.id !== id) return;
     if (this.phase === "draw") {
-      if (a.t === "pull" && this.drawn === null) this.pull();
-      else if (a.t === "put" && this.drawn !== null) {
-        const to = this.targets().find((s) => s.id === a.to);
-        if (to) this.put(to);
-      }
+      if (a.t === "pull" && !this.pulled) this.pull();
+      else if (a.t === "keep" && this.pulled) this.keep();
+      else if (a.t === "give" && this.offers().some((o) => o.card === a.card && o.to.includes(a.to))) this.give(a.card, this.seats.find((s) => s.id === a.to)!);
     } else if (this.phase === "play") {
       const can = this.playable(this.me);
       if (a.t === "play" && can.includes(a.card)) this.play(a.card);
-      else if (a.t === "take" && this.pile.length && !(this.mustBeat() && can.length)) this.take();
+      else if (a.t === "take" && this.pile.length) this.take();
     }
   }
 
@@ -362,11 +375,8 @@ export class SlobGame implements GameInstance {
     const left = this.timer ? this.timer.endsAt - this.ctx.now() : 0;
     if (!this.busy && this.me?.id === id && !this.player(id)?.connected && (this.phase === "draw" || this.phase === "play") && left > SLOB_TIMING.away) {
       if (this.phase === "play") this.toMove();
-      else if (this.drawn === null) this.toPull();
-      else {
-        const to = this.targets();
-        this.enter("draw", SLOB_TIMING.away, () => this.put(slobBotPut(this.drawn!, to, this.me, this.ctx.random)));
-      }
+      else if (this.pulled) this.toGive();
+      else this.toPull();
       return;
     }
     this.publish();
@@ -452,12 +462,13 @@ export class SlobGame implements GameInstance {
       turn: ["draw", "trump", "play"].includes(this.phase) ? this.me.id : null,
       stock: this.stock.length,
       drawn: this.drawn,
-      targets: this.targets().map((s) => s.id),
+      offers: live && this.phase === "draw" ? this.offers() : [],
       trump: this.trump,
       // Під час першого етапу остання карта ще летить: козир оголосять згодом
       trumpCard: ["trump", "play", "loser", "final"].includes(this.phase) ? this.trumpCard : null,
+      skipped: this.phase === "trump" ? this.skipped : [],
       pile: this.pile,
-      need: this.need(),
+      need: this.active().length,
       swept: this.swept,
       discard: this.discard,
       event: this.event,
@@ -472,8 +483,7 @@ export class SlobGame implements GameInstance {
       this.ctx.setPrivate(s.id, {
         hand: s.hand,
         can,
-        step: !mine ? null : play ? (this.pile.length ? "beat" : "lead") : this.drawn === null ? "pull" : "put",
-        forced: mine && play && this.pile.length > 0 && can.length > 0 && this.mustBeat(),
+        step: !mine ? null : play ? (this.pile.length ? "beat" : "lead") : this.pulled ? "put" : "pull",
       });
     }
   }

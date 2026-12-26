@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { SLOB, SLOB_SUITS, slobName, slobWord, type SlobCard, type SlobPublic } from "@vechirka/shared";
+import { SLOB_SUITS, slobName, slobWord, type SlobCard, type SlobPublic } from "@vechirka/shared";
 import { Avatar } from "../../components/Avatar";
 import { burst } from "../../lib/confetti";
 import { sfx } from "../../lib/sfx";
@@ -73,6 +73,8 @@ function Board({ g, byId, u, w, h }: { g: SlobPublic; byId: Map<string, PlayerVi
   const k = u * ZOOM[n];
   const mid = { x: w / 2, y: h * 0.5 };
   const stock = { x: w / 2 - 225 * u, y: mid.y };
+  /** Козир у другому етапі лежить далі: стопка на столі росте до шести карт */
+  const trumpAt = w / 2 - 440 * u;
   const heap = { x: w / 2 + 470 * u, y: mid.y };
   const first = g.phase === "intro" || g.phase === "deal" || g.phase === "draw";
   const name = (id: string | null) => byId.get(id ?? "")?.name ?? "?";
@@ -104,7 +106,7 @@ function Board({ g, byId, u, w, h }: { g: SlobPublic; byId: Map<string, PlayerVi
       {g.seats.map((s, i) => {
         const p = byId.get(s.id);
         const turn = g.turn === s.id;
-        const target = g.phase === "draw" && g.drawn !== null && g.targets.includes(s.id);
+        const target = g.offers.some((o) => o.to.includes(s.id));
         const { x, y } = spots[i];
         return (
           <div key={s.id}>
@@ -176,7 +178,7 @@ function Board({ g, byId, u, w, h }: { g: SlobPublic; byId: Map<string, PlayerVi
           </div>
         )
       ) : (
-        <Trump g={g} u={u} x={stock.x} y={stock.y} big={g.phase === "trump"} mid={mid} />
+        <Trump g={g} u={u} x={trumpAt} y={stock.y} big={g.phase === "trump"} mid={mid} />
       )}
 
       {/* Відбій */}
@@ -223,14 +225,22 @@ function Trump({ g, u, x, y, big, mid }: { g: SlobPublic; u: number; x: number; 
   if (g.trumpCard === null) return null;
   const c = big ? mid : { x, y };
   return (
+    <>
+    {/* Піки, що вийшли після козиря */}
+    {big && g.skipped.map((s, i) => (
+      <div key={s} className="absolute top-0 left-0 opacity-60" style={{ width: 72 * u, transform: `translate(${mid.x - (140 + i * 46) * u}px, ${mid.y - 50 * u}px) rotate(${-6 - i * 4}deg)` }} data-testid="slob-skipped">
+        <CardFace card={s} />
+      </div>
+    ))}
     <motion.div className="absolute top-0 left-0 z-10" style={{ width: 72 * u, height: 101 * u }} initial={{ x: mid.x - 36 * u, y: mid.y - 50 * u, scale: 0.4 }} animate={{ x: c.x - 36 * u, y: c.y - (big ? 50 : 58) * u, scale: big ? 1.42 : 1 }} transition={{ duration: 0.5 }} data-testid="slob-trump">
-      <CardFace card={g.trumpCard} className={`h-full w-full ${g.trump === null ? "opacity-60" : ""}`} />
+      <CardFace card={g.trumpCard} className="h-full w-full" />
       {!big && (
         <div className="absolute text-center leading-tight font-black" style={{ top: 105 * u, left: -40 * u, width: 152 * u, fontSize: 19 * u }}>
-          {g.trump === null ? "без козирів" : "козир"}
+          козир
         </div>
       )}
     </motion.div>
+    </>
   );
 }
 
@@ -239,10 +249,12 @@ function Caption({ g, name, u, x, y }: { g: SlobPublic; name: (id: string | null
   const e = g.event;
   let text = "";
   if (g.phase === "trump")
-    text = g.trump === null ? `Піка, граємо без козирів. Заходить ${name(g.turn)}: остання карта була тут` : `Козир: ${SLOB_SUITS[g.trump].title}. Заходить ${name(g.turn)}: тут найменший`;
+    text = `${g.skipped.length ? "Піка козирем не буває. " : ""}Козир: ${SLOB_SUITS[g.trump!].title}. Заходить ${name(g.turn)}${g.skipped.length ? "" : ": тут найменший"}`;
   else if (g.phase === "draw") {
-    if (g.drawn !== null) text = g.targets.length > 1 ? `${name(g.turn)} обирає, куди класти` : g.targets[0] === g.turn ? `Нікому не пасує: ${name(g.turn)} лишає собі` : `${slobName(g.drawn)} лягає сюди: ${name(g.targets[0])}`;
-    else text = g.turn && g.timer ? `${name(g.turn)} тягне карту` : "";
+    const gift = !g.timer && g.drawn === null && e?.kind === "gift";
+    if (gift) text = `${slobName(e.card)} переїздить: ${name(e.to)}, тримай`;
+    else if (g.drawn !== null) text = g.offers.length ? `${name(g.turn)} обирає: віддати чи лишити собі` : g.timer ? "" : `Нікому не пасує: ${name(g.turn)} лишає собі`;
+    else if (g.timer) text = g.offers.length ? `${name(g.turn)} може віддати свою верхню` : `${name(g.turn)} тягне карту`;
   } else if (g.phase === "play") {
     if (g.swept) text = "Бито!";
     else if (e?.after === "out") text = `${name(e.by)}: карт більше нема!`;
@@ -251,22 +263,23 @@ function Caption({ g, name, u, x, y }: { g: SlobPublic; name: (id: string | null
     else if (g.timer) text = g.pile.length ? `${name(g.turn)} криє ${slobName(g.pile[g.pile.length - 1].card)}` : `${name(g.turn)} заходить`;
   }
   if (!text) return null;
+  const count = g.phase === "play" && g.pile.length > 0 && !g.swept;
   return (
     <div className="pointer-events-none absolute z-[70] flex items-center" style={{ left: x + 92 * u, top: y - 70 * u, width: 300 * u, height: 140 * u }}>
       <div className="sl-note" style={{ fontSize: 21 * u, maxWidth: 300 * u }} data-testid="slob-caption">
         {text}
+        {count && <div className="text-[.8em] opacity-75">Карт на столі: {g.pile.length} з {g.need}</div>}
       </div>
     </div>
   );
 }
 
 const STEPS = [
-  { title: "Стопки", text: "Тягніть по карті. Лягає на того, кому пасує: на сімку вісімка, на даму король, масть байдужа. Не пасує нікому, то собі." },
-  { title: "Козир", text: "Остання карта колоди. Піка означає, що козирів нема. Усі забирають свої стопки в руки." },
-  { title: "Розіграш", text: "Крийте старшою в масть або козирем. Піку криє лише піка. Нема чим чи шкода? Забирайте верхню, далі ходить сусід." },
+  { title: "Стопки", text: "Тягніть по карті. На сімку пасує вісімка, на даму король, масть байдужа. Віддайте сусідові витягнуту чи свою верхню або лишіть собі." },
+  { title: "Козир", text: "Остання карта колоди. Якщо то піка, козирем стає попередня. Усі забирають свої стопки в руки." },
+  { title: "Розіграш", text: "Крийте старшою в масть або козирем. Піку криє лише піка. Нема чим чи шкода? Забирайте нижню, а верхню криє сусід." },
 ];
 function Intro({ g }: { g: SlobPublic }) {
-  const three = Math.min(SLOB.sweep, g.seats.length);
   return (
     <motion.div {...phaseIn} className="absolute inset-0 grid place-items-center p-[1.5em]">
       <div className="flex w-full max-w-[68em] flex-col gap-[1em] rounded-[.8em] border-[.2em] border-[var(--ink)] bg-[var(--paper)] p-[1.6em] text-[var(--ink)]" data-testid="slob-intro">
@@ -291,7 +304,7 @@ function Intro({ g }: { g: SlobPublic }) {
           ))}
         </div>
         <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 3 }} className="sl-sub border-t-2 border-dashed border-[#231a1c55] pt-[.8em] text-center text-[1.3em] text-balance">
-          {three === 2 ? "Дві карти" : "Три карти"} в стопці, і це «бито». Руки порожні? Беріть свої дві закриті. Хто лишиться з картами останнім, той і {slobWord(g.adult).toLocaleLowerCase("uk")}.
+          Карт на столі стільки, скільки гравців? Це «бито». Руки порожні? Беріть свої дві закриті. Хто лишиться з картами останнім, той і {slobWord(g.adult).toLocaleLowerCase("uk")}.
         </motion.p>
       </div>
     </motion.div>
