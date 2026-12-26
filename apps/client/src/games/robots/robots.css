@@ -1,6 +1,6 @@
 /*
  * «Битва роботів»: сталь, гальванічна жовтизна й жар плавильні. Власна палітра, від теми платформи не залежить.
- * --u — сота частка висоти сцени на ТВ.
+ * --u — сота частка висоти сцени на ТВ під панеллю.
  */
 @layer components {
 .rb {
@@ -18,13 +18,8 @@
   font-weight: 500;
   color-scheme: dark;
 }
-.rb-tv {
-  container-type: size;
-  flex: 1 1 0;
-  min-height: 0;
-}
 .rb-in {
-  --u: min(1cqh, 0.52cqw);
+  --u: min(calc((100cqh - var(--bar)) / 100), 0.52cqw);
   position: absolute;
   inset: 0;
   font-size: calc(var(--u) * 2.9);
@@ -213,6 +208,7 @@
 .rb-gains b { flex: 1; min-width: calc(var(--u) * 13); max-width: calc(var(--u) * 24); }
 .rb-gains em { font-style: normal; font-family: var(--display); color: var(--sun); font-variant-numeric: tabular-nums; }
 .rb-crew {
+  position: relative;
   display: flex;
   flex: 0 1 calc(var(--u) * 34);
   min-width: 0;
@@ -227,7 +223,9 @@
 .rb-crew img { height: calc(var(--u) * 6.4); }
 .rb-crew b { font-weight: 800; }
 .rb-crew small { font-size: calc(var(--u) * 2); color: var(--dim); }
-.rb-crew em { padding: 0 calc(var(--u) * 0.9); background: var(--sun); color: #17181b; font-style: normal; font-family: var(--display); font-size: calc(var(--u) * 3); }
+.rb-crew em { position: absolute; left: 0; top: 0; padding: 0 calc(var(--u) * 0.7); background: var(--sun); color: #17181b; font-style: normal; font-family: var(--display); font-size: calc(var(--u) * 2.4); }
+.rb-crew[data-many="true"] { gap: calc(var(--u) * 0.4); padding-inline: calc(var(--u) * 0.6); font-size: calc(var(--u) * 2.25); }
+.rb-crew[data-many="true"] img { height: calc(var(--u) * 5.4); }
 .rb-crew[data-out="true"] img { filter: grayscale(1) brightness(0.45); }
 .rb-crew[data-out="true"] b { opacity: 0.55; text-decoration: line-through; }
 
@@ -301,4 +299,36 @@
 .rb-dash { width: 100%; max-width: 13rem; padding: 15px 8px; touch-action: none; background: #353b47; color: #98a0ac; font-family: var(--display); font-size: 18px; }
 .rb-dash[data-on="true"] { background: #2f8bff; color: #fff; box-shadow: inset 0 -6px 0 #1957ab; }
 .rb-dash:active { translate: 0 2px; }
+}
+
+/* ---------- Панель платформи, поки триває бій (stage.css) ---------- */
+:root[data-stage="robots"] {
+  --st-fg: #f3ead6;
+  --st-hot: #ffc21a;
+  --st-title: "Russo One", "Rubik Variable", system-ui, sans-serif;
+  --st-title-w: 400;
+  --st-logo: grayscale(1) brightness(1.1);
+  --st-shade: #07080d;
+  --st-cover: 72%;
+  --st-dim: 0.5;
+  --st-ink: #12141a;
+  --st-ink-2: #1d2129;
+  --st-ink-3: #2c313b;
+  --st-edge: #ffc21a;
+  --st-line: #444b58;
+  --st-radius: 0;
+  --st-ok: #7be08a;
+  --st-main: #ffc21a;
+  --st-main-2: #c78f00;
+  --st-main-fg: #17181b;
+  --st-second: #353b47;
+  --st-second-fg: #f3ead6;
+  --st-code: #ffc21a;
+  --st-code-fg: #17181b;
+  --st-code-num: #17181b;
+}
+/* Код кімнати — сталева бирка з жовто-чорним кантом, як на бортах арени */
+:root[data-stage="robots"] .tv-tools > div.tv-code.sticker-sm {
+  padding: 0.28em 0.9em 0.28em 1.7em;
+  background: repeating-linear-gradient(-45deg, #17181b 0 0.42em, #ffc21a 0.42em 0.84em) left / 1em 100% no-repeat, #ffc21a;
 }

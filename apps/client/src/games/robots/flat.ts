@@ -17,6 +17,8 @@ export class FlatStage {
   private f: RobFrame | null = null;
   private w = 1280;
   private h = 640;
+  /** Висота панелі платформи: арена стає під нею */
+  private top = 0;
   private pics = new Map<string, HTMLImageElement>();
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -28,8 +30,9 @@ export class FlatStage {
   setup(s: StageSetup) {
     this.s = s;
   }
-  resize(w: number, h: number) {
-    if (!w || !h) return;
+  resize(w: number, h: number, top = 0) {
+    if (!w || h <= top) return;
+    this.top = top;
     this.w = this.canvas.width = w;
     this.h = this.canvas.height = h;
   }
@@ -38,11 +41,18 @@ export class FlatStage {
     this.f = f;
     for (const [t, x, y, z, v, who] of f.e) this.onEvent([t, x / 100, y / 100, z / 100, v / 100, who], f.k[who] ? { x: f.k[who][0] / 100, y: f.k[who][1] / 100 } : null);
   }
+  /** Висота для арени: без панелі згори й без рядка машин знизу */
+  private get room() {
+    return (this.h - this.top) * 0.88;
+  }
   private get scale() {
-    return Math.min(this.w / 28, this.h / 19);
+    return Math.min(this.w / 28, this.room / 17.4);
+  }
+  private get midY() {
+    return this.top + this.room / 2;
   }
   project(x: number, y: number, z = 0) {
-    return { x: this.w / 2 + x * this.scale, y: this.h / 2 + (y - z * 0.5) * this.scale };
+    return { x: this.w / 2 + x * this.scale, y: this.midY + (y - z * 0.5) * this.scale };
   }
   render(now: number) {
     const { g, f, s } = this;
@@ -51,7 +61,7 @@ export class FlatStage {
     g.fillRect(0, 0, this.w, this.h);
     if (!f || !s) return;
     const k = this.scale;
-    g.setTransform(k, 0, 0, k, this.w / 2, this.h / 2);
+    g.setTransform(k, 0, 0, k, this.w / 2, this.midY);
     octagon(g);
     g.fillStyle = "#4a4f58";
     g.fill();

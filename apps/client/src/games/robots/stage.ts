@@ -92,7 +92,8 @@ export class Stage {
   private composer: EffectComposer | null = null;
   private bloom: UnrealBloomPass | null = null;
   private sun!: THREE.SpotLight;
-  private size = { w: 1280, h: 640 };
+  /** top — висота панелі платформи, що лежить поверх сцени */
+  private size = { w: 1280, h: 640, top: 0 };
   quality: Quality = { px: 1, bloom: true, shadow: true };
   /** Перевірки самі задають якість */
   locked = false;
@@ -184,15 +185,15 @@ export class Stage {
     this.gl.dispose();
   }
 
-  resize(w: number, h: number) {
-    if (!w || !h) return;
-    this.size = { w, h };
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+  resize(w: number, h: number, top = 0) {
+    if (!w || h <= top) return;
+    this.size = { w, h, top };
+    // Кадр будуємо для місця під панеллю, а картинку продовжуємо вгору, за неї: бій під кнопки не заходить
+    this.camera.setViewOffset(w, h - top, 0, -top, w, h);
     this.applyQuality();
   }
   applyQuality() {
-    const { w, h } = this.size;
+    const { w, h, top } = this.size;
     const px = Math.min(window.devicePixelRatio || 1, 1.5) * this.quality.px;
     this.gl.setPixelRatio(px);
     this.gl.setSize(w, h, false);
@@ -203,7 +204,7 @@ export class Stage {
       this.bloom.resolution.set((w * px) / 2, (h * px) / 2);
     }
     if (this.sun && this.sun.castShadow !== this.quality.shadow) this.sun.castShadow = this.quality.shadow;
-    const s = (h * px) / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
+    const s = ((h - top) * px) / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
     this.fire.mat.uniforms.scale.value = this.smoke.mat.uniforms.scale.value = s;
   }
   /** Слабкий комп'ютер: спершу менше точок, тоді без сяйва, тоді без тіней */
@@ -1081,7 +1082,7 @@ export class Stage {
       el.style.opacity = off ? "0" : "1";
       if (off) return;
       const p = this.project(b.x, b.y, b.z + (b.kind === "hammer" ? 2.5 : 1.9));
-      el.style.transform = `translate(-50%,-100%) translate(${Math.max(50, Math.min(this.size.w - 50, p.x)).toFixed(1)}px,${Math.max(34, p.y).toFixed(1)}px)`;
+      el.style.transform = `translate(-50%,-100%) translate(${Math.max(50, Math.min(this.size.w - 50, p.x)).toFixed(1)}px,${Math.max(this.size.top + 34, p.y).toFixed(1)}px)`;
       const bar = this.bars[i];
       if (bar) {
         bar.style.width = `${b.hp}%`;

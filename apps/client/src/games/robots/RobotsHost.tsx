@@ -4,6 +4,7 @@ import type { Room } from "@colyseus/sdk";
 import { GameMsg, ROBOTS, ROB_COLORS, ROB_EVENT, ROB_KINDS, ROB_PARTS, ROB_POINTS, ROB_TEAMS, ROB_TWISTS, ROB_WALLS, type RobFrame, type RobKind, type RobKo, type RobPublic } from "@vechirka/shared";
 import { useCountdown, useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
+import { useStage } from "../../lib/stage";
 import { phaseIn } from "../../lib/phase";
 import { sfx } from "../../lib/sfx";
 import { burst, celebrate } from "../../lib/confetti";
@@ -32,16 +33,14 @@ export function RobotsHost({ room, state, players }: HostGameProps) {
   const byId = withRobots(players, g);
   useNarration(g ? robotsLine(g, byId) : null);
   useHostSounds(g);
+  useStage(g && g.phase !== "final" ? "robots" : null);
   if (!g) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
   const ready = g.phase === "round" && !g.live;
   return (
-    <div className="rb rb-tv -mx-6 -mb-6 lg:-mx-12 lg:-mb-8" data-testid="robots" data-phase={g.phase}>
+    <div className="rb tv-stage" data-testid="robots" data-phase={g.phase}>
       <div className="rb-in">
         <Arena room={room} g={g} byId={byId} />
-        {g.phase !== "intro" && g.phase !== "garage" && <Hud g={g} />}
-        {g.phase === "round" && <Feed g={g} byId={byId} />}
-        {g.phase === "round" && g.live && g.dropping && <Notice key={g.round}>Борти опускаються!</Notice>}
         {g.phase === "intro" && (
           <Over>
             <Intro />
@@ -57,16 +56,24 @@ export function RobotsHost({ room, state, players }: HostGameProps) {
             <Countdown g={g} />
           </Over>
         )}
-        {g.phase === "roundEnd" && g.result && <Result g={g} byId={byId} />}
-        {(g.phase === "round" || g.phase === "roundEnd") && <Roster g={g} byId={byId} />}
+        {(g.phase === "round" || g.phase === "roundEnd") && (
+          <div className="tv-stage-top pointer-events-none">
+            <Hud g={g} />
+            {g.phase === "round" && <Feed g={g} byId={byId} />}
+            {g.phase === "round" && g.live && g.dropping && <Notice key={g.round}>Борти опускаються!</Notice>}
+            {g.phase === "roundEnd" && g.result && <Result g={g} byId={byId} />}
+            <Roster g={g} byId={byId} />
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
+/** Завіса сягає верху екрана, а написи тримаються нижче панелі */
 function Over({ children, clear }: { children: ReactNode; clear?: boolean }) {
   return (
-    <motion.div {...phaseIn} className="absolute inset-0 grid place-items-center" style={{ background: clear ? undefined : "linear-gradient(#0b0d12d9, #0b0d12b8)" }}>
+    <motion.div {...phaseIn} className="absolute inset-0 grid place-items-center" style={{ paddingTop: "var(--bar)", background: clear ? undefined : "linear-gradient(#0b0d12d9, #0b0d12b8)" }}>
       {children}
     </motion.div>
   );
@@ -88,6 +95,7 @@ function Arena({ room, g, byId }: { room: Room; g: RobPublic; byId: ById }) {
   useEffect(() => {
     let gone = false;
     let raf = 0;
+    let bar = 0;
     let s: Stage | FlatStage | null = null;
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const engine = startEngine();
@@ -98,8 +106,10 @@ function Arena({ room, g, byId }: { room: Room; g: RobPublic; byId: ById }) {
       else if (early.push(f) > 10) early.shift();
     });
     const size = () => {
-      const r = box.current?.getBoundingClientRect();
-      if (r && s) s.resize(Math.round(r.width), Math.round(r.height));
+      if (!box.current || !s) return;
+      const r = box.current.getBoundingClientRect();
+      bar = parseFloat(getComputedStyle(box.current).paddingTop) || 0;
+      s.resize(Math.round(r.width), Math.round(r.height), Math.round(bar));
     };
     const ro = new ResizeObserver(size);
     void (async () => {
@@ -119,7 +129,7 @@ function Arena({ room, g, byId }: { room: Room; g: RobPublic; byId: ById }) {
       Object.assign(s, { labels: labels.current, bars: bars.current, spots: spots.current });
       s.onEvent = (e) => {
         play(e);
-        if (words.current && s) shout(words.current, e, s.project(e[1], e[2], e[3] + 1.2));
+        if (words.current && s) shout(words.current, e, s.project(e[1], e[2], e[3] + 1.2), bar);
       };
       s.onSpin = (a, b) => engine.set(a, b);
       (window as unknown as { __stage?: unknown }).__stage = s;
@@ -160,7 +170,7 @@ function Arena({ room, g, byId }: { room: Room; g: RobPublic; byId: ById }) {
   }, [stage, show, g.phase, winner]);
 
   return (
-    <div ref={box} className="absolute inset-0 overflow-hidden" data-testid="robots-arena">
+    <div ref={box} className="tv-stage-box overflow-hidden" data-testid="robots-arena">
       <canvas key={flat ? "2d" : "3d"} ref={canvas} className="absolute inset-0 h-full w-full" />
       <div className={show || g.phase === "roundEnd" ? "invisible" : ""}>
         {g.order.map((id, i) => (
@@ -182,7 +192,7 @@ function Arena({ room, g, byId }: { room: Room; g: RobPublic; byId: ById }) {
 
 /** Одне слово на найгучніші моменти: не частіше, ніж встигаєш прочитати */
 let shoutAt = 0;
-function shout(root: HTMLElement, [type, , , , v]: StageEvent, at: { x: number; y: number }) {
+function shout(root: HTMLElement, [type, , , , v]: StageEvent, at: { x: number; y: number }, bar: number) {
   const now = performance.now();
   const list = type === ROB_EVENT.boom ? ["НА БРУХТ!", "РОЗІБРАНО!", "БА-БАХ!"] : type === ROB_EVENT.out ? ["ЗА БОРТ!", "ПОКА-ПОКА!", "У ПЕРЕПЛАВКУ!"] : type === ROB_EVENT.hit && v > 1.35 ? ["ХРЯСЬ!", "ДЗЕНЬ!", "ГУП!"] : null;
   if (!list || (type === ROB_EVENT.hit && now - shoutAt < 1400)) return;
@@ -191,7 +201,7 @@ function shout(root: HTMLElement, [type, , , , v]: StageEvent, at: { x: number; 
   el.className = `rb-shout ${type === ROB_EVENT.hit ? "" : "rb-shout-big"}`;
   el.textContent = list[Math.floor(Math.random() * list.length)];
   el.style.left = `${at.x}px`;
-  el.style.top = `${Math.max(60, at.y)}px`;
+  el.style.top = `${Math.max(bar + 60, at.y)}px`;
   root.append(el);
   setTimeout(() => el.remove(), 1100);
 }
@@ -317,7 +327,7 @@ function Intro() {
           </div>
         ))}
       </div>
-      <p className="rb-lead">Борти ламаються від ударів, а під кінець опускаються самі. Лежиш на даху — тисни кнопку. Вибули — сідайте за дрон і скидайте гайки.</p>
+      <p className="rb-lead text-center">Борти ламаються від ударів, а під кінець опускаються самі. Лежиш на даху — тисни кнопку. Вибули — сідайте за дрон і скидайте гайки.</p>
     </div>
   );
 }
@@ -443,7 +453,7 @@ function Roster({ g, byId }: { g: RobPublic; byId: ById }) {
   return (
     <div className="absolute inset-x-0 bottom-0 flex justify-center" style={{ gap: u(1), padding: `0 ${u(2)} ${u(1.6)}` }}>
       {g.order.map((id, i) => (
-        <div key={id} className="rb-crew" data-out={!alive.has(id)} style={{ ["--c" as string]: g.teams ? ROB_TEAMS[g.teams[i]].color : ROB_COLORS[i] }}>
+        <div key={id} className="rb-crew" data-out={!alive.has(id)} data-many={g.order.length > 6} style={{ ["--c" as string]: g.teams ? ROB_TEAMS[g.teams[i]].color : ROB_COLORS[i] }}>
           <img src={robotPic(g.kinds[i], i)} alt="" />
           <span className="min-w-0 flex-1">
             <b className="block truncate">{byId.get(id)?.name}</b>
