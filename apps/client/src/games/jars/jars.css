@@ -105,7 +105,7 @@
 }
 .zk-clock b { display: grid; place-items: center; width: 1.4em; height: 1.4em; border-radius: 50%; background: var(--ink); color: var(--paper); font-weight: 800; }
 .zk-clock[data-hot="true"] b { background: #c42a36; }
-.zk-head .zk-clock { font-size: 25px; }
+.zk-head .zk-clock { background: conic-gradient(#fff var(--left), #6b4322 0); font-size: 25px; }
 .zk-hurry { flex: none; padding: 0 .4em; border-radius: .25em; background: #c42a36; color: #fff; }
 
 /* ---------- Бабуся ---------- */
