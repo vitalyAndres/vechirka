@@ -1,95 +1,99 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { DUEL_ANSWER_MAX, duelRule, GameMsg, type DuelPrivate, type DuelPrompt, type DuelPublic } from "@vechirka/shared";
+import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { DUEL_ANSWER_MAX, DUEL_ANTICS, DUEL_BUBBLE_MAX, GameMsg, duelRule, type DuelAntic, type DuelPrivate, type DuelPublic } from "@vechirka/shared";
 import type { Room } from "@colyseus/sdk";
-import { useGamePublic } from "../../lib/useGame";
-import type { PlayerView } from "../../lib/types";
-import { Timer } from "../../components/Timer";
 import { ReactionBar } from "../../components/Reactions";
-import { buzz } from "../../lib/sfx";
 import { once } from "../../lib/once";
+import { buzz } from "../../lib/sfx";
+import type { PlayerView } from "../../lib/types";
+import { useCountdown, useGamePublic } from "../../lib/useGame";
 import { FinalPlayer } from "../Final";
-import { MiniScores, Watch } from "../common";
-import { OPTION_LETTERS, optionStyle } from "../options";
 import type { PlayerGameProps } from "../types";
-import { RESULT_DELAY, SIDE_COLORS, SIDE_LETTERS } from "./DuelHost";
+import { Goose, SIDES, Sack, Star, Trophy } from "./Club";
+import { UNMASK } from "./DuelHost";
+import { ROUND_TEXTS, ROUND_TITLES, gooseWord } from "./lines";
+import { Scene, hasScene } from "./Scenes";
+import "./duel.css";
 
 type Send = (action: object) => void;
 
 export function DuelPlayer({ room, state, players, me, priv }: PlayerGameProps<DuelPrivate>) {
   const g = useGamePublic<DuelPublic>(state);
   if (!g) return null;
+  if (g.phase === "final") return <FinalPlayer players={players} me={me} room={room} awards={g.awards} />;
   const send: Send = (action) => room.send(GameMsg.Action, action);
-
-  switch (g.phase) {
-    case "write":
-    case "showdownWrite":
-      if (!g.actors.includes(me.id) || !priv?.prompts.length)
-        return <Watch room={room} emoji="⏳" title="Зачекай трохи" text="Інші відповідають на питання" />;
-      return <Write g={g} prompts={priv.prompts} error={priv.error} send={send} />;
-    case "vote":
-      if (!g.matchup?.voters.includes(me.id))
-        return <Watch room={room} emoji="🥊" title="Це твоя дуель!" text="Інші вирішують, хто смішніше. Тримай кулачки 🤞" />;
-      return <Vote g={g} priv={priv} send={send} />;
-    case "result":
-      return <MatchupResult g={g} me={me} myVote={priv?.myVote ?? null} room={room} />;
-    case "showdownVote":
-      if (!g.actors.includes(me.id)) return <Watch room={room} emoji="🗳️" title="Голосують інші" />;
-      return <ShowdownVote g={g} priv={priv} send={send} />;
-    case "showdownReveal":
-      return <ShowdownResult g={g} me={me} room={room} />;
-    case "scores":
-      return (
-        <Watch room={room} emoji="📊" title="Рахунок">
-          <MiniScores players={players} />
-        </Watch>
-      );
-    case "final":
-      return <FinalPlayer players={players} me={me} room={room} awards={g.awards} />;
-    case "roundIntro":
-      return g.round === g.totalRounds ? (
-        <Watch room={room} emoji="⚔️" title="Фінальна битва!" text="Одне питання для всіх. Кожен голос — +600!" />
-      ) : (
-        <Watch room={room} emoji="🔥" title={`Раунд ${g.round}`} text={`Очки ×${g.multiplier}. Нові суперники!`} />
-      );
-    default:
-      return <Watch room={room} emoji="📺" title="Дивись на екран" text="Зараз пояснимо правила — і почнемо!" />;
-  }
-}
-
-function PhonePrompt({ g, text, label, rule }: { g: DuelPublic; text: string; label: string; rule?: string | null }) {
-  const r = duelRule(rule);
   return (
-    <div className="flex items-start gap-3">
-      <div className="sticker relative flex-1 -rotate-[0.6deg] bg-cream px-4 pt-5 pb-4 text-ink">
-        <span className="sticker-sm font-display absolute -top-3 left-3 -rotate-2 bg-grape px-2 text-xs font-black text-cream">{label}</span>
-        <div className="text-lg font-bold">{text}</div>
-        {r && (
-          <div className="sticker-sm mt-2 inline-block rotate-1 bg-pink px-2 py-0.5 text-sm font-black" data-testid="duel-rule">
-            {r.emoji} {r.title}
-          </div>
-        )}
-      </div>
-      <Timer timer={g.timer} serverNow={g.serverNow} size={60} />
+    <div className="tz tz-ph" data-testid="duel-phone" data-phase={g.phase}>
+      <Body g={g} priv={priv} me={me} players={players} room={room} send={send} />
     </div>
   );
 }
 
-// ---------- Відповіді ----------
+function Body({ g, priv, me, players, room, send }: { g: DuelPublic; priv: DuelPrivate | null; me: PlayerView; players: PlayerView[]; room: Room; send: Send }) {
+  switch (g.phase) {
+    case "write":
+    case "showdownWrite":
+      if (!g.actors.includes(me.id) || !priv?.prompts.length) return <Look room={room} title="Антракт" text="Артисти ще пишуть. Займай місце ближче до сцени" art={<Goose w={30} mic={false} />} />;
+      return <Write key={`${g.phase}-${g.round}`} g={g} priv={priv} me={me} send={send} />;
+    case "vote":
+      if (!g.matchup?.voters.includes(me.id)) return <Dance g={g} send={send} />;
+      return <Vote key={`${g.round}-${g.matchup.index}`} g={g} priv={priv} send={send} />;
+    case "result":
+      return <Result key={`${g.round}-${g.matchup?.index}`} g={g} me={me} players={players} myVote={priv?.myVote ?? null} room={room} />;
+    case "showdownVote":
+      if (!g.actors.includes(me.id)) return <Look room={room} title="Голосує зал" text="Дивись на сцену" art={<Goose w={30} mic={false} />} />;
+      return <Notes g={g} priv={priv} send={send} />;
+    case "showdownReveal":
+      return <Bow g={g} me={me} room={room} />;
+    case "scores": {
+      const place = [...players].sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt).findIndex((p) => p.id === me.id) + 1;
+      const gain = g.gained[me.id] ?? 0;
+      return (
+        <Look room={room} title={place === 1 ? "Твоє ім'я — найбільшими літерами" : `Рядок на афіші: ${place}`} text={`Балів: ${me.score.toLocaleString("uk")}`} art={<Star avatar={me.avatar} pose={place === 1 ? "win" : "idle"} size={32} />}>
+          {gain > 0 && <b className="tz-big">+{gain.toLocaleString("uk")}</b>}
+        </Look>
+      );
+    }
+    case "roundIntro":
+      return <Look room={room} title={ROUND_TITLES[g.round]} text={`${ROUND_TEXTS[g.round]}${g.round < g.totalRounds ? `. Бали ×${g.multiplier}` : ""}`} art={g.round === g.totalRounds ? <Trophy w={26} /> : <Goose mood="laugh" w={30} mic={false} />} />;
+    default:
+      return <Look room={room} title="Хто смішніше?" text="Пиши смішно, голосуй чесно, ухиляйся від помідорів" art={<Goose mood="sly" w={32} mic={false} />} />;
+  }
+}
 
-function Write({ g, prompts, error, send }: { g: DuelPublic; prompts: DuelPrompt[]; error: string | null; send: Send }) {
+function Look({ room, title, text, art, children }: { room: Room; title: string; text?: string; art: ReactNode; children?: ReactNode }) {
+  return (
+    <>
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 text-center">
+        {art}
+        <h2 className="text-3xl">{title}</h2>
+        {children}
+        {text && <p className="max-w-[30ch] text-base leading-snug">{text}</p>}
+      </div>
+      <ReactionBar room={room} />
+    </>
+  );
+}
+
+function Seconds({ g }: { g: DuelPublic }) {
+  const { seconds, active } = useCountdown(g.timer, g.serverNow);
+  return active ? <span className="float-right ml-2 tabular-nums">{seconds} с</span> : null;
+}
+
+// ---------- Пишемо ----------
+
+function Write({ g, priv, me, send }: { g: DuelPublic; priv: DuelPrivate; me: PlayerView; send: Send }) {
+  const { prompts, error } = priv;
   const [editId, setEditId] = useState<string | null>(null);
   const [text, setText] = useState("");
-  const firstOpen = prompts.find((p) => !p.answer);
-  const current = prompts.find((p) => p.id === editId) ?? firstOpen ?? null;
+  const [word, setWord] = useState<string | null>(null);
+  const current = prompts.find((p) => p.id === editId) ?? prompts.find((p) => !p.answer) ?? null;
   const index = current ? prompts.indexOf(current) : -1;
   const answered = prompts.filter((p) => p.answer).length;
 
-  // Після надсилання переходимо до наступного питання
   useEffect(() => {
     setText(current?.id === editId ? (current?.answer ?? "") : "");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current?.id]);
+    setWord(null);
+  }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (answered > 0) buzz([20, 40, 20]);
   }, [answered]);
@@ -104,282 +108,248 @@ function Write({ g, prompts, error, send }: { g: DuelPublic; prompts: DuelPrompt
     setEditId(null);
   }
 
-  const showdown = g.phase === "showdownWrite";
+  if (!current)
+    return (
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-center">
+        <Star avatar={me.avatar} pose="win" size={26} />
+        <h2 className="text-2xl">Номер готовий</h2>
+        {prompts.map((p) => (
+          <button key={p.id} type="button" className="tz-ask w-full" data-small="" onClick={() => setEditId(p.id)} aria-label={`Змінити: ${p.answer}`}>
+            <small>{p.text}</small>
+            {p.answer}
+          </button>
+        ))}
+        <p className="tz-note2">Торкнись відповіді, щоб переписати. Чекаємо на інших</p>
+      </div>
+    );
 
+  const rule = duelRule(current.rule);
+  const film = hasScene(current.scene);
+  const max = current.scene ? DUEL_BUBBLE_MAX : DUEL_ANSWER_MAX;
   return (
-    <div className="flex flex-1 flex-col gap-5">
-      {prompts.length > 1 && (
-        <div className="flex items-center justify-center gap-2">
-          {prompts.map((p, i) => (
-            <span
-              key={p.id}
-              className={`sticker-sm font-display flex h-8 w-8 items-center justify-center text-sm font-black text-ink ${
-                p.answer ? "bg-mint" : i === index ? "bg-sun" : "bg-cream/40"
-              }`}
-            >
-              {p.answer ? "✔" : i + 1}
-            </span>
-          ))}
+    <form onSubmit={submit} className="flex min-h-0 flex-col gap-2.5">
+      <div className="tz-ask" data-small={film ? "" : undefined} data-testid="duel-ask">
+        <small>
+          <Seconds g={g} />
+          {g.phase === "showdownWrite" ? "Останній вихід" : `${film ? "Німе кіно" : "Питання"}: ${index + 1} з ${prompts.length}`}
+        </small>
+        {current.text}
+      </div>
+      {film && <Scene id={current.scene!} text={text} />}
+      {rule && (
+        <div className="tz-cond" data-testid="duel-rule">
+          {rule.title}
         </div>
       )}
-      <AnimatePresence mode="wait">
-        {current ? (
-          <motion.form
-            key={current.id}
-            onSubmit={submit}
-            className="flex flex-col gap-3"
-            initial={{ x: 60, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: -60, opacity: 0 }}
-          >
-            <PhonePrompt
-              g={g}
-              text={current.text}
-              label={showdown ? "Фінальна битва" : `Питання ${index + 1} з ${prompts.length}`}
-              rule={current.rule}
-            />
-            <div className="relative">
-              <input
-                data-alb="text"
-                className="input pr-14"
-                autoFocus
-                autoComplete="off"
-                enterKeyHint="send"
-                placeholder="Твоя смішна відповідь…"
-                maxLength={DUEL_ANSWER_MAX}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-              />
-              <span className="absolute top-1/2 right-4 -translate-y-1/2 text-sm font-bold text-ink/40">{DUEL_ANSWER_MAX - text.length}</span>
-            </div>
-            {error && (
-              <motion.div key={error} animate={{ x: [12, -10, 6, 0] }} className="sticker-sm bg-buoy px-4 py-3 font-bold text-white">
-                {error}
-              </motion.div>
-            )}
-            <button className="btn-primary font-display w-full text-xl" disabled={!text.trim()}>
-              {index < prompts.length - 1 && !prompts[index + 1].answer ? "Далі 👉" : "Надіслати 🎤"}
-            </button>
-            <p className="text-center text-sm text-cream/50">
-              {showdown ? "Усі відповідають на це питання. Вигадай найкраще!" : "На це ж питання відповідає твій суперник 👀"}
-            </p>
-          </motion.form>
+      <div className="relative">
+        <input data-alb="text" className="tz-input" autoFocus autoComplete="off" enterKeyHint="send" placeholder={film ? "Репліка в бульбашку…" : "Щось дуже смішне…"} maxLength={max} value={text} onChange={(e) => setText(e.target.value)} />
+        <span className="absolute top-1/2 right-3.5 -translate-y-1/2 text-sm text-[#231216] opacity-60">{max - text.length}</span>
+      </div>
+      {error && <p className="tz-err">{error}</p>}
+      <button className="tz-btn text-xl" style={{ "--c": "var(--gold)" } as CSSProperties} disabled={!text.trim()}>
+        {index < prompts.length - 1 && !prompts[index + 1].answer ? "Далі" : "На сцену!"}
+      </button>
+      <button
+        type="button"
+        className="tz-btn tz-quiet text-base"
+        data-testid="duel-word"
+        onClick={() => {
+          buzz(20);
+          setWord(gooseWord());
+        }}
+      >
+        {word ? (
+          <>
+            Уплети слово «<b className="text-[var(--gold)]">{word}</b>»
+          </>
         ) : (
-          <motion.div
-            key="done"
-            initial={{ scale: 0.5, rotate: -10, opacity: 0 }}
-            animate={{ scale: 1, rotate: 1, opacity: 1 }}
-            className="card flex flex-col items-center gap-3 text-center"
-          >
-            <div className="animate-wiggle text-5xl">😎</div>
-            <div className="font-display text-2xl font-black">Готово!</div>
-            <div className="flex w-full flex-col gap-2">
-              {prompts.map((p) => (
-                <div key={p.id} className="flex items-center gap-2 rounded-xl bg-night-3/60 p-2 text-left">
-                  <div className="flex-1">
-                    <div className="text-xs font-bold text-cream/60">{p.text}</div>
-                    <div className="font-display font-black text-sun">{p.answer}</div>
-                  </div>
-                  <button type="button" className="btn-ghost px-2 text-sm" onClick={() => setEditId(p.id)} aria-label="Змінити">
-                    ✏️
-                  </button>
-                </div>
-              ))}
-            </div>
-            <p className="text-cream/60">Чекаємо на інших…</p>
-          </motion.div>
+          "Не пишеться? Гусак підкине слово"
         )}
-      </AnimatePresence>
+      </button>
+    </form>
+  );
+}
+
+// ---------- У мішку ----------
+
+const ANTIC_NAMES: Record<DuelAntic, string> = { jump: "Стрибок", wave: "Помахати", spin: "Дзиґа" };
+
+function Dance({ g, send }: { g: DuelPublic; send: Send }) {
+  // Котрий мішок мій, знає лише сцена: на телефоні обидва однаково загадкові
+  const [mine, setMine] = useState<{ n: number; kind: DuelAntic }>({ n: 0, kind: "jump" });
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-center">
+      <Sack side={0} antic={mine} size={30} />
+      <h2 className="text-2xl">Це твоя дуель!</h2>
+      <p className="tz-note2">Зал не знає, де ти. Викаблучуйся, поки голосують: симпатія теж рахується</p>
+      <div className="grid w-full grid-cols-3 gap-2">
+        {DUEL_ANTICS.map((kind) => (
+          <button
+            key={kind}
+            className="tz-btn px-1 py-4 text-[15px]"
+            data-testid={`duel-antic-${kind}`}
+            onClick={() => {
+              buzz(20);
+              setMine((m) => ({ n: m.n + 1, kind }));
+              send({ type: "antic", kind });
+            }}
+          >
+            {ANTIC_NAMES[kind]}
+          </button>
+        ))}
+      </div>
+      <p className="tz-note2">
+        Проголосували: {g.done.length} з {g.actors.length}
+      </p>
     </div>
   );
 }
 
-// ---------- Голосування в дуелі ----------
+// ---------- Голосуємо ----------
 
 function Vote({ g, priv, send }: { g: DuelPublic; priv: DuelPrivate | null; send: Send }) {
   const m = g.matchup!;
-  const chosen = priv?.myVote ?? null;
   const [boost, setBoost] = useState(false);
-  const canBoost = !chosen && !!priv?.superLeft;
-  const boosted = chosen ? !!priv?.superVote : canBoost && boost;
+  const mine = priv?.myVote ?? null;
+  const rule = duelRule(m.rule);
+  useEffect(() => {
+    once(`duel-buzz-${g.round}-${m.index}`, () => buzz(40));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="flex flex-1 flex-col gap-4">
-      <PhonePrompt g={g} text={m.prompt} label="Що смішніше?" rule={m.rule} />
-      <div className="flex flex-col gap-3">
-        {([0, 1] as const).map((side) => {
-          const picked = chosen === String(side);
-          return (
-            <motion.button
-              key={side}
-              data-alb={`opt-${side}`}
-              initial={{ x: side ? 60 : -60, opacity: 0 }}
-              animate={{ x: 0, opacity: 1, scale: picked ? 1.04 : 1, rotate: picked ? -1.5 : 0 }}
-              transition={{ delay: side * 0.08 }}
-              disabled={!!chosen}
-              onClick={() => {
-                buzz(35);
-                send({ type: "vote", choice: String(side), super: boosted });
-              }}
-              className={`sticker flex min-h-24 items-center gap-3 px-4 py-4 text-left text-xl font-black text-ink transition active:scale-95 ${
-                chosen && !picked ? "opacity-35 grayscale" : ""
-              }`}
-              style={{ background: SIDE_COLORS[side] }}
-            >
-              <span className="font-display flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border-[2.5px] border-ink bg-cream text-lg">
-                {picked ? (boosted ? "⭐" : "✔") : SIDE_LETTERS[side]}
-              </span>
-              <span className="flex-1">{m.answers[side]}</span>
-            </motion.button>
-          );
-        })}
+    <>
+      <div className="tz-ask" data-small="">
+        <small>
+          <Seconds g={g} />
+          {rule ? rule.title : `Дуель ${m.index} з ${m.total}`}
+        </small>
+        {m.prompt}
       </div>
-      {canBoost && (
-        <button
-          type="button"
-          role="switch"
-          aria-checked={boost}
-          data-testid="duel-super"
-          onClick={() => {
-            buzz(20);
-            setBoost((x) => !x);
-          }}
-          className={`sticker-sm flex items-center justify-center gap-2 px-4 py-3 font-black transition active:scale-95 ${boost ? "bg-sun text-ink" : "bg-night-2"}`}
-        >
-          ⭐ {boost ? "Суперголос увімкнено: рахується за два" : "Суперголос ×2 — один на всю гру"}
+      <div className="tz-opts">
+        {([0, 1] as const).map((s) => (
+          <button
+            key={s}
+            data-alb={`opt-${s}`}
+            data-testid={`duel-vote-${s}`}
+            data-picked={mine === String(s)}
+            className="tz-btn"
+            style={{ "--c": SIDES[s].color, "--f": (m.answers[s]?.length ?? 0) > 34 ? "18px" : (m.answers[s]?.length ?? 0) > 16 ? "22px" : "27px" } as CSSProperties}
+            disabled={mine !== null}
+            onClick={() => {
+              buzz(30);
+              send({ type: "vote", choice: String(s), super: boost });
+            }}
+          >
+            <small>{SIDES[s].name}</small>
+            {m.answers[s]}
+          </button>
+        ))}
+      </div>
+      {mine !== null ? (
+        <p className="tz-note2">{priv?.superVote ? "Соняшник полетить на сцену. Він за дві квітки" : "Квітка готова. Чекаємо на решту"}</p>
+      ) : priv?.superLeft ? (
+        <button role="switch" aria-checked={boost} className={`tz-btn text-base ${boost ? "" : "tz-quiet"}`} style={{ "--c": "var(--gold)" } as CSSProperties} onClick={() => setBoost((b) => !b)} data-testid="duel-super">
+          {boost ? "Кидаю соняшник: рахується за дві" : "Соняшник замість квітки (раз на гру)"}
         </button>
+      ) : (
+        <p className="tz-note2">Торкнись смішнішого — полетить квітка</p>
       )}
-      {chosen && <p className="text-center font-bold text-cream/60">{boosted ? "Суперголос зараховано за два! ⭐" : "Голос зараховано! Дивись на екран 📺"}</p>}
-    </div>
+    </>
   );
 }
 
-/** Результат дуелі на телефоні (з затримкою, щоб не випереджати ТВ) */
-function MatchupResult({ g, me, myVote, room }: { g: DuelPublic; me: PlayerView; myVote: string | null; room: Room }) {
+function Result({ g, me, players, myVote, room }: { g: DuelPublic; me: PlayerView; players: PlayerView[]; myVote: string | null; room: Room }) {
+  const [bare, setBare] = useState(false);
   const r = g.matchup?.result;
-  const [shown, setShown] = useState(false);
+  const side = r ? r.authors.indexOf(me.id) : -1;
   useEffect(() => {
-    const t = setTimeout(() => setShown(true), RESULT_DELAY * 1000);
+    const t = setTimeout(() => {
+      setBare(true);
+      if (side >= 0) buzz(r?.winner === side ? [40, 40, 120] : [200]);
+    }, UNMASK * 1000);
     return () => clearTimeout(t);
-  }, []);
-
-  const mySide = r ? r.authors.indexOf(me.id) : -1;
-  useEffect(() => {
-    if (!shown || !r || mySide < 0) return;
-    once(`duel-phone-${g.round}-${g.matchup?.index}`, () => buzz(r.winner === mySide ? [40, 50, 40, 50, 120] : 120));
-  }, [shown, r, mySide, g.round, g.matchup?.index]);
-
-  if (!r || !shown)
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!r) return null;
+  if (!bare) return <Look room={room} title="Знімаємо мішки…" art={<Sack side={side === 1 ? 1 : 0} size={32} />} />;
+  if (side >= 0) {
+    const won = r.winner === side;
+    const pts = r.points[side];
     return (
-      <Watch room={room} emoji="🥁" title="Рахуємо голоси…" text="Дивись на великий екран!" />
+      <Look
+        room={room}
+        title={r.winner === null ? "Нічия" : won ? (r.knockout ? "Розгром!" : "Квіти твої!") : r.knockout ? "Просимо в люк" : "Помідори теж вітамін"}
+        text={r.forfeit ? (won ? "Суперник забув слова" : "Відповіді не було") : `Квіток: ${r.votes[side].length} з ${r.votes[0].length + r.votes[1].length}`}
+        art={<Star avatar={me.avatar} pose={r.winner === null ? "idle" : won ? "win" : "lose"} size={32} splat={r.winner !== null && !won ? 3 : 0} />}
+      >
+        {pts > 0 && <b className="tz-big">+{pts.toLocaleString("uk")}</b>}
+      </Look>
     );
-
-  let card: { emoji: string; title: string; text: string; color: string };
-  if (mySide >= 0) {
-    const pts = r.points[mySide];
-    const votes = r.votes[mySide].length;
-    if (r.forfeit)
-      card =
-        pts > 0
-          ? { emoji: "😅", title: `+${pts.toLocaleString("uk")}`, text: "Технічна перемога: суперник не відповів", color: "var(--color-sky)" }
-          : { emoji: "🤐", title: "0 балів", text: "Без відповіді — без очок. Наступного разу пиши хоч щось!", color: "var(--color-pink)" };
-    else if (r.winner === mySide)
-      card = { emoji: r.knockout ? "💥" : "😎", title: `+${pts.toLocaleString("uk")}`, text: r.knockout ? "Розгром! Усі голоси твої" : `Перемога! Голосів: ${votes}`, color: "var(--color-mint)" };
-    else if (r.winner === null)
-      card = { emoji: "🤝", title: pts ? `+${pts.toLocaleString("uk")}` : "0 балів", text: pts ? "Нічия — очки навпіл" : "Ніхто не проголосував", color: "var(--color-sky)" };
-    else
-      card = { emoji: "🙈", title: pts ? `+${pts.toLocaleString("uk")}` : "0 балів", text: pts ? `Поразка, але голосів: ${votes}` : "Цього разу зал вирішив інакше", color: "var(--color-pink)" };
-  } else if (myVote === null) {
-    card = { emoji: "🤷", title: "Без твого голосу", text: "Наступного разу встигни проголосувати!", color: "var(--surface-chip, var(--color-cream))" };
-  } else if (r.winner === null) {
-    card = { emoji: "🤝", title: "Нічия!", text: "Зал розколовся навпіл", color: "var(--color-sky)" };
-  } else if (String(r.winner) === myVote) {
-    card = { emoji: "🎯", title: "Твій фаворит переміг!", text: "У тебе чудове почуття гумору", color: "var(--color-mint)" };
-  } else {
-    card = { emoji: "🤔", title: "Зал вирішив інакше", text: "Але твій смак — твоя справа 😉", color: "var(--color-pink)" };
   }
-
+  const star = players.find((p) => p.id === r.authors[r.winner ?? 0]);
+  const got = myVote === "0" || myVote === "1" ? players.find((p) => p.id === r.authors[Number(myVote)]) : null;
   return (
-    <div className="flex flex-1 flex-col gap-4">
-      <div className="flex flex-1 flex-col items-center justify-center">
-        <motion.div
-          initial={{ scale: 0.4, rotate: -12, opacity: 0 }}
-          animate={{ scale: 1, rotate: -1.5, opacity: 1 }}
-          transition={{ type: "spring", damping: 10 }}
-          className="sticker w-full px-5 py-6 text-center text-ink"
-          style={{ background: card.color }}
-        >
-          <div className="text-6xl">{card.emoji}</div>
-          <div className="font-display mt-1 text-3xl font-black">{card.title}</div>
-          <p className="mt-2 font-bold">{card.text}</p>
-        </motion.div>
-      </div>
-      <ReactionBar room={room} />
-    </div>
+    <Look
+      room={room}
+      title={r.winner === null ? "Нічия" : `Перемагає ${star?.name ?? "хтось"}`}
+      text={got ? `Твоя квітка дісталась: ${got.name}` : undefined}
+      art={r.winner === null ? <Goose mood="shock" w={30} mic={false} /> : <Star avatar={star?.avatar ?? 0} pose="win" size={32} />}
+    />
   );
 }
 
-// ---------- Фінальна битва ----------
+// ---------- Останній вихід ----------
 
-function ShowdownVote({ g, priv, send }: { g: DuelPublic; priv: DuelPrivate | null; send: Send }) {
+function Notes({ g, priv, send }: { g: DuelPublic; priv: DuelPrivate | null; send: Send }) {
   const sd = g.showdown!;
-  const chosen = priv?.myVote ?? null;
+  const mine = priv?.myVote ?? null;
+  const many = sd.options.length > 5;
   return (
-    <div className="flex flex-1 flex-col gap-4">
-      <PhonePrompt g={g} text={sd.prompt} label="Найсмішніше?" />
-      <div className="flex flex-col gap-3">
+    <>
+      <div className="tz-ask" data-small="">
+        <small>
+          <Seconds g={g} />
+          Останній вихід
+        </small>
+        {sd.prompt}
+      </div>
+      <div className="tz-opts" style={{ gap: many ? 7 : undefined }}>
         {sd.options.map((o, i) => {
-          const mine = o.id === priv?.myOptionId;
-          const picked = o.id === chosen;
-          const st = optionStyle(i);
+          const own = o.id === priv?.myOptionId;
           return (
-            <motion.button
+            <button
               key={o.id}
               data-alb={`opt-${i}`}
-              initial={{ x: i % 2 ? 60 : -60, opacity: 0 }}
-              animate={{ x: 0, opacity: 1, scale: picked ? 1.04 : 1, rotate: picked ? -1.5 : 0 }}
-              transition={{ delay: i * 0.06 }}
-              disabled={mine || !!chosen}
+              data-testid="duel-pick"
+              data-picked={mine === o.id}
+              className="tz-btn"
+              style={{ padding: "2px 10px", "--f": `${o.text.length > 36 ? (many ? 13.5 : 15.5) : many ? 16 : 18}px` } as CSSProperties}
+              disabled={own || mine !== null}
               onClick={() => {
-                buzz(35);
+                buzz(30);
                 send({ type: "vote", choice: o.id });
               }}
-              className={`sticker-sm flex items-center gap-3 px-3 py-3 text-left text-lg font-black transition active:scale-95 ${
-                mine || (chosen && !picked) ? "opacity-35 grayscale" : ""
-              }`}
-              style={{ background: st.bg, color: st.fg }}
             >
-              <span className="font-display flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border-[2.5px] border-ink bg-cream text-lg text-ink">
-                {picked ? "✔" : OPTION_LETTERS[i]}
-              </span>
-              <span className="flex-1">{o.text}</span>
-              {mine && <span className="rounded-full bg-ink/20 px-2 text-xs">твоя</span>}
-            </motion.button>
+              {o.text}
+              {own && " (твоє)"}
+            </button>
           );
         })}
       </div>
-      {chosen && <p className="text-center font-bold text-cream/60">Голос зараховано! 🤞</p>}
-    </div>
+      <p className="tz-note2">{mine ? "Квітка полетіла. Чекаємо на решту" : "За найсмішніше — квітку. За себе не можна"}</p>
+    </>
   );
 }
 
-function ShowdownResult({ g, me, room }: { g: DuelPublic; me: PlayerView; room: Room }) {
-  const r = g.showdown?.reveal;
-  const myIndex = r ? r.steps.findIndex((s) => s.author === me.id) : -1;
-  const revealed = r && myIndex >= 0 && r.current >= myIndex;
-  const step = revealed ? r.steps[myIndex] : null;
-
+function Bow({ g, me, room }: { g: DuelPublic; me: PlayerView; room: Room }) {
+  const rv = g.showdown!.reveal!;
+  const step = rv.steps[rv.current];
+  const mine = step.author === me.id;
   useEffect(() => {
-    if (step) once(`sd-phone-${me.id}-${myIndex}`, () => buzz(step.winner ? [80, 60, 80, 60, 200] : 60));
-  }, [step, me.id, myIndex]);
-
-  if (!step)
-    return <Watch room={room} emoji="🥁" title="Рахуємо голоси…" text={myIndex < 0 ? "Дивись на великий екран!" : "Твоя відповідь ще попереду 👀"} />;
-
+    if (mine) buzz(step.winner ? [40, 40, 40, 40, 160] : [60]);
+  }, [mine, step.winner]);
+  if (!mine) return <Look room={room} title="Поклони" text="Автори виходять на сцену. Плескай або кидай, що є" art={<Goose mood="sly" w={30} mic={false} />} />;
   return (
-    <Watch room={room} emoji={step.winner ? "🏆" : step.voters.length ? "😎" : "🫶"} title={step.points ? `+${step.points.toLocaleString("uk")}` : "0 балів"}>
-      <p className="text-lg font-bold text-cream/70">
-        {step.winner ? "Перемога у фінальній битві! 🎉" : step.voters.length ? `Голосів: ${step.voters.length}` : "Жодного голосу, але ми цінуємо старання"}
-      </p>
-    </Watch>
+    <Look room={room} title={step.winner ? "Банка твоя!" : step.voters.length ? "Твій вихід!" : "Тиша в залі"} text={step.text} art={step.winner ? <Trophy w={28} /> : <Star avatar={me.avatar} pose={step.voters.length ? "idle" : "lose"} size={32} splat={step.voters.length ? 0 : 3} />}>
+      {step.points > 0 && <b className="tz-big">+{step.points.toLocaleString("uk")}</b>}
+    </Look>
   );
 }

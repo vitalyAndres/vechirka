@@ -2,15 +2,20 @@ import { albOptionSteal, albWordSteal } from "../albatross.ts";
 import type { AlbPlan } from "@vechirka/shared";
 import {
   DUEL_ANSWER_MAX,
+  DUEL_ANTICS,
+  DUEL_BUBBLE_MAX,
   DUEL_FORFEIT_POINTS,
   DUEL_KNOCKOUT_BONUS,
   DUEL_POINTS,
   DUEL_RULES,
+  DUEL_SCENES,
   SHOWDOWN_VOTE_POINTS,
   SHOWDOWN_WIN_BONUS,
   duelRule,
   getGame,
   type DuelAction,
+  type DuelAntic,
+  type DuelAnticView,
   type DuelAward,
   type DuelMatchupResult,
   type DuelPhase,
@@ -27,20 +32,20 @@ import { unseen } from "../seen.ts";
 
 /** Тривалості фаз, мс */
 export const DUEL_TIMING = {
-  intro: 9000,
-  roundIntro: 3500,
+  intro: 11_000,
+  roundIntro: 7000,
   write: 80_000,
-  vote: 15_000,
-  result: 7000,
+  vote: 20_000,
+  result: 8000,
   /** Результат технічної перемоги — коротше, голосування не було */
-  forfeitResult: 4500,
-  scores: 6000,
+  forfeitResult: 6000,
+  scores: 7500,
   showdownWrite: 50_000,
   showdownVote: 25_000,
-  showdownStep: 3500,
+  showdownStep: 4500,
   /** Відповідь без голосів показуємо швидше */
-  showdownStepEmpty: 2200,
-  showdownWinner: 6500,
+  showdownStepEmpty: 3200,
+  showdownWinner: 8000,
   allDoneGrace: 800,
 };
 
@@ -57,6 +62,8 @@ interface Matchup {
   text: string;
   /** Умова, якої мусять триматися обидва (з другого раунду) */
   rule: string | null;
+  /** Кадр «німого кіно» (другий раунд) */
+  scene: string | null;
   authors: [string, string];
   answers: Map<string, string>;
 }
@@ -82,11 +89,13 @@ export class DuelGame implements GameInstance {
   /** Суперголос: хто вже витратив свій за гру і хто поставив його в цій дуелі */
   private superUsed = new Set<string>();
   private supers = new Set<string>();
+  private antics: [DuelAnticView, DuelAnticView] = [{ n: 0, kind: "jump" }, { n: 0, kind: "jump" }];
+  private lastAntic = new Map<string, number>();
   private result: DuelMatchupResult | null = null;
   private showdown: Showdown | null = null;
   private errors = new Map<string, string>();
   private gained: Record<string, number> = {};
-  private stats = new Map<string, { votes: number; knockouts: number; zeroVotes: number }>();
+  private stats = new Map<string, { votes: number; knockouts: number; zeroVotes: number; antics: number }>();
   private awards: DuelAward[] = [];
 
   constructor(private ctx: GameContext<DuelPublic, DuelPrivate>) {}
@@ -156,16 +165,33 @@ export class DuelGame implements GameInstance {
     const players = shuffle(this.ctx.players(), this.ctx.random);
     const n = players.length;
     // Кожен гравець отримує два питання: пари (i, i+1) по колу.
-    const prompts = this.takeContent(this.poolOf("duel", n), n, n >= 3 ? undefined : (p) => !p.text.includes("{name}"));
+    // Другий раунд: приблизно половина дуелей — «німе кіно», решта — питання з умовою.
+    const scenes = this.pickScenes(n);
+    const rest = this.takeContent(this.poolOf("duel", n), n - scenes.length, n >= 3 ? undefined : (p) => !p.text.includes("{name}"));
     const rules = this.pickRules(n);
+    const prompts: (DuelPromptContent & { scene?: string })[] = [];
+    // Чергуємо по колу: кожному дістається і кадр, і питання (наскільки ділиться)
+    for (let i = 0; i < n; i++) {
+      const film = i % 2 === 0 ? scenes.shift() : undefined;
+      prompts.push(film ? { ...film, scene: film.id } : (rest.shift() ?? { ...scenes[0], scene: scenes.shift()!.id }));
+    }
     const matchups: Matchup[] = prompts.map((p, i) => {
       const a = players[i];
       const b = players[(i + 1) % n];
       const authors = shuffle([a.id, b.id], this.ctx.random) as [string, string];
-      return { id: `m${this.round}-${i}`, text: this.fillName(p.text, players, authors), rule: rules[i] ?? null, authors, answers: new Map() };
+      return { id: `m${this.round}-${i}`, text: this.fillName(p.text, players, authors), rule: p.scene ? null : (rules[i] ?? null), scene: p.scene ?? null, authors, answers: new Map() };
     });
     this.matchups = this.orderMatchups(shuffle(matchups, this.ctx.random));
     this.enter("write", DUEL_TIMING.write, () => this.startMatchups());
+  }
+
+  /** Кадри «німого кіно» для другого раунду. Для перевірок: DUEL_SCENES=goat,ufo (none — без кіно) */
+  private pickScenes(n: number) {
+    if (this.round < 2) return [];
+    const forced = process.env.DUEL_SCENES?.split(",").map((r) => r.trim());
+    const pool = DUEL_SCENES.filter((x) => !forced || forced.includes(x.id)).map((x) => ({ id: `scene:${x.id}`, text: x.text }));
+    if (!pool.length) return [];
+    return this.takeContent(pool, Math.min(pool.length, Math.ceil(n / 2))).map((x) => ({ ...x, id: x.id.slice(6) }));
   }
 
   /** Перший раунд — без умов, далі в кожної дуелі своя. Для перевірок: DUEL_RULES=two,caps (none — без умов) */
@@ -212,6 +238,7 @@ export class DuelGame implements GameInstance {
     this.mIndex++;
     this.votes.clear();
     this.supers.clear();
+    this.antics = [{ n: 0, kind: "jump" }, { n: 0, kind: "jump" }];
     this.result = null;
     const m = this.matchup;
     if (!m) return this.showScores();
@@ -362,12 +389,12 @@ export class DuelGame implements GameInstance {
 
   private statsOf(id: string) {
     let st = this.stats.get(id);
-    if (!st) this.stats.set(id, (st = { votes: 0, knockouts: 0, zeroVotes: 0 }));
+    if (!st) this.stats.set(id, (st = { votes: 0, knockouts: 0, zeroVotes: 0, antics: 0 }));
     return st;
   }
 
   private finish() {
-    const best = (key: "votes" | "knockouts" | "zeroVotes") => {
+    const best = (key: "votes" | "knockouts" | "zeroVotes" | "antics") => {
       let winner: [string, number] | null = null;
       for (const p of this.ctx.players()) {
         const v = this.stats.get(p.id)?.[key] ?? 0;
@@ -383,6 +410,8 @@ export class DuelGame implements GameInstance {
     const under = best("zeroVotes");
     if (under)
       this.awards.push({ id: "underrated", emoji: "🧐", title: "Недооцінений геній", playerId: under[0], text: `відповідей без голосів: ${under[1]}` });
+    const dancer = best("antics");
+    if (dancer && dancer[1] >= 5) this.awards.push({ id: "dancer", emoji: "🕺", title: "Цвях програми", playerId: dancer[0], text: `викрутасів у мішку: ${dancer[1]}` });
     this.enter("final", null);
   }
 
@@ -397,21 +426,36 @@ export class DuelGame implements GameInstance {
       this.submitAnswer(playerId, action.promptId, action.text);
     } else if (action.type === "vote" && typeof action.choice === "string") {
       this.submitVote(playerId, action.choice, action.super === true);
+    } else if (action.type === "antic" && DUEL_ANTICS.includes(action.kind)) {
+      this.doAntic(playerId, action.kind);
     }
+  }
+
+  /** Викрутаси в мішку: зал бачить, як мішок скаче, але не знає, хто там */
+  private doAntic(playerId: string, kind: DuelAntic) {
+    const m = this.matchup;
+    const side = m && this.phase === "vote" ? m.authors.indexOf(playerId) : -1;
+    if (side < 0 || this.ctx.now() - (this.lastAntic.get(playerId) ?? -Infinity) < 450) return;
+    this.lastAntic.set(playerId, this.ctx.now());
+    this.antics[side] = { n: this.antics[side].n + 1, kind };
+    this.statsOf(playerId).antics++;
+    this.publish();
   }
 
   private submitAnswer(playerId: string, promptId: string, rawText: string) {
     let target: Map<string, string> | undefined;
     let rule: string | null = null;
+    let max = DUEL_ANSWER_MAX;
     if (this.phase === "write") {
       const m = this.matchups.find((m) => m.id === promptId && m.authors.includes(playerId));
       target = m?.answers;
       rule = m?.rule ?? null;
+      if (m?.scene) max = DUEL_BUBBLE_MAX;
     } else if (this.phase === "showdownWrite" && promptId === SHOWDOWN_ID) {
       target = this.showdown?.answers;
     }
     if (!target) return;
-    const text = cleanText(rawText, DUEL_ANSWER_MAX);
+    const text = cleanText(rawText, max);
     if (!text) {
       this.errors.set(playerId, "Напиши хоч щось 🙂");
     } else if (rule && !duelRule(rule)!.ok(text)) {
@@ -514,6 +558,8 @@ export class DuelGame implements GameInstance {
             index: this.mIndex + 1,
             total: this.matchups.length,
             rule: m.rule,
+            scene: m.scene,
+            antics: [{ ...this.antics[0] }, { ...this.antics[1] }],
             prompt: m.text,
             answers: [m.answers.get(m.authors[0]) ?? null, m.answers.get(m.authors[1]) ?? null],
             voters: this.votersOf(m).map((p) => p.id),
@@ -538,9 +584,9 @@ export class DuelGame implements GameInstance {
       if (this.phase === "write") {
         prompts = this.matchups
           .filter((x) => x.authors.includes(p.id))
-          .map((x) => ({ id: x.id, text: x.text, rule: x.rule, answer: x.answers.get(p.id) ?? null }));
+          .map((x) => ({ id: x.id, text: x.text, rule: x.rule, scene: x.scene, answer: x.answers.get(p.id) ?? null }));
       } else if (this.phase === "showdownWrite" && sd) {
-        prompts = [{ id: SHOWDOWN_ID, text: sd.text, rule: null, answer: sd.answers.get(p.id) ?? null }];
+        prompts = [{ id: SHOWDOWN_ID, text: sd.text, rule: null, scene: null, answer: sd.answers.get(p.id) ?? null }];
       }
       this.ctx.setPrivate(p.id, {
         prompts,

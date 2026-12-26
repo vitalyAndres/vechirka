@@ -9,6 +9,7 @@
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/golos-text";
 @import "@fontsource-variable/playfair-display";
+@import "@fontsource-variable/playfair-display/wght-italic.css";
 @import "./themes.css";
 @import "./ui.css";
 @import "./effects.css";

@@ -11,7 +11,7 @@ import {
   type PackView,
 } from "@vechirka/shared";
 import { BLUFF_QUESTIONS, BLUFF_SEED_ADDED, BLUFF_SEED_REVISION } from "../games/bluff/content.ts";
-import { DUEL_PROMPTS, SHOWDOWN_PROMPTS } from "../games/duel/content.ts";
+import { DUEL_PROMPTS, DUEL_SEED_ADDED, DUEL_SEED_REVISION, SHOWDOWN_PROMPTS } from "../games/duel/content.ts";
 import { QUIZ_QUESTIONS, QUIZ_SEED_ADDED, QUIZ_SEED_REVISION } from "../games/quiz/content.ts";
 import { WG_QUESTIONS, WG_SEED_REVISION } from "../games/wagon/content.ts";
 import { ALIAS_WORDS } from "../games/alias/content.ts";
@@ -254,6 +254,11 @@ export class ContentStore {
     /** added: у якій версії з'явилися нові вбудовані елементи — їх дописуємо в базовий набір */
     const revisions: Record<string, { rev: number; items: () => { id: string; data: Record<string, unknown> }[]; added?: Record<number, (id: string) => boolean> }> = {
       bluff: { rev: BLUFF_SEED_REVISION, items: () => note(BLUFF_QUESTIONS), added: BLUFF_SEED_ADDED },
+      duel: {
+        rev: DUEL_SEED_REVISION,
+        items: () => [...DUEL_PROMPTS.map((p) => ({ id: p.id, data: { text: p.text, kind: "duel" } })), ...SHOWDOWN_PROMPTS.map((p) => ({ id: p.id, data: { text: p.text, kind: "showdown" } }))],
+        added: DUEL_SEED_ADDED,
+      },
       quiz: { rev: QUIZ_SEED_REVISION, items: () => note(QUIZ_QUESTIONS), added: QUIZ_SEED_ADDED },
       wagon: { rev: WG_SEED_REVISION, items: () => note(WG_QUESTIONS) },
       closer: { rev: CLOSER_SEED_REVISION, items: () => plain(CLOSER_QUESTIONS), added: CLOSER_SEED_ADDED },

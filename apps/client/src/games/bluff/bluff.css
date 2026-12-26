@@ -1,0 +1,205 @@
+/* «Вигадай!»: риболовля на довірливих. Власна палітра, від теми платформи не залежить. --u — сота частка висоти під панеллю */
+@layer components {
+.bf {
+  --ink: #0d2029;
+  --paper: #fbf3dc;
+  --hot: #f6c445;
+  --red: #ef6f53;
+  --ok: #8fd0c0;
+  --head: "Yeseva One", Georgia, serif;
+  overflow: hidden;
+  background: #174a56;
+  color: var(--paper);
+  font-family: "Rubik Variable", "Rubik", system-ui, sans-serif;
+  font-weight: 700;
+  font-variant-numeric: lining-nums;
+  color-scheme: dark;
+}
+.bf-in { --u: min(calc((100cqh - var(--bar)) / 100), 0.52cqw); position: absolute; inset: 0; }
+.bf-mid { position: absolute; top: 0; bottom: 0; left: 50%; width: calc(var(--u) * 192); margin-left: calc(var(--u) * -96); }
+.bf-title { font-family: var(--head); font-weight: 400; line-height: 1.02; }
+.bf-at { position: absolute; }
+
+/* ---------- Ставок ---------- */
+.bf-pond { position: absolute; inset: 0; height: 200%; transition: transform 1s cubic-bezier(.5, 0, .2, 1); }
+.bf-pond > div { position: relative; height: 50%; }
+.bf-pond[data-under="true"] { transform: translateY(-50%); }
+.bf-pond[data-under="half"] { transform: translateY(-28%); }
+.bf-pond[data-under="half"] > div + div::before { content: ""; position: absolute; left: 0; right: 0; top: -14px; height: 28px; z-index: 1; background: radial-gradient(circle at 24px 34px, #0000 25px, #d8f5ea 26px 31px, #0000 32px) 0 0 / 48px 28px repeat-x; }
+.bf-rays { animation: bf-rays 9s ease-in-out infinite alternate; }
+@keyframes bf-rays { to { transform: translateX(70px); } }
+.bf-glint { animation: bf-glint 3s ease-in-out infinite alternate; }
+@keyframes bf-glint { to { transform: translateX(16px); opacity: .5; } }
+.bf-weeds { animation: bf-weeds 5s ease-in-out infinite alternate; transform-origin: 50% 100%; transform-box: fill-box; }
+@keyframes bf-weeds { from { transform: skewX(-2deg); } to { transform: skewX(2.5deg); } }
+.bf-bubble { animation: bf-bubble 11s linear infinite; }
+@keyframes bf-bubble { to { transform: translateY(-1200px); } }
+
+/* ---------- Сом ---------- */
+.bf-cat { overflow: visible; }
+.bf-cat > g { animation: bf-bob 4s ease-in-out infinite alternate; }
+@keyframes bf-bob { from { transform: translateY(0); } to { transform: translateY(9px); } }
+.bf-cat[data-mood="laugh"] > g { animation-duration: .22s; }
+.bf-whisk { animation: bf-whisk 3.2s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 0; }
+@keyframes bf-whisk { from { transform: rotate(-3deg); } to { transform: rotate(5deg); } }
+.bf-look { animation: bf-look 6s ease-in-out infinite; }
+@keyframes bf-look { 0%, 30% { transform: translateX(-7px); } 45%, 75% { transform: translateX(9px); } 100% { transform: translateX(-7px); } }
+.bf-talk { transform-box: fill-box; transform-origin: center; animation: bf-talk .26s ease-in-out infinite alternate; }
+@keyframes bf-talk { from { transform: scale(1.1, .35); } to { transform: scale(.9, 1.1); } }
+.bf-say { position: absolute; padding: .5em .8em .55em; border: calc(var(--u) * .5) solid var(--ink); border-radius: calc(var(--u) * 2.4); background: var(--paper); color: var(--ink); line-height: 1.16; text-wrap: balance; }
+.bf-say::after { content: ""; position: absolute; width: calc(var(--u) * 2.6); height: calc(var(--u) * 2.6); border: inherit; border-width: 0 calc(var(--u) * .5) calc(var(--u) * .5) 0; background: inherit; }
+.bf-say[data-tail="left"]::after { left: calc(var(--u) * -1.7); bottom: 26%; rotate: 135deg; }
+.bf-say[data-tail="down"]::after { left: 22%; bottom: calc(var(--u) * -1.7); rotate: 45deg; }
+
+/* ---------- Дошка з питанням ---------- */
+.bf-board { position: absolute; z-index: 3; display: flex; flex-direction: column; justify-content: center; border: calc(var(--u) * .7) solid var(--ink); border-radius: calc(var(--u) * 1.6); background: repeating-linear-gradient(#0000 0 calc(var(--u) * 8.6), #0d202933 calc(var(--u) * 8.6) calc(var(--u) * 9)), #a86a3b; padding: calc(var(--u) * 2) calc(var(--u) * 4); text-wrap: balance; text-shadow: 0 .05em 0 #0d2029, 0 0 .25em #0d202999; box-shadow: 0 calc(var(--u) * 1) 0 #0d202966; }
+.bf-board[data-strip] { padding: calc(var(--u) * 1.4) calc(var(--u) * 3); }
+.bf-cat-name { font-size: calc(var(--u) * 2.9); color: var(--hot); margin-bottom: .2em; }
+.bf-q { font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; }
+.bf-gap { display: inline-block; width: 3.2em; height: .72em; border-bottom: .13em dashed var(--hot); }
+.bf-fill { display: inline-block; padding: 0 .25em; border-radius: .2em; background: var(--hot); color: var(--ink); text-shadow: none; }
+.bf-mult { position: absolute; right: calc(var(--u) * -3); top: calc(var(--u) * -1.5); padding: .1em .5em .15em; border: calc(var(--u) * .6) solid var(--ink); border-radius: calc(var(--u) * 1.4); background: var(--red); color: #fff; rotate: 5deg; font-family: var(--head); font-weight: 400; font-size: calc(var(--u) * 6); text-shadow: none; }
+.bf-chip { position: absolute; padding: .2em .7em .25em; border: calc(var(--u) * .5) solid var(--ink); border-radius: calc(var(--u) * 1); background: #24405f; font-size: calc(var(--u) * 3.1); line-height: 1.15; text-align: center; }
+.bf-chip small { display: block; font-size: .85em; color: var(--hot); }
+.bf-clock { position: absolute; display: grid; place-items: center; width: calc(var(--u) * 15); height: calc(var(--u) * 15); border: calc(var(--u) * .7) solid var(--ink); border-radius: 50%; background: conic-gradient(var(--red) var(--left), var(--paper) 0); }
+.bf-clock b { display: grid; place-items: center; width: 66%; height: 66%; border: calc(var(--u) * .5) solid var(--ink); border-radius: 50%; background: #24405f; font-family: var(--head); font-weight: 400; font-size: calc(var(--u) * 5.6); }
+.bf-clock[data-hot="true"] { animation: bf-tick 1s infinite; }
+@keyframes bf-tick { 0% { scale: 1.12; } 40% { scale: 1; } }
+.bf-plank { position: absolute; padding: calc(var(--u) * 1.6) calc(var(--u) * 2); border: calc(var(--u) * .6) solid var(--ink); border-radius: calc(var(--u) * 1.4); background: var(--c); color: var(--ink); font-size: calc(var(--u) * 3.2); line-height: 1.16; box-shadow: 0 calc(var(--u) * .8) 0 #0d202966; }
+.bf-plank b { display: block; margin-bottom: .1em; font-family: var(--head); font-weight: 400; font-size: 1.7em; line-height: 1.05; }
+
+/* ---------- Гравці ---------- */
+.bf-ball { position: relative; display: grid; place-items: center; width: 1em; height: 1em; border: .06em solid var(--ink); border-radius: 50%; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 55%, #fff), var(--c) 65%); }
+.bf-ball b { font-size: .56em; line-height: 1; }
+.bf-name { position: absolute; left: 50%; top: calc(100% + .05em); translate: -50% 0; max-width: calc(var(--u) * 22); overflow: hidden; text-overflow: ellipsis; padding: .06em .45em .1em; border-radius: .4em; background: #0d2029d0; font-size: calc(var(--u) * 2.7); line-height: 1.25; white-space: nowrap; }
+.bf-tag { position: absolute; left: 50%; bottom: calc(100% + .1em); translate: -50% 0; z-index: 2; padding: .02em .4em .05em; border: .1em solid var(--ink); border-radius: .35em; background: var(--ok); color: var(--ink); font-size: calc(var(--u) * 3.4); font-weight: 850; line-height: 1.25; white-space: nowrap; }
+.bf-tag:has([data-bad]) { background: var(--red); color: #fff; }
+
+/* font-size — висота риби */
+.bf-fish { position: absolute; width: 1.7em; height: 1em; margin-left: -.85em; }
+.bf-fbody { position: absolute; inset: 0; }
+.bf-fbody > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.bf-fish .bf-ball { position: absolute; right: .06em; top: .16em; font-size: .68em; }
+.bf-fish .bf-fbody { animation: bf-swim 2.6s ease-in-out infinite alternate; animation-delay: var(--d); }
+@keyframes bf-swim { from { transform: translateY(-.05em) rotate(-3deg); } to { transform: translateY(.06em) rotate(3deg); } }
+.bf-tail { transform-box: fill-box; transform-origin: 100% 50%; animation: bf-tail .7s ease-in-out infinite alternate; }
+@keyframes bf-tail { from { transform: scaleX(1); } to { transform: scaleX(.6); } }
+.bf-fish[data-flip="true"] .bf-fbody > svg { transform: scaleX(-1); }
+.bf-fish[data-flip="true"] .bf-ball { right: auto; left: .06em; }
+.bf-fish[data-offline="true"], .bf-fisher[data-offline="true"] { opacity: .4; filter: grayscale(1); }
+.bf-fish[data-state="ready"] .bf-fbody { filter: drop-shadow(0 0 calc(var(--u) * .1) #fff) drop-shadow(0 0 calc(var(--u) * 1.4) #f6c445); }
+.bf-fish[data-state="happy"] .bf-fbody { animation: bf-happy .5s ease-in-out infinite alternate; }
+@keyframes bf-happy { from { transform: translateY(.06em) rotate(-8deg); } to { transform: translateY(-.12em) rotate(8deg); } }
+/* На гачку: голова догори, хвіст б'ється */
+.bf-fish[data-state="hooked"] .bf-fbody { animation: bf-hook .16s linear infinite alternate; transform-origin: 80% 50%; }
+@keyframes bf-hook { from { transform: translate(-.3em, -.55em) rotate(-98deg); } to { transform: translate(-.3em, -.55em) rotate(-80deg); } }
+.bf-fish[data-state="hooked"] .bf-tail { animation-duration: .12s; }
+.bf-line { display: none; }
+.bf-fish[data-state="hooked"] .bf-line { display: block; position: absolute; left: 50%; bottom: 1.25em; width: max(2px, calc(var(--u) * .28)); height: calc(var(--u) * 70); background: var(--paper); }
+
+.bf-fisher { position: absolute; width: 1.333em; height: 1em; margin-left: -.667em; }
+.bf-fisher .bf-tag { left: auto; right: calc(100% - .1em); bottom: .28em; translate: none; font-size: calc(var(--u) * 4.4); }
+.bf-fisher > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.bf-fisher { animation: bf-boat 3.6s ease-in-out infinite alternate; }
+@keyframes bf-boat { from { transform: rotate(-1.4deg); } to { transform: rotate(1.6deg) translateY(.02em); } }
+.bf-float { animation: bf-float 1.1s ease-in-out infinite alternate; }
+@keyframes bf-float { to { transform: translateY(9px); } }
+.bf-crew { position: absolute; top: .06em; width: 0; height: 0; }
+.bf-crew .bf-ball { position: absolute; left: -.5em; font-size: .4em; }
+.bf-hat { position: absolute; left: -.29em; top: -.13em; width: .58em; height: .29em; overflow: visible; }
+.bf-hood { position: absolute; left: -.27em; top: -.08em; width: .54em; height: .54em; }
+
+/* ---------- Наживка ---------- */
+.bf-lure { position: relative; display: grid; place-items: center; width: 100%; height: 100%; padding: .2em .5em; border: calc(var(--u) * .6) solid var(--ink); border-radius: calc(var(--u) * 2.6); background: var(--c); color: var(--ink); font-weight: 850; line-height: 1.06; text-align: center; text-wrap: balance; box-shadow: 0 calc(var(--u) * .8) 0 #0d202955; }
+.bf-lure > span { max-width: 100%; overflow-wrap: anywhere; }
+.bf-lure::before { content: ""; position: absolute; left: 50%; bottom: 100%; width: max(2px, calc(var(--u) * .3)); height: calc(var(--u) * var(--len, 90)); background: #fbf3dcaa; }
+.bf-lure[data-state="lie"] { background: #b9c4be; }
+.bf-lure[data-state="truth"] { background: var(--hot); outline: calc(var(--u) * .8) solid #fff6d6; box-shadow: 0 0 calc(var(--u) * 9) #f6c445aa; }
+.bf-lure[data-state="truth"]::before { display: none; }
+.bf-hook { position: absolute; left: calc(50% - var(--u) * 5); top: calc(100% - var(--u) * .4); width: calc(var(--u) * 7); height: calc(var(--u) * 9); overflow: visible; }
+.bf-hang { position: absolute; }
+.bf-hang > .bf-sway { width: 100%; height: 100%; transform-origin: 50% calc(var(--u) * -60); animation: bf-sway 4s ease-in-out infinite alternate; animation-delay: var(--d); }
+@keyframes bf-sway { from { transform: rotate(-.7deg); } to { transform: rotate(.7deg); } }
+.bf-stamp { position: absolute; right: calc(var(--u) * -9); top: calc(var(--u) * -5); padding: 0 .35em .06em; border: calc(var(--u) * .9) solid currentColor; border-radius: calc(var(--u) * 1.4); background: var(--paper); color: #b3261e; font-family: var(--head); font-weight: 400; font-size: calc(var(--u) * 7.4); line-height: 1.2; }
+.bf-stamp[data-true="true"] { color: #1d6b4b; }
+.bf-laughs { position: absolute; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: calc(var(--u) * .8); padding: calc(var(--u) * 1); border-radius: calc(var(--u) * 2); background: #0d2029c0; font-size: calc(var(--u) * 3); }
+.bf-laughs > svg { width: calc(var(--u) * 7); }
+.bf-laughs .bf-ball { font-size: calc(var(--u) * 5.4); }
+
+/* ---------- Рахунок: у кого довша риба ---------- */
+.bf-beam { position: absolute; left: calc(var(--u) * 2); right: calc(var(--u) * 2); top: calc(var(--u) * 14); height: calc(var(--u) * 3.6); border: calc(var(--u) * .6) solid var(--ink); border-radius: calc(var(--u) * 1.6); background: #8a5530; }
+.bf-catch { position: absolute; top: calc(var(--u) * 22); width: calc(var(--u) * 14); margin-left: calc(var(--u) * -7); }
+.bf-catch::before { content: ""; position: absolute; left: 50%; bottom: 100%; width: max(2px, calc(var(--u) * .3)); height: calc(var(--u) * 5); background: var(--paper); }
+.bf-long { position: relative; width: 100%; border: calc(var(--u) * .6) solid var(--ink); border-radius: 50% 50% 46% 46% / calc(var(--u) * 7) calc(var(--u) * 7) calc(var(--u) * 5) calc(var(--u) * 5); background: linear-gradient(90deg, #0000 62%, #0d202933 62%), repeating-linear-gradient(#0000 0 calc(var(--u) * 3.4), #0d202933 calc(var(--u) * 3.4) calc(var(--u) * 3.9)), var(--c); }
+.bf-long .bf-ball { position: absolute; left: 50%; top: calc(var(--u) * 1); translate: -50% 0; font-size: calc(var(--u) * 10.6); }
+.bf-long > svg { position: absolute; left: 50%; top: calc(100% - var(--u) * 1); translate: -50% 0; width: calc(var(--u) * 12); height: calc(var(--u) * 6.4); overflow: visible; }
+.bf-catch p { position: absolute; left: 50%; top: calc(100% + var(--u) * 6.4); translate: -50% 0; width: calc(var(--u) * 22); padding: .1em 0 .2em; border-radius: calc(var(--u) * 1); background: #0d2029c8; text-align: center; line-height: 1.12; }
+.bf-catch p b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(var(--u) * 2.8); }
+.bf-catch p span { font-family: var(--head); font-weight: 400; font-size: calc(var(--u) * 4.4); }
+.bf-catch p small { display: block; font-size: calc(var(--u) * 2.6); color: var(--ok); }
+.bf-catch p small[data-bad] { color: #ffab97; }
+
+/* ---------- Телефон ---------- */
+.bf-ph { --u: 5px; display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; gap: 9px; padding: 11px; border-radius: 16px; overflow: clip; background: linear-gradient(#24405f, #1d5a68 55%, #0c3550); }
+.bf-ph h2 { font-family: var(--head); font-weight: 400; line-height: 1.08; text-wrap: balance; }
+.bf-ask { padding: 9px 13px; border: 3px solid var(--ink); border-radius: 13px; background: #a86a3b; font-size: 17px; line-height: 1.22; font-weight: 750; text-wrap: balance; text-shadow: 0 1px 0 var(--ink); }
+.bf-ask small { display: block; color: var(--hot); font-size: 13px; }
+.bf-ask[data-small] { padding: 6px 11px; font-size: 14px; }
+.bf-input { width: 100%; padding: 13px 48px 13px 14px; border: 3px solid var(--ink); border-radius: 13px; background: var(--paper); color: var(--ink); font-size: 18px; font-weight: 750; outline: none; }
+.bf-input:focus { box-shadow: 0 0 0 3px var(--hot); }
+.bf-input::placeholder { color: #0d202988; }
+.bf-btn { padding: 12px 10px; border: 3px solid var(--ink); border-radius: 13px; background: var(--c, var(--paper)); color: var(--ink); font-size: 17px; font-weight: 850; line-height: 1.1; box-shadow: 0 4px 0 var(--ink); transition: transform .08s, box-shadow .08s; }
+.bf-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+.bf-btn:disabled { opacity: .5; }
+.bf-err { padding: 8px 12px; border: 3px solid var(--ink); border-radius: 12px; background: var(--red); color: #fff; }
+.bf-opts { display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; gap: 7px; }
+.bf-opt { display: flex; flex: 1 1 0; min-height: 0; max-height: 84px; gap: 7px; }
+.bf-opt > button:first-child { flex: 1; min-width: 0; padding: 2px 10px; font-size: var(--f); box-shadow: 0 3px 0 var(--ink); overflow-wrap: anywhere; }
+.bf-opt > button:first-child:disabled { opacity: 1; }
+.bf-opt[data-faded="true"] > button:first-child { background: color-mix(in srgb, var(--c) 30%, #1d4a58); color: #fbf3dccc; }
+.bf-opt[data-picked="true"] > button:first-child { outline: 4px solid #fff6d6; }
+.bf-ha { display: grid; width: 50px; flex: none; place-items: center; border: 3px solid var(--ink); border-radius: 13px; background: #24405f; }
+.bf-ha svg { width: 30px; opacity: .55; filter: grayscale(.7); }
+.bf-ha[aria-pressed="true"] { background: var(--paper); }
+.bf-ha[aria-pressed="true"] svg { width: 36px; opacity: 1; filter: none; }
+.bf-ha:disabled { visibility: hidden; }
+.bf-sure { display: flex; align-items: center; gap: 10px; padding: 7px 12px; text-align: left; font-size: 15px; }
+.bf-sure small { display: block; font-size: 12px; font-weight: 650; line-height: 1.15; }
+.bf-sure > b { flex: none; font-size: 18px; }
+.bf-sure[aria-checked="true"] { --c: var(--red); }
+.bf-note { text-align: center; font-size: 14px; line-height: 1.25; font-weight: 600; opacity: .9; }
+.bf-pts { font-family: var(--head); font-weight: 400; font-size: 52px; line-height: 1; text-shadow: 0 .06em 0 var(--ink); }
+.bf-ph .bf-fish, .bf-ph .bf-fisher { position: relative; margin-left: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .bf-pond { transition: none; }
+  .bf-rays, .bf-glint, .bf-weeds, .bf-bubble, .bf-cat > g, .bf-whisk, .bf-look, .bf-talk, .bf-fish .bf-fbody, .bf-tail, .bf-fisher, .bf-float, .bf-sway, .bf-clock { animation: none !important; }
+  .bf-fish[data-state="hooked"] .bf-fbody { transform: translate(-.3em, -.55em) rotate(-90deg); }
+}
+}
+
+/* Панель платформи в кольорах ставка */
+:root[data-stage="bluff"] {
+  --st-fg: #fbf3dc;
+  --st-hot: #f6c445;
+  --st-title: "Yeseva One", Georgia, serif;
+  --st-title-w: 400;
+  --st-logo: none;
+  --st-shade: #1b2238;
+  --st-ink: #17323d;
+  --st-ink-2: #1f4452;
+  --st-ink-3: #2b5b6b;
+  --st-edge: #a86a3b;
+  --st-line: #3a6b78;
+  --st-radius: 12px;
+  --st-ok: #8fd0c0;
+  --st-main: #ef6f53;
+  --st-main-2: #b2452c;
+  --st-main-fg: #fff;
+  --st-second: #2b5b6b;
+  --st-second-fg: #fbf3dc;
+  --st-code: #a86a3b;
+  --st-code-fg: #fbf3dc;
+  --st-code-num: #ffe08a;
+}
+:root[data-stage="bluff"] .tv-tools > div.tv-code.sticker-sm { border: 3px solid #0d2029; border-radius: 8px; box-shadow: 0 3px 0 #0d2029; rotate: -.8deg; }

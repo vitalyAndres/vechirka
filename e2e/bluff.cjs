@@ -1,88 +1,54 @@
-// Повна гра «Вигадай!»: ведучий + 3 телефони. Сервер запускати з GAME_SPEED=3.
-const { chromium, devices } = require('playwright');
-const S = process.argv[2] ?? require('os').tmpdir();
-const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
+// «Вигадай!»: ТВ + телефони, повна гра: факти, раунд дивних слів, фінал. Сервер: GAME_SPEED=3, INTRO_HOLD=off.
+// Перший телефон позичає наживку, решта брешуть самі; один ковтає цілком; усі регочуть. Змінні — в e2e/textgame.cjs.
+const { play } = require('./textgame.cjs');
 
-(async () => {
-  const browser = await chromium.launch();
-  const errors = [];
-  const host = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
-  host.on('pageerror', (e) => errors.push('host: ' + e.message));
-  await host.goto(`${BASE}/host`);
-  await host.waitForSelector('text=Заходьте з телефонів');
-  const code = await host.locator('[data-testid=room-code]').getAttribute('data-code');
-
-  const names = ['Оля', 'Петро', 'Іван'];
-  const phones = [];
-  for (const n of names) {
-    const p = await (await browser.newContext({ ...devices['iPhone 13'] })).newPage();
-    p.on('pageerror', (e) => errors.push(n + ': ' + e.message));
-    await p.goto(`${BASE}/?code=${code}`);
-    await p.fill('input[autocomplete=nickname]', n);
-    await p.click('text=Погнали!');
-    await p.waitForSelector('text=Ти в грі!');
-    phones.push(p);
-  }
-  await phones[0].click('text=Вигадай!');
-  await phones[0].click('text=Всі в зборі');
-  await host.waitForSelector('h1:has-text("Вигадай!")');
-  await host.waitForTimeout(1500);
-  await host.screenshot({ path: S + '/bluff-1-intro.png' });
-
-  let shotsTaken = false;
-  for (let q = 0; q < 7; q++) {
-    for (let i = 0; i < 3; i++) await phones[i].waitForSelector('input[placeholder="Вигадай відповідь…"]', { timeout: 30000 });
-    if (!shotsTaken) {
-      await host.screenshot({ path: S + '/bluff-2-write-host.png' });
-      await phones[0].fill('input[placeholder="Вигадай відповідь…"]', 'Моя хитра брехня');
-      await phones[0].click('text=Надіслати');
-      await phones[0].waitForSelector('text=Чекаємо на інших');
-      await phones[1].screenshot({ path: S + '/bluff-3-write-phone.png' });
-    } else {
-      await phones[0].fill('input[placeholder="Вигадай відповідь…"]', `Олина брехня ${q}`);
-      await phones[0].click('text=Надіслати');
+const LIES = ['Бабусин холодець', 'Двадцять сім тракторів і один сумний гусак', 'Кум', 'Податкова', 'Суп', 'Величезний надувний єнот', 'Шкарпетка без пари', 'Нічого путнього'];
+let wrote = 0, chose = 0;
+play({
+  tag: 'bluff',
+  title: 'Вигадай!',
+  async tick({ g, host, phones, shot, sleep }) {
+    if (g.phase === 'intro') { await host.locator('.bf-plank').nth(2).waitFor().catch(() => {}); await sleep(4200); await shot('01-intro'); }
+    if (g.phase === 'roundIntro') { await sleep(800); await shot(`02-round-${g.round}`); await shot('02-round', phones[1]); }
+    if (g.phase === 'write' && wrote !== g.questionNumber) {
+      wrote = g.questionNumber;
+      const kind = g.question.word ? 'word' : 'fact';
+      await shot(`03-write-${kind}`, phones[0], phones[1]);
+      if (wrote === 1) { await phones[0].click('[data-testid=bluff-hint]'); await sleep(250); await shot('03-hint', phones[0]); await phones[0].click('text=Закинути'); }
+      for (const [i, p] of phones.entries()) {
+        if (i === 0 && wrote === 1) continue;
+        await p.fill('.bf-input', wrote > 5 && i < 2 ? 'Однакова брехня' : LIES[(i + wrote) % LIES.length], { timeout: 1500 }).catch(() => {});
+        if (i === phones.length - 1) { await sleep(700); await shot(`03-write-${kind}`); }
+        await p.click('text=Закинути', { timeout: 1000 }).catch(() => {});
+      }
+      await sleep(150);
+      await shot('04-thrown', phones[1]);
     }
-    await phones[1].fill('input[placeholder="Вигадай відповідь…"]', `Петрова версія ${q}`);
-    await phones[1].click('text=Надіслати');
-    await phones[2].fill('input[placeholder="Вигадай відповідь…"]', `Іванова вигадка ${q}`);
-    await phones[2].click('text=Надіслати');
-
-    for (const p of phones) await p.waitForSelector('text=Де правда?', { timeout: 15000 });
-    if (!shotsTaken) {
-      await host.waitForTimeout(800);
-      await host.screenshot({ path: S + '/bluff-4-choose-host.png' });
-      await phones[0].screenshot({ path: S + '/bluff-5-choose-phone.png' });
+    if (g.phase === 'choose' && chose !== g.questionNumber) {
+      chose = g.questionNumber;
+      await sleep(900);
+      await shot(`05-choose-${g.options.length}`);
+      await shot('05-choose', phones[0], phones[1]);
+      if (chose === 2) await phones[1].click('[data-testid=bluff-sure]').catch(() => {});
+      for (const [i, p] of phones.entries()) {
+        // Перший питання всі клюють на той самий варіант, далі — хто куди
+        const free = p.locator('[data-testid=bluff-choice]:not(:disabled)');
+        await free.nth(chose % 2 ? 0 : i % 4).click({ timeout: 800 }).catch(() => {});
+        await p.locator('.bf-ha:not(:disabled)').nth(1).click({ timeout: 800 }).catch(() => {});
+      }
+      await shot('06-bitten', phones[0], phones[1]);
+      await shot('06-bitten');
     }
-    // Кожен обирає перший доступний варіант
-    for (const p of phones) await p.locator('button.sticker-sm:not([disabled])').first().click();
-    await host.waitForSelector('text=/✔ Правда|✘ Брехня/', { timeout: 15000 });
-    if (!shotsTaken) {
-      await host.waitForTimeout(700);
-      await host.screenshot({ path: S + '/bluff-6-reveal.png' });
-      await host.waitForSelector('h2:has-text("Рахунок")', { timeout: 30000 });
-      await host.waitForTimeout(800);
-      await host.screenshot({ path: S + '/bluff-7-scores.png' });
-      shotsTaken = true;
+    if (g.phase === 'reveal') {
+      const step = g.reveal.steps[g.reveal.current];
+      const kind = step.isTruth ? 'truth' : !step.authors.length ? 'house' : step.choosers.length > 1 ? 'many' : step.choosers.length ? 'one' : 'laugh';
+      if (g.questionNumber === 1 && g.reveal.current === 0) { await sleep(700); await shot('07-secret'); }
+      await host.locator(`[data-step="${g.questionNumber}-${g.reveal.current}"]`).waitFor({ timeout: 2500 }).catch(() => {});
+      if (!(await host.locator(`[data-step="${g.questionNumber}-${g.reveal.current}"]`).count())) return;
+      await sleep(600);
+      await shot(`08-${kind}${step.choosers.length}`);
+      if (step.isTruth) { await sleep(300); await shot('09-result', phones[0], phones[1]); }
     }
-    console.log('питання', q + 1, 'пройдено');
-  }
-  await host.waitForSelector('text=/Перемагає|Перемагають/', { timeout: 60000 });
-  await host.waitForTimeout(2000);
-  await host.screenshot({ path: S + '/bluff-8-final-host.png' });
-  await phones[0].waitForSelector('text=місце');
-  await phones[0].screenshot({ path: S + '/bluff-9-final-phone.png' });
-
-  // Ще раз → нова гра; потім VIP повертає всіх у лобі
-  await phones[0].click('text=Ще раз');
-  await host.waitForSelector('h1:has-text("Вигадай!")');
-  host.once('dialog', (d) => d.accept());
-  await host.click('text=Зупинити');
-  await host.waitForSelector('text=Заходьте з телефонів');
-
-  if (errors.length) throw new Error('Помилки на сторінках: ' + errors.join('; '));
-  console.log('✅ повна гра пройдена');
-  await browser.close();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+    if (g.phase === 'scores') { await sleep(1500); await shot(`10-scores-${g.round}`); await shot('10-scores', phones[1]); }
+  },
+}).then((r) => process.exit(r.ended && !r.errors.length ? 0 : 1), (e) => { console.error(e); process.exit(1); });

@@ -1,4 +1,5 @@
 process.env.DUEL_RULES ??= "none";
+process.env.DUEL_SCENES ??= "goat,ufo";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -234,4 +235,48 @@ test("питання беруться з бази (контент гри), а н
   const texts = t.players.flatMap((p) => t.priv[p.id].prompts.map((q) => q.text));
   assert.ok(texts.every((x) => x.startsWith("Офіс")), texts.join(", "));
   game.dispose();
+});
+
+test("другий раунд: половина дуелей — «німе кіно», кадр бачать обидва автори й зал", () => {
+  const t = setup();
+  t.until("write");
+  assert.ok(t.players.every((p) => t.priv[p.id].prompts.every((q) => q.scene === null)));
+  answerAll(t);
+  t.until("scores");
+  t.until("write");
+  const all = t.players.flatMap((p) => t.priv[p.id].prompts);
+  const films = all.filter((q) => q.scene);
+  assert.equal(new Set(films.map((q) => q.id)).size, 2);
+  assert.deepEqual([...new Set(films.map((q) => q.scene))].sort(), ["goat", "ufo"]);
+  assert.ok(films.every((q) => q.rule === null));
+  // У колі з парної кількості гравців кожному — один кадр і одне питання
+  for (const p of t.players) assert.equal(t.priv[p.id].prompts.filter((q) => q.scene).length, 1);
+  answerAll(t);
+  const seen = new Set<string>();
+  while (t.pub.phase !== "scores") {
+    if (t.pub.matchup?.scene) seen.add(t.pub.matchup.scene);
+    t.advance(500);
+  }
+  assert.deepEqual([...seen].sort(), ["goat", "ufo"]);
+});
+
+test("викрутаси в мішку: лише дуелянти, лише під час голосування, не частіше ніж раз на 0,45 с", () => {
+  const t = setup();
+  t.until("write");
+  t.game.onAction("p0", { type: "antic", kind: "jump" });
+  answerAll(t);
+  t.advance(DUEL_TIMING.allDoneGrace);
+  const m = t.pub.matchup!;
+  const [a0, a1] = m.answers.map(authorOf);
+  t.game.onAction(a1, { type: "antic", kind: "spin" });
+  t.game.onAction(a1, { type: "antic", kind: "wave" });
+  t.game.onAction(m.voters[0], { type: "antic", kind: "jump" });
+  t.game.onAction(a0, { type: "antic", kind: "чорт" });
+  assert.deepEqual(t.pub.matchup!.antics, [{ n: 0, kind: "jump" }, { n: 1, kind: "spin" }]);
+  t.advance(500);
+  t.game.onAction(a1, { type: "antic", kind: "wave" });
+  assert.deepEqual(t.pub.matchup!.antics[1], { n: 2, kind: "wave" });
+  t.until("result");
+  t.game.onAction(a1, { type: "antic", kind: "wave" });
+  assert.equal(t.pub.matchup!.antics[1].n, 2);
 });

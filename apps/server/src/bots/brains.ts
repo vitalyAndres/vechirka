@@ -52,6 +52,7 @@ import {
   BOT_FINE,
   BOT_GUESSES,
   BOT_LIES,
+  BOT_BUBBLES,
   BOT_QUIPS,
   BOT_RAP_WORDS,
   BOT_SLOGANS,
@@ -296,14 +297,15 @@ export const BRAINS: Record<string, Brain> = {
     const { pub, priv } = v;
     if (!priv) return null;
     if ((pub.phase === "write" || pub.phase === "showdownWrite") && ready(v)) {
-      const p = (priv.prompts as { id: string; answer: string | null }[]).find((p) => !p.answer);
-      if (p) return { type: "answer", promptId: p.id, text: ruledQuip(v, (p as { rule?: string | null }).rule ?? null) };
+      const p = (priv.prompts as { id: string; answer: string | null }[]).find((p) => !p.answer) as { id: string; rule?: string | null; scene?: string | null } | undefined;
+      if (p) return { type: "answer", promptId: p.id, text: (p.scene && pick(v, BOT_BUBBLES[p.scene] ?? [])) || ruledQuip(v, p.rule ?? null) };
     }
     const m = pub.matchup;
     if (pub.phase === "vote" && m && !m.result && m.voters.includes(v.me) && priv.myVote == null && ready(v, 0.15, 0.45)) {
       const sides = [0, 1].filter((i) => m.answers[i] !== null);
       return { type: "vote", choice: String(pick(v, sides.length ? sides : [0, 1])), super: priv.superLeft && v.rnd() < 0.2 };
     }
+    if (pub.phase === "vote" && m && !m.result && !m.voters.includes(v.me) && v.rnd() < 0.12) return { type: "antic", kind: pick(v, ["jump", "wave", "spin"]) };
     if (pub.phase === "showdownVote" && pub.showdown && priv.myVote == null && ready(v, 0.15, 0.45)) {
       const o = pick(v, (pub.showdown.options as { id: string }[]).filter((o) => o.id !== priv.myOptionId));
       return o && { type: "vote", choice: o.id };

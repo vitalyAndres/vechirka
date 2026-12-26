@@ -1,123 +1,85 @@
-// Повна гра «Хто смішніше?»: ведучий + 4 телефони. Сервер запускати з GAME_SPEED=3.
-const { chromium, devices } = require('playwright');
-const S = process.argv[2] ?? require('os').tmpdir();
-const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
+// «Хто смішніше?»: ТВ + телефони, повна гра: дуелі, німе кіно, умови, останній вихід. Сервер: GAME_SPEED=3, INTRO_HOLD=off.
+// Один телефон бере гусаче слово, один кидає соняшник, дуелянти танцюють у мішках. Змінні — в e2e/textgame.cjs.
+const { play } = require('./textgame.cjs');
 
-(async () => {
-  const browser = await chromium.launch();
-  const errors = [];
-  const host = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
-  host.on('pageerror', (e) => errors.push('host: ' + e.message));
-  await host.goto(`${BASE}/host`);
-  await host.waitForSelector('text=Заходьте з телефонів');
-  const code = await host.locator('[data-testid=room-code]').getAttribute('data-code');
-
-  const names = ['Оля', 'Петро', 'Іван', 'Марта'];
-  const phones = [];
-  for (const n of names) {
-    const p = await (await browser.newContext({ ...devices['iPhone 13'] })).newPage();
-    p.on('pageerror', (e) => errors.push(n + ': ' + e.message));
-    await p.goto(`${BASE}/?code=${code}`);
-    await p.fill('input[autocomplete=nickname]', n);
-    await p.click('text=Погнали!');
-    await p.waitForSelector('text=Ти в грі!');
-    phones.push(p);
-  }
-  await phones[0].click('text=Хто смішніше?');
-  await phones[0].click('text=Всі в зборі');
-  await host.waitForSelector('h1:has-text("Хто смішніше?")');
-  await host.waitForTimeout(1800);
-  await host.screenshot({ path: S + '/duel-01-intro.png' });
-
-  // Знімки екранів: перший раз, коли на ТВ з'являється текст
-  const shots = [
-    ['duel-02-write', 'text=Відповідайте на телефонах'],
-    ['duel-04-vote', 'text=Голосують:'],
-    ['duel-06-result', 'text=/Технічна перемога|Нокаут|Без шансів|Чистий розгром|Зал одностайний|Нічия|Сили рівні|розколовся|Зал зробив|Перемога на очках|Смішніше —|Ніхто не проголосував/'],
-    ['duel-08-scores', 'text=Рахунок після раунду 1'],
-    ['duel-09-round2', 'h1:has-text("Раунд 2")'],
-    ['duel-10-showdown-intro', 'h1:has-text("Фінальна битва!")'],
-    ['duel-11-showdown-write', 'text=Усі відповідають на одне питання'],
-    ['duel-13-showdown-vote', 'text=Голосують:'],
-    ['duel-14-showdown-reveal', 'text=🏆 Переможець!'],
-  ];
-  const phoneShots = { write: false, vote: false, result: false, sdvote: false, author: false };
-  let n = 0;
-  const start = Date.now();
-  while (Date.now() - start < 600_000) {
-    if (await host.locator('text=/Перемагає|Перемагають/').count()) break;
-    if (shots.length && (await host.locator(shots[0][1]).count())) {
-      const [name] = shots.shift();
-      await host.waitForTimeout(name.includes('result') || name.includes('reveal') ? Number(process.env.REVEAL_SHOT_DELAY ?? 1800) : 700);
-      await host.screenshot({ path: `${S}/${name}.png` });
+const JOKES = ['Борщ з ананасом', 'Дід купив трактор і сумує', 'Кум винен', 'Не чіпай, воно саме', 'Двадцять сім гусей у маршрутці без квитка й совісті', 'Холодець', 'Поклич головну бухгалтерку', 'Суп із сокири'];
+/** Відповідь під умову на картці */
+const ruled = (rule, s) => {
+  if (!rule) return s;
+  if (rule.includes('двох')) return s.split(' ').slice(0, 2).join(' ');
+  if (rule.includes('шість')) return `${s}, а потім усі пішли додому пішки`.slice(0, 60);
+  if (rule.includes('запитання')) return `${s.slice(0, 55)}?`;
+  if (rule.includes('літери')) return s.replace(/[оo]/gi, 'а');
+  if (rule.includes('цифра')) return `${s.slice(0, 55)} 77`;
+  return s.toLocaleUpperCase('uk');
+};
+let wrote = '', voted = '';
+play({
+  tag: 'duel',
+  title: 'Хто смішніше?',
+  async tick({ g, host, phones, shot, sleep }) {
+    const film = g.matchup?.scene ? 'film' : 'text';
+    if (g.phase === 'intro') { await host.locator('[data-testid=duel-rule-card]').nth(2).waitFor().catch(() => {}); await sleep(4200); await shot('01-intro'); }
+    if (g.phase === 'roundIntro') { await sleep(900); await shot(`02-round-${g.round}`); await shot(`02-round-${g.round}`, phones[1]); }
+    if ((g.phase === 'write' || g.phase === 'showdownWrite') && wrote !== `${g.phase}${g.round}`) {
+      wrote = `${g.phase}${g.round}`;
+      await sleep(300);
+      await shot(`03-${wrote}-a`);
+      for (let k = 0; k < (g.phase === 'write' ? 2 : 1); k++) {
+        await shot(`03-${wrote}-${k}`, phones[0], phones[1]);
+        for (const [i, p] of phones.entries()) {
+          if (!k && !i) await p.click('[data-testid=duel-word]', { timeout: 800 }).catch(() => {});
+          const rule = await p.locator('[data-testid=duel-rule]').textContent({ timeout: 100 }).catch(() => null);
+          await p.fill('.tz-input', ruled(rule, JOKES[(i + k * 3 + g.round) % JOKES.length]), { timeout: 1500 }).catch(() => {});
+          if (!i) await shot(`04-${wrote}-${k}-typed`, p);
+          if (k && i === phones.length - 1) { await sleep(500); await shot(`05-${wrote}-half`); }
+          await p.locator('form button').first().click({ timeout: 1000 }).catch(() => {});
+        }
+        await sleep(250);
+      }
+      await shot('06-ready', phones[1]);
     }
-    for (let i = 0; i < phones.length; i++) {
-      const p = phones[i];
-      const input = p.locator('input[placeholder="Твоя смішна відповідь…"]');
-      if (await input.count()) {
-        if (!phoneShots.write && i === 0) {
-          await p.screenshot({ path: S + '/duel-03-write-phone.png' });
-          phoneShots.write = true;
-        }
-        const texts = ['Кіт у шкарпетках', 'Борщ з ананасом', 'Бабусин ремінь', 'Танці на столі', 'Мем про понеділок', 'Сусід з перфоратором'];
-        // Форма анімовано змінюється — дії можуть не встигнути, тоді просто повторимо на наступному колі
-        try {
-          await input.last().fill(`${texts[(n++ + i) % texts.length]} ${n}`, { timeout: 1500 });
-          await input.last().press('Enter', { timeout: 1500 });
-        } catch {}
-        await p.waitForTimeout(400);
-        continue;
-      }
-      if (await p.locator('text=Що смішніше?').count()) {
-        const btn = p.locator('button.sticker:not([disabled])');
-        if (await btn.count()) {
-          if (!phoneShots.vote) {
-            await p.screenshot({ path: S + '/duel-05-vote-phone.png' });
-            phoneShots.vote = true;
-          }
-          await btn.nth(n++ % 2).click({ timeout: 1500 }).catch(() => {});
-        }
-        continue;
-      }
-      if (!phoneShots.author && (await p.locator('text=Це твоя дуель!').count())) {
-        await p.screenshot({ path: S + '/duel-05b-author-phone.png' });
-        phoneShots.author = true;
-      }
-      if (await p.locator('text=Найсмішніше?').count()) {
-        const btn = p.locator('button.sticker-sm:not([disabled])');
-        if (await btn.count()) {
-          if (!phoneShots.sdvote) {
-            await p.screenshot({ path: S + '/duel-12-showdown-vote-phone.png' });
-            phoneShots.sdvote = true;
-          }
-          // Усі голосують за варіант, що не свій: перший доступний — для гарантованого переможця
-          await btn.first().click({ timeout: 1500 }).catch(() => {});
-        }
-        continue;
-      }
-      if (!phoneShots.result && i === 0 && (await p.locator('.sticker .text-6xl').count()) && (await host.locator('text=Голосують:').count()) === 0) {
-        if (await host.locator('text=/Дуель/').count()) {
-          await p.screenshot({ path: S + '/duel-07-result-phone.png' });
-          phoneShots.result = true;
-        }
+    if (g.phase === 'vote' && voted !== `${g.round}-${g.matchup.index}`) {
+      voted = `${g.round}-${g.matchup.index}`;
+      await sleep(1100);
+      const out = [];
+      for (const p of phones) if (await p.locator('[data-testid=duel-antic-jump]').count()) out.push(p);
+      const inn = phones.filter((p) => !out.includes(p));
+      for (const [i, p] of out.entries()) await p.click(`[data-testid=duel-antic-${['jump', 'wave'][i]}]`, { timeout: 500 }).catch(() => {});
+      await sleep(180);
+      await shot(`07-vote-${film}-${g.matchup.rule ?? ''}`);
+      if (out[0]) await shot('07-dance', out[0]);
+      if (inn[0]) await shot(`07-vote-${film}`, inn[0]);
+      if (voted === '1-2' && inn[0]) await inn[0].click('[data-testid=duel-super]', { timeout: 500 }).catch(() => {});
+      for (const [i, p] of inn.entries()) {
+        const s = g.matchup.index % 3 === 0 ? i % 2 : g.matchup.index % 2;
+        await p.click(`[data-testid=duel-vote-${s}]`, { timeout: 800 }).catch(() => {});
+        if (!i) { await sleep(250); await shot(`08-voted-${film}`); }
       }
     }
-    await host.waitForTimeout(200);
-  }
-  await host.waitForSelector('text=/Перемагає|Перемагають/', { timeout: 5000 });
-  await host.waitForTimeout(2500);
-  await host.screenshot({ path: S + '/duel-15-final-host.png' });
-  await phones[0].waitForSelector('text=місце');
-  await phones[0].screenshot({ path: S + '/duel-16-final-phone.png' });
-  if (shots.length) console.log('не знято:', shots.map((s) => s[0]).join(', '));
-
-  await phones[0].click('text=Інша гра');
-  await host.waitForSelector('text=Заходьте з телефонів');
-
-  if (errors.length) throw new Error('Помилки на сторінках: ' + errors.join('; '));
-  console.log('✅ повна гра «Хто смішніше?» пройдена за', Math.round((Date.now() - start) / 1000), 'с');
-  await browser.close();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+    if (g.phase === 'result') {
+      const r = g.matchup.result;
+      const kind = r.forfeit ? 'forfeit' : r.winner === null ? 'tie' : r.knockout ? 'rout' : 'win';
+      await host.locator('[data-testid=duel-author]').first().waitFor({ timeout: 2500 }).catch(() => {});
+      if (!(await host.locator('[data-testid=duel-author]').count())) return;
+      await sleep(950);
+      await shot(`09-${kind}-${film}`);
+      await shot(`09-${kind}`, phones[0], phones[1]);
+      if (kind === 'rout') { await sleep(700); await shot('09-rout-fall'); }
+    }
+    if (g.phase === 'showdownVote' && voted !== 'last') {
+      voted = 'last';
+      await sleep(600);
+      await shot(`10-notes-${g.showdown.options.length}`);
+      await shot('10-notes', phones[0], phones[1]);
+      for (const [i, p] of phones.entries()) await p.locator('[data-testid=duel-pick]:not(:disabled)').nth(i % 2).click({ timeout: 800 }).catch(() => {});
+    }
+    if (g.phase === 'showdownReveal') {
+      const s = g.showdown.reveal.steps[g.showdown.reveal.current];
+      await sleep(1100);
+      await shot(`11-bow-${s.winner ? 'champ' : s.voters.length ? 'some' : 'zero'}`);
+      await shot(`11-bow-${g.showdown.reveal.current}`, phones[0]);
+    }
+    if (g.phase === 'scores') { await sleep(1900); await shot(`12-bill-${g.round}`); await shot('12-bill', phones[1]); }
+  },
+}).then((r) => process.exit(r.ended && !r.errors.length ? 0 : 1), (e) => { console.error(e); process.exit(1); });

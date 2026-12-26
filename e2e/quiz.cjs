@@ -8,7 +8,7 @@ play({
   tag: 'quiz',
   title: 'Бліц-квіз',
   async tick({ g, host, phones, shot, sleep }) {
-    if (g.phase === 'intro') { await host.locator('[data-testid=quiz] .qz-sign').nth(3).waitFor().catch(() => {}); await sleep(2600); await shot('01-intro'); await shot('01-intro', phones[0], phones[1]); }
+    if (g.phase === 'intro') { await host.locator('[data-testid=quiz] .qz-sign').nth(3).waitFor().catch(() => {}); await sleep(4200); await shot('01-intro'); await shot('01-intro', phones[0], phones[1]); }
     if (g.phase === 'roundIntro') { await sleep(900); await shot(`02-round-${g.round.kind}`); await shot(`02-round-${g.round.kind}`, phones[1]); }
     if (g.phase === 'twist') { await sleep(500); await shot(`03-twist-${g.twist}`); await shot('03-twist', phones[1]); }
     if (g.phase === 'bet') {

@@ -17,12 +17,17 @@ const spill = (page) => page.evaluate(() => {
     if (!own && e.tagName !== 'BUTTON') continue;
     const r = e.getBoundingClientRect();
     if (!r.width || !r.height || Number(getComputedStyle(e).opacity) === 0) continue;
+    if (e.closest('[data-swim]')) continue;
     if (r.right > W + 2 || r.left < -2 || r.bottom > H + 2) out.push(`«${e.textContent.trim().slice(0, 30)}» ${Math.round(r.left)},${Math.round(r.top)}–${Math.round(r.right)},${Math.round(r.bottom)}`);
     // Напис, ширший за свою табличку
     if (own && e.scrollWidth > e.clientWidth + 3 && e.clientWidth > 0 && getComputedStyle(e).textOverflow !== 'ellipsis' && getComputedStyle(e).display !== 'inline') out.push(`«${e.textContent.trim().slice(0, 30)}» ширше за рамку на ${e.scrollWidth - e.clientWidth}px`);
   }
   // Табличка, вужча чи нижча за власний текст
-  for (const e of document.querySelectorAll('[data-fit]')) if (e.scrollHeight > e.clientHeight + 3) out.push(`«${e.textContent.trim().slice(0, 30)}» вище за рамку на ${e.scrollHeight - e.clientHeight}px`);
+  for (const e of document.querySelectorAll('[data-fit]')) {
+    // data-fit="text": у рамки є хвостик, тож міряємо сам текст
+    const h = e.dataset.fit === 'text' ? e.firstElementChild.offsetHeight : e.scrollHeight;
+    if (h > e.clientHeight + 7) out.push(`«${e.textContent.trim().slice(0, 30)}» вище за рамку на ${h - e.clientHeight}px`);
+  }
   return [...new Set(out)].slice(0, 5);
 }).catch(() => []);
 

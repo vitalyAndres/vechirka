@@ -38,6 +38,28 @@ const DUEL_RULE_LIST: (DuelRule & { ok: (text: string) => boolean })[] = [
 export const DUEL_RULES: readonly DuelRule[] = DUEL_RULE_LIST;
 export const duelRule = (id: string | null | undefined) => DUEL_RULE_LIST.find((r) => r.id === id) ?? null;
 
+/** «Німе кіно»: кадр із порожньою бульбашкою, репліку вигадують дуелянти. Малюнки — на клієнті, за id */
+export const DUEL_SCENES: readonly { id: string; text: string }[] = [
+  { id: "goat", text: "Коза дісталася даху. Що вона кричить людям унизу?" },
+  { id: "cop", text: "Поліція зупинила бабусю на возі. Що каже бабуся?" },
+  { id: "wedding", text: "Весілля. Гості чекають на «так». Що каже наречена?" },
+  { id: "ufo", text: "Прибулець приземлився на городі. Перші слова діда?" },
+  { id: "doctor", text: "Ветеринар оглянув корову. Що він їй каже?" },
+  { id: "grave", text: "Нічний цвинтар. Що каже привид?" },
+  { id: "fridge", text: "Третя ночі. Що каже холодильник?" },
+  { id: "bear", text: "Ведмідь зайшов до намету. Що він каже?" },
+  { id: "boss", text: "Нарада. Що каже начальник, не знімаючи відра?" },
+  { id: "cat", text: "Кіт перекинув ялинку. Його офіційна заява?" },
+  { id: "gym", text: "Дід уперше в спортзалі. Що каже штанга?" },
+  { id: "diver", text: "Водолаз знайшов золоту рибку. Що каже рибка?" },
+  { id: "judge", text: "Гусака судять. Його останнє слово?" },
+  { id: "moon", text: "Перша людина на Місяці бачить там… сусіда. Що каже сусід?" },
+];
+
+/** Дуелянт у мішку може викаблучуватися, поки зал голосує */
+export const DUEL_ANTICS = ["jump", "wave", "spin"] as const;
+export type DuelAntic = (typeof DUEL_ANTICS)[number];
+
 export interface DuelMatchupResult {
   /** Автори відповідей за сторонами */
   authors: [string, string];
@@ -54,15 +76,24 @@ export interface DuelMatchupResult {
   forfeit: boolean;
 }
 
+export interface DuelAnticView {
+  n: number;
+  kind: DuelAntic;
+}
+
 export interface DuelMatchupView {
   /** Номер дуелі в раунді, з 1 */
   index: number;
   total: number;
   /** Умова дуелі (другий раунд) */
   rule: string | null;
+  /** Кадр «німого кіно» (другий раунд): відповіді — репліки в бульбашці */
+  scene: string | null;
   prompt: string;
   /** null — відповіді немає */
   answers: [string | null, string | null];
+  /** Викрутаси в мішках: скільки разів і який останній, за сторонами */
+  antics: [DuelAnticView, DuelAnticView];
   /** Хто може голосувати (усі, крім дуелянтів) */
   voters: string[];
   result: DuelMatchupResult | null;
@@ -84,7 +115,7 @@ export interface DuelShowdownView {
 }
 
 export interface DuelAward {
-  id: "favorite" | "knockout" | "underrated";
+  id: "favorite" | "knockout" | "underrated" | "dancer";
   emoji: string;
   title: string;
   playerId: string;
@@ -113,6 +144,7 @@ export interface DuelPrompt {
   id: string;
   text: string;
   rule: string | null;
+  scene: string | null;
   answer: string | null;
 }
 
@@ -129,9 +161,11 @@ export interface DuelPrivate {
   error: string | null;
 }
 
-export type DuelAction = { type: "answer"; promptId: string; text: string } | { type: "vote"; choice: string; super?: boolean };
+export type DuelAction = { type: "answer"; promptId: string; text: string } | { type: "vote"; choice: string; super?: boolean } | { type: "antic"; kind: DuelAntic };
 
 export const DUEL_ANSWER_MAX = 60;
+/** Репліка в бульбашку «німого кіно» коротша: її читають з дивана */
+export const DUEL_BUBBLE_MAX = 40;
 /** Бали за дуель (діляться пропорційно голосам) × номер раунду */
 export const DUEL_POINTS = 1000;
 /** Бонус за розгром × номер раунду */

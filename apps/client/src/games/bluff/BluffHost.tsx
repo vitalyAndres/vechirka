@@ -1,371 +1,416 @@
-import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { phaseIn } from "../../lib/phase";
-import type { BluffPublic, BluffRevealStep } from "@vechirka/shared";
-import { useGamePublic } from "../../lib/useGame";
-import { useNarration } from "../../lib/speech";
-import { bluffLine } from "../narration";
-import type { PlayerView } from "../../lib/types";
-import { Avatar } from "../../components/Avatar";
-import { Timer, TimerBar } from "../../components/Timer";
-import { QuestionText } from "../../components/Question";
-import { sfx } from "../../lib/sfx";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { motion } from "framer-motion";
+import { AVATARS, BLUFF_SURE_FINE, type BluffPublic } from "@vechirka/shared";
 import { burst } from "../../lib/confetti";
 import { once } from "../../lib/once";
-import {
-  CHOOSE_HINTS,
-  FOOLED_LINES,
-  HOUSE_LINES,
-  NOBODY_TRUTH,
-  TRUTH_LINES,
-  WRITE_HINTS,
-  pick,
-} from "../../lib/quips";
+import { phaseIn } from "../../lib/phase";
+import { sfx } from "../../lib/sfx";
+import { useNarration } from "../../lib/speech";
+import { useStage } from "../../lib/stage";
+import type { PlayerView } from "../../lib/types";
+import { useCountdown, useGamePublic } from "../../lib/useGame";
 import { FinalHost } from "../Final";
-import { Chip, DoneRow, RotatingHint, Scores } from "../common";
-import { OPTION_LETTERS, optionStyle } from "../options";
+import { bluffLine } from "../narration";
 import type { HostGameProps } from "../types";
+import { ROUND_TEXTS, ROUND_TITLES, idleQuip, stepQuip } from "./lines";
+import { Ball, Catfish, Fish, Fisher, LaughIcon, Lure, Pond, u, type CatMood } from "./Pond";
+import "./bluff.css";
+
+type ById = Map<string, PlayerView>;
+
+/** Коли на розкритті стає ясно, хто автор, с */
+const VERDICT = 1.7;
 
 export function BluffHost({ room, state, players }: HostGameProps) {
   const g = useGamePublic<BluffPublic>(state);
-  useNarration(g ? bluffLine(g, new Map(players.map((p) => [p.id, p]))) : null);
+  const byId = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
+  useNarration(g ? bluffLine(g, byId) : null);
+  useStage(g && g.phase !== "final" ? "bluff" : null);
+  const done = g?.done.length ?? 0;
+  useEffect(() => {
+    if (done) sfx.plop();
+  }, [done]);
+  useEffect(() => {
+    if (!g) return;
+    once(`bluff-${g.phase}-${g.questionNumber}-${g.timer?.endsAt}`, () => {
+      if (g.phase === "intro" || g.phase === "roundIntro") sfx.toll();
+      if (g.phase === "choose") sfx.splash();
+      if (g.phase === "scores") sfx.creak();
+    });
+  }, [g?.phase, g?.questionNumber]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!g) return null;
-  const byId = new Map(players.map((p) => [p.id, p]));
-
+  if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
   return (
-    <div className="flex flex-1 flex-col gap-5">
-      {g.phase !== "intro" && g.phase !== "final" && g.phase !== "roundIntro" && (
-        <div className="flex items-center gap-3">
-          <Chip>
-            Раунд {g.round}/{g.totalRounds}
-          </Chip>
-          <Chip>
-            Питання {g.questionNumber}/{g.totalQuestions}
-          </Chip>
-          {g.multiplier > 1 && (
-            <Chip className="-rotate-3 bg-buoy text-white">
-              🔥 Очки ×{g.multiplier}
-            </Chip>
-          )}
+    <div className="bf tv-stage" data-testid="bluff" data-phase={g.phase}>
+      <div className="bf-in">
+        <div className="tv-stage-box">
+          <Pond under={g.phase === "choose" ? "true" : g.phase === "reveal" ? "half" : "false"} />
         </div>
-      )}
-
-      <motion.div key={g.phase === "reveal" ? "reveal" : `${g.phase}-${g.questionNumber}`} {...phaseIn} className="flex flex-1 flex-col">
-        {g.phase === "intro" && <Intro g={g} />}
-        {g.phase === "roundIntro" && <RoundIntro g={g} />}
-        {g.phase === "write" && <Write g={g} players={players} />}
-        {g.phase === "choose" && <Choose g={g} players={players} />}
-        {g.phase === "reveal" && <Reveal g={g} byId={byId} />}
-        {g.phase === "scores" && <Scores gained={g.gained} players={players} />}
-        {g.phase === "final" && <FinalHost players={players} room={room} awards={g.awards} />}
-      </motion.div>
-    </div>
-  );
-}
-
-// ---------- Вступ ----------
-
-function Intro({ g }: { g: BluffPublic }) {
-  useEffect(() => once(`intro-${g.serverNow}`, sfx.gong), [g.serverNow]);
-  const rules = [
-    ["🧐", "Читаємо дивний, але правдивий факт з пропуском", "var(--color-sun)", -3],
-    ["🤥", "Кожен вигадує правдоподібну відповідь на телефоні", "var(--color-pink)", 2],
-    ["🔍", "Шукаємо правду серед брехні", "var(--color-mint)", -1.5],
-  ] as const;
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-10 text-center">
-      <motion.div initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: -3 }} transition={{ type: "spring", damping: 9 }}>
-        <div className="animate-wiggle inline-block text-8xl">🤥</div>
-        <h1 className="font-display text-outline mt-2 text-8xl font-black text-sun">Вигадай!</h1>
-      </motion.div>
-      <div className="grid max-w-5xl grid-cols-3 gap-8">
-        {rules.map(([emoji, text, color, tilt], i) => (
-          <motion.div
-            key={i}
-            initial={{ y: 80, opacity: 0, rotate: 0 }}
-            animate={{ y: 0, opacity: 1, rotate: tilt }}
-            transition={{ delay: 0.4 + i * 0.35, type: "spring", damping: 12 }}
-            className="sticker relative p-6 text-2xl font-bold text-ink"
-            style={{ background: color }}
-          >
-            <span className="sticker-sm font-display absolute -top-4 -left-4 flex h-10 w-10 items-center justify-center bg-cream text-xl font-black">
-              {i + 1}
-            </span>
-            <div className="mb-3 text-6xl">{emoji}</div>
-            {text}
+        <div className="tv-stage-top">
+          <motion.div key={g.phase === "reveal" ? `reveal-${g.reveal?.current}` : `${g.phase}-${g.questionNumber}`} {...phaseIn} className="bf-mid">
+            <Stage g={g} players={players} byId={byId} />
           </motion.div>
-        ))}
-      </div>
-      <div className="flex gap-4 text-2xl font-black">
-        <span className="sticker-sm rotate-2 bg-cream px-4 py-2 text-ink">🎯 +1000 за правду</span>
-        <span className="sticker-sm -rotate-2 bg-buoy px-4 py-2 text-white">😈 +500 за кожного обдуреного</span>
-      </div>
-      <div className="w-full max-w-xl">
-        <TimerBar timer={g.timer} serverNow={g.serverNow} />
+        </div>
       </div>
     </div>
   );
 }
 
-function RoundIntro({ g }: { g: BluffPublic }) {
-  const last = g.round === g.totalRounds;
-  useEffect(() => once(`round-${g.round}-${g.serverNow}`, sfx.gong), [g.round, g.serverNow]);
+function Stage({ g, players, byId }: { g: BluffPublic; players: PlayerView[]; byId: ById }) {
+  switch (g.phase) {
+    case "intro":
+      return <Intro players={players} />;
+    case "roundIntro":
+      return <RoundIntro g={g} players={players} />;
+    case "write":
+      return <Write g={g} players={players} />;
+    case "choose":
+      return <Choose g={g} players={players} />;
+    case "reveal":
+      return <Reveal g={g} players={players} byId={byId} />;
+    default:
+      return <Catch g={g} players={players} />;
+  }
+}
+
+// ---------- Спільне ----------
+
+const box = (x: number, y: number, w: number, h?: number): CSSProperties => ({ left: u(x), top: u(y), width: u(w), height: h === undefined ? undefined : u(h) });
+
+function Cat({ mood, x, y, w }: { mood: CatMood; x: number; y: number; w: number }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-8 text-center">
-      <motion.h1
-        initial={{ scale: 4, rotate: 10, opacity: 0 }}
-        animate={{ scale: 1, rotate: -2, opacity: 1 }}
-        transition={{ type: "spring", damping: 10 }}
-        className="font-display text-outline text-9xl font-black"
-      >
-        {last ? "Фінальне питання!" : `Раунд ${g.round}`}
-      </motion.h1>
-      <motion.div
-        initial={{ scale: 0, rotate: -30 }}
-        animate={{ scale: 1, rotate: -6 }}
-        transition={{ delay: 0.5, duration: 0.45, ease: "backOut" }}
-        className="sticker font-display bg-buoy px-10 py-4 text-6xl font-black text-white"
-      >
-        Очки ×{g.multiplier} 🔥
-      </motion.div>
-      <p className="text-2xl text-cream/70">{last ? "Усе вирішиться зараз. Брешіть як ніколи!" : "Ставки ростуть!"}</p>
+    <div className="bf-at" style={box(x, y, w, w * 0.825)}>
+      <Catfish mood={mood} className="h-full w-full" />
     </div>
   );
 }
 
-// ---------- Питання ----------
-
-function QuestionCard({ g, small, fill, noTimer }: { g: BluffPublic; small?: boolean; fill?: string | null; noTimer?: boolean }) {
+function Say({ children, x, y, w, size = 3.6, tail = "left" }: { children: ReactNode; x: number; y: number; w: number; size?: number; tail?: "left" | "down" }) {
   return (
-    <div className="flex items-start gap-8">
-      <motion.div
-        initial={{ rotate: -4, scale: 0.9 }}
-        animate={{ rotate: -0.8, scale: 1 }}
-        className="sticker relative flex-1 bg-cream px-8 pt-8 pb-7 text-ink"
-      >
-        {g.question?.category && (
-          <span className="sticker-sm font-display absolute -top-4 left-6 -rotate-3 bg-grape px-3 py-1 text-sm font-black text-cream">
-            {g.question.category}
-          </span>
-        )}
-        <QuestionText text={g.question?.text ?? ""} fill={fill} className={`font-display ${small ? "text-3xl" : "text-5xl"}`} />
-      </motion.div>
-      {!noTimer && <Timer timer={g.timer} serverNow={g.serverNow} size={small ? 110 : 140} sound />}
+    <div className="bf-say" data-tail={tail} style={{ left: u(x), bottom: u(100 - y), maxWidth: u(w), fontSize: u(size) }} data-testid="bluff-say">
+      {children}
     </div>
   );
 }
+
+function Clock({ g, x, y }: { g: BluffPublic; x: number; y: number }) {
+  const { seconds, fraction, active } = useCountdown(g.timer, g.serverNow);
+  useEffect(() => {
+    if (active && seconds <= 5 && seconds > 0) sfx.tickUrgent(seconds);
+  }, [seconds, active]);
+  if (!active) return null;
+  return (
+    <div className="bf-clock" data-hot={seconds <= 5} style={{ left: u(x), top: u(y), "--left": `${fraction * 100}%` } as CSSProperties}>
+      <b className="tabular-nums">{seconds}</b>
+    </div>
+  );
+}
+
+/** Питання з пропуском; fill — правда на її місці */
+function Ask({ g, size, fill }: { g: BluffPublic; size: number; fill?: string }) {
+  const parts = (g.question?.text ?? "").split(/_{3,}/);
+  return (
+    <p className="bf-q" style={{ fontSize: u(size) }} data-testid="bluff-question">
+      {parts.map((part, i) => (
+        <span key={i}>
+          {part}
+          {i < parts.length - 1 && (fill ? <span className="bf-fill">{fill}</span> : <span className="bf-gap" />)}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+function Strip({ g, fill }: { g: BluffPublic; fill?: string }) {
+  const n = (g.question?.text.length ?? 0) + (fill?.length ?? 0);
+  return (
+    <div className="bf-board" data-strip data-fit style={box(26, 1.5, 142, 17)}>
+      <Ask g={g} size={n < 50 ? 6 : n < 95 ? 5 : n < 150 ? 4.2 : 3.5} fill={fill} />
+    </div>
+  );
+}
+
+function Plate({ g, x, y }: { g: BluffPublic; x: number; y: number }) {
+  return (
+    <div className="bf-chip" style={{ left: u(x), top: u(y), width: u(22) }}>
+      {g.questionNumber} з {g.totalQuestions}
+      {g.multiplier > 1 && <small>бали ×{g.multiplier}</small>}
+    </div>
+  );
+}
+
+/** Човни: задній ряд менший, передній ближче до глядача */
+function Fleet({ players, done }: { players: PlayerView[]; done?: string[] }) {
+  const back = players.length > 4 ? players.slice(4) : [];
+  const front = players.slice(0, 4);
+  return (
+    <>
+      {back.map((p, i) => (
+        <div key={p.id} className="bf-at" style={{ left: u(118 + i * 20), top: u(56) }}>
+          <Fisher avatars={[p.avatar]} name={p.name} done={done?.includes(p.id)} offline={!p.connected} size={11.5} />
+        </div>
+      ))}
+      {front.map((p, i) => (
+        <div key={p.id} className="bf-at" data-done={done?.includes(p.id)} style={{ left: u(119 + (i - (front.length - 1) / 2) * 36), top: u(76) }}>
+          <Fisher avatars={[p.avatar]} name={p.name} done={done?.includes(p.id)} offline={!p.connected} size={16.5} />
+        </div>
+      ))}
+    </>
+  );
+}
+
+// ---------- Пояснення ----------
+
+function Intro({ players }: { players: PlayerView[] }) {
+  const rules: [string, string, string][] = [
+    ["Закинь", "Факт має пропуск. Вигадай відповідь, у яку повірять", "#f6c445"],
+    ["Не клюнь", "Серед чужої брехні є правда. Вона дає 1000 балів", "#8fd0c0"],
+    ["Злови", "Кожен, хто повірив твоїй брехні, дає 500 балів", "#ef6f53"],
+  ];
+  return (
+    <>
+      <div className="bf-board text-center" style={box(36, 3, 120, 27)}>
+        <h1 className="bf-title" style={{ fontSize: u(14) }}>
+          Вигадай!
+        </h1>
+        <p style={{ fontSize: u(4), marginTop: u(1) }}>Риболовля на довірливих. Веде Сом Степанович</p>
+      </div>
+      <Cat mood="sly" x={3} y={52} w={54} />
+      {rules.map(([t, text, c], i) => (
+        <motion.div key={t} className="bf-plank" style={{ ...box(50 + i * 47, 36, 44), "--c": c } as CSSProperties} initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.4 + i * 0.6, type: "spring", damping: 14 }}>
+          <b>{t}</b>
+          {text}
+        </motion.div>
+      ))}
+      <Fleet players={players.slice(0, 4)} />
+    </>
+  );
+}
+
+function RoundIntro({ g, players }: { g: BluffPublic; players: PlayerView[] }) {
+  return (
+    <>
+      <div className="bf-board text-center" style={box(30, 6, 132, 34)}>
+        <p style={{ fontSize: u(4), color: "var(--hot)" }}>{g.round === g.totalRounds ? "Фінал" : `Раунд ${g.round}`}</p>
+        <h1 className="bf-title" style={{ fontSize: u(12.5) }}>
+          {ROUND_TITLES[g.round]}
+        </h1>
+        <p style={{ fontSize: u(4), marginTop: u(1.4), lineHeight: 1.2 }}>{ROUND_TEXTS[g.round]}</p>
+        <motion.b className="bf-mult" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.6, type: "spring", damping: 10 }}>
+          ×{g.multiplier}
+        </motion.b>
+      </div>
+      <Cat mood="laugh" x={3} y={52} w={54} />
+      <Fleet players={players} />
+    </>
+  );
+}
+
+// ---------- Пишемо ----------
 
 function Write({ g, players }: { g: BluffPublic; players: PlayerView[] }) {
+  const q = g.question!;
+  const n = q.text.length;
   return (
-    <div className="flex flex-1 flex-col gap-8">
-      <QuestionCard g={g} />
-      <div className="flex items-center gap-4">
-        <span className="sticker-sm font-display rotate-[-2deg] bg-pink px-4 py-2 text-xl font-black text-ink">✍️ Вигадуйте на телефонах!</span>
-        <RotatingHint lines={WRITE_HINTS} />
+    <>
+      <div className="bf-board" data-fit style={box(28, 3, 138, 34)}>
+        <div className="bf-cat-name">{q.category}</div>
+        {q.word ? (
+          <>
+            <h1 className="bf-title" style={{ fontSize: u(q.word.length > 11 ? 13 : 15), color: "var(--hot)" }} data-testid="bluff-word">
+              {q.word}
+            </h1>
+            <p style={{ fontSize: u(5), marginTop: u(1) }}>Що це таке? Вигадайте тлумачення</p>
+          </>
+        ) : (
+          <Ask g={g} size={n < 60 ? 8.4 : n < 100 ? 7 : n < 150 ? 5.8 : 4.8} />
+        )}
       </div>
-      <DoneRow done={g.done} players={players} label="Хто вже вигадав:" />
-    </div>
+      <Plate g={g} x={2} y={4} />
+      <Clock g={g} x={172} y={4} />
+      <Cat mood={q.word ? "sly" : "calm"} x={3} y={56} w={50} />
+      <Say x={50} y={62} w={62}>
+        {idleQuip(g)}
+      </Say>
+      <Fleet players={players} done={g.done} />
+    </>
   );
 }
 
+// ---------- Обираємо ----------
+
+/** Кегль наживки: за довжиною й найдовшим словом, w — ширина таблички */
+const lureSize = (s: string, w: number, max: number, tall = 13) => {
+  const word = Math.max(...s.split(/[\s-]+/).map((x) => x.length));
+  return Math.max(2.6, Math.min(max, (w - 5) / (word * 0.77), Math.sqrt(((w - 4) * tall) / (s.length * 0.8))));
+};
+
 function Choose({ g, players }: { g: BluffPublic; players: PlayerView[] }) {
-  useEffect(() => once(`choose-${g.questionNumber}-${g.timer?.endsAt}`, sfx.whoosh), [g.questionNumber, g.timer?.endsAt]);
+  const n = g.options.length;
+  const top = n <= 5 ? n : Math.ceil(n / 2);
+  const w = n <= 4 ? 40 : 34;
+  const h = n <= 5 ? 20 : 16.5;
   return (
-    <div className="flex flex-1 flex-col gap-6">
-      <QuestionCard g={g} small />
-      <div className="grid grid-cols-2 gap-5">
-        {g.options.map((o, i) => {
-          const st = optionStyle(i);
-          return (
-            <motion.div
-              key={o.id}
-              initial={{ scale: 0, rotate: i % 2 ? 12 : -12 }}
-              animate={{ scale: 1, rotate: i % 2 ? 0.8 : -0.8 }}
-              transition={{ delay: 0.15 + i * 0.12, type: "spring", damping: 12 }}
-              className="sticker flex items-center gap-4 px-5 py-4"
-              style={{ background: st.bg, color: st.fg }}
-            >
-              <span className="font-display flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-[3px] border-ink bg-cream text-2xl font-black text-ink">
-                {OPTION_LETTERS[i]}
-              </span>
-              <span className="text-3xl font-black">{o.text}</span>
-            </motion.div>
-          );
-        })}
-      </div>
-      <RotatingHint lines={CHOOSE_HINTS} />
-      <DoneRow done={g.done} players={players} label="Хто вже обрав:" />
-    </div>
+    <>
+      <Strip g={g} />
+      <Plate g={g} x={2} y={3} />
+      <Clock g={g} x={174} y={2.5} />
+      {g.options.map((o, i) => {
+        const row = i < top ? 0 : 1;
+        const count = row ? n - top : top;
+        const k = row ? i - top : i;
+        const x = 96 + (k - (count - 1) / 2) * (w + (n <= 4 ? 6 : 3.4)) - w / 2;
+        const y = n <= 5 ? 32 + (k % 2) * 17 : row ? 53 + (k % 2) * 5 : 25 + (k % 2) * 6;
+        return (
+          <motion.div key={o.id} className="bf-hang" style={{ ...box(x, y, w, h), zIndex: row ? 0 : 1, "--len": y, "--d": `${-i * 0.7}s` } as CSSProperties} initial={{ y: -260 }} animate={{ y: 0 }} transition={{ delay: 0.15 + i * 0.1, type: "spring", damping: 15, stiffness: 90 }} data-testid="bluff-option">
+            <div className="bf-sway">
+              <Lure text={o.text} i={i} size={lureSize(o.text, w, n <= 5 ? 5.6 : 4.8)} />
+            </div>
+          </motion.div>
+        );
+      })}
+      <Cat mood="sly" x={0} y={76} w={30} />
+      {players.map((p, i) => {
+        const step = Math.min(24, 156 / players.length);
+        return (
+          <div key={p.id} className="bf-at" style={{ left: u(112 + (i - (players.length - 1) / 2) * step), top: u(82) }}>
+            <Fish avatar={p.avatar} name={p.name} state={g.done.includes(p.id) ? "ready" : "swim"} offline={!p.connected} size={11.5} delay={-i * 0.6} flip={i % 2 === 1} />
+          </div>
+        );
+      })}
+    </>
   );
 }
 
 // ---------- Розкриття ----------
 
-function Reveal({ g, byId }: { g: BluffPublic; byId: Map<string, PlayerView> }) {
+function Reveal({ g, players, byId }: { g: BluffPublic; players: PlayerView[]; byId: ById }) {
   const r = g.reveal!;
   const step = r.steps[r.current];
-  const optionIndex = g.options.findIndex((o) => o.id === step.optionId);
+  const index = Math.max(0, g.options.findIndex((o) => o.id === step.optionId));
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setShown(true), VERDICT * 1000);
+    once(`bluff-rev-${g.questionNumber}-${r.current}-${g.timer?.endsAt}`, () => {
+      sfx.drumroll(VERDICT - 0.15);
+      setTimeout(() => {
+        if (step.isTruth) {
+          sfx.ding();
+          burst({ y: 0.55, power: step.choosers.length ? 1.1 : 0.4 });
+        } else {
+          sfx.splash();
+          sfx.boing();
+        }
+      }, VERDICT * 1000);
+    });
+    return () => clearTimeout(t);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const house = !step.isTruth && !step.authors.length;
+  const authors = step.authors.map((id) => byId.get(id)).filter(Boolean) as PlayerView[];
+  const connected = players.filter((p) => p.connected).length;
+  const pts = step.authors.length ? step.points[step.authors[0]] : 0;
+  const mood: CatMood = !shown ? "calm" : step.isTruth ? (step.choosers.length ? "calm" : "laugh") : step.choosers.length > 1 || house ? "laugh" : "sly";
+  const gap = Math.min(21, 146 / Math.max(1, step.choosers.length));
   return (
-    <div className="flex flex-1 flex-col gap-6">
-      <QuestionCard g={g} small noTimer fill={step.isTruth ? r.answer : null} />
-      <div className="flex flex-1 items-center justify-center">
-        <AnimatePresence mode="wait">
-          <RevealCard
-            key={r.current}
-            step={step}
-            index={optionIndex}
-            byId={byId}
-            soundKey={`${g.questionNumber}-${r.current}-${g.timer?.endsAt}`}
-          />
-        </AnimatePresence>
-      </div>
-      <div className="flex justify-center gap-2">
-        {r.steps.map((s, i) => (
-          <span
-            key={i}
-            className={`h-3 w-12 rounded-full border-2 border-ink ${i < r.current ? "bg-cream/60" : i === r.current ? "bg-sun" : "bg-night-3"}`}
-            title={s.isTruth ? "правда" : "брехня"}
-          />
-        ))}
-      </div>
-    </div>
+    <>
+      <Strip g={g} fill={step.isTruth && shown ? r.answer : undefined} />
+      <Plate g={g} x={2} y={3} />
+      {/* Човен над наживкою: до вироку під капюшоном може бути хто завгодно */}
+      {!(shown && step.isTruth) && (
+        <motion.div className="bf-at" style={{ left: u(shown && house ? 76 : 82.5), top: u(23) }} initial={{ x: -120, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ duration: 0.5 }} data-testid="bluff-author">
+          {shown && house ? (
+            <>
+              <div className="bf-at" style={{ left: u(-9), top: u(-3) }}>
+                <Catfish mood="laugh" className="absolute" />
+              </div>
+              <Fisher avatars={[]} cat done name="Сом Степанович" size={22} />
+            </>
+          ) : (
+            <Fisher avatars={shown ? authors.slice(0, 3).map((p) => p.avatar) : [0]} secret={!shown} done name={shown ? authors.map((p) => p.name).join(", ") : undefined} size={22} tag={shown && pts ? <span>+{pts.toLocaleString("uk")}</span> : undefined} />
+          )}
+        </motion.div>
+      )}
+      <motion.div className="bf-at" style={{ ...box(54, 51, 84, 18), zIndex: 2, "--len": 9 } as CSSProperties} initial={{ y: -40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.35 }}>
+        <Lure text={step.text} i={index} size={lureSize(step.text, 84, 9, 10)} hook={shown && !step.isTruth} state={!shown ? "idle" : step.isTruth ? "truth" : "lie"} />
+        {shown && (
+          <motion.b className="bf-stamp" data-true={step.isTruth} data-testid="bluff-verdict" data-step={`${g.questionNumber}-${r.current}`} initial={{ scale: 2.6, opacity: 0, rotate: 0 }} animate={{ scale: 1, opacity: 1, rotate: step.isTruth ? -6 : 7 }} transition={{ duration: 0.2, ease: "easeIn" }}>
+            {step.isTruth ? "Правда" : "Брехня"}
+          </motion.b>
+        )}
+      </motion.div>
+      <Cat mood={mood} x={1} y={66} w={38} />
+      {shown && (
+        <Say x={2} y={62} w={49} size={3.4} tail="down">
+          {stepQuip(step, byId, connected)}
+        </Say>
+      )}
+      {shown && step.laughs.length > 0 && (
+        <motion.div className="bf-laughs" style={box(150, 44, 40)} initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.35, type: "spring", damping: 12 }} data-testid="bluff-laughs">
+          <LaughIcon />
+          {step.laughs.map((id) => (
+            <Ball key={id} avatar={byId.get(id)?.avatar ?? 0} />
+          ))}
+        </motion.div>
+      )}
+      {step.choosers.map((id, i) => {
+        const p = byId.get(id);
+        const own = step.points[id] ?? 0;
+        const sure = step.sure.includes(id);
+        return (
+          <motion.div key={id} data-swim className="bf-at" style={{ left: u(114 + (i - (step.choosers.length - 1) / 2) * gap), top: u(80) }} initial={{ x: 900 }} animate={{ x: 0 }} transition={{ delay: 0.15 + i * 0.12, duration: 0.7, ease: "easeOut" }}>
+            <Fish
+              avatar={p?.avatar ?? 0}
+              name={p?.name}
+              state={!shown ? "swim" : step.isTruth ? "happy" : "hooked"}
+              size={12.5}
+              delay={-i * 0.5}
+              tag={shown && (own || sure) ? <span data-bad={own < 0 ? "" : undefined}>{own > 0 ? `+${own.toLocaleString("uk")}` : own ? own.toLocaleString("uk") : `−${BLUFF_SURE_FINE * g.multiplier}`}</span> : undefined}
+            />
+          </motion.div>
+        );
+      })}
+      {shown && !step.choosers.length && (
+        <div className="bf-at text-center" style={{ ...box(74, 82, 80), fontSize: u(4.4) }}>
+          {step.isTruth ? "Правду не впізнав ніхто" : "Не клюнув ніхто, але смішно"}
+        </div>
+      )}
+    </>
   );
 }
 
-const STAMP_DELAY = 1.5;
+// ---------- Рахунок ----------
 
-function RevealCard({
-  step,
-  index,
-  byId,
-  soundKey,
-}: {
-  step: BluffRevealStep;
-  index: number;
-  byId: Map<string, PlayerView>;
-  soundKey: string;
-}) {
-  const choosers = step.choosers.map((id) => byId.get(id)).filter(Boolean) as PlayerView[];
-  const authors = step.authors.map((id) => byId.get(id)).filter(Boolean) as PlayerView[];
-  const st = optionStyle(Math.max(0, index));
-  const [line] = useState(() =>
-    step.isTruth
-      ? choosers.length
-        ? pick(TRUTH_LINES)
-        : pick(NOBODY_TRUTH)
-      : authors.length
-        ? pick(FOOLED_LINES)
-        : pick(HOUSE_LINES),
-  );
-
-  // Дріб → печатка зі звуком (і конфеті для правди)
-  useEffect(() => {
-    let t: ReturnType<typeof setTimeout> | undefined;
-    once(`reveal-${soundKey}`, () => {
-      sfx.drumroll(STAMP_DELAY - 0.15);
-      t = setTimeout(() => {
-        if (step.isTruth) {
-          sfx.ding();
-          burst({ y: 0.55, power: choosers.length ? 1.2 : 0.6 });
-        } else {
-          sfx.wrong();
-        }
-      }, STAMP_DELAY * 1000);
-    });
-    return () => clearTimeout(t);
-  }, [soundKey, step.isTruth, choosers.length]);
-
-  const points = step.authors.length ? step.points[step.authors[0]] : undefined;
+/** Вилов: що більше балів, то довша риба */
+function Catch({ g, players }: { g: BluffPublic; players: PlayerView[] }) {
+  const list = [...players].sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt);
+  const top = Math.max(1, list[0]?.score ?? 1);
+  const n = Math.max(1, list.length);
+  const step = Math.min(34, 184 / n);
+  const len = (s: number) => 14 + 38 * Math.max(0, s / top);
   return (
-    <motion.div
-      initial={{ scale: 0.4, opacity: 0, rotate: -6 }}
-      animate={{ scale: 1, opacity: 1, rotate: 0 }}
-      exit={{ x: -400, opacity: 0, rotate: -12 }}
-      transition={{ type: "spring", damping: 14 }}
-      className="flex w-full max-w-5xl flex-col items-center gap-6 text-center"
-    >
-      <div className="relative w-full">
-        <div className="sticker font-display w-full px-10 py-8 text-6xl font-black" style={{ background: st.bg, color: st.fg }}>
-          {step.text}
-        </div>
-        {/* Печатка */}
-        <motion.div
-          initial={{ scale: 3, opacity: 0, rotate: 0 }}
-          animate={{ scale: 1, opacity: 1, rotate: step.isTruth ? -8 : 10 }}
-          transition={{ delay: STAMP_DELAY, duration: 0.25, ease: "easeIn" }}
-          className={`font-display absolute -top-8 -right-6 rounded-2xl border-[6px] px-6 py-2 text-5xl font-black tracking-wider uppercase ${
-            step.isTruth ? "border-[#08979c] bg-mint/95 text-[#00474f]" : "border-[#a8071a] bg-cream/95 text-[#a8071a]"
-          }`}
-          style={{ boxShadow: "4px 5px 0 var(--color-ink)" }}
-        >
-          {step.isTruth ? "✔ Правда" : "✘ Брехня"}
-        </motion.div>
-      </div>
-
-      <div className="flex min-h-24 items-center gap-4">
-        {choosers.length > 0 ? (
-          <>
-            <span className="font-display text-2xl font-black text-cream/60">{step.isTruth ? "Знайшли:" : "Повірили:"}</span>
-            {choosers.map((p, i) => (
-              <motion.div
-                key={p.id}
-                initial={{ y: -60, opacity: 0, rotate: -30 }}
-                animate={{ y: 0, opacity: 1, rotate: 0 }}
-                transition={{ delay: 0.35 + i * 0.18, type: "spring", damping: 10 }}
-                className="relative flex flex-col items-center"
-              >
-                <Avatar avatar={p.avatar} size={72} />
-                <span className="mt-1 text-lg font-black">{p.name}</span>
-                {step.sure.includes(p.id) && (
-                  <motion.span
-                    initial={{ scale: 3, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1, rotate: -8 }}
-                    transition={{ delay: STAMP_DELAY + 0.2, duration: 0.2 }}
-                    className={`sticker-sm font-display absolute -top-3 -right-8 px-1.5 text-base font-black ${step.isTruth ? "bg-mint text-ink" : "bg-buoy text-white"}`}
-                  >
-                    🔥 {step.isTruth ? "×2" : (step.points[p.id] ?? 0).toLocaleString("uk")}
-                  </motion.span>
-                )}
-              </motion.div>
-            ))}
-          </>
-        ) : step.isTruth ? (
-          <span className="text-2xl font-bold text-cream/60">{line}</span>
-        ) : null}
-      </div>
-
-      <motion.div
-        initial={{ y: 30, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ delay: STAMP_DELAY + 0.3, duration: 0.4, ease: "backOut" }}
-        className="flex flex-col items-center gap-2"
-      >
-        {step.isTruth ? (
-          choosers.length > 0 && (
-            <div className="sticker font-display -rotate-2 bg-mint px-8 py-3 text-3xl font-black text-ink">
-              🎯 {line}
-            </div>
-          )
-        ) : authors.length > 0 ? (
-          <div className="sticker flex -rotate-2 items-center gap-4 bg-buoy px-8 py-3 text-white">
-            <div className="flex -space-x-3">
-              {authors.map((a) => (
-                <Avatar key={a.id} avatar={a.avatar} size={52} />
-              ))}
-            </div>
-            <span className="font-display text-3xl font-black">
-              Вигадка: {authors.map((a) => a.name).join(" і ")}
-              <span className="ml-3 text-sun">
-                +{points?.toLocaleString("uk")}
-                {authors.length > 1 ? " кожному" : ""}
-              </span>
-            </span>
+    <>
+      <h2 className="bf-title bf-at text-center" style={{ ...box(0, 2.5, 192), fontSize: u(8), textShadow: "0 .06em 0 var(--ink)" }}>
+        У кого довша
+      </h2>
+      <i className="bf-beam" />
+      {list.map((p, i) => {
+        const gain = g.gained[p.id] ?? 0;
+        return (
+          <div key={p.id} className="bf-catch" style={{ left: u(96 + (i - (n - 1) / 2) * step), "--c": AVATARS[p.avatar]?.color ?? "#8fd0c0" } as CSSProperties} data-testid="bluff-catch">
+            <motion.div className="bf-long" initial={{ height: u(len(p.score - gain)) }} animate={{ height: u(len(p.score)) }} transition={{ delay: 0.5, duration: 1, ease: [0.3, 0, 0.2, 1] }}>
+              <Ball avatar={p.avatar} />
+              <svg viewBox="0 0 120 64" aria-hidden>
+                <path d="M60 2L8 58q52-18 104 0z" fill="color-mix(in srgb, var(--c) 70%, #0d2029)" stroke="#0d2029" strokeWidth="6" strokeLinejoin="round" />
+              </svg>
+            </motion.div>
+            <p>
+              <b>{p.name}</b>
+              <span className="tabular-nums">{p.score.toLocaleString("uk")}</span>
+              {gain !== 0 && <small data-bad={gain < 0 ? "" : undefined}>{gain > 0 ? `+${gain.toLocaleString("uk")}` : gain.toLocaleString("uk")}</small>}
+            </p>
           </div>
-        ) : (
-          <div className="sticker font-display -rotate-2 bg-grape px-8 py-3 text-3xl font-black text-cream">😈 Брехня від гри!</div>
-        )}
-        {!step.isTruth && <span className="text-xl font-bold text-cream/70">{line}</span>}
-      </motion.div>
-    </motion.div>
+        );
+      })}
+    </>
   );
 }

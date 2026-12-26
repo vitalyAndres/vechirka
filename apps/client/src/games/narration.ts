@@ -3,6 +3,8 @@
  * репліка звучить один раз, коли ключ змінюється (нова фаза, нове питання, новий удар…).
  * Говоримо коротко: голос не має заважати грі.
  */
+import { ROUND_TEXTS as DUEL_ROUND_TEXTS, ROUND_TITLES as DUEL_ROUND_TITLES, idleQuip as duelIdle, resultQuip as duelResult, stepQuip as duelStep } from "./duel/lines";
+import { ROUND_TEXTS, ROUND_TITLES, idleQuip, stepQuip } from "./bluff/lines";
 import { cloudQuip } from "./quiz/lines";
 import {
   isMafia,
@@ -112,25 +114,19 @@ export function bluffLine(g: BluffPublic, byId: Names): Line | null {
   const q = `${g.questionNumber}`;
   switch (g.phase) {
     case "intro":
-      return { key: "intro", text: "Вигадай! Читаємо дивний, але правдивий факт з пропуском. Вигадайте відповідь, у яку повірять, і знайдіть правду серед брехні." };
+      return { key: "intro", text: "Вигадай! Я Сом Степанович, це мій ставок. Читаю дивний факт із пропуском. Закиньте брехню, у яку повірять, а самі шукайте правду. Клюнули на вашу — бали вам. Клюнули ви — самі винні." };
     case "roundIntro":
-      return {
-        key: `round-${g.round}`,
-        text: g.round === g.totalRounds ? `Фінальне питання! Очки помножено на ${g.multiplier}.` : `Раунд ${g.round}. Очки помножено на ${g.multiplier}.`,
-      };
+      return { key: `round-${g.round}`, text: `${ROUND_TITLES[g.round]}. ${ROUND_TEXTS[g.round]}. Бали помножено на ${g.multiplier}.` };
     case "write":
-      return g.question ? { key: `write-${q}`, text: g.question.text } : null;
+      if (!g.question) return null;
+      return { key: `write-${q}`, text: g.question.word ? `Що таке «${g.question.word}»?` : g.question.text };
     case "choose":
-      return { key: `choose-${q}`, text: "А тепер знайдіть правду!" };
+      return { key: `choose-${q}`, text: idleQuip(g) };
     case "reveal": {
       const step = g.reveal?.steps[g.reveal.current];
       if (!step) return null;
-      const text = step.isTruth
-        ? `${step.text}. Це правда!`
-        : step.authors.length
-          ? `${step.text}. Брехня! Автор: ${list(byId, step.authors)}.`
-          : `${step.text}. Брехня від гри!`;
-      return { key: `reveal-${q}-${g.reveal!.current}`, text };
+      const connected = [...byId.values()].filter((p) => p.connected).length;
+      return { key: `reveal-${q}-${g.reveal!.current}`, text: `«${step.text}». ${step.isTruth ? "Це правда" : "Брехня"}! ${stepQuip(step, byId, connected)}` };
     }
     default:
       return null;
@@ -143,35 +139,27 @@ export function duelLine(g: DuelPublic, byId: Names): Line | null {
   const m = g.matchup;
   switch (g.phase) {
     case "intro":
-      return { key: "intro", text: "Хто смішніше? Кожен отримує два питання. Відповідають двоє, решта голосує за смішнішу відповідь." };
+      return { key: "intro", text: "Вечір гумору! Я гусак Гервасій. Двоє жартують на одне питання й ховаються в мішку. Решта голосує квітами." };
     case "roundIntro":
-      return {
-        key: `round-${g.round}`,
-        text: g.round === g.totalRounds ? "Фінальна битва! Усі проти всіх." : `Раунд ${g.round}. Очки помножено на ${g.multiplier}. І тепер у кожної дуелі — своя умова.`,
-      };
+      return { key: `round-${g.round}`, text: `${DUEL_ROUND_TITLES[g.round]}. ${DUEL_ROUND_TEXTS[g.round]}.${g.round < g.totalRounds ? ` Бали помножено на ${g.multiplier}.` : ""}` };
     case "write":
-      return { key: `write-${g.round}`, text: g.round >= 2 ? "Умови — на телефонах. Порушите — телефон не прийме!" : "Пишіть відповіді на телефонах!" };
+      return { key: `write-${g.round}`, text: duelIdle(g) };
     case "vote":
       if (!m) return null;
       return {
         key: `vote-${g.round}-${m.index}`,
-        text: [m.prompt, duelRule(m.rule) && `Умова: ${duelRule(m.rule)!.title.toLocaleLowerCase("uk")}.`, m.answers[0] && `Перша відповідь: ${m.answers[0]}.`, m.answers[1] && `Друга: ${m.answers[1]}.`].filter(Boolean).join(" "),
+        text: [m.prompt, duelRule(m.rule) && `Умова: ${duelRule(m.rule)!.title.toLocaleLowerCase("uk")}.`, m.answers[0] && `Мішок: ${m.answers[0]}.`, m.answers[1] && `Скатертина: ${m.answers[1]}.`].filter(Boolean).join(" "),
       };
-    case "result": {
-      const r = m?.result;
-      if (!r) return null;
-      const text = r.winner === null ? "Нічия!" : `${r.knockout ? "Розгром! " : ""}Перемагає ${name(byId, r.authors[r.winner])}!`;
-      return { key: `result-${g.round}-${m!.index}`, text };
-    }
+    case "result":
+      return m?.result ? { key: `result-${g.round}-${m.index}`, text: `Знімаємо мішки! ${duelResult(g, byId)}` } : null;
     case "showdownWrite":
-      return g.showdown ? { key: "showdown-write", text: `Фінальна битва. ${g.showdown.prompt}` } : null;
+      return g.showdown ? { key: "showdown-write", text: `${g.showdown.prompt}${/[?!.…]$/.test(g.showdown.prompt) ? "" : "."} ${duelIdle(g)}` } : null;
     case "showdownVote":
-      return { key: "showdown-vote", text: "Голосуйте за найсмішнішу відповідь!" };
+      return { key: "showdown-vote", text: "Папірці на мотузці. За найсмішніший — квітку!" };
     case "showdownReveal": {
       const rv = g.showdown?.reveal;
       const step = rv?.steps[rv.current];
-      if (!step) return null;
-      return { key: `showdown-${rv!.current}`, text: `${step.text}. Автор: ${name(byId, step.author)}.` };
+      return step ? { key: `showdown-${rv!.current}`, text: `${step.text}. ${duelStep(step, byId)}` } : null;
     }
     default:
       return null;
