@@ -17,7 +17,8 @@ const cost = (c: SlobCard, trump: SlobSuit | null) => slobRank(c) + (trump !== n
 export function slobBotMove(hand: SlobCard[], can: SlobCard[], top: SlobCard | null, trump: SlobSuit | null, random: () => number): SlobCard | null {
   if (!can.length) return null;
   const cheap = can.reduce((a, b) => (cost(b, trump) < cost(a, trump) ? b : a));
-  if (top === null) return cheap;
+  // Заходити щоразу найдешевшою — це ганяти по колу ту саму карту, яку ніхто не криє
+  if (top === null) return random() < 0.4 ? can[Math.floor(random() * can.length)] : cheap;
   // Старший козир на дрібну карту шкода, поки рука ще повна; а сильну карту зі столу часом і взяти приємно
   const dear = cost(cheap, trump) >= 32 && hand.length > 4;
   const tasty = cost(top, trump) >= 26 && hand.length > 3;
