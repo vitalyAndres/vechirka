@@ -412,7 +412,7 @@ function Runners({ g, byId }: { g: QuizPublic; byId: ById }) {
     <>
       {[0, 1, 2, 3].flatMap((h) => {
         const list = ids.filter((id) => r.picks[id] === h);
-        const step = Math.min(10.5, 36 / Math.max(1, list.length));
+        const step = Math.min(list.length < 4 ? 13.5 : 10.5, 37 / Math.max(1, list.length));
         const ok = r.right.includes(h);
         return list.map((id, i) => {
           const p = byId.get(id);
@@ -443,7 +443,7 @@ function Runners({ g, byId }: { g: QuizPublic; byId: ById }) {
                   pts ? (
                     <motion.span data-bad={pts < 0 ? "" : undefined} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: STRIKE + 0.3 }} className="block">
                       {pts > 0 ? `+${pts}` : pts}
-                      {notes.length > 0 && list.length < 4 && <em className="block text-[0.62em] leading-none not-italic opacity-80">{notes.join(", ")}</em>}
+                      {list.length < 4 && notes.map((n) => <em key={String(n)} className="block text-[0.62em] leading-tight not-italic opacity-80">{n}</em>)}
                     </motion.span>
                   ) : undefined
                 }
