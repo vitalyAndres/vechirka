@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { BluffPrivate, BluffPublic } from "@vechirka/shared";
+import { BLUFF_LAUGH, BLUFF_LIE_MAX, type BluffPrivate, type BluffPublic } from "@vechirka/shared";
 import { BluffGame, BLUFF_ROUNDS, BLUFF_TIMING, POINTS_FOOLED, POINTS_TRUTH } from "../src/games/bluff/BluffGame.ts";
 import { BLUFF_QUESTIONS } from "../src/games/bluff/content.ts";
+import { BLUFF_WORDS, BLUFF_WORDS_ADULT } from "../src/games/bluff/words.ts";
 import type { GameContext, GamePlayer } from "../src/games/types.ts";
 
 /** Тестовий контекст з керованим годинником */
@@ -55,7 +56,7 @@ function setup(names = ["Оля", "Петро", "Іван"]) {
 }
 
 function answerOf(t: ReturnType<typeof setup>) {
-  return BLUFF_QUESTIONS.find((q) => q.text === t.pub.question!.text)!;
+  return [...BLUFF_QUESTIONS, ...BLUFF_WORDS, ...BLUFF_WORDS_ADULT].find((q) => q.text === t.pub.question!.text)!;
 }
 
 test("повний цикл питання: брехня, вибір, підрахунок очок", () => {
@@ -94,6 +95,8 @@ test("повний цикл питання: брехня, вибір, підра
   t.game.onAction("p1", { type: "choose", optionId: ivan });
   t.game.onAction("p2", { type: "choose", optionId: olia });
   t.advance(BLUFF_TIMING.allDoneGrace);
+  assert.equal(t.pub.phase, "choose", "лишається мить на «Регочу!»");
+  t.advance(BLUFF_TIMING.laughGrace);
   assert.equal(t.pub.phase, "reveal");
 
   const steps = t.pub.reveal!.steps;
@@ -145,6 +148,7 @@ test("три раунди з множниками і фінал; питання 
     const expectedRound = i < BLUFF_ROUNDS[0] ? 1 : i < BLUFF_ROUNDS[0] + BLUFF_ROUNDS[1] ? 2 : 3;
     assert.equal(t.pub.round, expectedRound);
     assert.equal(t.pub.multiplier, expectedRound);
+    assert.equal(!!t.pub.question!.word, expectedRound === 2, "другий раунд — дивні слова");
     t.advance(BLUFF_TIMING.write);
     t.until("choose");
     t.game.onAction("p0", { type: "choose", optionId: t.pub.options.find((o) => o.text === answerOf(t).answer)!.id });
@@ -182,8 +186,10 @@ test("особистий результат і нагороди", () => {
   t.game.onAction("p1", { type: "choose", optionId: t.priv.p0.myOptionId! });
   t.game.onAction("p2", { type: "choose", optionId: t.priv.p0.myOptionId! });
   t.advance(BLUFF_TIMING.allDoneGrace);
+  assert.equal(t.pub.phase, "choose", "лишається мить на «Регочу!»");
+  t.advance(BLUFF_TIMING.laughGrace);
   assert.equal(t.pub.phase, "reveal");
-  assert.deepEqual(t.priv.p0.result, { gained: 1000 + 1000, foundTruth: true, pickedAuthors: [], pickedHouse: false, sure: false, fooledCount: 2 });
+  assert.deepEqual(t.priv.p0.result, { gained: 1000 + 1000, foundTruth: true, pickedAuthors: [], pickedHouse: false, sure: false, fooledCount: 2, laughs: 0 });
   assert.deepEqual(t.priv.p1.result!.pickedAuthors, ["p0"]);
   t.until("scores");
   assert.ok(t.priv.p1.result);
@@ -193,4 +199,68 @@ test("особистий результат і нагороди", () => {
   assert.equal(ids.detective, "p0");
   assert.ok(["p1", "p2"].includes(ids.gullible));
   assert.equal(t.priv.p0.result, null);
+});
+
+/** Доводить до вибору: кожен збрехав своє */
+function toChoose(t: ReturnType<typeof setup>) {
+  t.game.start();
+  t.until("write");
+  for (const p of t.players) t.game.onAction(p.id, { type: "lie", text: `Байка ${p.id}` });
+  t.advance(BLUFF_TIMING.allDoneGrace);
+  assert.equal(t.pub.phase, "choose");
+}
+
+test("«Регочу!»: бали авторові навіть без жодної жертви; своє не рахується, повторно — знімає", () => {
+  const t = setup();
+  toChoose(t);
+  const truth = t.pub.options.find((o) => o.text === answerOf(t).answer)!.id;
+  const own = t.priv.p0.myOptionId!;
+  t.game.onAction("p0", { type: "laugh", optionId: own });
+  assert.equal(t.priv.p0.myLaugh, null);
+  t.game.onAction("p1", { type: "laugh", optionId: own });
+  t.game.onAction("p1", { type: "laugh", optionId: own });
+  assert.equal(t.priv.p1.myLaugh, null);
+  t.game.onAction("p1", { type: "laugh", optionId: own });
+  t.game.onAction("p2", { type: "laugh", optionId: own });
+  t.game.onAction("p0", { type: "laugh", optionId: truth });
+  for (const p of t.players) t.game.onAction(p.id, { type: "choose", optionId: truth });
+  t.advance(BLUFF_TIMING.allDoneGrace);
+  assert.equal(t.pub.phase, "reveal", "усі клюнули й посміялись — чекати нема чого");
+  const step = t.pub.reveal!.steps[0];
+  assert.equal(step.optionId, own);
+  assert.deepEqual(step.choosers, []);
+  assert.deepEqual(step.laughs.sort(), ["p1", "p2"]);
+  assert.equal(step.points.p0, 2 * BLUFF_LAUGH);
+  assert.deepEqual(t.pub.reveal!.steps.at(-1)!.laughs, ["p0"]);
+  t.until("scores");
+  assert.equal(t.scores.p0, POINTS_TRUTH + 2 * BLUFF_LAUGH);
+});
+
+test("позичена наживка: раз на гру, у двох гравців різна, правдою не буває", () => {
+  const t = setup();
+  t.game.start();
+  t.until("write");
+  const q = answerOf(t);
+  t.game.onAction("p0", { type: "hint" });
+  t.game.onAction("p1", { type: "hint" });
+  const [a, b] = [t.priv.p0.hint!, t.priv.p1.hint!];
+  assert.ok(q.decoys.includes(a) && q.decoys.includes(b) && a !== b);
+  assert.equal(t.priv.p0.hintLeft, false);
+  t.game.onAction("p0", { type: "hint" });
+  assert.equal(t.priv.p0.hint, a);
+  t.game.onAction("p0", { type: "lie", text: a });
+  t.advance(BLUFF_TIMING.write);
+  assert.equal(t.pub.options.filter((o) => o.text === a).length, 1, "позичене не дублюється брехнею від гри");
+  assert.ok(t.priv.p0.myOptionId);
+});
+
+test("словник: тлумачення вміщаються, наживка не збігається з правдою", () => {
+  const seen = new Set<string>();
+  for (const w of [...BLUFF_WORDS, ...BLUFF_WORDS_ADULT, ...BLUFF_QUESTIONS]) {
+    assert.ok(!seen.has(w.id) && seen.add(w.id), w.id);
+    assert.equal(w.text.split("______").length, 2, w.text);
+    assert.ok([w.answer, ...w.decoys].every((x) => x.length <= BLUFF_LIE_MAX), w.text);
+    const truths = [w.answer, ...w.accept].map((x) => x.toLowerCase());
+    assert.ok(w.decoys.length >= 3 && w.decoys.every((d) => !truths.includes(d.toLowerCase())), w.text);
+  }
 });

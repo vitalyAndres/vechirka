@@ -172,30 +172,27 @@ const ROOFS: ReactNode[] = [
 
 export type HouseState = "idle" | "right" | "wrong";
 
-export function House({ i, color, state = "idle", children, w = 42, h = 44, testid }: { i: number; color: string; state?: HouseState; children?: ReactNode; w?: number; h?: number; testid?: string }) {
+export function House({ i, color, state = "idle", children, w = 42, h = 44, testid, tower }: { i: number; color: string; tower?: boolean; state?: HouseState; children?: ReactNode; w?: number; h?: number; testid?: string }) {
+  const H = Math.round((h / w) * 400);
+  // Хмарочос за рахунком: вікна нижче за напис, рядами до самої землі
+  const rows = tower ? Array.from({ length: Math.max(0, Math.floor((H - (20 / w) * 400) / 128)) }, (_, k) => (20 / w) * 400 + k * 128) : children ? [290] : [150, 290];
   return (
     <div className="qz-house" data-state={state} data-testid={testid} style={{ "--c": color, width: u(w), height: u(h) } as CSSProperties}>
       {state === "right" && <i className="qz-beam" />}
-      <svg viewBox={`0 0 400 ${Math.round((h / w) * 400)}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible" aria-hidden>
+      <svg viewBox={`0 0 400 ${H}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible" aria-hidden>
         <g stroke={INK} strokeWidth={8} strokeLinejoin="round" strokeLinecap="round">
           {ROOFS[i % 4]}
-          <path d="M20 60h360V900H20z" fill="color-mix(in srgb, var(--c) 42%, #251a44)" />
+          <path d={`M20 60h360V${H + 40}H20z`} fill="color-mix(in srgb, var(--c) 42%, #251a44)" />
           <path d="M6 38h388v28H6z" fill="color-mix(in srgb, var(--c) 62%, #2a1d4a)" />
           <g className="qz-win">
-            {[50, 158, 266].map((x, k) => (
-              <g key={x}>
-                <rect x={x} y="290" width="84" height="92" rx="6" data-lit={(i + k) % 3 !== 1} />
-                <path d={`M${x + 42} 290v92M${x} 332h84`} strokeWidth={5} />
-              </g>
-            ))}
-            {/* Під вивіскою вікон не видно, тож малюємо їх лише на голій стіні */}
-            {!children &&
+            {rows.flatMap((y, r) =>
               [50, 158, 266].map((x, k) => (
-                <g key={x}>
-                  <rect x={x} y="150" width="84" height="92" rx="6" data-lit={(i * 2 + k) % 3 === 1} />
-                  <path d={`M${x + 42} 150v92M${x} 192h84`} strokeWidth={5} />
+                <g key={`${x}-${r}`}>
+                  <rect x={x} y={y} width="84" height="92" rx="6" data-lit={(i + k + r * 2) % 3 !== 1} />
+                  <path d={`M${x + 42} ${y}v92M${x} ${y + 42}h84`} strokeWidth={5} />
                 </g>
-              ))}
+              )),
+            )}
           </g>
         </g>
       </svg>
@@ -243,7 +240,7 @@ export function SkyFlash({ delay = 0 }: { delay?: number }) {
 export type FigureState = "wait" | "ready" | "fried" | "dry" | "wet";
 
 /** Гравець у дощовику: голова — аватар, тіло намальоване; після удару — кістяк, а далі сажа */
-export function Figure({ avatar, name, state, size = 11, flip, offline, tag, zapAt = 0 }: { avatar: number; name?: string; state: FigureState; size?: number; flip?: boolean; offline?: boolean; tag?: ReactNode; zapAt?: number }) {
+export function Figure({ avatar, name, state, size = 11, flip, offline, tag, lift = 0, zapAt = 0 }: { avatar: number; lift?: number; name?: string; state: FigureState; size?: number; flip?: boolean; offline?: boolean; tag?: ReactNode; zapAt?: number }) {
   const a = AVATARS[avatar] ?? AVATARS[0];
   const calm = useReducedMotion();
   const [hit, setHit] = useState(false);
@@ -287,7 +284,11 @@ export function Figure({ avatar, name, state, size = 11, flip, offline, tag, zap
       )}
       {state === "fried" && !hit && !calm && <XRay delay={zapAt} />}
       {name && <span className="qz-name">{name}</span>}
-      {tag && <span className="qz-tag">{tag}</span>}
+      {tag && (
+        <span className="qz-tag" style={{ marginBottom: lift ? u(lift) : undefined }}>
+          {tag}
+        </span>
+      )}
     </div>
   );
 }

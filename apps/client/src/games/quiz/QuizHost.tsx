@@ -210,7 +210,7 @@ function Intro({ players }: { players: PlayerView[] }) {
         {steps.map(([t, text], i) => (
           <motion.div key={t} style={at(i)} initial={{ y: 120, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.3 + i * 0.45, type: "spring", damping: 15 }}>
             <House i={i} color={COLORS[i]}>
-              <Sign size={5}>
+              <Sign size={4.3}>
                 {t}
                 <small>{text}</small>
               </Sign>
@@ -438,9 +438,10 @@ function Runners({ g, byId }: { g: QuizPublic; byId: ById }) {
                 state={ok ? "dry" : "fried"}
                 zapAt={STRIKE}
                 size={list.length > 5 ? 10 : 11.5}
+                lift={list.length > 3 && i % 2 ? 4.6 : 0}
                 tag={
                   pts ? (
-                    <motion.span data-bad={pts < 0 ? "" : undefined} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: STRIKE + 0.3 }} className="block" style={{ marginBottom: list.length > 3 && i % 2 ? u(4) : 0 }}>
+                    <motion.span data-bad={pts < 0 ? "" : undefined} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: STRIKE + 0.3 }} className="block">
                       {pts > 0 ? `+${pts}` : pts}
                       {notes.length > 0 && list.length < 4 && <em className="block text-[0.62em] leading-none not-italic opacity-80">{notes.join(", ")}</em>}
                     </motion.span>
@@ -567,7 +568,7 @@ function TrapReveal({ g, players, byId }: { g: QuizPublic; players: PlayerView[]
           const pts = r.gained[id];
           return (
             <motion.div key={id} className="qz-spot" style={{ left: u(houseMid(h, 3) + (i - (list.length - 1) / 2) * step), top: u(60.6), zIndex: 6 }} initial={{ y: -90, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: i * 0.1, type: "spring", stiffness: 240, damping: 15 }}>
-              <Figure avatar={byId.get(id)?.avatar ?? 0} state={h === 0 ? "dry" : h === 1 ? "fried" : "wait"} zapAt={0.5} tag={pts ? <span data-bad={pts < 0 ? "" : undefined}>{pts > 0 ? `+${pts}` : pts}</span> : undefined} />
+              <Figure avatar={byId.get(id)?.avatar ?? 0} lift={list.length > 4 && i % 2 ? 4.6 : 0} state={h === 0 ? "dry" : h === 1 ? "fried" : "wait"} zapAt={0.5} tag={pts ? <span data-bad={pts < 0 ? "" : undefined}>{pts > 0 ? `+${pts}` : pts}</span> : undefined} />
             </motion.div>
           );
         });
@@ -658,7 +659,7 @@ function Skyline({ g, players }: { g: QuizPublic; players: PlayerView[] }) {
         const gain = g.gained[p.id] ?? 0;
         return (
           <motion.div key={p.id} className="qz-tower" style={{ width: u(w), left: u(96 + (i - (n - 1) / 2) * (w + 2) - w / 2) }} initial={{ height: u(h(p.score - gain)) }} animate={{ height: u(h(p.score)) }} transition={{ delay: 0.5, duration: 0.9, ease: [0.3, 0, 0.2, 1] }} data-testid="quiz-tower">
-            <House i={i} color={i === 0 && p.score > 0 ? "var(--ans-3)" : (AVATARS[p.avatar]?.color ?? "#8b7aa8")} w={w} h={h(p.score)} />
+            <House i={i} color={i === 0 && p.score > 0 ? "var(--ans-3)" : (AVATARS[p.avatar]?.color ?? "#8b7aa8")} w={w} h={h(p.score)} tower />
             <p>
               <b>{p.name}</b>
               <span className="tabular-nums">{p.score.toLocaleString("uk")}</span>

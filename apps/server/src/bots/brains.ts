@@ -284,6 +284,11 @@ export const BRAINS: Record<string, Brain> = {
       const o = pick(v, (pub.options as { id: string }[]).filter((o) => o.id !== priv.myOptionId));
       return o && { type: "choose", optionId: o.id, sure: priv.sureLeft > 0 && v.rnd() < 0.25 };
     }
+    // Регоче з чогось іншого, ніж обрано
+    if (pub.phase === "choose" && priv.myChoice && !priv.myLaugh && ready(v, 0.15, 0.45)) {
+      const o = pick(v, (pub.options as { id: string }[]).filter((o) => o.id !== priv.myOptionId && o.id !== priv.myChoice));
+      return o && { type: "laugh", optionId: o.id };
+    }
     return null;
   },
 

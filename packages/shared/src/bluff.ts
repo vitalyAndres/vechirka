@@ -15,8 +15,10 @@ export interface BluffRevealStep {
   authors: string[];
   /** Хто обрав цей варіант */
   choosers: string[];
-  /** Хто з них поставив печатку «Певність» */
+  /** Хто з них заковтнув наживку цілком */
   sure: string[];
+  /** Хто натиснув на ній «Регочу!» */
+  laughs: string[];
   /** Очки за цей крок: playerId → бали */
   points: Record<string, number>;
 }
@@ -29,7 +31,8 @@ export interface BluffPublic {
   /** Номер питання загалом, з 1 */
   questionNumber: number;
   totalQuestions: number;
-  question: { text: string; category: string } | null;
+  /** word — у раунді дивних слів: саме слово, а text — «Слово» — це ______ */
+  question: { text: string; category: string; word: string | null } | null;
   /** Таймер поточної фази (час сервера) */
   timer: { endsAt: number; duration: number } | null;
   /** Хто вже виконав дію в поточній фазі */
@@ -45,7 +48,7 @@ export interface BluffPublic {
 }
 
 export interface BluffAward {
-  id: "liar" | "detective" | "gullible";
+  id: "liar" | "detective" | "gullible" | "comic";
   emoji: string;
   title: string;
   playerId: string;
@@ -60,10 +63,12 @@ export interface BluffPersonalResult {
   pickedAuthors: string[];
   /** Обрав «брехню від гри» */
   pickedHouse: boolean;
-  /** Вибір було зроблено з печаткою «Певність» */
+  /** Наживку заковтнуто цілком */
   sure: boolean;
   /** Скількох гравців обдурила його брехня */
   fooledCount: number;
+  /** Скільки гравців реготало з його брехні */
+  laughs: number;
 }
 
 export interface BluffPrivate {
@@ -71,16 +76,25 @@ export interface BluffPrivate {
   /** Варіант, який гравець не може обрати (його власна брехня) */
   myOptionId: string | null;
   myChoice: string | null;
-  /** Скільки печаток «Певність» лишилось і чи поставлено на цей вибір */
+  /** Скільки разів ще можна «заковтнути цілком» і чи зроблено це з цим вибором */
   sureLeft: number;
   sure: boolean;
+  /** Варіант, з якого гравець регоче */
+  myLaugh: string | null;
+  /** Чи лишилась позичена наживка (раз на гру) і яку позичено для цього питання */
+  hintLeft: boolean;
+  hint: string | null;
   error: string | null;
   result: BluffPersonalResult | null;
 }
 
-export type BluffAction = { type: "lie"; text: string } | { type: "choose"; optionId: string; sure?: boolean };
+export type BluffAction = { type: "lie"; text: string } | { type: "choose"; optionId: string; sure?: boolean } | { type: "laugh"; optionId: string } | { type: "hint" };
 
 export const BLUFF_LIE_MAX = 40;
-/** «Певність»: правда — подвійні бали, брехня — штраф × множник (його забирає автор брехні) */
+/** «Заковтнути цілком»: правда — подвійні бали, брехня — штраф × множник (його забирає автор брехні) */
 export const BLUFF_SURE_TOKENS = 2;
 export const BLUFF_SURE_FINE = 500;
+/** «Регочу!»: раз на питання, бали × множник авторові найсмішнішої брехні — навіть якщо на неї ніхто не клюнув */
+export const BLUFF_LAUGH = 100;
+/** Раунд дивних слів */
+export const BLUFF_WORD_ROUND = 2;

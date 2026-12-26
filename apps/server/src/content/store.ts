@@ -10,7 +10,7 @@ import {
   type ItemView,
   type PackView,
 } from "@vechirka/shared";
-import { BLUFF_QUESTIONS } from "../games/bluff/content.ts";
+import { BLUFF_QUESTIONS, BLUFF_SEED_ADDED, BLUFF_SEED_REVISION } from "../games/bluff/content.ts";
 import { DUEL_PROMPTS, SHOWDOWN_PROMPTS } from "../games/duel/content.ts";
 import { QUIZ_QUESTIONS, QUIZ_SEED_ADDED, QUIZ_SEED_REVISION } from "../games/quiz/content.ts";
 import { WG_QUESTIONS, WG_SEED_REVISION } from "../games/wagon/content.ts";
@@ -253,6 +253,7 @@ export class ContentStore {
     const plain = (items: { id: string }[]) => items.map(({ id, ...data }) => ({ id, data }));
     /** added: у якій версії з'явилися нові вбудовані елементи — їх дописуємо в базовий набір */
     const revisions: Record<string, { rev: number; items: () => { id: string; data: Record<string, unknown> }[]; added?: Record<number, (id: string) => boolean> }> = {
+      bluff: { rev: BLUFF_SEED_REVISION, items: () => note(BLUFF_QUESTIONS), added: BLUFF_SEED_ADDED },
       quiz: { rev: QUIZ_SEED_REVISION, items: () => note(QUIZ_QUESTIONS), added: QUIZ_SEED_ADDED },
       wagon: { rev: WG_SEED_REVISION, items: () => note(WG_QUESTIONS) },
       closer: { rev: CLOSER_SEED_REVISION, items: () => plain(CLOSER_QUESTIONS), added: CLOSER_SEED_ADDED },
