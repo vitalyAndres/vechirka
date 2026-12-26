@@ -1,0 +1,199 @@
+/* «Закрутки»: бабусин льох. Власна палітра, від теми платформи не залежить. --u — сота частка висоти під панеллю */
+@layer components {
+.zk {
+  --ink: #24130c;
+  --paper: #fbf1da;
+  --hot: #ffc968;
+  --serif: "Yeseva One", Georgia, serif;
+  overflow: hidden;
+  background: #4a2f22;
+  color: var(--paper);
+  font-family: "Golos Text Variable", system-ui, sans-serif;
+  font-weight: 600;
+  font-variant-numeric: lining-nums;
+  color-scheme: dark;
+}
+.zk-in { --u: min(calc((100cqh - var(--bar)) / 100), 0.52cqw); position: absolute; inset: 0; }
+.zk-dim { position: absolute; inset: calc(var(--bar) * -1) 0 0; background: #1c0f12b3; }
+
+.zk-title { font-family: var(--serif); font-weight: 400; line-height: 1.05; color: var(--paper); text-shadow: 0 .06em 0 var(--ink), 0 0 .5em #000a; }
+.zk-title-dark { color: #8c1c26; text-shadow: none; }
+
+/* ---------- Полиці ---------- */
+.zk-wall { position: absolute; top: calc(var(--u) * 2); bottom: calc(var(--u) * 3); display: flex; flex-direction: column; justify-content: space-evenly; }
+.zk-wall[data-side="left"] { left: calc(var(--u) * 3); }
+.zk-wall[data-side="right"] { right: calc(var(--u) * 3); }
+.zk-shelf { position: relative; isolation: isolate; }
+.zk-shelf[data-pick="true"] { z-index: 25; }
+.zk-shelf[data-pick="true"] .zk-board { box-shadow: 0 0 0 .14em #ffe9b8, 0 0 1.4em .3em #ffc96899; }
+.zk-board {
+  position: relative;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: .5em;
+  height: 1.75em;
+  padding: 0 .3em 0 .4em;
+  border: .11em solid var(--ink);
+  border-radius: .25em;
+  background: linear-gradient(#b98148, #96632f);
+  color: #fff6e0;
+  text-shadow: 0 .06em 0 #0008;
+  box-shadow: 0 .3em 0 -.05em #0005;
+  transition: background .25s;
+}
+/* Кронштейни */
+.zk-board::before, .zk-board::after { content: ""; position: absolute; top: 100%; width: .5em; height: .75em; border: .11em solid var(--ink); border-top: 0; background: #6b4322; border-radius: 0 0 .3em .3em; }
+.zk-board::before { left: 8%; }
+.zk-board::after { right: 8%; }
+.zk-shelf[data-turn="true"] .zk-board { background: linear-gradient(#ffd98a, #f0aa3c); color: var(--ink); text-shadow: none; box-shadow: 0 0 0 .14em #ffe9b8, 0 0 1.4em .3em #ffc96899; }
+.zk-count { min-width: 1.7em; padding: 0 .3em; border-radius: .25em; background: var(--ink); color: var(--paper); text-align: center; font-weight: 800; line-height: 1.3; text-shadow: none; }
+.zk-last { padding: .12em .45em; border-radius: .25em; background: #c42a36; color: #fff; font-family: var(--serif); font-size: .82em; font-weight: 400; line-height: 1.2; text-shadow: none; white-space: nowrap; }
+
+/* ---------- Стіл ---------- */
+.zk-table { position: absolute; left: 50%; bottom: calc(var(--u) * 7); width: calc(var(--u) * 76); height: calc(var(--u) * 62); margin-left: calc(var(--u) * -38); }
+.zk-table svg [fill^="var"], .zk-table path, .zk-table ellipse { transition: fill .4s; }
+.zk-march { animation: zk-march 1.6s ease-in-out infinite; }
+@keyframes zk-march { 50% { opacity: .35; } }
+.zk-owed {
+  position: absolute;
+  right: calc(var(--u) * 1);
+  bottom: calc(var(--u) * 37);
+  padding: .02em .3em .06em;
+  border: .07em solid var(--ink);
+  border-radius: .2em;
+  background: #c42a36;
+  color: #fff;
+  font-family: var(--serif);
+  font-size: calc(var(--u) * 12);
+  line-height: 1.1;
+  box-shadow: 0 .06em 0 var(--ink);
+}
+.zk-caption {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--u) * 5);
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: .5em;
+  width: max-content;
+  max-width: calc(var(--u) * 74);
+  transform: translateX(-50%);
+  padding: .4em .8em;
+  border: .1em solid var(--ink);
+  border-radius: .3em;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: calc(var(--u) * 4.1);
+  font-weight: 750;
+  line-height: 1.12;
+  text-wrap: balance;
+  box-shadow: 0 .16em 0 var(--ink);
+}
+.zk-caption[data-hot="true"] { background: #c42a36; color: #fff; }
+.zk-clock {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.75em;
+  height: 1.75em;
+  border-radius: 50%;
+  background: conic-gradient(var(--hot) var(--left), #6b4322 0);
+  font-size: 1em;
+  line-height: 1;
+}
+.zk-clock b { display: grid; place-items: center; width: 1.4em; height: 1.4em; border-radius: 50%; background: var(--ink); color: var(--paper); font-weight: 800; }
+.zk-clock[data-hot="true"] b { background: #c42a36; }
+.zk-head .zk-clock { font-size: 25px; }
+.zk-hurry { flex: none; padding: 0 .4em; border-radius: .25em; background: #c42a36; color: #fff; }
+
+/* ---------- Бабуся ---------- */
+.zk-bubble {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--u) * 5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .9em;
+  width: calc(var(--u) * 74);
+  margin-left: calc(var(--u) * -37);
+  padding: .65em 1em .8em;
+  border: .12em solid var(--ink);
+  border-radius: .7em;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: calc(var(--u) * 3.8);
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
+}
+.zk-bubble::before { content: ""; position: absolute; left: 50%; bottom: -.62em; width: 1.1em; height: 1.1em; margin-left: -.55em; border: .12em solid var(--ink); border-width: 0 .12em .12em 0; background: var(--paper); transform: rotate(45deg); }
+.zk-bubble h2 { margin-bottom: .2em; font-family: var(--serif); font-size: 1.75em; font-weight: 400; line-height: 1.05; color: #8c1c26; }
+
+/* ---------- Папірці з правилами й підсумком ---------- */
+.zk-paper { padding: calc(var(--u) * 2.2); border: calc(var(--u) * .4) solid var(--ink); border-radius: calc(var(--u) * 1); background: var(--paper); color: var(--ink); text-align: center; }
+.zk-paper h3 { margin: calc(var(--u) * 1.2) 0 calc(var(--u) * .4); font-family: var(--serif); font-size: calc(var(--u) * 4.6); font-weight: 400; line-height: 1.05; color: #8c1c26; }
+.zk-paper p { font-size: calc(var(--u) * 3.1); line-height: 1.25; text-wrap: balance; }
+.zk-row { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 1); height: calc(var(--u) * 18.5); }
+.zk-row i { font-size: calc(var(--u) * 5); font-style: normal; font-weight: 800; }
+.zk-extra { display: grid; grid-template-columns: repeat(7, 1fr); gap: calc(var(--u) * 1.6); width: 100%; padding: calc(var(--u) * 1.6); }
+.zk-extra > div { display: flex; flex-direction: column; align-items: center; font-size: calc(var(--u) * 2.5); line-height: 1.18; }
+.zk-extra b { margin: calc(var(--u) * .5) 0 calc(var(--u) * .2); font-size: calc(var(--u) * 3); font-weight: 800; }
+.zk-note { padding: .3em .8em; border-radius: .3em; background: var(--hot); color: var(--ink); font-size: calc(var(--u) * 3.2); font-weight: 750; }
+.zk-line { display: flex; align-items: center; gap: calc(var(--u) * 1.6); padding: 0 calc(var(--u) * 1.4); border-radius: calc(var(--u) * .7); background: #ecdcb8; font-weight: 700; text-align: left; }
+.zk-line[data-win="true"] { background: #ffd98a; }
+.zk-line em { font-style: normal; font-weight: 600; color: #6b4322; }
+
+/* ---------- Телефон ---------- */
+.zk-ph { display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; gap: 9px; padding: 11px; border-radius: 16px; overflow: clip; background: #4a2f22; }
+.zk-ph h2 { font-weight: 800; line-height: 1.12; text-wrap: balance; }
+.zk-head { display: flex; align-items: center; gap: 11px; min-height: 92px; padding: 8px 11px; border: 3px solid var(--ink); border-radius: 12px; background: #6b4322; }
+.zk-head[data-mine="true"] { background: var(--taste-light, var(--hot)); color: var(--ink); }
+.zk-btn { border: 3px solid var(--ink); border-radius: 12px; background: var(--paper); color: var(--ink); font-weight: 800; box-shadow: 0 4px 0 var(--ink); }
+.zk-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+.zk-btn-hot { background: #c42a36; color: #fff; }
+.zk-hand { display: grid; align-content: center; justify-content: center; gap: 5px; }
+.zk-hand button { position: relative; display: block; padding: 0; transition: transform .12s, opacity .12s; }
+.zk-hand button svg { display: block; width: 100%; height: auto; }
+.zk-hand button[data-can="true"] { transform: translateY(-3px); filter: drop-shadow(0 3px 0 var(--hot)) drop-shadow(0 0 5px #ffc968); }
+.zk-hand button[data-can="false"] { opacity: .45; }
+.zk-hand button[data-jump="true"] { filter: drop-shadow(0 0 7px #fff); animation: zk-jump .5s ease-in-out infinite alternate; }
+@keyframes zk-jump { to { transform: translateY(-6px); } }
+.zk-big { display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; align-items: center; justify-content: center; gap: 12px; width: 100%; font-family: var(--serif); font-size: 46px; font-weight: 400; line-height: 1.05; }
+@media (prefers-reduced-motion: reduce) { .zk-march, .zk-hand button[data-jump="true"] { animation: none; } }
+}
+
+/* Панель платформи в цій грі: дощечка з льоху, код — на ярлику банки */
+:root[data-stage="jars"] {
+  --st-fg: #fbf1da;
+  --st-hot: #ffc968;
+  --st-title: "Yeseva One", Georgia, serif;
+  --st-title-w: 400;
+  --st-logo: sepia(1) saturate(1.4) brightness(1.1);
+  --st-shade: #24130c;
+  --st-cover: 78%;
+  --st-dim: 0.55;
+  --st-ink: #2e1b12;
+  --st-ink-2: #3d2518;
+  --st-ink-3: #54351f;
+  --st-edge: #b98148;
+  --st-line: #7d5334;
+  --st-radius: 10px;
+  --st-ok: #aed069;
+  --st-main: #c42a36;
+  --st-main-2: #7d1420;
+  --st-main-fg: #fff6e0;
+  --st-second: #b98148;
+  --st-second-fg: #24130c;
+  --st-code: #fbf1da;
+  --st-code-fg: #6b4322;
+  --st-code-num: #8c1c26;
+}
+/* Етикетка з подвійною рамкою й тасьмою */
+:root[data-stage="jars"] .tv-tools > div.tv-code.sticker-sm {
+  border-radius: 0.5em;
+  box-shadow: inset 0 0 0 2px #fbf1da, inset 0 0 0 3.5px #c42a36, 0 0 0 2px #24130c;
+  rotate: -1.2deg;
+}

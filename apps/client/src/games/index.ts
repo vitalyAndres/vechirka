@@ -37,6 +37,8 @@ import { RobotsHost } from "./robots/RobotsHost";
 import { RobotsPlayer } from "./robots/RobotsPlayer";
 import { SlobHost } from "./slob/SlobHost";
 import { SlobPlayer } from "./slob/SlobPlayer";
+import { JarsHost } from "./jars/JarsHost";
+import { JarsPlayer } from "./jars/JarsPlayer";
 import { CurseHost } from "./curse/CurseHost";
 import { CursePlayer } from "./curse/CursePlayer";
 import { NoiseHost } from "./noise/NoiseHost";
@@ -114,6 +116,7 @@ export const GAME_VIEWS: Record<string, GameViews> = {
   telephone: { Host: TelephoneHost, Player: TelephonePlayer },
   robots: { Host: RobotsHost, Player: RobotsPlayer },
   slob: { Host: SlobHost, Player: SlobPlayer },
+  jars: { Host: JarsHost, Player: JarsPlayer },
   curse: { Host: CurseHost, Player: CursePlayer },
   noise: { Host: NoiseHost, Player: NoisePlayer },
   review: { Host: ReviewHost, Player: ReviewPlayer },

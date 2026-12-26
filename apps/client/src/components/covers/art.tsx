@@ -1112,6 +1112,46 @@ export const COVERS: Record<string, CoverArt> = {
       </O>
     ),
   },
+  jars: {
+    bg: "#c9502f",
+    bg2: "#db6a3f",
+    deep: "#3a140d",
+    pattern: "checks",
+    art: (
+      <O>
+        <path d="M20 318H380V346H20z" fill="#b98148" />
+        <path d="M64 346v30h26l14-30M336 346v30h-26l-14-30" fill="#94623b" />
+        <g>
+          <path d="M44 214q-10 6-10 20v66q0 18 18 18h66q18 0 18-18v-66q0-14-10-20z" fill="#6f9e32" />
+          <path d="M40 212q2-28 45-28t45 28q-45 10-90 0z" fill="#f4ead2" />
+          <rect x="54" y="242" width="62" height="52" rx="7" fill="#fbf1da" />
+          <path d="M72 254h26l-16 30" fill="none" strokeWidth={8} />
+        </g>
+        <g>
+          <path d="M274 214q-10 6-10 20v66q0 18 18 18h66q18 0 18-18v-66q0-14-10-20z" fill="#4b55b0" />
+          <path d="M270 212q2-28 45-28t45 28q-45 10-90 0z" fill="#ffc968" />
+          <rect x="284" y="242" width="62" height="52" rx="7" fill="#fbf1da" />
+          <path d="M296 268h20M306 258v20M324 262q2-9 10-7 8 4-2 14l-9 10h16" fill="none" strokeWidth={6} />
+        </g>
+        <g className="cv-float">
+          <path d="M136 122q-16 9-16 30v140q0 26 26 26h108q26 0 26-26V152q0-21-16-30z" fill="#c42a36" />
+          <path d="M124 160q76-14 152 0" fill="none" stroke="#f0707a" strokeWidth={8} />
+          <path d="M128 118q0-44 72-46 72 2 72 46-72 16-144 0z" fill="#fbf1da" />
+          <path d="M118 126q8 12 18 4 12 12 26 2 12 12 26 1 12 12 26 0 12 10 26-1 12 9 24-2 10 6 18-6" fill="#fbf1da" />
+          <path d="M127 118q73 16 146 0" fill="none" stroke="#c42a36" strokeWidth={9} />
+          <g fill="#c42a36" stroke="none">
+            <circle cx="164" cy="100" r="6" />
+            <circle cx="200" cy="88" r="6" />
+            <circle cx="236" cy="100" r="6" />
+            <circle cx="200" cy="110" r="6" />
+          </g>
+          <rect x="142" y="176" width="116" height="108" rx="12" fill="#fbf1da" />
+          <path d="M184 202l20-10v68M184 262h40" fill="none" strokeWidth={13} />
+          <path d="M136 176v92" stroke="#fff" strokeWidth={7} opacity=".7" />
+        </g>
+      </O>
+    ),
+  },
   slob: {
     bg: "#3f7a69",
     bg2: "#4b8b78",

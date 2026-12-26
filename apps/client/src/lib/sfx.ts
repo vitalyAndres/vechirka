@@ -337,6 +337,13 @@ const SOUNDS = {
     noise(0.04, 0.12, 0, 3000);
     tone({ freq: 150, to: 90, dur: 0.07, vol: 0.16 });
   },
+  /** Скляна банка стала на стіл: стук денця й короткий дзвін */
+  jar: (power = 1) => {
+    const pan = side(0.4);
+    tone({ freq: vary(210, 0.08), to: 120, dur: 0.07, vol: 0.2 * power, attack: 0.002, pan });
+    bell(vary(1650, 0.1), 0.3, 0.05 * power, 0.002, { ratio: 1.57, bright: 1.3, pan, wet: 0.15 });
+    noise(0.03, 0.09 * power, 0, 2400, { pan });
+  },
   /** Метал по металу: скрегіт і дзвін; сила 0…1 */
   metalHit: (power = 0.6) => {
     const p = clamp(power);
