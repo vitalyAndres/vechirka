@@ -461,8 +461,12 @@ test("утеча: дух наздоганяє й забирає квиток, ж
   t.inner.dead.add("p2");
   Object.assign(t.inner.runners.get("p2")!, { at: 3 });
   Object.assign(t.inner.runners.get("p1")!, { at: 4 });
+  t.f.until("run");
+  assert.equal(t.f.pub.run!.sides, null, "поки сортують, правди немає");
   t.run({ p0: 4, p1: 1, p2: 4 });
   assert.equal(t.f.pub.phase, "step");
+  const truth = t.f.pub.run!.sides!;
+  assert.deepEqual(t.f.priv.p1.run!.sides.map((s, i) => s === truth[i]), [true, false, false, false], "на телефоні видно, де саме помилка");
   assert.deepEqual(t.f.pub.run!.swaps, [{ ghost: "p2", victim: "p1" }]);
   assert.deepEqual([t.f.pub.alive.p1, t.f.pub.alive.p2], [false, true]);
   assert.equal(t.f.pub.run!.at.p0.step, 3, "чотири правильні — три кроки живому");
@@ -493,7 +497,10 @@ test("утеча: хто дійшов до локомотива, той перш
   (t.game as unknown as { scored: Map<string, number> }).scored.set("p1", 2000);
   Object.assign(t.inner.runners.get("p0")!, { at: WG_TRAIN - 2 });
   t.run({ p0: 4, p1: 0 });
-  assert.deepEqual([t.f.pub.phase, t.f.pub.winner], ["exit", "p0"]);
+  assert.deepEqual([t.f.pub.phase, t.f.pub.run!.at.p0.at, t.f.pub.run!.sides?.length], ["step", WG_TRAIN, WG_RUN_ITEMS], "останнє сортування теж показуємо");
+  assert.equal(t.f.pub.winner, null);
+  t.f.until("exit");
+  assert.equal(t.f.pub.winner, "p0");
   assert.ok(t.f.pub.gained.p0 >= 1900);
   t.f.until("final");
   assert.equal(t.f.pub.awards[0].playerId, "p0");
@@ -503,6 +510,7 @@ test("утеча: хто дійшов до локомотива, той перш
 test("сім порожніх крісел: якщо всі зникли, гру доводить сервер", () => {
   const t = make(["Оля", "Петро", "Марта", "Ярема", "Галя", "Зорян", "Квітка", "Іван"]);
   for (const p of t.f.players) Object.assign(p, { connected: false });
+  t.f.until("run");
   t.f.until("final");
   assert.ok(t.f.pub.winner);
   assert.equal(new Set(WG_KINDS.map((k) => WG_TRIALS[k].title)).size, WG_KINDS.length);

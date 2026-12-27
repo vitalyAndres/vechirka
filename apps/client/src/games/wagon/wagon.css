@@ -10,6 +10,9 @@
   --blood: #c1272d;
   --teal: #17333a;
   --mist: #9dbab3;
+  /* Утеча: ліва купа бурштинова, права — холодна. Однаково на ТВ і телефоні */
+  --lft: #f0a63a;
+  --rgt: #86cfe0;
   --title: "Yeseva One", Georgia, serif;
   color: var(--bone);
   font-family: "Golos Text Variable", system-ui, sans-serif;
@@ -161,13 +164,16 @@
 .wg-res-dead span { color: #ffc9bd; }
 
 .wg-sort { position: absolute; top: calc(var(--u) * 2.4); left: calc(var(--u) * 3); right: calc(var(--u) * 22); display: grid; grid-template-columns: 1fr 2.2fr 1fr; gap: calc(var(--u) * 2.4); align-items: center; }
-.wg-side { display: flex; align-items: center; justify-content: center; gap: 0.4em; padding: calc(var(--u) * 1.2) calc(var(--u) * 1.6); background: var(--ink); border: calc(var(--u) * 0.45) solid var(--amber); color: var(--amber); font-family: var(--title); font-size: calc(var(--u) * 4.2); line-height: 1.05; text-align: center; }
+.wg-side { display: flex; align-items: center; justify-content: center; gap: 0.4em; padding: calc(var(--u) * 1.2) calc(var(--u) * 1.6); background: var(--ink); border: calc(var(--u) * 0.45) solid var(--s, var(--amber)); color: var(--s, var(--amber)); font-family: var(--title); font-size: calc(var(--u) * 4.2); line-height: 1.05; text-align: center; }
 .wg-arrow { flex: none; width: 1em; height: 1em; }
 .wg-items { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u) * 1.1); }
-.wg-luggage { padding: calc(var(--u) * 1) calc(var(--u) * 2); background: #dccfa9; color: var(--ink); font-size: calc(var(--u) * 3.5); font-weight: 750; line-height: 1.15; text-align: center; transition: translate 0.4s, background 0.3s; }
-.wg-left, .wg-right { background: #f3c25c; }
-.wg-left { box-shadow: calc(var(--u) * -1.2) 0 0 var(--blood); }
-.wg-right { box-shadow: calc(var(--u) * 1.2) 0 0 var(--blood); }
+.wg-luggage { padding: calc(var(--u) * 1) calc(var(--u) * 2); background: #dccfa9; color: var(--ink); font-size: calc(var(--u) * 3.5); font-weight: 750; line-height: 1.15; text-align: center; }
+.wg-lft { --s: var(--lft); }
+.wg-rgt { --s: var(--rgt); }
+.wg-sort-told { grid-template-columns: 1fr 1fr; align-items: stretch; }
+.wg-pile { display: flex; flex-direction: column; border: calc(var(--u) * 0.45) solid var(--s); background: #0b0d12d9; }
+.wg-pile .wg-side { border: 0; background: var(--s); color: var(--ink); padding-block: calc(var(--u) * 0.7); }
+.wg-pile-in { display: flex; flex: 1; flex-wrap: wrap; align-content: center; justify-content: center; gap: calc(var(--u) * 1); padding: calc(var(--u) * 1.2); }
 .wg-news { position: absolute; left: 0; right: 0; width: fit-content; margin: 0 auto; bottom: calc(var(--u) * 3); display: grid; gap: calc(var(--u) * 0.8); padding: calc(var(--u) * 1.6) calc(var(--u) * 4); background: var(--ink); font-size: calc(var(--u) * 4); text-align: center; white-space: nowrap; }
 .wg-exit { position: absolute; inset: calc(var(--bar) * -1) 0 0; padding: calc(var(--u) * 5 + var(--bar)) calc(var(--u) * 5) calc(var(--u) * 5); text-align: center; background: linear-gradient(#05080ccc, #05080c00 46%); }
 
@@ -270,6 +276,17 @@
 .wg-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
 .wg-sides .wg-btn { min-height: min(9.5rem, 24dvh); flex-direction: column; font-family: var(--title); font-weight: 400; font-size: clamp(1.15rem, 5.6vw, 1.6rem); touch-action: none; }
 .wg-sides .wg-arrow { width: 2.2rem; height: 2.2rem; }
+.wg-sides .wg-btn { background: var(--s); gap: 0.35rem; }
+.wg-sides small { font-family: "Golos Text Variable", system-ui, sans-serif; font-size: 0.95rem; font-weight: 700; line-height: 1.15; }
+.wg-sides .wg-btn:disabled { opacity: 0.75; }
+.wg-review-top { text-align: center; }
+.wg-review { display: grid; grid-template: auto 1fr / 1fr 1fr; column-gap: 0.6rem; flex: 1 1 0; min-height: 0; align-items: stretch; }
+.wg-heap { display: grid; grid-row: span 2; grid-template-rows: subgrid; min-width: 0; border: 3px solid var(--s); }
+.wg-heap > b { display: grid; place-items: center; padding: 0.35rem 0.4rem; background: var(--s); color: var(--ink); font-family: var(--title); font-weight: 400; font-size: 1.2rem; line-height: 1.1; text-align: center; overflow-wrap: anywhere; }
+.wg-heap ul { display: flex; flex-direction: column; gap: 0.45rem; padding: 0.45rem 0.35rem; }
+.wg-heap li { padding: 0.45rem 0.35rem 0.45rem 0.45rem; background: #dccfa9; color: var(--ink); font-size: clamp(0.9rem, 4.1vw, 1.15rem); font-weight: 750; line-height: 1.15; overflow-wrap: anywhere; border-left: 6px solid #4d9a5b; }
+.wg-heap li.wg-miss { background: #7c1a1b; color: #fff; border-left-color: #ff8f7e; }
+.wg-heap li small { display: block; margin-top: 0.15rem; font-size: 0.9rem; font-weight: 600; }
 .wg-swing { transform-origin: 50% 0; animation: wg-swing 2.8s ease-in-out infinite alternate; }
 @keyframes wg-swing { from { rotate: -7deg; } to { rotate: 7deg; } }
 @media (prefers-reduced-motion: reduce) { .wg-swing, .wg-punch, .wg-hold .wg-wick-on .wg-flame { animation: none; } }

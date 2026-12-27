@@ -32,7 +32,7 @@ export const WG_TIMING = {
   briefRun: 13_000,
   verdict: 5200,
   run: 12_000,
-  step: 5500,
+  step: 8500,
   exit: 8000,
 };
 const speed = Number(process.env.GAME_SPEED) || 1;
@@ -408,7 +408,7 @@ export class WagonGame implements GameInstance {
     }
     const ahead = (a: string, b: string) => this.runners.get(b)!.at - this.runners.get(a)!.at || this.runners.get(a)!.sentAt - this.runners.get(b)!.sentAt;
     const out = this.living.filter((id) => this.runners.get(id)!.at >= WG_TRAIN).sort(ahead)[0];
-    if (out) return this.finishRun(out);
+    if (out) return this.arrive(out);
     // Духи наздоганяють: кожен забирає квиток у найдальшого, кого дістав
     const spared = new Set<string>();
     for (const g of this.ids.filter((id) => this.dead.has(id)).sort(ahead)) {
@@ -437,11 +437,17 @@ export class WagonGame implements GameInstance {
       this.dead.delete(this.ticket);
       const r = this.runners.get(this.ticket)!;
       r.at = Math.max(r.at, this.dark + 2);
-      if (r.at >= WG_TRAIN) return this.finishRun(this.ticket);
+      if (r.at >= WG_TRAIN) return this.arrive(this.ticket);
     }
     const last = Math.min(...this.living.map((id) => this.runners.get(id)!.at));
     for (const id of this.ids) if (this.dead.has(id)) Object.assign(this.runners.get(id)!, { at: Math.max(this.dark - 1, Math.min(last - 1, this.runners.get(id)!.at)) });
     this.enter("step", WG_TIMING.step, () => (this.wave >= WAVES ? this.finishRun(this.living.sort(ahead)[0]) : this.nextWave()));
+  }
+
+  /** Локомотив! Але останнє сортування теж показуємо, перон зачекає. На локомотиві стоїть лише хтось один */
+  private arrive(id: string) {
+    for (const [x, r] of this.runners) r.at = x === id ? WG_TRAIN : Math.min(WG_TRAIN - 1, r.at);
+    this.enter("step", WG_TIMING.step, () => this.finishRun(id));
   }
 
   private finishRun(id: string) {

@@ -1,6 +1,6 @@
 import { useStage } from "../../lib/stage";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AVATARS, WG_CANDLE, WG_THINGS, WG_TRIALS, type WgPublic } from "@vechirka/shared";
+import { AVATARS, WG_CANDLE, WG_THINGS, WG_TRAIN, WG_TRIALS, type WgPublic } from "@vechirka/shared";
 import { motion } from "framer-motion";
 import { useCountdown, useElapsed, useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
@@ -410,25 +410,39 @@ function RunHud({ g, byId, paused }: { g: WgPublic; byId: ById; paused: boolean 
   const step = g.phase === "step";
   const late = useAfter(g, paused, 0.5);
   const nm = (id: string) => byId.get(id)?.name;
+  const home = g.order.find((id) => g.alive[id] && (r.at[id]?.at ?? 0) >= WG_TRAIN);
   return (
     <>
-      <div className="wg-sort" data-testid="wg-sort">
-        <span className="wg-side">
-          <Arrow /> {r.pair[0]}
-        </span>
-        <div className="wg-items">
-          {r.items.map((t, i) => (
-            <span key={`${r.wave}-${i}`} className={`wg-luggage ${r.sides ? (r.sides[i] ? "wg-right" : "wg-left") : ""}`}>
-              {t}
-            </span>
+      {r.sides ? (
+        <motion.div {...phaseIn} key="told" className="wg-sort wg-sort-told" data-testid="wg-sorted">
+          {([0, 1] as const).map((s) => (
+            <div key={s} className={`wg-pile ${s ? "wg-rgt" : "wg-lft"}`}>
+              <span className="wg-side">{r.pair[s]}</span>
+              <div className="wg-pile-in">
+                {r.items.map((t, i) => r.sides![i] === s && <span key={i} className="wg-luggage">{t}</span>)}
+              </div>
+            </div>
           ))}
+        </motion.div>
+      ) : (
+        <div className="wg-sort" data-testid="wg-sort">
+          <span className="wg-side wg-lft">
+            <Arrow /> {r.pair[0]}
+          </span>
+          <div className="wg-items">
+            {r.items.map((t, i) => (
+              <span key={`${r.wave}-${i}`} className="wg-luggage">
+                {t}
+              </span>
+            ))}
+          </div>
+          <span className="wg-side wg-rgt">
+            {r.pair[1]} <Arrow right />
+          </span>
         </div>
-        <span className="wg-side">
-          {r.pair[1]} <Arrow right />
-        </span>
-      </div>
+      )}
       {!step && <Clock g={g} />}
-      {step && late && (r.swaps.length > 0 || r.eaten.length > 0 || r.ticket) && (
+      {step && late && (r.swaps.length > 0 || r.eaten.length > 0 || r.ticket || home) && (
         <motion.div {...phaseIn} className="wg-news" data-testid="wg-news">
           {r.swaps.map((s) => (
             <p key={s.ghost}>
@@ -443,6 +457,11 @@ function RunHud({ g, byId, paused }: { g: WgPublic; byId: ById; paused: boolean 
           {r.ticket && (
             <p>
               Квиток летить на дах. Його ловить <b>{nm(r.ticket)}</b>
+            </p>
+          )}
+          {home && !r.ticket && (
+            <p>
+              <b>{nm(home)}</b> вже на локомотиві!
             </p>
           )}
         </motion.div>

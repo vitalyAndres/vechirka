@@ -91,7 +91,7 @@ import { CURSE_NPC, CURSE_NPC_NAME, type CurseFx, type CursePublic, type NoisePu
 import { LT_EVENTS, LT_PARTS, type LtPublic } from "@vechirka/shared";
 import { GM_HIT, GM_MISS, type GmPublic } from "@vechirka/shared";
 import { PL_COLORS, PL_FINGERS, type PlPublic } from "@vechirka/shared";
-import { WG_THINGS, WG_TRIALS, type WgKind, type WgPublic } from "@vechirka/shared";
+import { WG_THINGS, WG_TRAIN, WG_TRIALS, type WgKind, type WgPublic } from "@vechirka/shared";
 import { MV_TWISTS, mvItem, type MvBill, type MvPublic, type MvThing } from "@vechirka/shared";
 import { TT_ARENAS, TT_BOTS, type TtPublic } from "@vechirka/shared";
 import type { PlayerView } from "../lib/types";
@@ -850,6 +850,8 @@ export function wagonLine(g: WgPublic, byId: Names): Line | null {
       const r = g.run;
       if (!r) return null;
       const key = `s-${r.wave}`;
+      const home = g.order.find((id) => g.alive[id] && r.at[id].at >= WG_TRAIN);
+      if (home) return { key, text: `Локомотив! ${name(byId, home)} вже тримається за поручень.` };
       if (r.ticket) return { key, text: `Останній квиток летить на дах. Ловить ${name(byId, r.ticket)}.` };
       if (r.swaps.length) return { key, text: fill(fresh(WG_SWAP), name(byId, r.swaps[0].ghost), name(byId, r.swaps[0].victim)) };
       if (r.eaten.length) return { key, text: r.eaten.length > 1 ? `Темрява забирає: ${list(byId, r.eaten)}.` : fill(fresh(WG_EAT), name(byId, r.eaten[0])) };

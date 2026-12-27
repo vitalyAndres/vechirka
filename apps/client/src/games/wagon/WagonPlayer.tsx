@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Room } from "@colyseus/sdk";
-import { AVATARS, GameMsg, WG_LAMPS, WG_LAMP_NAMES, WG_TEA, WG_THINGS, WG_TRIALS, type WgAction, type WgMine, type WgPrivate, type WgPublic, type WgStroke } from "@vechirka/shared";
+import { AVATARS, GameMsg, WG_TRAIN, WG_LAMPS, WG_LAMP_NAMES, WG_TEA, WG_THINGS, WG_TRIALS, type WgAction, type WgMine, type WgPrivate, type WgPublic, type WgStroke } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { buzz } from "../../lib/sfx";
 import { useWakeLock } from "../../lib/useWakeLock";
@@ -103,9 +103,13 @@ function Body(p: P) {
       const lost = g.run!.swaps.some((s) => s.victim === me.id);
       const eaten = g.run!.eaten.includes(me.id);
       return (
-        <State n={n} color={color} ghost={ghost} fear title={took ? "Квиток твій!" : lost ? "Квиток забрали!" : eaten ? "Темрява наздогнала" : g.run!.ticket === me.id ? "Останній квиток у тебе" : `Правильно: ${r?.right ?? 0} з 4`}>
-          {[!took && !lost && !eaten && (at.step ? `Кроків уперед: ${at.step}` : "Стоїш на місці"), ghost && !took && "Доганяй живих"].filter(Boolean).join(". ")}
-        </State>
+        <>
+          <div className="wg-review-top" data-testid="wg-step">
+            <h2>{took ? "Квиток твій!" : lost ? "Квиток забрали!" : eaten ? "Темрява наздогнала" : g.run!.ticket === me.id ? "Останній квиток у тебе" : !ghost && at.at >= WG_TRAIN ? "Локомотив твій!" : `Правильно: ${r?.right ?? 0} з ${g.run!.items.length}`}</h2>
+            <p className="wg-note">{[`Кроків уперед: ${at.step}`, ghost && !took && "доганяй живих"].filter(Boolean).join(", ")}</p>
+          </div>
+          {r && <Review run={g.run!} mine={r.sides} />}
+        </>
       );
     }
     case "exit":
@@ -729,6 +733,32 @@ function Faces({ act, m }: { act: Act; m: Mine<"faces"> }) {
 
 // ---------- Утеча ----------
 
+/** Після сортування: кожна річ лежить у своїй купі, власні помилки червоні */
+function Review({ run, mine }: { run: NonNullable<WgPublic["run"]>; mine: (0 | 1 | null)[] }) {
+  if (!run.sides) return null;
+  return (
+    <div className="wg-review" data-testid="wg-review">
+      {([0, 1] as const).map((s) => (
+        <div key={s} className={`wg-heap ${s ? "wg-rgt" : "wg-lft"}`}>
+          <b>{run.pair[s]}</b>
+          <ul>
+            {run.items.map((t, i) => {
+              if (run.sides![i] !== s) return null;
+              const ok = mine[i] === s;
+              return (
+                <li key={i} className={ok ? "" : "wg-miss"} data-miss={ok ? undefined : ""}>
+                  {t}
+                  <small>{ok ? "✓ правильно" : mine[i] === null ? "✗ без відповіді" : "✗ не туди"}</small>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Run({ g, priv, act }: P) {
   const r = g.run!;
   const mine = priv.run;
@@ -755,11 +785,12 @@ function Run({ g, priv, act }: P) {
       </div>
       <div className="wg-sides" data-testid="wg-sides">
         {([0, 1] as const).map((s) => (
-          <button key={s} className={`wg-btn ${s ? "" : "wg-btn-dark"}`} disabled={n >= r.items.length} onPointerDown={() => toss(s)}>
+          <button key={s} className={`wg-btn ${s ? "wg-rgt" : "wg-lft"}`} disabled={n >= r.items.length} onPointerDown={() => toss(s)}>
             <svg viewBox="0 0 24 24" className="wg-arrow" style={s ? { transform: "scaleX(-1)" } : undefined}>
               <path d="M2 12 13 3v5h9v8h-9v5z" fill="currentColor" />
             </svg>
             {r.pair[s]}
+            {got.includes(s) && <small>{r.items.filter((_, i) => got[i] === s).join(", ")}</small>}
           </button>
         ))}
       </div>
