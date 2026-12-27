@@ -11,7 +11,7 @@ import { Timer, TimerBar } from "../../components/Timer";
 import { sfx } from "../../lib/sfx";
 import { burst } from "../../lib/confetti";
 import { once } from "../../lib/once";
-import { Backdrop } from "../../components/StageFit";
+import { Backdrop, StageColumn } from "../../components/StageFit";
 import { TvStage } from "../../components/TvStage";
 import { FinalHost } from "../Final";
 import { Chip, Scores } from "../common";
@@ -48,9 +48,9 @@ export function PieHost({ room, state, players }: HostGameProps) {
         <motion.div key={g.phase} {...phaseIn} className="flex h-full flex-col px-6 pt-1 pb-5">
           {g.phase === "intro" && <Intro g={g} />}
           {g.phase === "roundEnd" && (
-            <div className="tv-plate m-auto w-full max-w-4xl !px-8 !py-6">
+            <StageColumn className="tv-plate w-full max-w-4xl !px-8 !py-6">
             <Scores gained={g.gained} players={players} title={g.winner ? `🍴 ${byId.get(g.winner)?.name ?? ""} доїдає пиріг!` : "Пиріг скінчився! 🍽️"} />
-            </div>
+            </StageColumn>
           )}
         </motion.div>
       )}

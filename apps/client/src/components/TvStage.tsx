@@ -1,6 +1,13 @@
 import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
-import { useStage } from "../lib/stage";
+import { MotionConfig } from "framer-motion";
+import { stageZoom, useStage } from "../lib/stage";
 import "../stages.css";
+
+/** Анімації layout у framer-motion міряють екранні px, а зсув ставлять уже всередині zoom: без поправки рядки перелітали б своє місце */
+const unzoom = (p: { x: number; y: number }) => {
+  const z = "currentCSSZoom" in Element.prototype ? stageZoom() : 1;
+  return { x: p.x / z, y: p.y / z };
+};
 
 interface Props extends HTMLAttributes<HTMLDivElement> {
   /** Назва для палітри: :root[data-stage="…"] у stages.css */
@@ -19,7 +26,9 @@ export function TvStage({ name, scene, foot = 0, className = "", style, children
     <div className={`tv-stage tv-ui ${className}`} style={{ "--foot": `calc(${foot}px * var(--tvz))`, ...style } as CSSProperties} {...rest}>
       <div className="tv-stage-box">{scene}</div>
       <div className="tv-stage-top">
-        <div className="tv-zoom">{children}</div>
+        <div className="tv-zoom">
+          <MotionConfig transformPagePoint={unzoom}>{children}</MotionConfig>
+        </div>
       </div>
     </div>
   );

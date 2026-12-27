@@ -9,7 +9,7 @@ import { Avatar } from "../../components/Avatar";
 import { Timer } from "../../components/Timer";
 import { sfx } from "../../lib/sfx";
 import { burst, celebrate } from "../../lib/confetti";
-import { Backdrop, StageFit } from "../../components/StageFit";
+import { Backdrop, StageColumn, StageFit } from "../../components/StageFit";
 import { TvStage } from "../../components/TvStage";
 import { FinalHost } from "../Final";
 import { Chip, Scores } from "../common";
@@ -44,11 +44,13 @@ export function TanksHost({ room, state, players }: HostGameProps) {
   if (g.phase === "roundEnd" && g.result)
     return (
       <TvStage name="tanks" scene={<Backdrop paint={paintRange} />} data-testid="tanks" data-phase={g.phase}>
-      <div className="flex h-full flex-col items-center justify-center gap-4 px-6 pb-5">
+      <div className="h-full px-6 pt-1 pb-6">
+      <StageColumn className="w-full max-w-3xl gap-3">
         <div className="tv-plate !px-8">
           <RoundResult g={g} byId={byId} />
         </div>
         <Scores gained={g.result.gained} players={inGame} title={g.round >= g.rounds ? "Підсумок 🏁" : `Після раунду ${g.round}`} />
+      </StageColumn>
       </div>
       </TvStage>
     );
@@ -101,10 +103,11 @@ function TopBar({ g }: { g: TanksPublic }) {
 function SidePanel({ g, players, byId }: { g: TanksPublic; players: PlayerView[]; byId: Map<string, PlayerView> }) {
   const alive = new Set(g.alive);
   const sorted = [...players, ...g.bots.map((b) => byId.get(b.id)!)].sort((a, b) => g.colors[a.id] - g.colors[b.id]);
+  const tight = sorted.length > 5;
   return (
     <div className="tv-plate flex max-h-full w-[312px] shrink-0 flex-col gap-3 self-start overflow-hidden">
       {g.round > 0 && <TopBar g={g} />}
-      <div className="flex flex-col gap-2">
+      <div className={`flex shrink-0 flex-col ${tight ? "gap-1.5" : "gap-2"}`}>
         {sorted.map((p) => {
           const dead = g.phase === "round" && !alive.has(p.id);
           const color = TANK_COLORS[g.colors[p.id]];
@@ -113,7 +116,7 @@ function SidePanel({ g, players, byId }: { g: TanksPublic; players: PlayerView[]
               layout
               key={p.id}
               animate={{ opacity: dead ? 0.45 : 1 }}
-              className="sticker-sm flex items-center gap-2 bg-night-2 py-1.5 pr-3 pl-1.5"
+              className={`sticker-sm flex items-center gap-2 bg-night-2 pr-3 pl-1.5 ${tight ? "py-0.5" : "py-1.5"}`}
               style={{ borderLeft: `10px solid ${color}` }}
             >
               {isBot(p.id) ? (
@@ -121,7 +124,7 @@ function SidePanel({ g, players, byId }: { g: TanksPublic; players: PlayerView[]
                   {g.bots.find((b) => b.id === p.id)?.emoji}
                 </span>
               ) : (
-                <Avatar avatar={p.avatar} size={36} offline={!p.connected} />
+                <Avatar avatar={p.avatar} size={tight ? 30 : 36} offline={!p.connected} />
               )}
               <span className="min-w-0 flex-1">
                 <span className={`block font-display text-lg leading-tight font-black ${dead ? "line-through" : ""}`}>{p.name}</span>
@@ -133,7 +136,7 @@ function SidePanel({ g, players, byId }: { g: TanksPublic; players: PlayerView[]
           );
         })}
       </div>
-      <KillFeed kills={g.kills} byId={byId} mult={g.round >= g.rounds ? TANKS_POINTS.finalMult : 1} />
+      <KillFeed kills={g.kills} show={tight ? 2 : 4} byId={byId} mult={g.round >= g.rounds ? TANKS_POINTS.finalMult : 1} />
     </div>
   );
 }
@@ -149,8 +152,8 @@ function killText(k: TanksKill, byId: Map<string, PlayerView>, mult: number) {
   return { icon: "🎯", text: `${killer} ➜ ${victim}${isBot(k.killer) ? "" : " ·"}${pts(TANKS_POINTS.kill)}` };
 }
 
-function KillFeed({ kills, byId, mult }: { mult: number; kills: TanksKill[]; byId: Map<string, PlayerView> }) {
-  const last = kills.slice(-5).map((k, i) => ({ k, i: kills.length - Math.min(5, kills.length) + i }));
+function KillFeed({ kills, show, byId, mult }: { /** Скільки останніх рядків показати */ show: number; mult: number; kills: TanksKill[]; byId: Map<string, PlayerView> }) {
+  const last = kills.slice(-show).map((k, i) => ({ k, i: kills.length - Math.min(show, kills.length) + i }));
   return (
     <div className="flex flex-col gap-2">
       <AnimatePresence initial={false}>

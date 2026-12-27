@@ -58,8 +58,8 @@ function Battle({ g, players, byId, step }: { g: SeaPublic; players: PlayerView[
         {g.phase === "event" && g.event && <EventBanner g={g} byId={byId} />}
         {g.phase === "place" && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-6">
-            <div className="rounded-2xl bg-[#07141f]/85 px-10 py-6 text-center text-white">
-              <p className="font-display text-5xl font-black text-[#ffc53d]">Ховайте кораблі!</p>
+            <div className="max-w-[88%] rounded-2xl bg-[#07141f]/90 px-7 py-5 text-center text-white">
+              <p className="font-display text-[2.6rem] leading-tight font-black text-[#ffc53d]">Ховайте кораблі!</p>
               <p className="mt-2 text-2xl font-bold">Торкніться корабля на телефоні, а тоді — моря</p>
             </div>
             <ModeVotes g={g} byId={byId} />

@@ -25,6 +25,28 @@ export function StageFit({ ratio, children, over, below = 0, className = "items-
   );
 }
 
+/** Стовпчик посередині сцени: якщо не вміщається по висоті, стискається */
+export function StageColumn({ children, className = "" }: { children: ReactNode; className?: string }) {
+  const outer = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const [k, setK] = useState(1);
+  useLayoutEffect(() => {
+    const measure = () => setK(Math.min(1, outer.current!.clientHeight / Math.max(1, inner.current!.offsetHeight)));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(outer.current!);
+    ro.observe(inner.current!);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div ref={outer} className="flex h-full min-h-0 w-full items-center justify-center">
+      <div ref={inner} className={`flex shrink-0 flex-col items-center ${className}`} style={k < 1 ? { transform: `scale(${k})` } : undefined}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /** Малює нерухоме тло. Висота завжди 720 одиниць, ширина w — за пропорціями екрана, bar — низ панелі */
 export type Paint = (c: CanvasRenderingContext2D, w: number, bar: number) => void;
 export const STAGE_H = 720;

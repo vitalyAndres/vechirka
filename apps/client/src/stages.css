@@ -256,6 +256,8 @@
 /* Ставки стоять у правій колонці, під гравцем, і не лізуть на поле */
 :root[data-stage="hockey"] .tv-hall { right: 14px; bottom: 8px; width: 186px; }
 :root[data-stage="hockey"] .tv-hall .sticker { padding: 10px; }
+:root[data-stage="hockey"] .tv-hall .sticker-sm { flex-wrap: wrap; row-gap: 2px; }
+:root[data-stage="hockey"] .tv-hall .sticker-sm > :first-child { flex-basis: 100%; }
 
 /* Танчики: полігон, хакі, трафаретна жовта */
 :root[data-stage="tanks"] {

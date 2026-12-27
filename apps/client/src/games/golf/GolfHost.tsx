@@ -88,7 +88,7 @@ function SidePanel({ g, byId }: { g: GolfPublic; byId: Map<string, PlayerView> }
   const rows = [...g.balls].sort((a, b) => (byId.get(b.id)?.score ?? 0) - (byId.get(a.id)?.score ?? 0));
   const tw = g.twist && (g.phase === "aim" || g.phase === "rolling") ? GOLF_TWISTS[g.twist.kind] : null;
   return (
-    <div className="tv-plate flex w-[296px] shrink-0 flex-col gap-3 self-start">
+    <div className={`tv-plate flex shrink-0 flex-col gap-3 self-start ${rows.length > 4 ? "w-[348px]" : "w-[296px]"}`}>
       <div>
         <div className="flex items-center gap-2">
           <Chip>

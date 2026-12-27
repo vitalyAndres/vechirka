@@ -8,7 +8,7 @@ import { Avatar } from "../../components/Avatar";
 import { Timer, TimerBar } from "../../components/Timer";
 import { sfx } from "../../lib/sfx";
 import { burst } from "../../lib/confetti";
-import { Backdrop } from "../../components/StageFit";
+import { Backdrop, StageColumn } from "../../components/StageFit";
 import { TvStage } from "../../components/TvStage";
 import { FinalHost } from "../Final";
 import { Chip, Scores } from "../common";
@@ -31,9 +31,9 @@ export function WheelHost({ room, state, players }: HostGameProps) {
     <TvStage name="wheel" scene={<Backdrop paint={paintStudio} />} data-phase={g.phase}>
       <div className="flex h-full flex-col px-5 pt-1 pb-4">
         {g.phase === "scores" ? (
-          <div className="m-auto w-full max-w-4xl">
+          <StageColumn className="w-full max-w-4xl">
             <Scores gained={g.gained} players={players} title={`Раунд ${g.round?.number}: підсумки`} />
-          </div>
+          </StageColumn>
         ) : g.phase === "intro" ? (
           <Intro g={g} />
         ) : g.phase === "twist" || g.phase === "super" || g.phase === "superEnd" ? (

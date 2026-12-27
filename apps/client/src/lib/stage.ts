@@ -47,7 +47,8 @@ export function stagePad(el: Element): { top: number; bottom: number } {
   return { top: parseFloat(s.paddingTop) || 0, bottom: parseFloat(s.paddingBottom) || 0 };
 }
 
+/** У скільки разів каркас TvStage збільшує написи */
+export const stageZoom = () => parseFloat(document.documentElement.style.getPropertyValue("--tvz")) || 1;
+
 /** Щільність полотна всередині TvStage: там усе збільшено через zoom, тож пікселів треба більше */
-export function stageDpr(): number {
-  return Math.min(2, (window.devicePixelRatio || 1) * (parseFloat(document.documentElement.style.getPropertyValue("--tvz")) || 1));
-}
+export const stageDpr = () => Math.min(2, (window.devicePixelRatio || 1) * stageZoom());
