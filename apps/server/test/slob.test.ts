@@ -175,6 +175,22 @@ test("роздача: свою верхню карту теж можна від�
   assert.equal(t.f.pub.turn, t.id(1));
 });
 
+test("роздача: верхні віддаються ланцюжком, одна за одною, поки є кому", () => {
+  for (const pullFirst of [false, true]) {
+    const t = stacks([[H(13), D(10), S(9), H(8)], [D(7)], [S(12)]], [D(6), H(14)]);
+    if (pullFirst) t.act(0, { t: "pull" });
+    // 8 на 7, тоді 9 на ту вісімку, 10 на ту дев'ятку, а король — на даму
+    for (const [card, to] of [[H(8), 1], [S(9), 1], [D(10), 1], [H(13), 2]]) {
+      assert.equal(t.f.pub.turn, t.id(0));
+      assert.ok(t.f.pub.offers.some((o) => o.card === card && o.to.includes(t.id(to))));
+      t.act(0, { t: "give", card, to: t.id(to) });
+    }
+    assert.deepEqual(t.stack(1), [D(7), H(8), S(9), D(10)]);
+    assert.deepEqual(t.stack(2), [S(12), H(13)]);
+    if (!pullFirst) assert.equal(t.f.priv[t.id(0)].step, "pull", "карту з колоди ще тягнути");
+  }
+});
+
 test("роздача: віддана витягнута карта відкриває місце для своєї, а відмовитись можна", () => {
   const t = stacks([[D(9)], [D(7)], [S(12)]], [D(6), H(8)]);
   t.act(0, { t: "pull" });
