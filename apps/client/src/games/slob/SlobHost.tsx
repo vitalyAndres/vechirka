@@ -6,9 +6,9 @@ import { burst } from "../../lib/confetti";
 import { sfx } from "../../lib/sfx";
 import { phaseIn } from "../../lib/phase";
 import { useNarration } from "../../lib/speech";
+import { useStage } from "../../lib/stage";
 import { useCountdown, useGamePublic } from "../../lib/useGame";
 import type { PlayerView } from "../../lib/types";
-import { FitColumn } from "../common";
 import { FinalHost } from "../Final";
 import { slobLine } from "../narration";
 import type { HostGameProps } from "../types";
@@ -34,13 +34,10 @@ export function SlobHost({ room, state, players }: HostGameProps) {
   const byId = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
   useNarration(g ? slobLine(g, byId) : null);
   useSounds(g);
+  useStage(g && g.phase !== "final" ? "slob" : null);
   if (!g) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
-  return (
-    <FitColumn>
-      <Table g={g} byId={byId} />
-    </FitColumn>
-  );
+  return <Table g={g} byId={byId} />;
 }
 
 function Table({ g, byId }: { g: SlobPublic; byId: Map<string, PlayerView> }) {
@@ -55,10 +52,15 @@ function Table({ g, byId }: { g: SlobPublic; byId: Map<string, PlayerView> }) {
   }, []);
   const u = Math.min(size.w / 1180, size.h / 520);
   return (
-    <div ref={box} className="sl sticker min-h-0 flex-1 overflow-hidden !rounded-2xl" data-testid="slob" data-phase={g.phase} style={{ fontSize: 16 * u }}>
-      <Cloth />
-      {u > 0 && g.phase !== "intro" && <Board g={g} byId={byId} u={u} w={size.w} h={size.h} />}
-      {g.phase === "intro" && <Intro g={g} />}
+    <div className="sl tv-stage" data-testid="slob" data-phase={g.phase} style={{ fontSize: 16 * u }}>
+      <div className="tv-stage-box">
+        <Cloth />
+      </div>
+      {/* Клейонка — на весь екран, а карти й місця тримаються нижче панелі */}
+      <div ref={box} className="tv-stage-top">
+        {u > 0 && g.phase !== "intro" && <Board g={g} byId={byId} u={u} w={size.w} h={size.h} />}
+        {g.phase === "intro" && <Intro g={g} />}
+      </div>
       {g.phase === "loser" && <Loser g={g} byId={byId} />}
     </div>
   );
@@ -148,7 +150,7 @@ function Board({ g, byId, u, w, h }: { g: SlobPublic; byId: Map<string, PlayerVi
               </div>
             )}
             {first && g.phase === "draw" && s.stack.length > 6 && (
-              <span className="sl-abs sl-note tabular-nums" style={{ transform: `translate(${x - 34 * k}px, ${y - 58 * k}px)`, fontSize: 15 * k, padding: ".05em .4em" }}>
+              <span className="sl-abs sl-note tabular-nums" style={{ transform: `translate(${x - 34 * k}px, ${y - 69 * k}px)`, fontSize: 15 * k, padding: ".05em .4em" }}>
                 {s.stack.length}
               </span>
             )}
@@ -319,7 +321,7 @@ function Loser({ g, byId }: { g: SlobPublic; byId: Map<string, PlayerView> }) {
   const step = Math.min(3.9, 24 / Math.max(1, fan.length - 1));
   const tilt = Math.min(14, 44 / Math.max(1, fan.length));
   return (
-    <motion.div {...phaseIn} className="absolute inset-0 z-[80] grid place-items-center bg-[#16241fc9]" data-testid="slob-loser">
+    <motion.div {...phaseIn} className="absolute inset-0 z-[80] grid place-items-center bg-[#16241fc9] pt-[var(--bar)]" data-testid="slob-loser">
       <motion.div initial={{ scale: 0.7, rotate: -8 }} animate={{ scale: 1, rotate: -2 }} transition={{ type: "spring", stiffness: 200, damping: 14 }} className="flex flex-col items-center gap-[.6em] rounded-[.8em] border-[.25em] border-[var(--ink)] bg-[var(--paper)] px-[3em] py-[1.6em] text-[var(--ink)]">
         <div className="flex items-end">
           {fan.map((c, i) => (

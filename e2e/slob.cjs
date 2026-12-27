@@ -45,14 +45,16 @@ async function drive(p, log) {
     else if (n) { await can.first().click({ timeout: 500 }).catch(() => {}); log.play = (log.play ?? 0) + 1; }
   }
   // Рука має вміщатись уся
-  const cut = await p.evaluate(() => {
+  const measure = () => p.evaluate(() => {
     const h = document.querySelector('[data-testid=slob-hand]');
     if (!h) return null;
     const box = h.parentElement.getBoundingClientRect();
     const last = h.lastElementChild?.getBoundingClientRect();
     return last && last.bottom > box.bottom + 2 ? `${h.children.length} карт, стирчить на ${Math.round(last.bottom - box.bottom)}px` : null;
   }).catch(() => null);
-  if (cut) log.cut = cut;
+  // Між новою картою й новим розміром є мить: рахуємо лише те, що лишилось
+  const cut = (await measure()) && (await sleep(150), await measure());
+  if (cut) { log.cut = cut; await p.screenshot({ path: `${S}/${TAG}-cut.png` }); }
   const count = await p.locator('[data-testid=slob-hand] button').count();
   log.most = Math.max(log.most ?? 0, count);
   return sleep(120);

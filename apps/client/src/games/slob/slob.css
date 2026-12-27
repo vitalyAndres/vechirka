@@ -8,6 +8,8 @@
   background: #3f6f63;
   font-family: var(--font-display), system-ui, sans-serif;
 }
+/* На ТВ — на весь екран (stage.css) */
+.sl.tv-stage { position: fixed; overflow: hidden; }
 .sl-cloth { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sl-abs { position: absolute; left: 0; top: 0; }
 .sl-tag {
@@ -63,3 +65,32 @@
 .sl-hand button[data-can="true"] { transform: translateY(-3px); filter: drop-shadow(0 0 0 #0000) drop-shadow(0 3px 0 var(--hot)); }
 .sl-hand button[data-can="false"] { opacity: .45; }
 @media (prefers-reduced-motion: reduce) { .sl-drop { animation: none; } }
+
+/* ---------- Панель платформи, поки грають (stage.css) ---------- */
+:root[data-stage="slob"] {
+  --st-fg: #fdf7e7;
+  --st-hot: #ffcf3f;
+  --st-title: var(--font-display), system-ui, sans-serif;
+  --st-title-w: 900;
+  --st-logo: grayscale(1) brightness(1.15);
+  --st-shade: #12231f;
+  --st-cover: 62%;
+  --st-dim: 0.62;
+  --st-ink: #1a2f2a;
+  --st-ink-2: #1f3b36;
+  --st-ink-3: #2c544a;
+  --st-edge: #fdf7e7;
+  --st-line: #4b7a6e;
+  --st-radius: 10px;
+  --st-ok: #9be0a8;
+  --st-main: #ffcf3f;
+  --st-main-2: #c99a10;
+  --st-main-fg: #231a1c;
+  --st-second: #2c544a;
+  --st-second-fg: #fdf7e7;
+  --st-code: #fdf7e7;
+  --st-code-fg: #231a1c;
+  --st-code-num: #c5302b;
+}
+/* Код кімнати — карта з тієї самої колоди */
+:root[data-stage="slob"] .tv-tools > div.tv-code.sticker-sm { padding: 0.25em 0.9em; border: 2.5px solid #231a1c; border-radius: 0.5em; box-shadow: 0 3px 0 #231a1c; }
