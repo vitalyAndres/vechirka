@@ -307,8 +307,9 @@ export function BoardCanvas(props: BoardProps) {
                 shake = Math.min(20, shake + 6);
                 const x = Math.max(90, Math.min(S - 90, from.x));
                 let y = Math.max(60, Math.min(S - 40, from.y));
-                // Написи не налазять один на одного
-                while (popups.some((q) => now - q.at < 1200 && Math.abs(q.x - x) < 150 && Math.abs(q.y - y) < 52)) y += y < C ? 54 : -54;
+                // Написи не налазять один на одного. Бік обираємо раз: інакше біля середини напис стрибав би туди-сюди без кінця
+                const dodge = y < C ? 54 : -54;
+                while (popups.some((q) => now - q.at < 1200 && Math.abs(q.x - x) < 150 && Math.abs(q.y - y) < 52)) y += dodge;
                 popups.push(fall && fall[1] ? { x, y, at: now, text: `+${fall[2]}`, color: seatColor(seatOf.get(fall[1])) } : { x, y, at: now, text: "ой", color: "#fff8ec" });
               }
             }
