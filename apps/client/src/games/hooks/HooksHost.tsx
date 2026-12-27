@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { HK_COLORS, HK_POINTS, HK_TWISTS, HOOKS, hkOrder, type HkPublic, type HkResult } from "@vechirka/shared";
+import { HK_COLORS, HK_POINTS, HK_TWISTS, hkOrder, type HkPublic, type HkResult } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import { useTilt } from "../../lib/theme";
@@ -13,13 +13,11 @@ import { pick } from "../../lib/quips";
 import { burst, celebrate } from "../../lib/confetti";
 import { FinalHost } from "../Final";
 import { Chip } from "../common";
+import { TvStage } from "../../components/TvStage";
 import type { HostGameProps } from "../types";
 import { HooksCanvas, useProgress } from "./Arena";
 import { HK_WORDS } from "./texts";
 
-/** Нижній відступ під полем, px */
-const BELOW = 34;
-const RATIO = HOOKS.w / HOOKS.h;
 
 export function HooksHost({ room, state, players }: HostGameProps) {
   const g = useGamePublic<HkPublic>(state);
@@ -31,30 +29,29 @@ export function HooksHost({ room, state, players }: HostGameProps) {
 
   const order = hkOrder(g.order);
   const hands = g.hands.map((h) => ({ color: h.color, name: byId.get(h.id)?.name ?? "?" }));
+  const away = g.phase === "intro" || g.phase === "over";
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <TopBar room={room} g={g} />
-      {g.phase === "intro" || g.phase === "over" ? (
-        <div className="flex min-h-0 flex-1 items-center justify-center">{g.phase === "intro" ? <Intro g={g} byId={byId} /> : <Over g={g} />}</div>
-      ) : (
-        <FitBox>
-          <HooksCanvas room={room} scene={g.scene} order={g.order} scenery={order?.scenery ?? "yard"} hands={hands} pairs={g.pairs} windy={g.twist === "wind"} dim={g.phase !== "work"} />
-          <AnimatePresence>
-            {g.phase === "brief" && order && (
-              <Overlay key={`brief-${g.round}`}>
-                <Slip g={g} />
-              </Overlay>
-            )}
-            {g.phase === "result" && g.result && (
-              <Overlay key={`result-${g.round}`}>
-                <Result r={g.result} g={g} byId={byId} />
-              </Overlay>
-            )}
-          </AnimatePresence>
-          <Start g={g} />
-        </FitBox>
-      )}
-    </div>
+    <TvStage
+      name="hooks"
+      style={{ "--bar2": "calc(56px * var(--tvz))" } as CSSProperties}
+      scene={<HooksCanvas room={room} scene={away ? null : g.scene} order={away ? null : g.order} scenery={away ? "yard" : (order?.scenery ?? "yard")} hands={away ? [] : hands} pairs={g.pairs} windy={g.twist === "wind"} dim={g.phase !== "work"} />}
+    >
+      {!away && <TopBar room={room} g={g} />}
+      {away && <div className="absolute inset-0 grid place-items-center p-4">{g.phase === "intro" ? <Intro g={g} byId={byId} /> : <Over g={g} />}</div>}
+      <AnimatePresence>
+        {g.phase === "brief" && order && (
+          <Overlay key={`brief-${g.round}`}>
+            <Slip g={g} />
+          </Overlay>
+        )}
+        {g.phase === "result" && g.result && (
+          <Overlay key={`result-${g.round}`}>
+            <Result r={g.result} g={g} byId={byId} />
+          </Overlay>
+        )}
+      </AnimatePresence>
+      <Start g={g} />
+    </TvStage>
   );
 }
 
@@ -62,7 +59,7 @@ function TopBar({ room, g }: { room: HostGameProps["room"]; g: HkPublic }) {
   const order = hkOrder(g.phase === "over" ? null : g.order);
   const twist = g.twist && HK_TWISTS[g.twist];
   return (
-    <div className="flex items-center gap-3">
+    <div className="absolute inset-x-4 top-0 flex items-center gap-3">
       {!order && <h1 className="font-display text-outline shrink-0 text-4xl font-black text-sun">🪝 Руки-гаки</h1>}
       {order && (
         <>
@@ -78,42 +75,13 @@ function TopBar({ room, g }: { room: HostGameProps["room"]; g: HkPublic }) {
           {g.phase !== "brief" && <Progress room={room} g={g} />}
         </>
       )}
-      <div className="ml-auto flex h-17 shrink-0 items-center gap-4">
+      <div className="ml-auto flex h-14 shrink-0 items-center gap-4">
         {g.history.length > 0 && g.phase !== "over" && (
           <span className="font-display text-2xl font-black text-sun" aria-label="Зірки зміни">
             ★ {g.history.reduce((n, r) => n + r.stars, 0)}
           </span>
         )}
-        {g.phase === "work" && <Timer timer={g.timer} serverNow={g.serverNow} size={68} sound />}
-      </div>
-    </div>
-  );
-}
-
-function FitBox({ children }: { children: ReactNode }) {
-  const outer = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
-  useLayoutEffect(() => {
-    const el = outer.current!;
-    const measure = () => {
-      const r = el.getBoundingClientRect();
-      const height = Math.max(300, window.innerHeight - r.top - BELOW);
-      const w = Math.min(r.width, height * RATIO);
-      setSize({ w, h: w / RATIO });
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    window.addEventListener("resize", measure);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, []);
-  return (
-    <div ref={outer} className="flex flex-col items-center">
-      <div className="sticker relative overflow-hidden !rounded-2xl" style={{ width: size.w, height: size.h }}>
-        {children}
+        {g.phase === "work" && <Timer timer={g.timer} serverNow={g.serverNow} size={58} sound />}
       </div>
     </div>
   );

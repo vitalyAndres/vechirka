@@ -6,12 +6,14 @@ import { once } from "../../lib/once";
 import { phaseIn } from "../../lib/phase";
 import { sfx } from "../../lib/sfx";
 import { useNarration } from "../../lib/speech";
+import { useStage } from "../../lib/stage";
 import { useCountdown, useGamePublic } from "../../lib/useGame";
 import type { PlayerView } from "../../lib/types";
 import { FinalHost } from "../Final";
 import { crossLine } from "../narration";
 import type { HostGameProps } from "../types";
 import { Grid, Masthead, printed, u } from "./Sheet";
+import "../../stages.css";
 import "./cross.css";
 
 type ById = Map<string, PlayerView>;
@@ -24,12 +26,13 @@ export function CrossHost({ room, state, players }: HostGameProps) {
   const byId: ById = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
   const { fraction } = useCountdown(g?.timer ?? null, g?.serverNow ?? 0);
   useNarration(g ? crossLine(g, byId) : null);
+  useStage(g && g.phase !== "final" ? "cross" : null);
   if (!g) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
   const at = 1 - fraction;
   const proof = g.phase === "proof" ? g.proofs[g.proofs.length - 1] : null;
   return (
-    <div className="cw cw-tv -mx-6 -mb-6 lg:-mx-12 lg:-mb-8" data-testid="cross" data-phase={g.phase}>
+    <div className="cw cw-tv tv-stage" data-testid="cross" data-phase={g.phase}>
       <div className="cw-in">
         <section className="cw-sheet">
           <Masthead g={g} />

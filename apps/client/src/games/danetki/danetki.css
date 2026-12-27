@@ -24,15 +24,11 @@
   font-variant-numeric: lining-nums;
   color-scheme: dark;
 }
-.dn-tv {
-  container-type: size;
-  flex: 1 1 0;
-  min-height: 0;
-}
+/* Театр тягнеться під панель, а все важливе — нижче неї (stage.css) */
 .dn-in {
-  --u: min(1cqh, 0.52cqw);
+  --u: min((100cqh - var(--bar)) / 100, 0.52cqw);
   position: absolute;
-  inset: 0;
+  inset: var(--bar) 0 0;
 }
 .dn-title {
   font-family: var(--title);

@@ -10,11 +10,12 @@ import { speak, useNarration } from "../../lib/speech";
 import { useElapsed, useGamePublic } from "../../lib/useGame";
 import { phaseIn } from "../../lib/phase";
 import type { PlayerView } from "../../lib/types";
-import { FitColumn } from "../common";
+import { useStage } from "../../lib/stage";
 import { FinalHost } from "../Final";
 import { moveLine, moveShout } from "../narration";
 import type { HostGameProps } from "../types";
 import { Scene, ThingPic } from "./Scene";
+import "../../stages.css";
 import "./move.css";
 
 type Names = Map<string, PlayerView>;
@@ -29,9 +30,7 @@ export function MoveHost({ room, state, players }: HostGameProps) {
   if (!g) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
   return (
-    <FitColumn>
-      <Stage g={g} room={room} byId={byId} players={players} paused={!!state.paused} />
-    </FitColumn>
+    <Stage g={g} room={room} byId={byId} players={players} paused={!!state.paused} />
   );
 }
 
@@ -55,6 +54,7 @@ function useShouts(g: MvPublic | null, byId: Names) {
 function Stage({ g, room, byId, players, paused }: { g: MvPublic; room: HostGameProps["room"]; byId: Names; players: PlayerView[]; paused: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [u, setU] = useState(0);
+  useStage("move");
   const elapsed = useElapsed(g, paused);
   useLayoutEffect(() => {
     const el = box.current!;
@@ -65,8 +65,12 @@ function Stage({ g, room, byId, players, paused }: { g: MvPublic; room: HostGame
     return () => ro.disconnect();
   }, []);
   return (
-    <div ref={box} className="mv sticker relative min-h-0 flex-1 overflow-hidden !rounded-2xl" style={{ fontSize: 16 * u }} data-testid="move" data-phase={g.phase}>
-      <Scene room={room} g={g} byId={byId} />
+    <div className="tv-stage tv-ui" data-testid="move" data-phase={g.phase}>
+      <div className="tv-stage-box">
+        <Scene room={room} g={g} byId={byId} />
+      </div>
+      <div ref={box} className="tv-stage-top">
+        <div className="mv h-full" style={{ fontSize: 16 * u }}>
       {u > 0 && (
         <motion.div key={g.phase} className="absolute inset-0" {...phaseIn}>
           {g.phase === "intro" && <Intro g={g} elapsed={elapsed} />}
@@ -76,6 +80,8 @@ function Stage({ g, room, byId, players, paused }: { g: MvPublic; room: HostGame
           {g.phase === "bill" && <Bill g={g} u={u} byId={byId} players={players} />}
         </motion.div>
       )}
+        </div>
+      </div>
     </div>
   );
 }

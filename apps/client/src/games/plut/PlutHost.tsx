@@ -7,14 +7,15 @@ import { Timer } from "../../components/Timer";
 import { burst } from "../../lib/confetti";
 import { sfx } from "../../lib/sfx";
 import { speak, useNarration } from "../../lib/speech";
+import { useStage } from "../../lib/stage";
 import { useElapsed, useGamePublic } from "../../lib/useGame";
 import type { PlayerView } from "../../lib/types";
-import { FitColumn } from "../common";
 import { FinalHost } from "../Final";
 import { plutLine } from "../narration";
 import type { HostGameProps } from "../types";
 import { askLine, Board, callOf, ChefIcon, Cutlery, demoScene, Hand, Lives, PhoneIcon, Plate, SIDE_BG, skinOf, TWIST_TITLE, TwoHands } from "./parts";
 import { tvLayout } from "./paint";
+import "../../stages.css";
 import "./plut.css";
 
 type Names = Map<string, PlayerView>;
@@ -26,13 +27,10 @@ export function PlutHost({ room, state, players }: HostGameProps) {
   useNarration(g ? plutLine(g, byId) : null);
   useCalls(g);
   useSounds(g);
+  useStage(g && g.phase !== "final" ? "plut" : null);
   if (!g) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
-  return (
-    <FitColumn>
-      <Stage g={g} byId={byId} paused={!!state.paused} />
-    </FitColumn>
-  );
+  return <Stage g={g} byId={byId} paused={!!state.paused} />;
 }
 
 /** Команду вигукуємо чистою, без підколів: на жарти тут немає часу */
@@ -83,7 +81,10 @@ function Stage({ g, byId, paused }: { g: PlPublic; byId: Names; paused: boolean 
     return () => ro.disconnect();
   }, []);
   return (
-    <div ref={box} className="plt plt-cloth sticker flex min-h-0 flex-1 flex-col overflow-hidden !rounded-2xl" style={{ fontSize: 16 * u }} data-testid="plut" data-phase={g.phase}>
+    <div className="plt plt-cloth tv-stage" data-testid="plut" data-phase={g.phase}>
+      {/* Рушник під панеллю: вишивка саме нижче кнопок */}
+      <div className="plt-towel" />
+      <div ref={box} className="tv-stage-top flex flex-col overflow-hidden" style={{ fontSize: 16 * u }}>
       <div className="plt-hem shrink-0" />
       {u > 0 && (
         <motion.div key={g.phase === "result" ? "play" : g.phase} className="flex min-h-0 flex-1 flex-col" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
@@ -98,6 +99,7 @@ function Stage({ g, byId, paused }: { g: PlPublic; byId: Names; paused: boolean 
         </motion.div>
       )}
       <div className="plt-hem shrink-0" />
+      </div>
     </div>
   );
 }

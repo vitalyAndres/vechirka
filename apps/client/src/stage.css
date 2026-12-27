@@ -2,6 +2,7 @@
  * Ігри на весь екран ТВ (lib/stage.ts): сцена лежить під панеллю платформи, а панель, її віконця й завіса паузи
  * беруть кольори та шрифт гри. Гра дає лише змінні --st-* у своєму файлі: :root[data-stage="назва"] { … }
  *   --st-fg напис, --st-hot під мишею, --st-title / --st-title-w шрифт заголовків, --st-shade тінь під панеллю (--st-cover її щільність, --st-dim пригаслі кнопки: для світлих сцен),
+ *   --st-glow тінь написів на панелі (none для світлої панелі з темними літерами),
  *   --st-ink … --st-ink-3 тло віконець, --st-edge / --st-line рамки, --st-radius кути, --st-ok добре,
  *   --st-main / --st-main-2 / --st-main-fg головна кнопка, --st-second / --st-second-fg друга кнопка,
  *   --st-code / --st-code-fg / --st-code-num табличка з кодом, --st-logo фільтр логотипа
@@ -9,7 +10,8 @@
  */
 
 /* Каркас: .tv-stage > .tv-stage-box (полотно на весь екран) + .tv-stage-top (усе, що нижче панелі). --bar — висота панелі */
-.tv-stage {
+/* Клас подвоєно: каркас сильніший за «position: relative» у css гри */
+.tv-stage.tv-stage {
   --bar: clamp(52px, 8.15vh, 92px);
   container-type: size;
   position: fixed;
@@ -38,7 +40,7 @@
 }
 :root[data-stage] .tv-bar > :first-child { gap: 0.6em; }
 :root[data-stage] .tv-bar > :first-child svg { width: 1.9em; height: 1.9em; filter: var(--st-logo); }
-:root[data-stage] .tv-bar > :first-child * { font-family: var(--st-title); font-weight: var(--st-title-w); font-size: 1.08em; line-height: 1; rotate: none; transform: none; color: var(--st-fg); -webkit-text-stroke: 0; text-shadow: 0 1px 3px #000; }
+:root[data-stage] .tv-bar > :first-child * { font-family: var(--st-title); font-weight: var(--st-title-w); font-size: 1.08em; line-height: 1; rotate: none; transform: none; color: var(--st-fg); -webkit-text-stroke: 0; text-shadow: var(--st-glow); }
 :root[data-stage] .tv-tools { gap: 0.2em; }
 :root[data-stage] .tv-tools > div:first-child { gap: 0.2em; }
 :root[data-stage] .tv-tools :is(button, div).sticker-sm:not(.card *) {
@@ -55,7 +57,7 @@
   font-family: "Golos Text Variable", system-ui, sans-serif;
   font-size: 1em;
   font-weight: 650;
-  text-shadow: 0 1px 3px #000;
+  text-shadow: var(--st-glow);
   transition: opacity 0.6s, color 0.15s, box-shadow 0.15s;
 }
 :root[data-stage] .tv-tools button.sticker-sm:not(.card *) .text-sm { font-size: 1em; }
@@ -106,3 +108,61 @@
 :root[data-stage] :is(.tv-bar .card, [data-testid="pause-overlay"]) .font-display { font-weight: var(--st-title-w); }
 :root[data-stage] [data-testid="pause-overlay"] .btn-primary { background: var(--st-main); color: var(--st-main-fg); border: 0; border-radius: var(--st-radius); box-shadow: none; }
 :root[data-stage] [data-testid="pause-overlay"] .btn-secondary { background: var(--st-second); color: var(--st-second-fg); border: 0; border-radius: var(--st-radius); box-shadow: none; }
+
+/* Типові значення: гра перевизначає лише своє */
+:root[data-stage] {
+  --st-title: "Unbounded Variable", "Rubik Variable", system-ui, sans-serif;
+  --st-title-w: 900;
+  --st-logo: grayscale(1) brightness(1.15);
+  --st-glow: 0 1px 3px #000;
+  --st-main: var(--st-hot);
+  --st-main-2: color-mix(in srgb, var(--st-hot) 75%, #000);
+  --st-main-fg: #17131f;
+  --st-second: var(--st-ink-3);
+  --st-second-fg: var(--st-fg);
+  --st-ok: #8fdc7d;
+  --st-radius: 12px;
+}
+
+/* ---------- Каркас TvStage ---------- */
+/* Полотно, що саме знає свої поля (lib/stage.ts → stagePad) */
+.tv-pad { position: absolute; inset: 0; padding: var(--bar) 0 var(--foot, 0px); }
+.tv-pad > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tv-zoom { position: absolute; inset: 0; zoom: var(--tvz, 1); }
+/* Написи й картки гри: палітра гри, а не теми платформи */
+.tv-ui {
+  --color-ink: var(--st-pen, #17131f);
+  --color-night: var(--st-ink);
+  --color-night-2: var(--st-ink-2);
+  --color-night-3: var(--st-ink-3);
+  --color-cream: var(--st-fg);
+  --surface-chip: var(--st-fg);
+  --color-sun: var(--st-hot);
+  --color-mint: var(--st-ok);
+  --color-lime: var(--st-ok);
+  --color-buoy: var(--st-bad, #e5484d);
+  --color-buoy-dark: #a92b30;
+  --color-grape: var(--st-acc, #7b4fc9);
+  --color-sky: #4fa8ff;
+  --color-pink: #ff6fa8;
+  --color-tangerine: #ff9a3d;
+  --font-display: var(--st-title);
+  --font-sans: "Rubik Variable", system-ui, sans-serif;
+  --ui-bw: 3px;
+  --ui-bw-sm: 2.5px;
+  --ui-line: var(--color-ink);
+  --ui-shadow: 0 5px 0 var(--color-ink);
+  --ui-shadow-sm: 0 3px 0 var(--color-ink);
+  --ui-r: calc(var(--st-radius) * 1.5);
+  --ui-r-sm: var(--st-radius);
+  color: var(--st-fg);
+  font-family: var(--font-sans);
+  color-scheme: dark;
+}
+/* Прикраси теми (сніжні шапки, вишивка, павутиння) у світі гри зайві */
+:root[data-stage] .tv-ui :is(.card, .sticker, .sticker-sm) { background-image: none; border-width: var(--ui-bw-sm); }
+:root[data-stage] .tv-ui :is(.card, .sticker) { border: var(--ui-bw) solid var(--ui-line); border-radius: var(--ui-r) !important; box-shadow: var(--ui-shadow); }
+:root[data-stage] .tv-ui .sticker-sm { border-radius: var(--ui-r-sm) !important; box-shadow: var(--ui-shadow-sm); }
+:root[data-stage] .tv-ui .font-display { font-weight: var(--st-title-w); letter-spacing: -0.01em; }
+:root[data-stage] .tv-ui .text-outline { -webkit-text-stroke: 0.09em var(--color-ink); paint-order: stroke fill; text-shadow: 0 0.05em 0 var(--color-ink); }
+:root[data-stage] .tv-ui .bg-ink { color: inherit; }

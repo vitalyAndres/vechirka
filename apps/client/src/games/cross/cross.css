@@ -17,8 +17,9 @@
   font-variant-numeric: lining-nums;
   color-scheme: light;
 }
-.cw-tv { container-type: size; flex: 1 1 0; min-height: 0; overflow: hidden; background: radial-gradient(90% 120% at 30% 20%, #2f5d50, #183229 62%, #0f211b); }
-.cw-in { --u: min(1cqh, 0.52cqw); position: absolute; inset: 0; display: flex; gap: calc(var(--u) * 3.5); padding: calc(var(--u) * 2.5) calc(var(--u) * 3.5); }
+.cw-tv { overflow: hidden; background: radial-gradient(90% 120% at 30% 20%, #2f5d50, #183229 62%, #0f211b); }
+/* Сукно стола — на весь екран, шпальта — нижче панелі (stage.css) */
+.cw-in { --u: min((100cqh - var(--bar)) / 100, 0.52cqw); position: absolute; inset: var(--bar) 0 0; display: flex; gap: calc(var(--u) * 3.5); padding: calc(var(--u) * 2.5) calc(var(--u) * 3.5); }
 .cw-sheet {
   display: flex;
   min-width: 0;

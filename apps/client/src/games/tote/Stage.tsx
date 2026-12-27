@@ -5,12 +5,14 @@ import { sfx } from "../../lib/sfx";
 import { BotArt, INK, ItemArt, TT_NUM } from "./Bots";
 
 const DELAY = 50;
+/** Наскільки гараж виходить за поле, щоб дістати до країв екрана */
+const OUT = 420;
 const FACE = '"Unbounded Variable", "Rubik Variable", system-ui, sans-serif';
 const calmNow = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const POOL = 18;
 /** Глядачі за огорожею: сталі, щоб не мерехтіли */
-const CROWD = Array.from({ length: 27 }, (_, i) => ({ x: 20 + i * 45 + ((i * 17) % 13), h: 34 + ((i * 29) % 21), r: 15 + ((i * 7) % 6), c: ["#3b322c", "#443930", "#352d29"][i % 3], hat: i % 5 === 2 }));
+const CROWD = Array.from({ length: 45 }, (_, i) => ({ x: -385 + i * 45 + ((i * 17) % 13), h: 34 + ((i * 29) % 21), r: 15 + ((i * 7) % 6), c: ["#3b322c", "#443930", "#352d29"][i % 3], hat: i % 5 === 2 }));
 
 interface Spark { x: number; y: number; vx: number; vy: number; born: number; life: number; color: string; r: number; g: number }
 interface Ring { x: number; y: number; born: number; life: number; color: string; to: number }
@@ -391,14 +393,15 @@ function Garage({ arena }: { arena: TtArena }) {
   const { w, h, top, k } = TT_VIEW;
   return (
     <g>
-      <rect width={w} height={h} fill="#4a4038" />
-      {Array.from({ length: 41 }, (_, i) => (
-        <rect key={i} x={i * 30} width={13} height={top} fill="#544940" />
+      {/* Гараж ширший і вищий за поле: на ТВ він сягає країв екрана */}
+      <rect x={-OUT} y={-OUT} width={w + OUT * 2} height={h + OUT} fill="#4a4038" />
+      {Array.from({ length: 69 }, (_, i) => (
+        <rect key={i} x={i * 30 - OUT - 20} y={-OUT} width={13} height={top + OUT} fill="#544940" />
       ))}
-      {[210, 600, 990].map((x) => (
+      {[-180, 210, 600, 990, 1380].map((x) => (
         <g key={x}>
           <path d={`M${x - 26} 20L${x - 210} ${top + 60}H${x + 210}L${x + 26} 20z`} fill="#ffe9ae" opacity={0.13} />
-          <path d={`M${x} 0V8M${x - 30} 24q30-30 60 0z`} fill="#2c2622" stroke={INK} strokeWidth={5} />
+          <path d={`M${x} ${-OUT}V8M${x - 30} 24q30-30 60 0z`} fill="#2c2622" stroke={INK} strokeWidth={5} />
           <ellipse cx={x} cy={24} rx={26} ry={5} fill="#ffe9ae" />
         </g>
       ))}
@@ -409,7 +412,8 @@ function Garage({ arena }: { arena: TtArena }) {
           {p.hat && <path d={`M${p.x - p.r - 6} ${top - p.h - 5}h${p.r * 2 + 12}l-9-5q-2-13-${p.r - 3}-13t-${p.r - 3} 13z`} />}
         </g>
       ))}
-      <rect y={top - 12} width={w} height={h} fill="#b3aa99" />
+      <rect x={-OUT} y={top - 12} width={w + OUT * 2} height={h - top + 12} fill="#8d8474" />
+      <rect y={top - 12} width={w} height={h - top + 12} fill="#b3aa99" />
       {/* Старі плями й тріщини */}
       <g fill="#a0978660">
         <ellipse cx={300} cy={260} rx={120} ry={36} />
@@ -437,6 +441,10 @@ function Garage({ arena }: { arena: TtArena }) {
       )}
       {/* Огорожа */}
       <rect y={top - 14} width={w} height={22} fill={arena === "nails" ? "#8d6a45" : "#d99a1c"} stroke={INK} strokeWidth={5} />
+      {[-22, w].map((x) => (
+        <rect key={x} x={x} y={top - 14} width={22} height={h} fill={arena === "nails" ? "#8d6a45" : "#d99a1c"} stroke={INK} strokeWidth={5} />
+      ))}
+      {arena !== "nails" && [-22, w].flatMap((x) => Array.from({ length: 13 }, (_, i) => <path key={`${x}${i}`} d={`M${x + 3} ${top + 32 + i * 34}l16-14v13l-16 14z`} fill={INK} />))}
       {arena !== "nails" && Array.from({ length: 31 }, (_, i) => <path key={i} d={`M${i * 40 + 4} ${top + 6}l17-18h16l-17 18z`} fill={INK} />)}
       {arena === "nails" && (
         <g fill="#c9cdd0" stroke={INK} strokeWidth={3}>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Room } from "@colyseus/sdk";
 import { GameMsg, ICE, ICE_EVENT, ICE_FLAG, ICE_POWER_LIST, type IceFrame, type IceTwist } from "@vechirka/shared";
 import { sfx } from "../../lib/sfx";
+import { stagePad } from "../../lib/stage";
 import { INK, PALETTES, paintBalls, paintBoot, paintCrowd, paintFish, paintPie, paintSamovar, paintShadow, paintShore, paintSkater, paintSwimmer, setIceFont, text, type G, type Pose } from "./paint";
 
 /** Затримка відмальовування: буфер згладжує нерівномірний Wi-Fi */
@@ -127,9 +128,10 @@ export function IceArena({ room, ...rest }: Props) {
   useEffect(() => {
     const cv = canvas.current!;
     const g = cv.getContext("2d")!;
-    setIceFont(getComputedStyle(document.documentElement).getPropertyValue("--font-display"));
+    setIceFont(getComputedStyle(cv).getPropertyValue("--font-display"));
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let raf = 0;
+    let pad = { top: 0, bottom: 0 };
     let cache: { key: string; img: HTMLCanvasElement } | null = null;
     let shore: { key: string; img: HTMLCanvasElement } | null = null;
     let shown = "";
@@ -148,8 +150,10 @@ export function IceArena({ room, ...rest }: Props) {
     const frame = box.current!;
     const measure = () => {
       const r = frame.getBoundingClientRect();
-      const s = Math.min(r.width / VIEW.w, r.height / VIEW.h);
-      setField({ left: (r.width - ICE.w * s) / 2, top: (r.height - VIEW.h * s) / 2 - VIEW.y * s, width: ICE.w * s, height: ICE.h * s });
+      pad = stagePad(frame);
+      const free = r.height - pad.top - pad.bottom;
+      const s = Math.min(r.width / VIEW.w, free / VIEW.h);
+      setField({ left: (r.width - ICE.w * s) / 2, top: pad.top + (free - VIEW.h * s) / 2 - VIEW.y * s, width: ICE.w * s, height: ICE.h * s });
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -323,9 +327,10 @@ export function IceArena({ room, ...rest }: Props) {
         cv.height = ch;
       }
       const now = performance.now();
-      const scale = Math.min(cw / VIEW.w, ch / VIEW.h);
+      const free = ch - (pad.top + pad.bottom) * dpr;
+      const scale = Math.min(cw / VIEW.w, free / VIEW.h);
       const ox = (cw - VIEW.w * scale) / 2;
-      const oy = (ch - VIEW.h * scale) / 2 - VIEW.y * scale;
+      const oy = pad.top * dpr + (free - VIEW.h * scale) / 2 - VIEW.y * scale;
       const x0 = -ox / scale;
       const x1 = (cw - ox) / scale;
       const y0 = -oy / scale;
@@ -794,8 +799,8 @@ export function IceArena({ room, ...rest }: Props) {
   }, [buf, offset, events]);
 
   return (
-    <div ref={box} className="absolute inset-0">
-      <canvas ref={canvas} className="block h-full w-full" data-testid="ice-canvas" />
+    <div ref={box} className="tv-pad">
+      <canvas ref={canvas} data-testid="ice-canvas" />
       <div data-alb="ice-arena" className="pointer-events-none absolute" style={field} />
     </div>
   );

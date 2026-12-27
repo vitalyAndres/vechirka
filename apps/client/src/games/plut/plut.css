@@ -20,6 +20,11 @@
 .plt-box { background: var(--pc); border: 0.2em solid var(--pi); border-radius: 0.8em; }
 .plt-pill { display: inline-flex; align-items: center; gap: 0.4em; background: var(--pc); border: 0.16em solid var(--pi); border-radius: 9em; }
 
+/* Цифри таймера — шрифтом гри, а не теми */
+.plt.tv-stage { --font-display: var(--st-title); }
+/* Рушник під панеллю платформи */
+.plt-towel { position: absolute; inset: 0 0 auto; height: var(--bar); background: repeating-linear-gradient(90deg, #1b16200a 0 2px, transparent 2px 5px), repeating-linear-gradient(#1b162008 0 2px, transparent 2px 5px), var(--pc); }
+
 /* Вишитий край рушника */
 .plt-hem {
   height: 1.5em;

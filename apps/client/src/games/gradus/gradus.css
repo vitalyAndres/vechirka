@@ -12,6 +12,8 @@
   font-family: "Rubik Variable", system-ui, sans-serif;
   font-weight: 700;
 }
+/* Цифри таймера — шрифтом гри, а не теми */
+.gm.tv-stage { --font-display: var(--st-title); }
 .gm-d { font-family: "Unbounded Variable", "Rubik Variable", system-ui, sans-serif; font-weight: 900; letter-spacing: -0.02em; }
 .gm-box { background: var(--gw); border: 0.2em solid var(--gi); border-radius: 0.9em; }
 .gm-pill { display: inline-flex; align-items: center; gap: 0.35em; background: var(--gw); border: 0.17em solid var(--gi); border-radius: 9em; }

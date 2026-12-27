@@ -10,7 +10,8 @@ import { Timer } from "../../components/Timer";
 import { sfx } from "../../lib/sfx";
 import { burst } from "../../lib/confetti";
 import { FinalHost } from "../Final";
-import { Chip, FitColumn } from "../common";
+import { Chip } from "../common";
+import { TvStage } from "../../components/TvStage";
 import type { HostGameProps } from "../types";
 import { ClawArena, ClawDoll, FingerDoll, ToyDoll } from "./Arena";
 
@@ -31,9 +32,7 @@ export function ClawHost({ room, state, players }: HostGameProps) {
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
   const names = new Map(g.reveal.map(([n, id]) => [n, byId.get(id)?.name ?? ""]));
   return (
-    <FitColumn>
-      <div className="sticker relative min-h-0 flex-1 overflow-hidden !rounded-2xl">
-        <ClawArena room={room} twist={g.twist} curtain={g.phase === "intro" || g.phase === "hide"} screws={[g.screws, g.screwsNeed]} names={names} />
+    <TvStage name="claw" foot={58} scene={<ClawArena room={room} twist={g.twist} curtain={g.phase === "intro" || g.phase === "hide"} screws={[g.screws, g.screwsNeed]} names={names} />}>
         <Hud g={g} byId={byId} />
         {g.phase === "intro" && (
           <Over>
@@ -46,15 +45,14 @@ export function ClawHost({ room, state, players }: HostGameProps) {
           </Over>
         )}
         {g.phase === "roundEnd" && g.result && <Result g={g} byId={byId} />}
-      </div>
       <Roster g={g} byId={byId} />
-    </FitColumn>
+    </TvStage>
   );
 }
 
 function Over({ children }: { children: ReactNode }) {
   return (
-    <motion.div {...phaseIn} className="absolute inset-0 grid place-items-center p-4">
+    <motion.div {...phaseIn} className="absolute inset-0 grid place-items-center p-4 pb-18">
       {children}
     </motion.div>
   );
@@ -232,7 +230,7 @@ function Result({ g, byId }: { g: ClawPublic; byId: Map<string, PlayerView> }) {
 function Roster({ g, byId }: { g: ClawPublic; byId: Map<string, PlayerView> }) {
   const st = new Map(g.toys.map((t) => [t.id, t.state]));
   return (
-    <div className="flex h-12 shrink-0 gap-2">
+    <div className="absolute inset-x-4 bottom-2 flex h-12 gap-2">
       {g.order.map((id) => {
         const s = st.get(id);
         const op = id === g.op;

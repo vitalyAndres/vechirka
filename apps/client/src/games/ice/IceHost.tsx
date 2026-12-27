@@ -10,7 +10,8 @@ import { Timer } from "../../components/Timer";
 import { sfx } from "../../lib/sfx";
 import { burst, celebrate } from "../../lib/confetti";
 import { FinalHost } from "../Final";
-import { Chip, FitColumn } from "../common";
+import { Chip } from "../common";
+import { TvStage } from "../../components/TvStage";
 import type { HostGameProps } from "../types";
 import { IceArena, IceDoll } from "./Arena";
 
@@ -33,9 +34,13 @@ export function IceHost({ room, state, players }: HostGameProps) {
   const figures = g.order.map((id, i) => ({ name: byId.get(id)?.name ?? "", color: ICE_COLORS[i % ICE_COLORS.length], head: iceHead(g, byId, id) }));
   const ready = g.phase === "round" && !g.live;
   return (
-    <FitColumn>
-      <div className="sticker relative min-h-0 flex-1 overflow-hidden !rounded-2xl">
+    <TvStage
+      name="ice"
+      foot={62}
+      scene={
         <IceArena room={room} plates={g.plates} figures={figures} twist={g.twist} winner={g.result ? g.order.indexOf(g.result.winner) : null} dim={g.phase === "intro" || ready} />
+      }
+    >
         <Hud g={g} />
         {g.phase === "intro" && (
           <Over>
@@ -49,15 +54,14 @@ export function IceHost({ room, state, players }: HostGameProps) {
         )}
         {g.phase === "round" && g.live && <GraceNote key={`${g.round}-${g.grace}`} grace={g.grace} round={g.round} />}
         {g.phase === "roundEnd" && g.result && <Result g={g} byId={byId} />}
-      </div>
       <Roster g={g} byId={byId} />
-    </FitColumn>
+    </TvStage>
   );
 }
 
 function Over({ children }: { children: ReactNode }) {
   return (
-    <motion.div {...phaseIn} className="absolute inset-0 grid place-items-center p-4">
+    <motion.div {...phaseIn} className="absolute inset-0 grid place-items-center p-4 pb-18">
       {children}
     </motion.div>
   );
@@ -194,7 +198,7 @@ function Result({ g, byId }: { g: IcePublic; byId: Map<string, PlayerView> }) {
   const bot = w.startsWith("bot:");
   const rows = g.order.filter((id) => !id.startsWith("bot:")).sort((a, b) => (r.gained[b] ?? 0) - (r.gained[a] ?? 0));
   return (
-    <motion.div {...phaseIn} className="absolute inset-x-0 bottom-0 flex justify-center p-4">
+    <motion.div {...phaseIn} className="absolute inset-x-0 bottom-14 flex justify-center p-4">
       <div className="card flex max-w-full items-center gap-5 px-6 py-4" data-testid="ice-result">
         <IceDoll color={ICE_COLORS[g.order.indexOf(w)]} head={iceHead(g, byId, w)} size={118} className="-my-2" />
         <div className="min-w-0">
@@ -219,7 +223,7 @@ function Result({ g, byId }: { g: IcePublic; byId: Map<string, PlayerView> }) {
 function Roster({ g, byId }: { g: IcePublic; byId: Map<string, PlayerView> }) {
   const dry = new Set(g.dry);
   return (
-    <div className="flex h-12 shrink-0 gap-2">
+    <div className="absolute inset-x-4 bottom-2.5 flex h-12 gap-2">
       {g.order.map((id, i) => {
         const wet = g.phase === "round" && !dry.has(id);
         const p = byId.get(id);

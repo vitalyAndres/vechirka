@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { Room } from "@colyseus/sdk";
 import { GameMsg, MOVE, MV_EVENT, mvItem, mvSpan, type MvFrame, type MvPublic } from "@vechirka/shared";
 import { sfx } from "../../lib/sfx";
+import { stagePad } from "../../lib/stage";
 import { skinOf } from "../plut/parts";
 import type { PlayerView } from "../../lib/types";
 import { drawBridge, drawChute, drawLine, drawPiers, drawSky, drawStreet, drawThing, drawTruckBack, drawTruckFront, INK, text } from "./paint";
@@ -21,6 +22,7 @@ const road = (ms: number) => {
 export function Scene({ room, g, byId }: { room: Room; g: MvPublic; byId: Map<string, PlayerView> }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const arena = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const props = useRef({ g, byId });
   props.current = { g, byId };
 
@@ -102,6 +104,11 @@ export function Scene({ room, g, byId }: { room: Room; g: MvPublic; byId: Map<st
       }
     };
 
+    let bar = 0;
+    const measure = () => (bar = stagePad(box.current!).top);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(box.current!);
     let raf = 0;
     const loop = () => {
       raf = requestAnimationFrame(loop);
@@ -115,7 +122,7 @@ export function Scene({ room, g, byId }: { room: Room; g: MvPublic; byId: Map<st
       }
       const now = performance.now();
       const t = now / 1000;
-      const k = Math.min(w / MOVE.w, h / MOVE.h);
+      const k = Math.min(w / MOVE.w, (h - bar) / MOVE.h);
       const ox = (w - MOVE.w * k) / 2;
       const x0 = -ox / k;
       const x1 = MOVE.w - x0;
@@ -238,15 +245,16 @@ export function Scene({ room, g, byId }: { room: Room; g: MvPublic; byId: Map<st
     raf = requestAnimationFrame(loop);
     return () => {
       cancelAnimationFrame(raf);
+      ro.disconnect();
       off();
     };
   }, [room]);
 
   return (
-    <>
-      <canvas ref={canvas} className="absolute inset-0 h-full w-full" data-testid="move-canvas" />
+    <div ref={box} className="tv-pad">
+      <canvas ref={canvas} data-testid="move-canvas" />
       <div ref={arena} className="pointer-events-none absolute bottom-0" data-alb="move-arena" />
-    </>
+    </div>
   );
 }
 

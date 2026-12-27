@@ -11,8 +11,14 @@
   font-family: "Unbounded Variable", "Rubik Variable", system-ui, sans-serif;
   font-weight: 800;
 }
+/* ТВ: шкільна дошка каси на весь екран; під час бою її закриває гараж */
+.tt-tv { background: radial-gradient(70% 60% at 50% 35%, #ffe9ae1c, transparent), repeating-linear-gradient(90deg, #0000 0 26px, #0b130f33 26px 30px), #22302a; }
+.tt-strip::before { content: ""; position: absolute; inset: 0 -100vw; z-index: -1; background: #171412; border-top: 0.25em solid var(--ink); }
+.tt-dark::before { content: ""; position: absolute; inset: -100vh -100vw 0; z-index: -1; background: #171412a6; }
+/* Тінь під панеллю поверх гаража */
+.tt-shade { position: absolute; inset: 0 0 auto; height: calc(var(--bar) * 1.5); background: linear-gradient(#14110fd9, #14110f99 50%, #14110f00); pointer-events: none; }
 .tt-sub { font-family: "Rubik Variable", system-ui, sans-serif; font-weight: 700; line-height: 1.25; }
-.tt-svg { display: block; width: 100%; height: 100%; }
+.tt-svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .tt-svg text { font-family: "Unbounded Variable", "Rubik Variable", system-ui, sans-serif; font-weight: 900; }
 
 /* Рухомі частини бійців; --w — фаза удару від 0 до 1 */

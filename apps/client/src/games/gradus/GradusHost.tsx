@@ -7,15 +7,16 @@ import { Timer } from "../../components/Timer";
 import { burst } from "../../lib/confetti";
 import { sfx } from "../../lib/sfx";
 import { useNarration } from "../../lib/speech";
+import { useStage } from "../../lib/stage";
 import { useElapsed, useGamePublic } from "../../lib/useGame";
 import type { PlayerView } from "../../lib/types";
-import { FitColumn } from "../common";
 import { FinalHost } from "../Final";
 import { gradusLine } from "../narration";
 import { Drawing } from "../telephone/Drawing";
 import type { HostGameProps } from "../types";
 import { Burst, ends, Flask, IconEye, IconMix, IconNose, IconPencil, question, taskLine, Wave } from "./parts";
 import { gmY, pourAt, Vessel } from "./Vessel";
+import "../../stages.css";
 import "./gradus.css";
 
 type Names = Map<string, PlayerView>;
@@ -26,13 +27,10 @@ export function GradusHost({ room, state, players }: HostGameProps) {
   const byId = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
   useNarration(g ? gradusLine(g, byId) : null);
   useSounds(g);
+  useStage(g && g.phase !== "final" ? "gradus" : null);
   if (!g) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
-  return (
-    <FitColumn>
-      <Stage g={g} byId={byId} players={players} paused={!!state.paused} />
-    </FitColumn>
-  );
+  return <Stage g={g} byId={byId} players={players} paused={!!state.paused} />;
 }
 
 /** Одна колба на всю гру: екрани змінюються поверх, а рідина просто переливається з рівня на рівень */
@@ -70,10 +68,11 @@ function Stage({ g, byId, players, paused }: { g: GmPublic; byId: Names; players
   }).current;
 
   return (
-    <div ref={box} className="gm sticker min-h-0 flex-1 overflow-hidden !rounded-2xl" style={{ fontSize: 16 * u }} data-testid="gradus" data-phase={g.phase}>
-      <div className="absolute inset-0">
-        <Vessel level={level} other={g.info?.mix && g.phase !== "scores" && g.phase !== "make" ? other : undefined} scale={Math.max(0.6, u)} />
+    <div className="gm tv-stage" data-testid="gradus" data-phase={g.phase}>
+      <div className="tv-pad">
+        <Vessel pad level={level} other={g.info?.mix && g.phase !== "scores" && g.phase !== "make" ? other : undefined} scale={Math.max(0.6, u)} />
       </div>
+      <div ref={box} className="tv-stage-top overflow-hidden" style={{ fontSize: 16 * u }}>
       {u > 0 && (
         <motion.div key={g.phase === "pour" || g.phase === "result" ? "guess" : g.phase} className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
           {g.phase === "intro" && <Intro g={g} elapsed={elapsed} />}
@@ -83,6 +82,7 @@ function Stage({ g, byId, players, paused }: { g: GmPublic; byId: Names; players
           {g.phase === "scores" && <Tubes g={g} players={players} byId={byId} u={u} />}
         </motion.div>
       )}
+      </div>
     </div>
   );
 }

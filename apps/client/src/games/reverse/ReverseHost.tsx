@@ -8,6 +8,7 @@ import { once } from "../../lib/once";
 import { phaseIn } from "../../lib/phase";
 import { sfx } from "../../lib/sfx";
 import { stopSpeech, useNarration } from "../../lib/speech";
+import { useStage } from "../../lib/stage";
 import type { PlayerView } from "../../lib/types";
 import { useCountdown, useGamePublic } from "../../lib/useGame";
 import { FinalHost } from "../Final";
@@ -17,6 +18,7 @@ import { Deck, type DeckMove } from "./Deck";
 import { askMic, micAllowed, reportMic, useRecorder } from "./mic";
 import { preload, usePlay } from "./player";
 import { Tape } from "./Tape";
+import "../../stages.css";
 import "./reverse.css";
 
 const u = (n: number) => `calc(var(--u) * ${n})`;
@@ -31,6 +33,7 @@ export function ReverseHost({ room, state, players }: HostGameProps) {
   useNarration(g ? reverseLine(g, byId, told) : null);
   useMusicHold(!!g && QUIET.includes(g.phase));
   useTvMic(g);
+  useStage(g && g.phase !== "final" ? "reverse" : null);
   useSounds(g);
   if (!g) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards.map((a) => ({ ...a, id: a.title }))} />;
@@ -109,7 +112,7 @@ function Studio({ g, byId, room }: { g: RevPublic; byId: ById; room: Room }) {
   const timed = ["write", "say", "rec", "flip", "vote"].includes(g.phase) || (g.phase === "mic" && !!g.timer);
   const spent = g.rounds ? Math.max(0, g.round - 1) / g.rounds : 0;
   return (
-    <div className="rv rv-tv -mx-6 -mb-6 lg:-mx-12 lg:-mb-8" data-testid="reverse" data-phase={g.phase}>
+    <div className="rv tv-stage" data-testid="reverse" data-phase={g.phase}>
       <div className="rv-in">
         <div className="rv-wall" />
         <div className="rv-desk" />

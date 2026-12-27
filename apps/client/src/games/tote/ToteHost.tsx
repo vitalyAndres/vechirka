@@ -7,14 +7,15 @@ import { burst } from "../../lib/confetti";
 import { sfx } from "../../lib/sfx";
 import { phaseIn } from "../../lib/phase";
 import { useNarration } from "../../lib/speech";
+import { useStage } from "../../lib/stage";
 import { useCountdown, useGamePublic } from "../../lib/useGame";
 import type { PlayerView } from "../../lib/types";
-import { FitColumn } from "../common";
 import { FinalHost } from "../Final";
 import { toteLine } from "../narration";
 import type { HostGameProps } from "../types";
 import { BotPic, ItemPic, TT_NUM } from "./Bots";
 import { Stage } from "./Stage";
+import "../../stages.css";
 import "./tote.css";
 
 type Names = Map<string, PlayerView>;
@@ -25,13 +26,10 @@ export function ToteHost({ room, state, players }: HostGameProps) {
   const byId = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
   useNarration(g ? toteLine(g, byId) : null);
   useSounds(g);
+  useStage(g && g.phase !== "final" ? "tote" : null);
   if (!g) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
-  return (
-    <FitColumn>
-      <Fit phase={g.phase}>{(u) => <Screen g={g} byId={byId} room={room} u={u} />}</Fit>
-    </FitColumn>
-  );
+  return <Fit phase={g.phase}>{(u) => <Screen g={g} byId={byId} room={room} u={u} />}</Fit>;
 }
 
 function Fit({ children, phase }: { children: (u: number) => ReactNode; phase: string }) {
@@ -46,10 +44,14 @@ function Fit({ children, phase }: { children: (u: number) => ReactNode; phase: s
     return () => ro.disconnect();
   }, []);
   return (
-    <div ref={box} className="tt sticker flex min-h-0 flex-1 justify-center overflow-hidden !rounded-2xl" data-testid="tote" data-phase={phase}>
-      <div className="relative" style={{ width: TT_VIEW.w * u, height: H * u, fontSize: 16 * u }}>
-        {u > 0 && children(u)}
+    <div className="tt tt-tv tv-stage overflow-hidden" data-testid="tote" data-phase={phase}>
+      {/* Поле стоїть унизу посередині, а гараж малюється далі за його краї — до країв екрана */}
+      <div ref={box} className="tv-stage-top flex items-end justify-center">
+        <div className="relative" style={{ width: TT_VIEW.w * u, height: H * u, fontSize: 16 * u }}>
+          {u > 0 && children(u)}
+        </div>
       </div>
+      <div className="tt-shade" />
     </div>
   );
 }
@@ -59,7 +61,7 @@ function Screen({ g, byId, room, u }: { g: TtPublic; byId: Names; room: Room; u:
   if (g.phase === "roundIntro" || g.phase === "bet") return <Poster g={g} byId={byId} u={u} />;
   return (
     <>
-      <div className="absolute inset-x-0 top-0 overflow-hidden" style={{ height: TT_VIEW.h * u }}>
+      <div className="absolute inset-x-0 top-0" style={{ height: TT_VIEW.h * u }}>
         <Stage room={room} arena={g.arena} bots={g.fighters.map((f) => f.bot)} />
         {g.phase === "ready" && <Countdown g={g} />}
         {g.phase === "fight" && <Notes notes={g.notes} g={g} />}
@@ -240,7 +242,7 @@ function Notes({ notes, g }: { notes: TtNote[]; g: TtPublic }) {
 /** Рядок бійців під ареною: здоров'я, коефіцієнт і скільки на нього поставлено */
 function Strip({ g, u }: { g: TtPublic; u: number }) {
   return (
-    <div className="absolute inset-x-0 bottom-0 grid grid-cols-4" style={{ height: (H - TT_VIEW.h) * u, gap: ".6em", padding: ".6em .8em", background: "#171412" }}>
+    <div className="tt-strip absolute inset-x-0 bottom-0 grid grid-cols-4" style={{ height: (H - TT_VIEW.h) * u, gap: ".6em", padding: ".6em .8em" }}>
       {g.fighters.map((f, i) => (
         <div key={f.bot} className="tt-card flex min-w-0 items-center" style={{ padding: ".25em .6em .25em .4em", gap: ".4em", opacity: f.out && f.place !== 1 ? 0.72 : 1 }}>
           <BotPic bot={f.bot} out={f.out && f.place !== 1} className="h-full w-[27%] shrink-0" />
@@ -279,7 +281,7 @@ function RoundEnd({ g, byId, u }: { g: TtPublic; byId: Names; u: number }) {
   const two = rows.length > 4;
   const winner = g.fighters[w];
   return (
-    <div className="absolute inset-0 grid place-items-center" style={{ background: "#171412a6" }}>
+    <div className="tt-dark absolute inset-0 grid place-items-center">
       <motion.div {...phaseIn} className="tt-card" style={{ padding: "1em 1.3em", width: two ? "94%" : "68%" }} data-testid="tt-round-end">
         <div className="flex items-center" style={{ gap: "1em" }}>
           <BotPic bot={winner.bot} className="h-[5.6em] w-[6.4em] shrink-0" />

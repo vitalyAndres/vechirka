@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Room } from "@colyseus/sdk";
 import { CLAW, CLAW_COLORS, CLAW_EVENT, CLAW_FLAG, CLAW_LOOKS, GameMsg, type ClawFrame, type ClawTwist } from "@vechirka/shared";
 import { sfx } from "../../lib/sfx";
+import { stagePad } from "../../lib/stage";
 import { INK, setIceFont, text } from "../ice/paint";
 import { CAB, el, paintBear, paintCabinet, paintClaw, paintFinger, paintFist, paintScrew, paintToy, path, Sprites } from "./paint";
 
@@ -91,7 +92,8 @@ export function ClawArena({ room, ...rest }: Props) {
   useEffect(() => {
     const cv = canvas.current!;
     const g = cv.getContext("2d")!;
-    setIceFont(getComputedStyle(document.documentElement).getPropertyValue("--font-display"));
+    setIceFont(getComputedStyle(cv).getPropertyValue("--font-display"));
+    let pad = { top: 0, bottom: 0 };
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let raf = 0;
     let back: { key: string; img: HTMLCanvasElement } | null = null;
@@ -109,8 +111,10 @@ export function ClawArena({ room, ...rest }: Props) {
     const frame = box.current!;
     const measure = () => {
       const r = frame.getBoundingClientRect();
-      const s = Math.min(r.width / VIEW.w, r.height / VIEW.h);
-      setField({ left: (r.width - VIEW.w * s) / 2 - VIEW.x * s, top: (r.height - VIEW.h * s) / 2 - VIEW.y * s, width: W * s, height: H * s });
+      pad = stagePad(frame);
+      const free = r.height - pad.top - pad.bottom;
+      const s = Math.min(r.width / VIEW.w, free / VIEW.h);
+      setField({ left: (r.width - VIEW.w * s) / 2 - VIEW.x * s, top: pad.top + (free - VIEW.h * s) / 2 - VIEW.y * s, width: W * s, height: H * s });
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -237,9 +241,12 @@ export function ClawArena({ room, ...rest }: Props) {
       const now = performance.now();
       const dt = Math.min(0.05, (now - before) / 1000);
       before = now;
-      const scale = Math.min(cw / VIEW.w, ch / VIEW.h);
+      const free = ch - (pad.top + pad.bottom) * dpr;
+      const scale = Math.min(cw / VIEW.w, free / VIEW.h);
       const ox = (cw - VIEW.w * scale) / 2 - VIEW.x * scale;
-      const oy = (ch - VIEW.h * scale) / 2 - VIEW.y * scale;
+      const oy = pad.top * dpr + (free - VIEW.h * scale) / 2 - VIEW.y * scale;
+      /** Верх автомата, видний з-під панелі */
+      const yb = (pad.top * dpr - oy) / scale;
       const x0 = -ox / scale;
       const x1 = (cw - ox) / scale;
       const y0 = -oy / scale;
@@ -407,7 +414,7 @@ export function ClawArena({ room, ...rest }: Props) {
       }
 
       // Клешня — над усіма
-      const rail = y0 + (y1 - y0) * 0.028;
+      const rail = yb + 26;
       path(g, `M-40 ${rail}H${W + 40}`, null, 20);
       path(g, `M-40 ${rail}H${W + 40}`, null, 10, CAB.steel2);
       path(g, `M${cx - 46} ${rail - 16}h92v32h-92z`, CAB.gold, 5);
@@ -491,7 +498,7 @@ export function ClawArena({ room, ...rest }: Props) {
           continue;
         }
         g.globalAlpha = q > 0.7 ? (1 - q) / 0.3 : 1;
-        text(g, p.text, Math.max(120, Math.min(W - 120, p.x)), Math.max(y0 + 120, p.y - q * 34), 42 * Math.min(1, 0.6 + q * 4), p.color);
+        text(g, p.text, Math.max(120, Math.min(W - 120, p.x)), Math.max(yb + 120, p.y - q * 34), 42 * Math.min(1, 0.6 + q * 4), p.color);
         g.globalAlpha = 1;
       }
 
@@ -545,8 +552,8 @@ export function ClawArena({ room, ...rest }: Props) {
   }, [buf, events, offset]);
 
   return (
-    <div ref={box} className="absolute inset-0" style={{ background: CAB.red }}>
-      <canvas ref={canvas} className="block h-full w-full" data-testid="claw-canvas" aria-hidden />
+    <div ref={box} className="tv-pad" style={{ background: CAB.red }}>
+      <canvas ref={canvas} data-testid="claw-canvas" aria-hidden />
       <div data-alb="claw-arena" className="pointer-events-none absolute" style={field} />
     </div>
   );

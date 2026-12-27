@@ -5,12 +5,14 @@ import { once } from "../../lib/once";
 import { phaseIn } from "../../lib/phase";
 import { sfx } from "../../lib/sfx";
 import { useNarration } from "../../lib/speech";
+import { useStage } from "../../lib/stage";
 import { useCountdown, useGamePublic } from "../../lib/useGame";
 import type { PlayerView } from "../../lib/types";
 import { FinalHost } from "../Final";
 import { danetkiLine } from "../narration";
 import type { HostGameProps } from "../types";
 import { Stage } from "./Stage";
+import "../../stages.css";
 import "./danetki.css";
 
 type ById = Map<string, PlayerView>;
@@ -24,10 +26,11 @@ export function DanetkiHost({ room, state, players }: HostGameProps) {
   const g = useGamePublic<DanPublic>(state);
   const byId: ById = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
   useNarration(g ? danetkiLine(g, byId) : null);
+  useStage(g && g.phase !== "final" ? "danetki" : null);
   if (!g) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
   return (
-    <div className="dn dn-tv -mx-6 -mb-6 lg:-mx-12 lg:-mb-8" data-testid="danetki" data-phase={g.phase}>
+    <div className="dn tv-stage" data-testid="danetki" data-phase={g.phase}>
       <div className="dn-in">{g.phase === "intro" || !g.story ? <Intro g={g} /> : <Show key={g.round} g={g} byId={byId} />}</div>
     </div>
   );
@@ -52,10 +55,10 @@ function Intro({ g }: { g: DanPublic }) {
       ];
   return (
     <motion.div {...phaseIn} className="absolute inset-0">
-      <div className="absolute inset-0">
+      <div className="absolute inset-x-0 bottom-0" style={{ top: "calc(var(--bar) * -1)" }}>
         <Stage hue={262} scene={INTRO_SCENE} id="intro" />
       </div>
-      <div className="dn-veil absolute inset-0" />
+      <div className="dn-veil absolute inset-x-0 bottom-0" style={{ top: "calc(var(--bar) * -1)" }} />
       <div className="absolute" style={{ left: u(9), top: u(9), width: u(120) }}>
         <h1 className="dn-title dn-glowtext" style={{ fontSize: u(19) }}>
           Данетки

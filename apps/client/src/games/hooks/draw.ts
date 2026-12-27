@@ -1299,16 +1299,23 @@ const GROUND: Record<HkScenery, [string, string]> = {
   room: ["#9c5f2e", "#c07c42"],
 };
 
-export function paintBackdrop(g: G, s: HkScenery) {
+/** Тло ширше за поле: тягнеться від краю до краю екрана, а підлога лишається на місці */
+export function paintBackdrop(g: G, s: HkScenery, x0 = 0, x1: number = W, y0 = 0, y1: number = H) {
+  const k = Math.max((x1 - x0) / W, (FLOOR - y0) / FLOOR);
+  g.save();
+  g.translate((x0 + x1) / 2, FLOOR);
+  g.scale(k, k);
+  g.translate(-W / 2, -FLOOR);
   BACK[s](g);
+  g.restore();
   const [a, b] = GROUND[s];
   g.fillStyle = a;
-  g.fillRect(0, FLOOR, W, 1);
+  g.fillRect(x0, FLOOR, x1 - x0, y1 - FLOOR);
   g.fillStyle = b;
-  g.fillRect(0, FLOOR, W, 0.28);
+  g.fillRect(x0, FLOOR, x1 - x0, 0.28);
   g.fillStyle = "rgba(27,16,53,.18)";
-  for (let x = 0; x < W; x += 2.2) g.fillRect(x, FLOOR + 0.28, 0.07, 0.72);
-  ln(g, [[0, FLOOR], [W, FLOOR]], INK, 0.12);
+  for (let x = Math.floor(x0 / 2.2) * 2.2; x < x1; x += 2.2) g.fillRect(x, FLOOR + 0.28, 0.07, y1 - FLOOR);
+  ln(g, [[x0, FLOOR], [x1, FLOOR]], INK, 0.12);
 }
 
 /** Прірва між берегами: темна, щоб було видно, куди не треба */

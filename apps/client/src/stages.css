@@ -1,0 +1,232 @@
+/*
+ * Палітри ігор на весь екран (components/TvStage.tsx): панель, віконця, картки й написи.
+ * Змінні описано в stage.css. Ігри з власним css тримають палітру в себе.
+ */
+
+/* Останній на льодині: крига, хвоя, теплий чай */
+:root[data-stage="ice"] {
+  --st-fg: #f7fbfc;
+  --st-hot: #ffcf4a;
+  --st-shade: #123a4a;
+  --st-cover: 62%;
+  --st-dim: 0.7;
+  --st-pen: #14222b;
+  --st-ink: #123442;
+  --st-ink-2: #184657;
+  --st-ink-3: #236176;
+  --st-edge: #dff3f8;
+  --st-line: #3f8298;
+  --st-acc: #8a4fd0;
+  --st-code: #f7fbfc;
+  --st-code-fg: #14222b;
+  --st-code-num: #c93a33;
+}
+:root[data-stage="ice"] .tv-tools > div.tv-code.sticker-sm { border: 2.5px solid #14222b; border-radius: 0.5em 0.9em 0.4em 0.8em; box-shadow: 0 4px 0 #8fc3d2; }
+
+/* Кран-машина: червоне залізо автомата, латунь, жетон */
+:root[data-stage="claw"] {
+  --st-fg: #fff3d9;
+  --st-hot: #ffd23f;
+  --st-shade: #3a1113;
+  --st-cover: 70%;
+  --st-dim: 0.7;
+  --st-pen: #14222b;
+  --st-ink: #1c3438;
+  --st-ink-2: #24474c;
+  --st-ink-3: #2f6167;
+  --st-edge: #f2b632;
+  --st-line: #4d858b;
+  --st-acc: #7b4fc9;
+  --st-radius: 14px;
+  --st-code: #f2b632;
+  --st-code-fg: #3a1113;
+  --st-code-num: #3a1113;
+}
+:root[data-stage="claw"] .tv-tools > div.tv-code.sticker-sm { border: 2.5px solid #14222b; border-radius: 9em; box-shadow: inset 0 0 0 2.5px #ffe39a; }
+
+/* Переїзд: сонячний двір, картон, скотч */
+:root[data-stage="move"] {
+  --st-fg: #fff6e2;
+  --st-hot: #ffd23f;
+  --st-title: "Russo One", "Rubik Variable", system-ui, sans-serif;
+  --st-title-w: 400;
+  --st-shade: #1d3f58;
+  --st-cover: 58%;
+  --st-dim: 0.75;
+  --st-pen: #1d1a26;
+  --st-ink: #23303d;
+  --st-ink-2: #2f4152;
+  --st-ink-3: #41596e;
+  --st-edge: #dcb27a;
+  --st-line: #5c7890;
+  --st-radius: 7px;
+  --st-code: #dcb27a;
+  --st-code-fg: #1d1a26;
+  --st-code-num: #b3231c;
+}
+:root[data-stage="move"] .tv-tools > div.tv-code.sticker-sm { border: 2.5px solid #1d1a26; border-radius: 0.35em; background: linear-gradient(90deg, #0000 44%, #f1d9a888 44% 56%, #0000 56%), #dcb27a; }
+
+/* Руки-гаки: синя роба, квитанція замовлення */
+:root[data-stage="hooks"] {
+  --st-fg: #fdf4e0;
+  --st-hot: #ffc53d;
+  --st-shade: #1b1a33;
+  --st-cover: 62%;
+  --st-dim: 0.75;
+  --st-pen: #1b1035;
+  --st-ink: #22264a;
+  --st-ink-2: #2d3361;
+  --st-ink-3: #404884;
+  --st-edge: #ffc53d;
+  --st-line: #5c66a8;
+  --st-acc: #7b4fc9;
+  --st-code: #fdf4e0;
+  --st-code-fg: #1b1035;
+  --st-code-num: #d0312d;
+}
+:root[data-stage="hooks"] .tv-tools > div.tv-code.sticker-sm { border: 2px dashed #1b1035; border-radius: 0.3em; }
+/* Над полем — рядок замовлення */
+:root[data-stage="hooks"] .tv-pad { padding-top: calc(var(--bar) + var(--bar2, 0px)); }
+
+/* Данетки: театр тіней, свічка, квиток */
+:root[data-stage="danetki"] {
+  --st-fg: #f3e8d2;
+  --st-hot: #f2b04b;
+  --st-title: "Yeseva One", Georgia, serif;
+  --st-title-w: 400;
+  --st-logo: grayscale(1) sepia(0.4);
+  --st-shade: #171017;
+  --st-ink: #1d141c;
+  --st-ink-2: #2b1f2a;
+  --st-ink-3: #42313f;
+  --st-edge: #6e4532;
+  --st-line: #5d4757;
+  --st-radius: 4px;
+  --st-ok: #7fce9b;
+  --st-main: #d8432f;
+  --st-main-2: #a53020;
+  --st-main-fg: #fff;
+  --st-code: #f3e8d2;
+  --st-code-fg: #241820;
+  --st-code-num: #b3261e;
+}
+/* Квиток у театр: вирізані кутики */
+:root[data-stage="danetki"] .tv-tools > div.tv-code.sticker-sm { mask: radial-gradient(circle at 0 50%, #0000 0.42em, #000 0.45em) left / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, #0000 0.42em, #000 0.45em) right / 51% 100% no-repeat; }
+
+/* Реверс: студія звукозапису, горіх, бурштин, наліпка касети */
+:root[data-stage="reverse"] {
+  --st-fg: #f0e4c8;
+  --st-hot: #f2a63b;
+  --st-title: "Yeseva One", Georgia, serif;
+  --st-title-w: 400;
+  --st-logo: grayscale(1) sepia(0.4);
+  --st-shade: #0a2122;
+  --st-dim: 0.55;
+  --st-ink: #0f2b2c;
+  --st-ink-2: #17403f;
+  --st-ink-3: #245a57;
+  --st-edge: #8a5330;
+  --st-line: #3f7672;
+  --st-radius: 5px;
+  --st-ok: #8fd6c2;
+  --st-main: #d9552c;
+  --st-main-2: #a83e1d;
+  --st-main-fg: #fff;
+  --st-code: #f0e4c8;
+  --st-code-fg: #221611;
+  --st-code-num: #b8421e;
+}
+:root[data-stage="reverse"] .tv-tools > div.tv-code.sticker-sm { border-radius: 0.3em; box-shadow: inset 0 0.3em 0 #d9552c; padding-top: 0.5em; }
+
+/* Кросворд-диверсія: зелене сукно редакції, газетний папір, червона правка */
+:root[data-stage="cross"] {
+  --st-fg: #f7f2e4;
+  --st-hot: #ffe08a;
+  --st-title: "Playfair Display Variable", Georgia, serif;
+  --st-title-w: 900;
+  --st-shade: #10241d;
+  --st-dim: 0.55;
+  --st-ink: #12261f;
+  --st-ink-2: #1c3a30;
+  --st-ink-3: #2c5446;
+  --st-edge: #f4eddc;
+  --st-line: #4a7565;
+  --st-radius: 3px;
+  --st-ok: #b5e08f;
+  --st-main: #c02a17;
+  --st-main-2: #8f1e10;
+  --st-main-fg: #fff;
+  --st-code: #f4eddc;
+  --st-code-fg: #1c1a16;
+  --st-code-num: #c02a17;
+}
+:root[data-stage="cross"] .tv-tools > div.tv-code.sticker-sm { border-top: 0.2em double #1c1a16; border-bottom: 0.2em double #1c1a16; }
+
+/* Пальцеплут: лляний рушник із вишивкою, темні літери на полотні */
+:root[data-stage="plut"] {
+  --st-fg: #1b1620;
+  --st-hot: #d8342c;
+  --st-title: "Russo One", "Rubik Variable", system-ui, sans-serif;
+  --st-title-w: 400;
+  --st-logo: grayscale(1) brightness(0.55);
+  --st-glow: none;
+  --st-dim: 0.55;
+  --st-ink: #fffaf0;
+  --st-ink-2: #f3e8d3;
+  --st-ink-3: #e6d6ba;
+  --st-edge: #1b1620;
+  --st-line: #b9a689;
+  --st-ok: #1f7f6d;
+  --st-main: #d8342c;
+  --st-main-2: #a3221c;
+  --st-main-fg: #fff;
+  --st-code: #f7b916;
+  --st-code-fg: #1b1620;
+  --st-code-num: #b3241d;
+}
+:root[data-stage="plut"] .tv-tools > div.tv-code.sticker-sm { border: 2px solid #1b1620; border-radius: 0.6em; }
+
+/* Градус маразму: папір плаката, темний контур, теплі літери */
+:root[data-stage="gradus"] {
+  --st-fg: #1c1226;
+  --st-hot: #de432f;
+  --st-logo: grayscale(1) brightness(0.55);
+  --st-glow: none;
+  --st-dim: 0.55;
+  --st-ink: #fffaf0;
+  --st-ink-2: #f8ecd2;
+  --st-ink-3: #ecdcba;
+  --st-edge: #1c1226;
+  --st-line: #bfa98a;
+  --st-ok: #1f7f74;
+  --st-main: #de432f;
+  --st-main-2: #a92c1b;
+  --st-main-fg: #fff;
+  --st-code: #f0cd52;
+  --st-code-fg: #1c1226;
+  --st-code-num: #b4234c;
+}
+/* Етикетка на колбі */
+:root[data-stage="gradus"] .tv-tools > div.tv-code.sticker-sm { border: 2px solid #1c1226; border-radius: 9em; }
+
+/* Тоталізатор: гаражна дошка, жовті квитки */
+:root[data-stage="tote"] {
+  --st-fg: #f3e6c4;
+  --st-hot: #e3a92b;
+  --st-title-w: 800;
+  --st-shade: #14110f;
+  --st-dim: 0.55;
+  --st-ink: #1a251f;
+  --st-ink-2: #26352d;
+  --st-ink-3: #3a4c41;
+  --st-edge: #e3a92b;
+  --st-line: #55695c;
+  --st-radius: 5px;
+  --st-main: #c8322b;
+  --st-main-2: #8f201b;
+  --st-main-fg: #fff;
+  --st-code: #e3a92b;
+  --st-code-fg: #1f1b18;
+  --st-code-num: #8f201b;
+}
+:root[data-stage="tote"] .tv-tools > div.tv-code.sticker-sm { mask: radial-gradient(circle at 0 50%, #0000 0.36em, #000 0.39em) left / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, #0000 0.36em, #000 0.39em) right / 51% 100% no-repeat; }

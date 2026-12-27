@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Room } from "@colyseus/sdk";
 import { GameMsg, HK_COLORS, HK_EVENT, HOOKS, type HkFrame, type HkOrderId, type HkScene, type HkScenery, type HkThing } from "@vechirka/shared";
 import { sfx } from "../../lib/sfx";
+import { stagePad } from "../../lib/stage";
 import { FRONT, INK, PAINT, bounds, label, paintBackdrop, paintBeam, paintHand, paintKg, paintLift, paintNames, paintPit, paintThing, paintZone, setFont, type HandView } from "./draw";
 
 /** Затримка відмальовування: буфер згладжує нерівномірний Wi-Fi */
@@ -144,6 +145,8 @@ interface Props {
 
 export function HooksCanvas({ room, ...rest }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLDivElement>(null);
   const { buf, offset, events } = useHookFrames(room);
   const props = useRef(rest);
   props.current = rest;
@@ -151,7 +154,17 @@ export function HooksCanvas({ room, ...rest }: Props) {
   useEffect(() => {
     const cv = canvas.current!;
     const g = cv.getContext("2d")!;
-    setFont(getComputedStyle(document.documentElement).getPropertyValue("--font-display"));
+    setFont(getComputedStyle(cv).getPropertyValue("--font-display"));
+    let pad = { top: 0, bottom: 0 };
+    const measure = () => {
+      const r = box.current!.getBoundingClientRect();
+      pad = stagePad(box.current!);
+      const s = Math.min(r.width / HOOKS.w, (r.height - pad.top) / H);
+      Object.assign(field.current!.style, { left: `${(r.width - HOOKS.w * s) / 2}px`, top: `${r.height - H * s}px`, width: `${HOOKS.w * s}px`, height: `${H * s}px` });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(box.current!);
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let raf = 0;
     let back: { key: string; img: HTMLCanvasElement } | null = null;
@@ -239,7 +252,13 @@ export function HooksCanvas({ room, ...rest }: Props) {
         cv.width = cw;
         cv.height = ch;
       }
-      const scale = cw / HOOKS.w;
+      const scale = Math.min(cw / HOOKS.w, (ch - pad.top * dpr) / H);
+      // Поле стоїть на нижньому краю екрана, двір навколо — ширший
+      const ox = (cw - HOOKS.w * scale) / 2;
+      const oy = ch - H * scale;
+      const x0 = -ox / scale;
+      const x1 = HOOKS.w - x0;
+      const y0 = -oy / scale;
       const now = performance.now();
       const things = scene?.things ?? [];
 
@@ -250,11 +269,11 @@ export function HooksCanvas({ room, ...rest }: Props) {
         img.width = cw;
         img.height = ch;
         const b = img.getContext("2d")!;
-        b.setTransform(scale, 0, 0, scale, 0, 0);
-        paintBackdrop(b, scenery);
+        b.setTransform(scale, 0, 0, scale, ox, oy);
+        paintBackdrop(b, scenery, x0, x1, y0, H);
         if (order === "sheep" || order === "ferry") {
           const banks = things.filter((t) => t.look === "cliff" && t.at).map((t) => bounds(t.shapes).h / 2 + t.at![1]);
-          if (banks.length) paintPit(b, 0, HOOKS.w, Math.max(...banks));
+          if (banks.length) paintPit(b, x0, x1, Math.max(...banks));
         }
         for (const t of things) if (t.at && t.look !== "floor" && !ALIVE.has(t.look)) paintThing(b, t, ...t.at, 0);
         back = { key, img };
@@ -263,7 +282,7 @@ export function HooksCanvas({ room, ...rest }: Props) {
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.drawImage(back.img, 0, 0);
       const jolt = !calm && now < shakeUntil ? ((shakeUntil - now) / 260) * 0.14 : 0;
-      g.setTransform(scale, 0, 0, scale, Math.sin(now / 13) * jolt * scale, Math.cos(now / 11) * jolt * scale);
+      g.setTransform(scale, 0, 0, scale, ox + Math.sin(now / 13) * jolt * scale, oy + Math.cos(now / 11) * jolt * scale);
 
       const t = offset.current === null ? 0 : now - offset.current - RENDER_DELAY;
       while (events.current.length && events.current[0].t <= t) {
@@ -492,10 +511,18 @@ export function HooksCanvas({ room, ...rest }: Props) {
       }
     };
     raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
   }, [buf, offset, events]);
 
-  return <canvas ref={canvas} className="block h-full w-full" data-testid="hooks-arena" data-alb="hooks-arena" />;
+  return (
+    <div ref={box} className="tv-pad">
+      <canvas ref={canvas} data-testid="hooks-arena" />
+      <div ref={field} className="pointer-events-none absolute" data-alb="hooks-arena" />
+    </div>
+  );
 }
 
 /** Що позаду, що попереду */

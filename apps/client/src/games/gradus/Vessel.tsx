@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { GM_BANDS } from "@vechirka/shared";
+import { stagePad } from "../../lib/stage";
 
 /** Дно й верх шкали на висоті колби, % згори: над і під нею лишається місце для підписів */
 export const GM_FLOOR = 92;
@@ -27,7 +28,7 @@ interface Bubble {
  * Колба на весь екран: десять хвилястих смуг, кожна — свій градус, як на плакаті сімдесятих.
  * Поверхня пружна: рідина рушила — пішла хвиля. level і other читаємо щокадру, тож анімація не чіпає React.
  */
-export function Vessel({ level, other, className = "", scale = 1 }: { level: () => number; /** Гібрид: до якої позначки згори стекла друга рідина */ other?: () => number; className?: string; /** Розмір хвиль і бульбашок */ scale?: number }) {
+export function Vessel({ level, other, className = "", scale = 1, pad = false }: { /** На ТВ колба сягає верху екрана, а шкала — лише низу панелі */ pad?: boolean; level: () => number; /** Гібрид: до якої позначки згори стекла друга рідина */ other?: () => number; className?: string; /** Розмір хвиль і бульбашок */ scale?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const read = useRef({ level, other });
   read.current = { level, other };
@@ -38,10 +39,12 @@ export function Vessel({ level, other, className = "", scale = 1 }: { level: () 
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let W = 0;
     let H = 0;
+    let T = 0;
     const fit = () => {
       const d = Math.min(1.5, devicePixelRatio || 1);
       W = el.clientWidth;
       H = el.clientHeight;
+      T = pad ? stagePad(el.parentElement!).top : 0;
       el.width = Math.round(W * d);
       el.height = Math.round(H * d);
       ctx.setTransform(d, 0, 0, d, 0, 0);
@@ -63,7 +66,7 @@ export function Vessel({ level, other, className = "", scale = 1 }: { level: () 
     let clock = 0;
     let raf = 0;
 
-    const px = (v: number) => (gmY(v) / 100) * H;
+    const px = (v: number) => T + (gmY(v) / 100) * (H - T);
     /** Хвиляста межа на висоті y; у кожної смуги свій крок і темп */
     const edge = (y: number, i: number, amp: number) => {
       const k = (0.0065 + (i % 3) * 0.0022) / scale;
@@ -202,7 +205,7 @@ export function Vessel({ level, other, className = "", scale = 1 }: { level: () 
       cancelAnimationFrame(raf);
       ro.disconnect();
     };
-  }, [scale]);
+  }, [scale, pad]);
 
   return <canvas ref={ref} aria-hidden className={`block h-full w-full ${className}`} />;
 }
