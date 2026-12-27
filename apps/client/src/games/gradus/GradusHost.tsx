@@ -205,6 +205,7 @@ function Show({ g, byId, players, u, elapsed }: { g: GmPublic; byId: Names; play
   const len = w.text?.length ?? 0;
   const e = ends(w.task, settled ? g.target : null);
   const guessers = players.filter((p) => p.id !== w.author);
+  const pinned = (near: (at: number) => boolean) => g.phase !== "guess" && g.guesses.some((q) => near(q.at));
   return (
     <>
       <Ticks scale={info.scale} />
@@ -242,8 +243,9 @@ function Show({ g, byId, players, u, elapsed }: { g: GmPublic; byId: Names; play
         </div>
       </div>
       {g.phase === "guess" && <Divers g={g} guessers={guessers} u={u} />}
-      <End top text={e.top} style={e.topStyle} />
-      <End text={e.bottom} style={e.bottomStyle} />
+      {/* Позначки на самому краю шкали стають на місце підпису */}
+      {!pinned((v) => v > 90) && <End top text={e.top} style={e.topStyle} />}
+      {!pinned((v) => v < 8) && <End text={e.bottom} style={e.bottomStyle} />}
       {g.phase !== "guess" && <Pins g={g} byId={byId} u={u} elapsed={elapsed} />}
       {settled && g.target !== null && (
         <motion.div className="absolute" style={{ left: "44.5em", top: `${Math.max(12, gmY(g.target))}%` }} initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", damping: 9 }}>
@@ -314,7 +316,7 @@ function Ticks({ scale }: { scale: GmScale }) {
 }
 
 const End = ({ top, text, style }: { top?: boolean; text: string; style?: CSSProperties }) => (
-  <span className="gm-pill absolute right-[5.8em] px-[0.8em] py-[0.12em] text-[1.25em]" style={{ top: `${top ? 1.2 : 93.6}%`, ...style }}>
+  <span className="gm-pill absolute right-[5.8em] px-[0.8em] py-[0.12em] text-[1.25em]" style={{ ...(top ? { top: "1.2%" } : { bottom: "1%" }), ...style }}>
     {text}
   </span>
 );

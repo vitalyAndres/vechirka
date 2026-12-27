@@ -87,17 +87,19 @@ function SidePanel({ g, byId }: { g: GolfPublic; byId: Map<string, PlayerView> }
   const rule = course.rule ? GOLF_RULES[course.rule] : null;
   const rows = [...g.balls].sort((a, b) => (byId.get(b.id)?.score ?? 0) - (byId.get(a.id)?.score ?? 0));
   const tw = g.twist && (g.phase === "aim" || g.phase === "rolling") ? GOLF_TWISTS[g.twist.kind] : null;
+  // Найдовше слово назви має вміститися в ширму
+  const nameSize = Math.min(36, (rows.length > 4 ? 308 : 256) / (Math.max(...course.name.split(" ").map((w) => w.length)) * 0.8));
   return (
     <div className={`tv-plate flex shrink-0 flex-col gap-3 self-start ${rows.length > 4 ? "w-[348px]" : "w-[296px]"}`}>
       <div>
         <div className="flex items-center gap-2">
-          <Chip>
+          <Chip className="whitespace-nowrap">
             {g.hole!.number} з {g.hole!.total}
           </Chip>
-          <Chip>{rule ? "Особливий раунд" : `пар ${course.par}`}</Chip>
+          <Chip className="whitespace-nowrap">{rule ? "Особливе" : `пар ${course.par}`}</Chip>
           {g.hole!.final && <Chip className="bg-buoy text-white">×2</Chip>}
         </div>
-        <h2 className="mt-2 font-display text-4xl leading-tight font-black">{course.name}</h2>
+        <h2 className="mt-2 font-display leading-tight font-black" style={{ fontSize: nameSize }}>{course.name}</h2>
       </div>
       <div className="card flex min-h-[104px] items-center gap-4 p-4">
         <div className="min-w-0 flex-1">

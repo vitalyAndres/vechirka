@@ -429,10 +429,10 @@ function Side({ g, byId }: { g: PiePublic; byId: ById }) {
       <div className="card flex shrink-0 flex-col gap-3 bg-night-2/90 p-4" data-testid="pie-danger">
         <div className="font-display text-lg font-black text-cream/70">Шанс, що бахне</div>
         <div className="flex items-end justify-between">
-          <motion.div key={danger} initial={{ scale: 1.35 }} animate={{ scale: 1 }} className="font-display text-7xl leading-none font-black" style={{ color }}>
+          <motion.div key={danger} initial={{ scale: 1.35 }} animate={{ scale: 1 }} className="font-display text-6xl leading-none font-black" style={{ color }}>
             {danger}%
           </motion.div>
-          <div className="text-right text-xl leading-tight font-black">
+          <div className="shrink-0 text-right text-xl leading-tight font-black whitespace-nowrap">
             🥧 {g.left}
             <br />🧨 {g.crackers}
           </div>

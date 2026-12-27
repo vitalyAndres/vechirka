@@ -34,7 +34,8 @@ const W = 1600, H = 900;
   await host.screenshot({ path: S + '/hockey-01-intro.png' });
   await phones[2].screenshot({ path: S + '/hockey-02-phone-intro.png' });
 
-  await host.waitForSelector('text=VS', { timeout: 15000 });
+  // Пояснення дочитується повністю, тож до першого матчу може минути пів хвилини й більше
+  await host.waitForSelector('text=VS', { timeout: 90000 });
   await host.waitForTimeout(600);
   await host.screenshot({ path: S + '/hockey-03-versus.png' });
 

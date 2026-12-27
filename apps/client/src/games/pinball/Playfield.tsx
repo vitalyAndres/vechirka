@@ -346,7 +346,8 @@ export function PlayfieldCanvas({ room, g }: { room: Room; g: PbPublic }) {
 
       for (let i = rings.length - 1; i >= 0; i--) {
         const f = rings[i];
-        const q = (now - f.born) / f.life;
+        // Кадр міг початися трохи раніше, ніж з'явилося кільце: від'ємний радіус зупинив би малювання
+        const q = Math.max(0, (now - f.born) / f.life);
         if (q >= 1) {
           rings.splice(i, 1);
           continue;
