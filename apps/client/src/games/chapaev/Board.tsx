@@ -21,6 +21,7 @@ import {
   type ChapaevTrack,
 } from "@vechirka/shared";
 import { sfx } from "../../lib/sfx";
+import { stageDpr } from "../../lib/stage";
 import { SLAB, paintAim, paintBall, paintBoard, paintCannon, paintCarousel, paintCracks, paintCrate, paintDisc, paintPickup, paintPlank, paintText, paintWind, seatColor, star, type DiscPaint, type G } from "./paint";
 
 export { seatColor };
@@ -129,7 +130,7 @@ export function BoardCanvas(props: BoardProps) {
 
     const draw = () => {
       raf = requestAnimationFrame(draw);
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const dpr = stageDpr();
       const px = Math.round(el.clientWidth * dpr);
       if (!px) return;
       if (el.width !== px) el.width = el.height = px;

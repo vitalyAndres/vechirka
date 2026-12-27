@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { HOCKEY_BONUSES, RINK, type HockeyPublic, type HockeySide } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
@@ -8,14 +8,15 @@ import type { PlayerView } from "../../lib/types";
 import { Avatar } from "../../components/Avatar";
 import { sfx } from "../../lib/sfx";
 import { burst, celebrate } from "../../lib/confetti";
+import { Backdrop, StageFit } from "../../components/StageFit";
+import { TvStage } from "../../components/TvStage";
 import { FinalHost } from "../Final";
 import { Chip } from "../common";
 import type { HostGameProps } from "../types";
 import { RinkCanvas, SIDE_COLOR } from "./Rink";
+import { paintArena } from "./backdrop";
 
 const RATIO = (RINK.w + 140) / (RINK.h + 140);
-/** Місце під полем: черга і нижній відступ сторінки, px */
-const BELOW = 124;
 
 export function HockeyHost({ room, state, players }: HostGameProps) {
   const g = useGamePublic<HockeyPublic>(state);
@@ -31,9 +32,17 @@ export function HockeyHost({ room, state, players }: HostGameProps) {
   const dim = g.phase !== "play" && g.phase !== "goal";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <Scoreboard g={g} left={left} right={right} />
-      <FitBox>
+    <TvStage name="hockey" scene={<Backdrop paint={paintArena} />} data-testid="hockey" data-phase={g.phase}>
+      {g.phase !== "intro" && (
+        <>
+          <Clock g={g} />
+          <Side p={left} side="left" score={m?.score[0]} champion={m?.champion} streak={m?.streak} />
+          <Side p={right} side="right" score={m?.score[1]} champion={m?.champion} streak={m?.streak} />
+          <QueueBar g={g} byId={byId} />
+        </>
+      )}
+      <div className="absolute inset-x-[206px] top-[74px] bottom-[62px]">
+      <StageFit ratio={RATIO}>
         <RinkCanvas room={room} leftAvatar={left?.avatar ?? null} rightAvatar={right?.avatar ?? null} dim={dim} />
         <BonusToast g={g} byId={byId} />
         <AnimatePresence mode="wait">
@@ -52,40 +61,9 @@ export function HockeyHost({ room, state, players }: HostGameProps) {
             {g.phase === "matchEnd" && <MatchEnd g={g} byId={byId} />}
           </motion.div>
         </AnimatePresence>
-      </FitBox>
-      <QueueBar g={g} byId={byId} />
-    </div>
-  );
-}
-
-/** Поле максимального розміру, що вміщається у вільне місце, зі збереженням пропорцій */
-function FitBox({ children }: { children: ReactNode }) {
-  const outer = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
-  useLayoutEffect(() => {
-    const el = outer.current!;
-    // Висоту рахуємо від вікна: сторінка не має фіксованої висоти, тож flex сам її не обмежить
-    const measure = () => {
-      const r = el.getBoundingClientRect();
-      const height = Math.max(300, window.innerHeight - r.top - BELOW);
-      const w = Math.min(r.width, height * RATIO);
-      setSize({ w, h: w / RATIO });
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    window.addEventListener("resize", measure);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, []);
-  return (
-    <div ref={outer} className="relative flex items-center justify-center">
-      <div className="relative" style={{ width: size.w, height: size.h }}>
-        {children}
+      </StageFit>
       </div>
-    </div>
+    </TvStage>
   );
 }
 
@@ -134,61 +112,53 @@ function MatchClock({ g }: { g: HockeyPublic }) {
   );
 }
 
-function Scoreboard({ g, left, right }: { g: HockeyPublic; left?: PlayerView; right?: PlayerView }) {
+/** Табло над полем */
+function Clock({ g }: { g: HockeyPublic }) {
   const m = g.match;
+  if (!m) return null;
   return (
-    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-6">
-      <Side p={left} side="left" score={m?.score[0]} champion={m?.champion} streak={m?.streak} />
-      <div className="flex flex-col items-center gap-1">
-        {m ? <MatchClock g={g} /> : <div className="font-display text-4xl font-black">🏒</div>}
-        {m && (
-          <div className="flex gap-2">
-            <Chip>
-              Матч {m.number}/{m.total}
-            </Chip>
-            <Chip>до {m.target} голів</Chip>
-          </div>
-        )}
+    <div className="absolute inset-x-0 top-1 flex justify-center">
+      <div className="tv-plate flex items-center gap-4 !px-5 !py-2">
+        <Chip>
+          Матч {m.number}/{m.total}
+        </Chip>
+        <MatchClock g={g} />
+        <Chip>до {m.target} голів</Chip>
       </div>
-      <Side p={right} side="right" score={m?.score[1]} champion={m?.champion} streak={m?.streak} />
     </div>
   );
 }
 
+/** Гравець збоку від поля, на своїй трибуні */
 function Side({ p, side, score, champion, streak }: { p?: PlayerView; side: HockeySide; score?: number; champion?: string | null; streak?: number }) {
-  if (!p) return <div />;
+  if (!p) return null;
   const isChamp = champion === p.id;
-  const flip = side === "right";
   return (
-    <div className={`flex items-center gap-4 ${flip ? "flex-row-reverse text-right" : ""}`}>
-      <div className="relative">
-        <Avatar avatar={p.avatar} size={64} offline={!p.connected} />
+    <div className={`tv-plate absolute top-[74px] flex w-[186px] flex-col items-center gap-2 text-center ${side === "left" ? "left-3.5" : "right-3.5"}`} style={{ borderTop: `8px solid ${SIDE_COLOR[side]}` }}>
+      <div className="relative mt-1">
+        <Avatar avatar={p.avatar} size={84} offline={!p.connected} />
         {isChamp && <span className="absolute -top-5 left-1/2 -translate-x-1/2 text-3xl">👑</span>}
       </div>
-      <div className="min-w-0">
-        <div className="font-display truncate text-2xl font-black" style={{ color: SIDE_COLOR[side] }}>
-          {p.name}
-        </div>
-        {isChamp && !!streak && <div className="text-sm font-bold text-sun">🔥 {streak} перемог поспіль</div>}
-      </div>
+      <div className="font-display line-clamp-2 w-full text-lg leading-tight font-black break-words">{p.name}</div>
       <motion.div
         key={score}
-        initial={{ scale: 2, rotate: flip ? 10 : -10 }}
-        animate={{ scale: 1, rotate: 0 }}
-        className="sticker font-display ml-auto grid h-20 w-20 shrink-0 place-items-center text-5xl font-black text-ink"
-        style={{ background: SIDE_COLOR[side], marginLeft: flip ? 0 : "auto", marginRight: flip ? "auto" : 0 }}
+        initial={{ scale: 1.6 }}
+        animate={{ scale: 1 }}
+        className="sticker font-display grid h-24 w-24 shrink-0 place-items-center text-6xl font-black text-ink"
+        style={{ background: SIDE_COLOR[side] }}
       >
         {score ?? 0}
       </motion.div>
+      {isChamp && !!streak && <div className="text-base leading-tight font-bold text-sun">Перемог поспіль: {streak}</div>}
     </div>
   );
 }
 
 function QueueBar({ g, byId }: { g: HockeyPublic; byId: Map<string, PlayerView> }) {
-  if (!g.queue.length) return <div className="h-2" />;
+  if (!g.queue.length) return null;
   return (
-    <div className="flex items-center gap-3">
-      <span className="font-display text-lg font-black text-cream/60">Далі в черзі:</span>
+    <div className="tv-plate absolute bottom-2 left-3.5 flex items-center gap-2 !px-3 !py-1.5">
+      <span className="font-display text-base font-black text-cream/75">Далі:</span>
       {g.queue.map((id, i) => {
         const p = byId.get(id);
         if (!p) return null;
@@ -284,7 +254,7 @@ function Versus({ g, left, right }: { g: HockeyPublic; left: PlayerView; right: 
             className="flex flex-col items-center gap-2"
           >
             <Avatar avatar={p.avatar} size={120} />
-            <span className="font-display text-3xl font-black" style={{ color: SIDE_COLOR[i ? "right" : "left"] }}>
+            <span className="sticker-sm font-display bg-night-2 px-4 py-1 text-2xl font-black" style={{ color: i ? "#8cc8ff" : "#ff9a94" }}>
               {p.name}
             </span>
           </motion.div>,

@@ -46,3 +46,8 @@ export function stagePad(el: Element): { top: number; bottom: number } {
   const s = getComputedStyle(el);
   return { top: parseFloat(s.paddingTop) || 0, bottom: parseFloat(s.paddingBottom) || 0 };
 }
+
+/** Щільність полотна всередині TvStage: там усе збільшено через zoom, тож пікселів треба більше */
+export function stageDpr(): number {
+  return Math.min(2, (window.devicePixelRatio || 1) * (parseFloat(document.documentElement.style.getPropertyValue("--tvz")) || 1));
+}

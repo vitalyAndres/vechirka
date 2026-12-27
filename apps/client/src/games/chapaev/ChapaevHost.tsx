@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { CHAPAEV_ARENAS, CHAPAEV_COLORS, CHAPAEV_FX, CHAPAEV_KINDS, CHAPAEV_PICKUPS, CHAPAEV_POINTS, chapaevClassicGoal, chapaevSeatOf, chapaevTeam, getChapaevArena, type ChapaevPickupKind, type ChapaevPublic, type ChapaevSeat, type ChapaevShotRow } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
@@ -10,14 +10,15 @@ import { Avatar } from "../../components/Avatar";
 import { Timer } from "../../components/Timer";
 import { sfx } from "../../lib/sfx";
 import { celebrate } from "../../lib/confetti";
+import { Backdrop, StageFit } from "../../components/StageFit";
+import { TvStage } from "../../components/TvStage";
 import { FinalHost } from "../Final";
 import { Chip } from "../common";
 import type { HostGameProps } from "../types";
+import { paintTable } from "./backdrop";
 import { BoardCanvas, DiscIcon, Sketch, seatColor, seatName } from "./Board";
 import { paintAim, paintBall, paintCannon, paintDisc, paintPickup, star, type G } from "./paint";
 
-/** Місце під дошкою, px */
-const BELOW = 34;
 type Names = Map<string, PlayerView>;
 
 export function ChapaevHost({ room, state, players }: HostGameProps) {
@@ -27,45 +28,27 @@ export function ChapaevHost({ room, state, players }: HostGameProps) {
   useHostSounds(g);
   if (!g) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
-  if (g.phase === "intro") return g.mode === "classic" ? <ClassicIntro g={g} byId={byId} /> : <Intro turns={g.mode === "turns"} />;
+  if (g.phase === "intro")
+    return (
+      <TvStage name="chapaev" scene={<Backdrop paint={paintTable} />}>
+        <div className="flex h-full flex-col px-6 pb-5">{g.mode === "classic" ? <ClassicIntro g={g} byId={byId} /> : <Intro turns={g.mode === "turns"} />}</div>
+      </TvStage>
+    );
 
   const names = Object.fromEntries([...players.map((p) => [p.id, p.name]), ...g.seats.map((s) => [s.id, seatName(s, byId)])]);
   return (
-    <div className="flex min-h-0 flex-1 gap-5">
-      <FitSquare>
+    <TvStage name="chapaev" scene={<Backdrop paint={paintTable} />} data-phase={g.phase}>
+      <div className="flex h-full gap-5 px-5 pt-1 pb-4">
+      <StageFit ratio={1} className="items-center justify-end">
+        <div className="relative h-full w-full [container-type:inline-size]">
         <BoardCanvas room={room} g={g} names={names} dim={g.phase === "roundEnd"} />
         {g.phase === "roundIntro" && (g.mode === "classic" ? <FrontCard g={g} byId={byId} /> : <ArenaCard g={g} />)}
         {g.phase === "roundEnd" && <RoundEnd g={g} byId={byId} />}
-      </FitSquare>
+        </div>
+      </StageFit>
       <SidePanel g={g} byId={byId} />
-    </div>
-  );
-}
-
-/** Квадрат максимального розміру у вільному місці */
-function FitSquare({ children }: { children: ReactNode }) {
-  const outer = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState(0);
-  useLayoutEffect(() => {
-    const el = outer.current!;
-    const measure = () => {
-      const r = el.getBoundingClientRect();
-      const room = el.parentElement!.getBoundingClientRect().width - 340;
-      setSize(Math.max(300, Math.min(room, window.innerHeight - r.top - BELOW)));
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el.parentElement!);
-    window.addEventListener("resize", measure);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, []);
-  return (
-    <div ref={outer} className="[container-type:inline-size] relative shrink-0 self-start" style={{ width: size, height: size }}>
-      {children}
-    </div>
+      </div>
+    </TvStage>
   );
 }
 
@@ -95,7 +78,7 @@ function SidePanel({ g, byId }: { g: ChapaevPublic; byId: Names }) {
   const r = g.round!;
   if (r.goal)
     return (
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
+      <div className="tv-plate flex w-[540px] shrink-0 flex-col gap-3 self-start">
         <div className="flex flex-wrap items-center gap-2">
           <Chip>Раунд {r.number}</Chip>
           <Chip className="bg-sun text-[#1d120a]">Класика · до {r.goal} перемог</Chip>
@@ -109,7 +92,7 @@ function SidePanel({ g, byId }: { g: ChapaevPublic; byId: Names }) {
       </div>
     );
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-3">
+    <div className="tv-plate flex w-[540px] shrink-0 flex-col gap-3 self-start">
       <div className="flex flex-wrap items-center gap-2">
         <Chip>
           Раунд {r.number}/{r.total}

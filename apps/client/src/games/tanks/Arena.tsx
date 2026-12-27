@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { Room } from "@colyseus/sdk";
 import { AVATARS, GameMsg, TANKS, TANKS_BLAST, TANKS_EVENT, TANKS_PAD, TANKS_POWERS, TANKS_POWER_LIST, TANK_COLORS, type TanksFrame, type TanksMode, type TanksWall } from "@vechirka/shared";
 import { sfx } from "../../lib/sfx";
+import { stageDpr } from "../../lib/stage";
 
 /** Затримка відмальовування: буфер згладжує нерівномірний Wi-Fi */
 const RENDER_DELAY = 50;
@@ -125,7 +126,7 @@ export function ArenaCanvas({
       raf = requestAnimationFrame(draw);
       const { w: W, h: H, walls, tanks, mode, dim } = props.current;
       if (!W || !H) return;
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const dpr = stageDpr();
       const cw = el.clientWidth;
       const ch = el.clientHeight;
       if (el.width !== Math.round(cw * dpr) || el.height !== Math.round(ch * dpr)) {

@@ -24,6 +24,7 @@ import {
   type PbTable,
 } from "@vechirka/shared";
 import { sfx } from "../../lib/sfx";
+import { stageDpr } from "../../lib/stage";
 
 const RENDER_DELAY = 45;
 const INK = "#15121c";
@@ -213,7 +214,7 @@ export function PlayfieldCanvas({ room, g }: { room: Room; g: PbPublic }) {
       if (!v.round || n < 2) return;
       const { arena, rule } = v.round;
       const boss = rule === "boss";
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const dpr = stageDpr();
       const w = Math.round(el.clientWidth * dpr);
       const h = Math.round(el.clientHeight * dpr);
       if (!w || !h) return;

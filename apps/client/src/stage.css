@@ -129,8 +129,11 @@
 .tv-pad { position: absolute; inset: 0; padding: var(--bar) 0 var(--foot, 0px); }
 .tv-pad > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .tv-zoom { position: absolute; inset: 0; zoom: var(--tvz, 1); }
+/* Ширма під написи: тло гри строкате, а текст має читатись */
+.tv-plate { background: color-mix(in srgb, var(--st-ink) var(--st-plate, 86%), #0000); border-radius: calc(var(--st-radius) * 1.5); padding: 16px 18px; }
 /* Написи й картки гри: палітра гри, а не теми платформи */
-.tv-ui {
+.tv-ui,
+:root[data-stage] .tv-hall {
   --color-ink: var(--st-pen, #17131f);
   --color-night: var(--st-ink);
   --color-night-2: var(--st-ink-2);
@@ -160,9 +163,11 @@
   color-scheme: dark;
 }
 /* Прикраси теми (сніжні шапки, вишивка, павутиння) у світі гри зайві */
-:root[data-stage] .tv-ui :is(.card, .sticker, .sticker-sm) { background-image: none; border-width: var(--ui-bw-sm); }
-:root[data-stage] .tv-ui :is(.card, .sticker) { border: var(--ui-bw) solid var(--ui-line); border-radius: var(--ui-r) !important; box-shadow: var(--ui-shadow); }
-:root[data-stage] .tv-ui .sticker-sm { border-radius: var(--ui-r-sm) !important; box-shadow: var(--ui-shadow-sm); }
-:root[data-stage] .tv-ui .font-display { font-weight: var(--st-title-w); letter-spacing: -0.01em; }
-:root[data-stage] .tv-ui .text-outline { -webkit-text-stroke: 0.09em var(--color-ink); paint-order: stroke fill; text-shadow: 0 0.05em 0 var(--color-ink); }
-:root[data-stage] .tv-ui .bg-ink { color: inherit; }
+:root[data-stage] :is(.tv-ui, .tv-hall) :is(.card, .sticker, .sticker-sm) { background-image: none; border-width: var(--ui-bw-sm); }
+:root[data-stage] :is(.tv-ui, .tv-hall) :is(.card, .sticker) { border: var(--ui-bw) solid var(--ui-line); border-radius: var(--ui-r) !important; box-shadow: var(--ui-shadow); }
+:root[data-stage] :is(.tv-ui, .tv-hall) .sticker-sm { border-radius: var(--ui-r-sm) !important; box-shadow: var(--ui-shadow-sm); }
+:root[data-stage] :is(.tv-ui, .tv-hall) .font-display { font-weight: var(--st-title-w); letter-spacing: -0.01em; }
+:root[data-stage] :is(.tv-ui, .tv-hall) .text-outline { -webkit-text-stroke: 0.09em var(--color-ink); paint-order: stroke fill; text-shadow: 0 0.05em 0 var(--color-ink); }
+:root[data-stage] :is(.tv-ui, .tv-hall) .bg-ink { color: inherit; }
+/* Ставки залу: ростуть разом з екраном, як і решта написів */
+:root[data-stage] .tv-hall { zoom: var(--tvz, 1); }

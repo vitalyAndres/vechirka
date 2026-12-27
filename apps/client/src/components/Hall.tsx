@@ -129,7 +129,7 @@ export function HallTv({ state, players }: { state: PartyView; players: PlayerVi
   }, [laugh?.key, count]);
 
   return (
-    <div className="pointer-events-none fixed right-6 bottom-6 z-30 flex w-[min(24rem,30vw)] flex-col items-end gap-3">
+    <div className="tv-hall pointer-events-none fixed right-6 bottom-6 z-30 flex w-[min(24rem,30vw)] flex-col items-end gap-3">
       <AnimatePresence>
         {laugh && count > 0 && (
           <motion.div

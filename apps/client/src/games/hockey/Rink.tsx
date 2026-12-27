@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { Room } from "@colyseus/sdk";
 import { AVATARS, FRAME, GameMsg, HOCKEY_BONUSES, HOCKEY_BONUS_LIST, HOCKEY_BONUS_R, HOCKEY_EVENT, HOCKEY_FX, RINK, RINK_PAD, type HockeyFrame } from "@vechirka/shared";
 import { sfx } from "../../lib/sfx";
+import { stageDpr } from "../../lib/stage";
 
 const { w: W, h: H, puckR: PR, paddleR: R, goal: G } = RINK;
 const GOAL_TOP = (H - G) / 2;
@@ -102,7 +103,7 @@ export function RinkCanvas({
 
     const draw = () => {
       raf = requestAnimationFrame(draw);
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const dpr = stageDpr();
       const cw = el.clientWidth;
       const ch = el.clientHeight;
       if (el.width !== Math.round(cw * dpr) || el.height !== Math.round(ch * dpr)) {

@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { Room } from "@colyseus/sdk";
 import { GameMsg, LT, LT_COLORS, LT_HIT, type LtFrame, type LtHit } from "@vechirka/shared";
 import { sfx } from "../../lib/sfx";
+import { stageDpr } from "../../lib/stage";
 import { INK } from "./Board";
 
 const RENDER_DELAY = 45;
@@ -136,7 +137,7 @@ export function BallsCanvas({ room, onShake, onPull }: { room: Room; onShake: ()
 
     const draw = () => {
       raf = requestAnimationFrame(draw);
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const dpr = stageDpr();
       const w = Math.round(el.clientWidth * dpr);
       const h = Math.round(el.clientHeight * dpr);
       if (!w || !h) return;

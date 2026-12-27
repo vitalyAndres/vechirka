@@ -8,6 +8,8 @@ import { Avatar } from "../../components/Avatar";
 import { Timer, TimerBar } from "../../components/Timer";
 import { sfx } from "../../lib/sfx";
 import { burst } from "../../lib/confetti";
+import { Backdrop } from "../../components/StageFit";
+import { TvStage } from "../../components/TvStage";
 import { FinalHost } from "../Final";
 import { Chip, Scores } from "../common";
 import { wheelLine } from "../narration";
@@ -15,6 +17,7 @@ import type { HostGameProps } from "../types";
 import { phaseIn } from "../../lib/phase";
 import { Board, Wheel, sectorPaint } from "./WheelView";
 import { GlyphIcon } from "./glyphs";
+import { paintStudio } from "./backdrop";
 import "./wheel.css";
 
 export function WheelHost({ room, state, players }: HostGameProps) {
@@ -24,10 +27,23 @@ export function WheelHost({ room, state, players }: HostGameProps) {
   useHostSounds(g);
   if (!g) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
-  if (g.phase === "scores") return <Scores gained={g.gained} players={players} title={`Раунд ${g.round?.number}: підсумки`} />;
-  if (g.phase === "intro") return <Intro g={g} />;
-  if (g.phase === "twist" || g.phase === "super" || g.phase === "superEnd") return <Super g={g} players={players} byId={byId} />;
-  return <Play g={g} players={players} byId={byId} />;
+  return (
+    <TvStage name="wheel" scene={<Backdrop paint={paintStudio} />} data-phase={g.phase}>
+      <div className="flex h-full flex-col px-5 pt-1 pb-4">
+        {g.phase === "scores" ? (
+          <div className="m-auto w-full max-w-4xl">
+            <Scores gained={g.gained} players={players} title={`Раунд ${g.round?.number}: підсумки`} />
+          </div>
+        ) : g.phase === "intro" ? (
+          <Intro g={g} />
+        ) : g.phase === "twist" || g.phase === "super" || g.phase === "superEnd" ? (
+          <Super g={g} players={players} byId={byId} />
+        ) : (
+          <Play g={g} players={players} byId={byId} />
+        )}
+      </div>
+    </TvStage>
+  );
 }
 
 function useHostSounds(g: WheelPublic | null) {
@@ -99,7 +115,7 @@ function Intro({ g }: { g: WheelPublic }) {
       <div className="wheel-stage h-full" style={{ width: size * 0.74, marginLeft: -box.left }}>
         {box.h > 0 && <Wheel angle={angle} spin={angle ? 1 : 0} duration={9000} size={size} highlight={null} aim={null} jackpot={g.jackpot} />}
       </div>
-      <div className="flex flex-col gap-4">
+      <div className="tv-plate flex flex-col gap-4 !px-7 !py-6">
         <h1 className="font-display text-outline text-6xl font-black text-sun">Крути-верти</h1>
         <Rule kind="points" title="Ціль і крути." text="На телефоні біжать сектори — спини їх біля потрібного. Барабан стане там або поруч." />
         <Rule kind="jackpot" title="Джекпот росте" text="від кожної літери повз і від чужих банкрутств. Він між двома банкрутами." />
@@ -114,18 +130,20 @@ function Intro({ g }: { g: WheelPublic }) {
   );
 }
 
-/** Місце під гру: висота до низу екрана й відступ ліворуч, щоб барабан дійшов до самого краю */
+/** Відступ сцени ліворуч, px: барабан має дійти до самого краю */
+const LEFT = 20;
+
+/** Місце під гру */
 function useBox() {
   const ref = useRef<HTMLDivElement>(null);
-  const [box, setBox] = useState({ h: 0, left: 0, w: 1280 });
+  const [box, setBox] = useState({ h: 0, left: LEFT, w: 1280 });
   useLayoutEffect(() => {
-    const measure = () => {
-      const r = ref.current?.getBoundingClientRect();
-      if (r) setBox({ h: Math.max(420, window.innerHeight - (r.top + window.scrollY) - 24), left: r.left, w: window.innerWidth });
-    };
+    const el = ref.current!;
+    const measure = () => setBox({ h: el.clientHeight, left: LEFT, w: el.clientWidth + LEFT * 2 });
     measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, []);
   return { ref, box };
 }
@@ -139,13 +157,13 @@ function Play({ g, players, byId }: { g: WheelPublic; players: PlayerView[]; byI
   const landed = !idle && g.wheel.sector !== null ? g.wheel.sector : null;
   const flash = g.phase === "result" && g.last && "letter" in g.last ? g.last.letter : null;
   const visible = size * 0.76;
-  const col = box.w - visible - box.left - 40;
+  const col = box.w - visible - box.left - 24 - 36;
   return (
-    <div ref={ref} className="grid grid-cols-[auto_minmax(0,1fr)] gap-6" style={{ height: box.h || undefined }}>
+    <div ref={ref} className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] gap-6">
       <div className="wheel-stage" style={{ width: visible, marginLeft: -box.left }}>
         {box.h > 0 && <Wheel angle={g.wheel.angle} spin={g.wheel.spin} duration={spinMs} size={size} highlight={landed} aim={g.phase === "spinning" ? g.wheel.aim : null} jackpot={g.jackpot} />}
       </div>
-      <div className="flex min-h-0 flex-col gap-3">
+      <div className="tv-plate flex min-h-0 flex-col gap-3">
         {r && (
           <div className="flex h-[68px] shrink-0 items-center gap-3">
             <Chip>
@@ -471,7 +489,7 @@ function Super({ g, players, byId }: { g: WheelPublic; players: PlayerView[]; by
     solved.current = s.solved.length;
   }, [s.solved.length, g.phase]);
   return (
-    <motion.div {...phaseIn} key={g.phase} className="flex min-h-0 flex-1 flex-col items-center justify-center gap-7 text-center">
+    <motion.div {...phaseIn} key={g.phase} className="tv-plate m-auto flex min-w-[70%] flex-col items-center justify-center gap-6 !px-9 !py-7 text-center">
       <div className="flex items-center gap-4">
         <h2 className="font-display text-outline text-5xl font-black text-sun">Супергра</h2>
         <Chip>{g.round?.category}</Chip>
@@ -487,7 +505,7 @@ function Super({ g, players, byId }: { g: WheelPublic; players: PlayerView[]; by
               {g.round.clue}
             </p>
           )}
-          <Board board={g.board} max={Math.min(1160, window.innerWidth - 120)} />
+          <Board board={g.board} max={1120} />
           {!end && (
             <div className="w-full max-w-3xl">
               <div className="mb-2 flex items-baseline justify-between">

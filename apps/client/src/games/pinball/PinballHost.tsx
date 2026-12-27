@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   PB_ARENAS,
@@ -27,10 +27,13 @@ import { Avatar } from "../../components/Avatar";
 import { Timer, TimerBar } from "../../components/Timer";
 import { sfx } from "../../lib/sfx";
 import { burst, celebrate } from "../../lib/confetti";
+import { Backdrop, StageFit } from "../../components/StageFit";
+import { TvStage } from "../../components/TvStage";
 import { FinalHost } from "../Final";
 import { Chip } from "../common";
 import type { HostGameProps } from "../types";
 import { PlayfieldCanvas } from "./Playfield";
+import { paintBackglass } from "./backdrop";
 
 type Names = Map<string, PlayerView>;
 
@@ -42,46 +45,18 @@ export function PinballHost({ room, state, players }: HostGameProps) {
   if (!g?.round) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
   return (
-    <div className="flex min-h-0 flex-1 gap-6">
+    <TvStage name="pinball" scene={<Backdrop paint={paintBackglass} />} data-phase={g.phase}>
+      <div className="flex h-full gap-5 px-7 pt-1 pb-6">
       {g.phase === "intro" && <Intro g={g} />}
-      <FitField>
+      <StageFit ratio={PINBALL.w / PINBALL.h}>
         <PlayfieldCanvas room={room} g={g} />
         <Plates g={g} byId={byId} />
         {g.phase === "roundIntro" && <RoundCard key={g.round.number} g={g} />}
         {g.phase === "roundEnd" && <RoundEnd key={`e${g.round.number}`} g={g} byId={byId} />}
-      </FitField>
+      </StageFit>
       {g.phase !== "intro" && <SidePanel g={g} byId={byId} />}
-    </div>
-  );
-}
-
-/** Стіл найбільшого розміру, що вміщається по висоті й ширині */
-function FitField({ children }: { children: ReactNode }) {
-  const outer = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
-  useLayoutEffect(() => {
-    const el = outer.current!;
-    const measure = () => {
-      const r = el.getBoundingClientRect();
-      const ratio = PINBALL.w / PINBALL.h;
-      const w = Math.max(300, Math.min(r.width, (window.innerHeight - r.top - 18) * ratio));
-      setSize({ w, h: w / ratio });
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    window.addEventListener("resize", measure);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, []);
-  return (
-    <div ref={outer} className="flex min-w-0 flex-[3] items-start justify-center">
-      <div className="relative" style={{ width: size.w, height: size.h }}>
-        {children}
       </div>
-    </div>
+    </TvStage>
   );
 }
 
@@ -126,7 +101,7 @@ function SidePanel({ g, byId }: { g: PbPublic; byId: Names }) {
   const rows = g.seats.map((id, seat) => ({ id, seat, score: g.scores[id] ?? 0 })).sort((a, b) => b.score - a.score);
   const tight = rows.length > 5;
   return (
-    <div className="flex max-w-[380px] min-w-[270px] flex-1 flex-col gap-3">
+    <div className="tv-plate flex w-[300px] shrink-0 flex-col gap-3 self-start">
       <div>
         <div className="flex min-h-[76px] items-center gap-2">
           <div className="flex flex-1 flex-wrap items-center gap-2">
@@ -230,7 +205,7 @@ const STEPS = [
 
 function Intro({ g }: { g: PbPublic }) {
   return (
-    <motion.div {...phaseIn} className="flex min-w-0 flex-[2.1] flex-col justify-center gap-5" data-testid="pb-intro">
+    <motion.div {...phaseIn} className="tv-plate my-auto flex w-[620px] shrink-0 flex-col justify-center gap-5 !px-7 !py-6" data-testid="pb-intro">
       <h1 className="font-display text-6xl leading-none font-black">Пінбол по колу</h1>
       <p className="text-2xl leading-snug font-bold text-cream/80">{MODE_NOTE[g.mode]}</p>
       <ol className="flex flex-col gap-3">

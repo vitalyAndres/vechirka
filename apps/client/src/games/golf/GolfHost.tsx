@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { GOLF, GOLF_HAND, GOLF_RULES, GOLF_THEMES, GOLF_TWISTS, golfCourse, golfRingPoints, type GolfBall, type GolfMode, type GolfMover, type GolfPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
@@ -10,11 +10,14 @@ import { Avatar } from "../../components/Avatar";
 import { Timer, TimerBar } from "../../components/Timer";
 import { sfx } from "../../lib/sfx";
 import { burst, celebrate } from "../../lib/confetti";
+import { Backdrop, StageFit } from "../../components/StageFit";
+import { TvStage } from "../../components/TvStage";
 import { FinalHost } from "../Final";
-import { Chip, FitColumn } from "../common";
+import { Chip } from "../common";
 import type { HostGameProps } from "../types";
 import { BarrelArt, CannonArt, CoinArt, MoverArt, ballColor, courseBox } from "./Course";
 import { Field } from "./Field";
+import { paintWorld } from "./backdrop";
 
 export function GolfHost({ room, state, players }: HostGameProps) {
   const g = useGamePublic<GolfPublic>(state);
@@ -25,60 +28,35 @@ export function GolfHost({ room, state, players }: HostGameProps) {
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
   if (g.phase === "intro")
     return (
-      <FitColumn>
-        <Intro g={g} />
-      </FitColumn>
+      <TvStage name="golf" scene={<Backdrop paint={paintWorld("meadow")} />}>
+        <div className="flex h-full px-6 pt-1 pb-5">
+          <Intro g={g} />
+        </div>
+      </TvStage>
     );
   const course = golfCourse(g.hole?.course);
   const box = courseBox(course);
+  const theme = course.theme ?? "meadow";
   return (
-    <div className="flex min-h-0 flex-1 gap-6">
-      <FitField
-        aspect={box.w / box.h}
+    <TvStage name="golf" scene={<Backdrop id={theme} paint={paintWorld(theme)} />} data-phase={g.phase}>
+      <div className="flex h-full gap-5 px-5 pt-1 pb-5">
+      <StageFit
+        ratio={box.w / box.h}
+        below={150}
         over={
-          <>
+          <div className="pointer-events-none absolute inset-0 flex items-end justify-center">
           {g.phase === "holeIntro" && <HoleIntro key={g.hole!.number} g={g} />}
           {g.phase === "twist" && g.twist && <TwistCard key={g.stroke} g={g} byId={byId} />}
           {g.phase === "result" && <ResultToast key={g.shotNo} g={g} byId={byId} />}
           {g.phase === "holeEnd" && <HoleEnd key={g.hole!.number} g={g} byId={byId} />}
-          </>
+          </div>
         }
       >
         <Field room={room} g={g} players={players} course={course} />
-      </FitField>
+      </StageFit>
       <SidePanel g={g} byId={byId} />
-    </div>
-  );
-}
-
-/** Поле максимального розміру з пропорціями лунки. Картки (over) стоять унизу колонки: під широким полем лишається місце, і вони його не затуляють */
-function FitField({ children, over, aspect }: { children: ReactNode; over: ReactNode; aspect: number }) {
-  const outer = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
-  useLayoutEffect(() => {
-    const el = outer.current!;
-    const measure = () => {
-      const r = el.getBoundingClientRect();
-      const maxH = window.innerHeight - r.top - 34;
-      const w = Math.max(300, Math.min(r.width, maxH * aspect));
-      setSize({ w, h: w / aspect });
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    window.addEventListener("resize", measure);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [aspect]);
-  return (
-    <div ref={outer} className="relative flex min-w-0 flex-[3.2] items-start justify-center">
-      <div className="relative" style={{ width: size.w, height: size.h }}>
-        {children}
       </div>
-      <div className="pointer-events-none absolute inset-0 flex items-end justify-center">{over}</div>
-    </div>
+    </TvStage>
   );
 }
 
@@ -110,7 +88,7 @@ function SidePanel({ g, byId }: { g: GolfPublic; byId: Map<string, PlayerView> }
   const rows = [...g.balls].sort((a, b) => (byId.get(b.id)?.score ?? 0) - (byId.get(a.id)?.score ?? 0));
   const tw = g.twist && (g.phase === "aim" || g.phase === "rolling") ? GOLF_TWISTS[g.twist.kind] : null;
   return (
-    <div className="flex max-w-[380px] min-w-[270px] flex-1 flex-col gap-3">
+    <div className="tv-plate flex w-[296px] shrink-0 flex-col gap-3 self-start">
       <div>
         <div className="flex items-center gap-2">
           <Chip>
@@ -206,7 +184,7 @@ const MEET_BG = ["#efd9a7", "#a7a59e", "#53b56a", "#9cb553", "#232b4e", "#6b7280
 
 function Intro({ g }: { g: GolfPublic }) {
   return (
-    <motion.div {...phaseIn} className="flex min-h-0 flex-1 items-center gap-14" data-testid="golf-intro">
+    <motion.div {...phaseIn} className="tv-plate flex min-h-0 flex-1 items-center gap-10 !px-8 !py-5" data-testid="golf-intro">
       <div className="flex min-w-0 flex-[1.15] flex-col gap-6">
         <h1 className="font-display text-7xl leading-none font-black whitespace-nowrap">Міні-гольф</h1>
         <p className="text-2xl leading-snug font-bold text-cream/80">{MODE_NOTE[g.mode]}</p>

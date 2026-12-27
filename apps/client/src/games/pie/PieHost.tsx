@@ -11,9 +11,12 @@ import { Timer, TimerBar } from "../../components/Timer";
 import { sfx } from "../../lib/sfx";
 import { burst } from "../../lib/confetti";
 import { once } from "../../lib/once";
+import { Backdrop } from "../../components/StageFit";
+import { TvStage } from "../../components/TvStage";
 import { FinalHost } from "../Final";
 import { Chip, Scores } from "../common";
 import type { HostGameProps } from "../types";
+import { paintKitchen } from "./backdrop";
 import { CardFace, PieArt, SliceArt } from "./PieArt";
 
 type ById = Map<string, PlayerView>;
@@ -26,35 +29,32 @@ export function PieHost({ room, state, players }: HostGameProps) {
   useNarration(g ? pieLine(g, byId) : null);
   usePieSounds(g);
   if (!g) return null;
-  const table = g.phase !== "intro" && g.phase !== "roundEnd" && g.phase !== "final";
+  if (g.phase === "final")
+    return (
+      <div className="flex min-h-0 flex-1 flex-col" data-testid="pie-host">
+        <FinalHost players={players} room={room} awards={g.awards} />
+      </div>
+    );
+  const table = g.phase !== "intro" && g.phase !== "roundEnd";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4" data-testid="pie-host">
-      {g.phase !== "intro" && g.phase !== "final" && (
-        <div className="flex items-center gap-3">
-          <Chip>{PIE_MODE_CHIP[g.mode]}</Chip>
-          {g.totalRounds > 1 && (
-            <Chip>
-              Пиріг {g.round}/{g.totalRounds}
-            </Chip>
-          )}
-        </div>
-      )}
+    <TvStage name="pie" scene={<Backdrop paint={paintKitchen} />} data-testid="pie-host" data-phase={g.phase}>
       {table ? (
-        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_330px] gap-6">
+        <div className="grid h-full grid-cols-[minmax(0,1fr)_318px] gap-4 pt-2 pr-5 pb-5 pl-4">
           <Table g={g} byId={byId} />
           <Side g={g} byId={byId} />
         </div>
       ) : (
-        <motion.div key={g.phase} {...phaseIn} className="flex flex-1 flex-col">
+        <motion.div key={g.phase} {...phaseIn} className="flex h-full flex-col px-6 pt-1 pb-5">
           {g.phase === "intro" && <Intro g={g} />}
           {g.phase === "roundEnd" && (
+            <div className="tv-plate m-auto w-full max-w-4xl !px-8 !py-6">
             <Scores gained={g.gained} players={players} title={g.winner ? `🍴 ${byId.get(g.winner)?.name ?? ""} доїдає пиріг!` : "Пиріг скінчився! 🍽️"} />
+            </div>
           )}
-          {g.phase === "final" && <FinalHost players={players} room={room} awards={g.awards} />}
         </motion.div>
       )}
-    </div>
+    </TvStage>
   );
 }
 
@@ -102,10 +102,10 @@ function Intro({ g }: { g: PiePublic }) {
     ["👻", "Хто вибув, той привид: лякає їдоків і ставить, бахне чи пронесе", "var(--color-sky)", 2.5],
   ] as const;
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-10 text-center">
-      <motion.div initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: -3 }} transition={{ type: "spring", damping: 9 }}>
-        <div className="animate-wiggle inline-block text-8xl">🥧</div>
-        <h1 className="font-display text-outline mt-2 text-8xl font-black text-sun">Пиріг із сюрпризом</h1>
+    <div className="flex flex-1 flex-col items-center justify-center gap-7 text-center">
+      <motion.div className="tv-plate !px-10 !py-4" initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: -3 }} transition={{ type: "spring", damping: 9 }}>
+        <div className="animate-wiggle inline-block text-6xl">🥧</div>
+        <h1 className="font-display text-outline mt-1 text-6xl font-black text-sun">Пиріг із сюрпризом</h1>
         <div className="mt-2 text-2xl font-black text-cream/70">{PIE_MODE_CHIP[g.mode]}</div>
       </motion.div>
       <div className="grid max-w-7xl grid-cols-5 gap-5">
@@ -115,10 +115,10 @@ function Intro({ g }: { g: PiePublic }) {
             initial={{ y: 80, opacity: 0, rotate: 0 }}
             animate={{ y: 0, opacity: 1, rotate: tilt }}
             transition={{ delay: 0.4 + i * 0.35, type: "spring", damping: 12 }}
-            className="sticker relative p-5 text-xl font-bold text-ink"
+            className="sticker relative p-4 text-lg leading-snug font-bold text-ink"
             style={{ background: color }}
           >
-            <div className="mb-3 text-6xl">{emoji}</div>
+            <div className="mb-2 text-5xl">{emoji}</div>
             {text}
           </motion.div>
         ))}
@@ -128,7 +128,7 @@ function Intro({ g }: { g: PiePublic }) {
         <span className="sticker-sm -rotate-1 bg-sun px-4 py-2 text-ink">🍒 +{PIE_CHERRY_POINTS} за вишеньку</span>
         <span className="sticker-sm -rotate-2 bg-mint px-4 py-2 text-ink">🍰 +{PIE_SLICE_POINTS} за шматок</span>
       </div>
-      <div className="w-full max-w-xl">
+      <div className="tv-plate w-full max-w-xl !py-3">
         <TimerBar timer={g.timer} serverNow={g.serverNow} />
       </div>
     </div>
@@ -139,7 +139,7 @@ function Intro({ g }: { g: PiePublic }) {
 
 /** Приблизні пропорції столу: щоб шматок дивився саме на їдока */
 const ASPECT = 1.55;
-const RX = 41;
+const RX = 38;
 const RY = 38;
 
 function seat(i: number, n: number) {
@@ -157,13 +157,9 @@ function Table({ g, byId }: { g: PiePublic; byId: ById }) {
   const boom = g.phase === "boom";
   return (
     <motion.div
-      className="card relative min-h-0 overflow-hidden p-0"
+      className="relative min-h-0"
       animate={boom ? { x: [0, -18, 16, -12, 9, -5, 0], y: [0, 10, -12, 8, -6, 3, 0] } : { x: 0, y: 0 }}
       transition={{ duration: 0.7 }}
-      style={{
-        backgroundImage:
-          "radial-gradient(ellipse at center, transparent 40%, color-mix(in srgb, var(--color-night) 75%, transparent) 100%), repeating-linear-gradient(0deg, color-mix(in srgb, var(--color-buoy) 22%, transparent) 0 34px, transparent 34px 68px), repeating-linear-gradient(90deg, color-mix(in srgb, var(--color-buoy) 22%, transparent) 0 34px, transparent 34px 68px)",
-      }}
       data-testid="pie-table"
     >
       <div className="absolute top-[49%] left-1/2 aspect-square h-[56%] -translate-x-1/2 -translate-y-1/2">
@@ -185,7 +181,7 @@ function Table({ g, byId }: { g: PiePublic; byId: ById }) {
       </div>
       {boom && (
         <motion.div
-          className="pointer-events-none absolute inset-0 z-30"
+          className="pointer-events-none absolute -inset-[70vw] z-30"
           initial={{ opacity: 0.95 }}
           animate={{ opacity: 0 }}
           transition={{ duration: 0.7 }}
@@ -421,8 +417,16 @@ function Side({ g, byId }: { g: PiePublic; byId: ById }) {
   const danger = g.left ? Math.round((g.crackers / g.left) * 100) : 0;
   const color = danger >= 50 ? "var(--color-buoy)" : danger >= 25 ? "var(--color-tangerine)" : "var(--color-mint)";
   return (
-    <div className="flex min-h-0 flex-col gap-4">
-      <div className="card flex flex-col gap-3 bg-night-2/90 p-5" data-testid="pie-danger">
+    <div className="flex min-h-0 flex-col gap-3">
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <Chip>{PIE_MODE_CHIP[g.mode]}</Chip>
+        {g.totalRounds > 1 && (
+          <Chip>
+            Пиріг {g.round}/{g.totalRounds}
+          </Chip>
+        )}
+      </div>
+      <div className="card flex shrink-0 flex-col gap-3 bg-night-2/90 p-4" data-testid="pie-danger">
         <div className="font-display text-lg font-black text-cream/70">Шанс, що бахне</div>
         <div className="flex items-end justify-between">
           <motion.div key={danger} initial={{ scale: 1.35 }} animate={{ scale: 1 }} className="font-display text-7xl leading-none font-black" style={{ color }}>

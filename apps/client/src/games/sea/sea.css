@@ -25,6 +25,14 @@
   --sea-foam: #0d2a5e;
   --sea-hull-line: #111;
 }
+/* На ТВ гра має власне море, яка б не була тема платформи */
+:root[data-stage="sea"][data-stage] {
+  --sea-shallow: #1d6d96;
+  --sea-deep: #0a2f4c;
+  --sea-line: #a9dcf0;
+  --sea-foam: #e4f6ff;
+  --sea-hull-line: #061521;
+}
 .sea-map {
   position: relative;
   width: 100%;

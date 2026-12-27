@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { TANKS_MODES, TANKS_POINTS, TANKS_POWERS, TANK_COLORS, TANK_COLOR_NAMES, type TanksKill, type TanksPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
@@ -9,9 +9,12 @@ import { Avatar } from "../../components/Avatar";
 import { Timer } from "../../components/Timer";
 import { sfx } from "../../lib/sfx";
 import { burst, celebrate } from "../../lib/confetti";
+import { Backdrop, StageFit } from "../../components/StageFit";
+import { TvStage } from "../../components/TvStage";
 import { FinalHost } from "../Final";
 import { Chip, Scores } from "../common";
 import type { HostGameProps } from "../types";
+import { paintRange } from "./backdrop";
 import { ARENA_PAD, ArenaCanvas } from "./Arena";
 
 /** Гравці й боти разом — щоб за id знайти ім'я будь-якого танка */
@@ -23,8 +26,6 @@ export function withBots(players: PlayerView[], g: TanksPublic | null): Map<stri
 
 const isBot = (id: string | null | undefined) => !!id?.startsWith("bot:");
 
-/** Місце під полем (нижній відступ сторінки), px */
-const BELOW = 28;
 
 export function TanksHost({ room, state, players }: HostGameProps) {
   const g = useGamePublic<TanksPublic>(state);
@@ -42,18 +43,21 @@ export function TanksHost({ room, state, players }: HostGameProps) {
 
   if (g.phase === "roundEnd" && g.result)
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center gap-6">
-        <RoundResult g={g} byId={byId} />
+      <TvStage name="tanks" scene={<Backdrop paint={paintRange} />} data-testid="tanks" data-phase={g.phase}>
+      <div className="flex h-full flex-col items-center justify-center gap-4 px-6 pb-5">
+        <div className="tv-plate !px-8">
+          <RoundResult g={g} byId={byId} />
+        </div>
         <Scores gained={g.result.gained} players={inGame} title={g.round >= g.rounds ? "Підсумок 🏁" : `Після раунду ${g.round}`} />
       </div>
+      </TvStage>
     );
 
   const countdown = g.phase === "round" && !g.live;
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <TopBar g={g} />
-      <div className="flex min-h-0 flex-1 gap-5">
-        <FitBox ratio={(g.w + ARENA_PAD * 2) / (g.h + ARENA_PAD * 2)}>
+    <TvStage name="tanks" scene={<Backdrop paint={paintRange} />} data-testid="tanks" data-phase={g.phase}>
+      <div className="flex h-full gap-5 px-5 pt-1 pb-10">
+        <StageFit ratio={(g.w + ARENA_PAD * 2) / (g.h + ARENA_PAD * 2)}>
           <ArenaCanvas room={room} w={g.w} h={g.h} walls={g.walls} tanks={tanks} mode={g.mode} dim={g.phase === "intro" || countdown} />
           <AnimatePresence mode="wait">
             <motion.div
@@ -68,17 +72,16 @@ export function TanksHost({ room, state, players }: HostGameProps) {
               {countdown && <Countdown g={g} />}
             </motion.div>
           </AnimatePresence>
-        </FitBox>
+        </StageFit>
         <SidePanel g={g} players={inGame} byId={byId} />
       </div>
-    </div>
+    </TvStage>
   );
 }
 
 function TopBar({ g }: { g: TanksPublic }) {
   return (
-    <div className="flex items-center gap-4">
-      <h1 className="font-display text-outline text-4xl font-black text-sun">🪖 Танчики з рикошетами</h1>
+    <div className="flex min-h-14 flex-wrap items-center gap-2">
       {g.round > 0 && (
         <Chip>
           Раунд {g.round}/{g.rounds}
@@ -90,37 +93,7 @@ function TopBar({ g }: { g: TanksPublic }) {
         </Chip>
       )}
       {g.phase === "round" && g.round >= g.rounds && <Chip className="bg-sun text-ink">Бали ×{TANKS_POINTS.finalMult}</Chip>}
-      <div className="ml-auto">{g.phase === "round" && g.live && <Timer timer={g.timer} serverNow={g.serverNow} size={72} sound />}</div>
-    </div>
-  );
-}
-
-/** Поле максимального розміру, що вміщається у вільне місце, зі збереженням пропорцій */
-function FitBox({ ratio, children }: { ratio: number; children: ReactNode }) {
-  const outer = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
-  useLayoutEffect(() => {
-    const el = outer.current!;
-    const measure = () => {
-      const r = el.getBoundingClientRect();
-      const height = Math.max(300, window.innerHeight - r.top - BELOW);
-      const w = Math.min(r.width, height * ratio);
-      setSize({ w, h: w / ratio });
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    window.addEventListener("resize", measure);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [ratio]);
-  return (
-    <div ref={outer} className="relative flex min-w-0 flex-1 items-start justify-center">
-      <div className="relative" style={{ width: size.w, height: size.h }}>
-        {children}
-      </div>
+      <div className="ml-auto">{g.phase === "round" && g.live && <Timer timer={g.timer} serverNow={g.serverNow} size={56} sound />}</div>
     </div>
   );
 }
@@ -129,7 +102,8 @@ function SidePanel({ g, players, byId }: { g: TanksPublic; players: PlayerView[]
   const alive = new Set(g.alive);
   const sorted = [...players, ...g.bots.map((b) => byId.get(b.id)!)].sort((a, b) => g.colors[a.id] - g.colors[b.id]);
   return (
-    <div className="flex w-80 shrink-0 flex-col gap-3">
+    <div className="tv-plate flex max-h-full w-[312px] shrink-0 flex-col gap-3 self-start overflow-hidden">
+      {g.round > 0 && <TopBar g={g} />}
       <div className="flex flex-col gap-2">
         {sorted.map((p) => {
           const dead = g.phase === "round" && !alive.has(p.id);

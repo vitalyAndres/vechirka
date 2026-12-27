@@ -230,3 +230,220 @@
   --st-code-num: #8f201b;
 }
 :root[data-stage="tote"] .tv-tools > div.tv-code.sticker-sm { mask: radial-gradient(circle at 0 50%, #0000 0.36em, #000 0.39em) left / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, #0000 0.36em, #000 0.39em) right / 51% 100% no-repeat; }
+
+/* Аерохокей: нічна арена, лід і жовтий борт */
+:root[data-stage="hockey"] {
+  --st-fg: #eef6ff;
+  --st-hot: #f2c84b;
+  --st-shade: #060d18;
+  --st-dim: 0.6;
+  --st-pen: #0a1422;
+  --st-ink: #0f1e33;
+  --st-ink-2: #1a304d;
+  --st-ink-3: #2a4a70;
+  --st-edge: #f2c84b;
+  --st-line: #3f648f;
+  --st-plate: 93%;
+  --st-radius: 10px;
+  --st-main: #ff4d4f;
+  --st-main-2: #b52d30;
+  --st-main-fg: #fff;
+  --st-code: #eef6ff;
+  --st-code-fg: #0a1422;
+  --st-code-num: #c2322f;
+}
+:root[data-stage="hockey"] .tv-tools > div.tv-code.sticker-sm { border-radius: 0.5em; box-shadow: inset 0.35em 0 #ff4d4f, inset -0.35em 0 #40a9ff; }
+/* Ставки стоять у правій колонці, під гравцем, і не лізуть на поле */
+:root[data-stage="hockey"] .tv-hall { right: 14px; bottom: 8px; width: 186px; }
+:root[data-stage="hockey"] .tv-hall .sticker { padding: 10px; }
+
+/* Танчики: полігон, хакі, трафаретна жовта */
+:root[data-stage="tanks"] {
+  --st-fg: #f4eed6;
+  --st-hot: #f0c43a;
+  --st-shade: #15170c;
+  --st-dim: 0.6;
+  --st-pen: #1a1c11;
+  --st-ink: #23271a;
+  --st-ink-2: #363c27;
+  --st-ink-3: #4d5538;
+  --st-edge: #c3ad76;
+  --st-line: #6d774f;
+  --st-acc: #7a4b2a;
+  --st-plate: 90%;
+  --st-radius: 6px;
+  --st-main: #c8432b;
+  --st-main-2: #8f2c1a;
+  --st-main-fg: #fff;
+  --st-code: #c3ad76;
+  --st-code-fg: #1a1c11;
+  --st-code-num: #7d2414;
+}
+:root[data-stage="tanks"] .tv-tools > div.tv-code.sticker-sm { border-radius: 0.25em; border: 2px dashed #1a1c11; }
+
+/* Міні-гольф: кийок, картка рахунку, прапорець */
+:root[data-stage="golf"] {
+  --st-fg: #fdf9ea;
+  --st-hot: #ffd451;
+  --st-shade: #0e1f16;
+  --st-dim: 0.6;
+  --st-pen: #14231b;
+  --st-ink: #173527;
+  --st-ink-2: #22503a;
+  --st-ink-3: #357054;
+  --st-edge: #fdf9ea;
+  --st-line: #4d8a69;
+  --st-acc: #7a4fc4;
+  --st-plate: 91%;
+  --st-radius: 10px;
+  --st-main: #e8443a;
+  --st-main-2: #a62b23;
+  --st-main-fg: #fff;
+  --st-code: #fdf9ea;
+  --st-code-fg: #14231b;
+  --st-code-num: #c4322a;
+}
+:root[data-stage="golf"] .tv-tools > div.tv-code.sticker-sm { border-radius: 0.3em; box-shadow: inset 0 -0.28em #4aa860; padding-bottom: 0.5em; }
+
+/* Чапаєв: дощаний стіл, латунь, лаковані шашки */
+:root[data-stage="chapaev"] {
+  --st-fg: #fbeeda;
+  --st-hot: #f0b44a;
+  --st-shade: #150a05;
+  --st-dim: 0.6;
+  --st-pen: #1d120a;
+  --st-ink: #2a170d;
+  --st-ink-2: #432716;
+  --st-ink-3: #613a22;
+  --st-edge: #c99a56;
+  --st-line: #87573a;
+  --st-plate: 91%;
+  --st-radius: 9px;
+  --st-main: #c4392b;
+  --st-main-2: #8a231a;
+  --st-main-fg: #fff;
+  --st-code: #e2c184;
+  --st-code-fg: #1d120a;
+  --st-code-num: #8a231a;
+}
+:root[data-stage="chapaev"] .tv-tools > div.tv-code.sticker-sm { border-radius: 0.3em; border: 2px solid #4e2c17; box-shadow: inset 0 0 0 2px #f5dfae; }
+
+/* Морський бій: нічне море, латунь, сигнальний прапорець */
+:root[data-stage="sea"] {
+  --st-fg: #eaf7ff;
+  --st-hot: #ffc53d;
+  --st-shade: #04111c;
+  --st-dim: 0.6;
+  --st-pen: #061521;
+  --st-ink: #0b2538;
+  --st-ink-2: #143a55;
+  --st-ink-3: #205778;
+  --st-edge: #cfe8f5;
+  --st-line: #3b7594;
+  --st-plate: 90%;
+  --st-radius: 10px;
+  --st-main: #e2503d;
+  --st-main-2: #a23224;
+  --st-main-fg: #fff;
+  --st-code: #eaf7ff;
+  --st-code-fg: #061521;
+  --st-code-num: #b8321f;
+}
+:root[data-stage="sea"] .tv-tools > div.tv-code.sticker-sm { padding-right: 1.9em; clip-path: polygon(0 0, 100% 0, calc(100% - 0.8em) 50%, 100% 100%, 0 100%); }
+
+/* Пінбол по колу: скло автомата, лампочки, маджента */
+:root[data-stage="pinball"] {
+  --st-fg: #fff6e0;
+  --st-hot: #ffd75e;
+  --st-shade: #0a0c26;
+  --st-dim: 0.6;
+  --st-pen: #0c0f2b;
+  --st-ink: #141842;
+  --st-ink-2: #232a66;
+  --st-ink-3: #37418f;
+  --st-edge: #ff7fa6;
+  --st-line: #505bb0;
+  --st-acc: #c23a74;
+  --st-plate: 92%;
+  --st-radius: 12px;
+  --st-main: #ff4f86;
+  --st-main-2: #b82c5a;
+  --st-main-fg: #fff;
+  --st-code: #ffd75e;
+  --st-code-fg: #0c0f2b;
+  --st-code-num: #b3235a;
+}
+:root[data-stage="pinball"] .tv-tools > div.tv-code.sticker-sm { border-radius: 9em; outline: 2px dotted #fff6e0; outline-offset: 2px; }
+
+/* Лототрон: майстерня, латунні шестерні, червона шапка автомата */
+:root[data-stage="lototron"] {
+  --st-fg: #fbf2dc;
+  --st-hot: #f2bd4a;
+  --st-shade: #081a1d;
+  --st-dim: 0.6;
+  --st-pen: #1d1a20;
+  --st-ink: #123438;
+  --st-ink-2: #1c4d53;
+  --st-ink-3: #2d6c73;
+  --st-edge: #d9a441;
+  --st-line: #438088;
+  --st-acc: #7a3f9c;
+  --st-plate: 92%;
+  --st-radius: 9px;
+  --st-main: #c4392b;
+  --st-main-2: #8a231a;
+  --st-main-fg: #fff;
+  --st-code: #d9a441;
+  --st-code-fg: #1d1a20;
+  --st-code-num: #8a1f14;
+}
+:root[data-stage="lototron"] .tv-tools > div.tv-code.sticker-sm { border-radius: 0.3em; border: 2px solid #1d1a20; background: radial-gradient(circle at 0.45em 50%, #1d1a20 0.16em, #0000 0.18em), radial-gradient(circle at calc(100% - 0.45em) 50%, #1d1a20 0.16em, #0000 0.18em), #d9a441; }
+
+/* Крути-верти: телестудія, фіолетовий із золотом */
+:root[data-stage="wheel"] {
+  --st-fg: #fff4dc;
+  --st-hot: #f6bd3c;
+  --st-shade: #0f0719;
+  --st-dim: 0.6;
+  --st-pen: #170d22;
+  --st-ink: #20103c;
+  --st-ink-2: #341d5c;
+  --st-ink-3: #4e2f82;
+  --st-edge: #e3a32c;
+  --st-line: #7250a8;
+  --st-acc: #8a3aa8;
+  --st-plate: 91%;
+  --st-radius: 11px;
+  --st-main: #d23b5c;
+  --st-main-2: #96243f;
+  --st-main-fg: #fff;
+  --st-code: #fff4dc;
+  --st-code-fg: #170d22;
+  --st-code-num: #b3305f;
+}
+/* Клітинка табло */
+:root[data-stage="wheel"] .tv-tools > div.tv-code.sticker-sm { border-radius: 0.3em; border: 2px solid #170d22; box-shadow: 0 0 0 2px #e3a32c; }
+
+/* Пиріг із сюрпризом: скатертина, вишневе варення, ярлик від банки */
+:root[data-stage="pie"] {
+  --st-fg: #fff5e2;
+  --st-hot: #ffc857;
+  --st-shade: #2a0d08;
+  --st-dim: 0.65;
+  --st-pen: #2a1210;
+  --st-ink: #45141a;
+  --st-ink-2: #651f27;
+  --st-ink-3: #8a313a;
+  --st-edge: #fff5e2;
+  --st-line: #a9525a;
+  --st-acc: #6b3f8f;
+  --st-plate: 93%;
+  --st-radius: 11px;
+  --st-main: #e0503f;
+  --st-main-2: #a5301f;
+  --st-main-fg: #fff;
+  --st-code: #fff5e2;
+  --st-code-fg: #2a1210;
+  --st-code-num: #b81f35;
+}
+:root[data-stage="pie"] .tv-tools > div.tv-code.sticker-sm { border-radius: 0.5em; outline: 2px dashed #b81f35; outline-offset: -4px; }

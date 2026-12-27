@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { SEA_BOUNTY_FROM, SEA_CARDS, SEA_EVENTS, SEA_MODES, SEA_POINTS, type SeaMode, type SeaPublic, type SeaShotResult, type SeaShotView } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
@@ -10,10 +10,13 @@ import { Avatar } from "../../components/Avatar";
 import { Timer } from "../../components/Timer";
 import { sfx } from "../../lib/sfx";
 import { once } from "../../lib/once";
+import { Backdrop, StageFit } from "../../components/StageFit";
+import { TvStage } from "../../components/TvStage";
 import { FinalHost } from "../Final";
 import { Chip } from "../common";
 import type { HostGameProps } from "../types";
 import { Chest, Flame, Hull, Merchant, MiniShip, U } from "./art";
+import { paintSea } from "./backdrop";
 import { SeaMap, cellName, seaColor } from "./SeaMap";
 import { Volley, firstShots, useLanded } from "./Volley";
 
@@ -32,22 +35,6 @@ export const RESULT_TEXT: Record<SeaShotResult, string> = {
 };
 export const RESULT_EMOJI: Record<SeaShotResult, string> = { miss: "💦", hit: "🔥", sunk: "☠️", mine: "💥", treasure: "🎁", shield: "🛡️", own: "🤦", repeat: "🔁", merchant: "⛵" };
 
-/** Сторона мапи: уся висота під шапкою, але не ширше, ніж лишає список флотів */
-function useMapSide() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [side, setSide] = useState(480);
-  useLayoutEffect(() => {
-    const measure = () => {
-      const top = (ref.current?.getBoundingClientRect().top ?? 100) + window.scrollY;
-      setSide(Math.floor(Math.max(380, Math.min(window.innerHeight - top - 24, window.innerWidth * 0.62))));
-    };
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, []);
-  return { ref, side };
-}
-
 export function SeaHost({ room, state, players }: HostGameProps) {
   const g = useGamePublic<SeaPublic>(state);
   const byId: ById = new Map(players.map((p) => [p.id, p]));
@@ -56,15 +43,17 @@ export function SeaHost({ room, state, players }: HostGameProps) {
   useSounds(g);
   if (!g) return null;
   if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
-  if (g.phase === "intro") return <Intro g={g} />;
-  return <Battle g={g} players={players} byId={byId} step={step} />;
+  return (
+    <TvStage name="sea" scene={<Backdrop paint={paintSea} />} data-phase={g.phase}>
+      <div className="flex h-full px-5 pt-1 pb-4">{g.phase === "intro" ? <Intro g={g} /> : <Battle g={g} players={players} byId={byId} step={step} />}</div>
+    </TvStage>
+  );
 }
 
 function Battle({ g, players, byId, step }: { g: SeaPublic; players: PlayerView[]; byId: ById; step: number }) {
-  const { ref, side } = useMapSide();
   return (
-    <div ref={ref} className="flex min-h-0 flex-1 justify-center gap-7">
-      <div className="relative shrink-0" style={{ width: side, height: side }}>
+    <div className="flex min-h-0 flex-1 gap-5">
+      <StageFit ratio={1} className="items-start justify-end">
         <Sea g={g} step={step} />
         {g.phase === "event" && g.event && <EventBanner g={g} byId={byId} />}
         {g.phase === "place" && (
@@ -76,8 +65,8 @@ function Battle({ g, players, byId, step }: { g: SeaPublic; players: PlayerView[
             <ModeVotes g={g} byId={byId} />
           </div>
         )}
-      </div>
-      <div className="flex min-w-0 max-w-[620px] flex-1 flex-col gap-2" style={{ height: side }}>
+      </StageFit>
+      <div className="tv-plate flex max-h-full w-[548px] shrink-0 flex-col gap-2 self-start">
         <div className="flex h-[62px] shrink-0 items-center gap-2">
           {g.phase === "place" ? <Chip>Розстановка</Chip> : <Chip>{g.totalRounds ? `Раунд ${g.round}/${g.totalRounds}` : `Раунд ${g.round} · до талого`}</Chip>}
           {g.event && g.phase !== "event" && (
@@ -171,7 +160,7 @@ function Intro({ g }: { g: SeaPublic }) {
     [<Flame key="i" x={60} y={22} s={1.300} />, "Гине флот — не гра.", `Без кораблів ви привид: два постріли замість одного. А з ${SEA_BOUNTY_FROM}-го раунду за голову лідера — нагорода.`],
   ];
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-6">
+    <div className="tv-plate m-auto flex flex-col items-center justify-center gap-5 !px-10 !py-6">
       <h1 className="font-display text-outline text-center text-6xl font-black text-sky">Морський бій</h1>
       <div className="flex w-full max-w-5xl flex-col gap-4">
         {rows.map(([pic, title, text], i) => (

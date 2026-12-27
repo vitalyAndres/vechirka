@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { LT, LT_COLORS, LT_EVENTS, LT_PARTS, LT_PART_LIST, LT_PICKS, LT_SPOTS, ltBalls, ltSlotX, type LtMode, type LtNote, type LtPublic } from "@vechirka/shared";
 import { useCountdown, useGamePublic } from "../../lib/useGame";
@@ -10,9 +10,12 @@ import { Avatar } from "../../components/Avatar";
 import { Timer, TimerBar } from "../../components/Timer";
 import { sfx } from "../../lib/sfx";
 import { burst } from "../../lib/confetti";
+import { Backdrop, StageFit } from "../../components/StageFit";
+import { TvStage } from "../../components/TvStage";
 import { FinalHost } from "../Final";
 import { Chip } from "../common";
 import type { HostGameProps } from "../types";
+import { paintWorkshop } from "./backdrop";
 import { BallsCanvas } from "./Balls";
 import { BoardSvg, PartArt } from "./Board";
 
@@ -33,9 +36,10 @@ export function LototronHost({ room, state, players }: HostGameProps) {
   const intro = g.phase === "intro";
   const shake = () => field.current?.animate([{ transform: "translateX(0)" }, { transform: "translateX(-9px) rotate(-0.4deg)" }, { transform: "translateX(8px) rotate(0.4deg)" }, { transform: "translateX(-4px)" }, { transform: "translateX(0)" }], { duration: 260 });
   return (
-    <div className="flex min-h-0 flex-1 gap-6" data-testid="lototron" data-phase={g.phase}>
+    <TvStage name="lototron" scene={<Backdrop paint={paintWorkshop} />} data-testid="lototron" data-phase={g.phase}>
+      <div className="flex h-full gap-5 px-5 pt-1 pb-5">
       {intro && <Intro g={g} />}
-      <FitField wide={!intro}>
+      <StageFit ratio={LT.w / LT.h}>
         <div ref={field} data-alb="lototron-field" className="sticker h-full w-full overflow-hidden !rounded-2xl !p-0">
           <BoardSvg pockets={g.pockets} parts={g.parts} fresh={g.phase === "reveal" ? g.fresh : []} each={EACH} calm={calm} />
           <BallsCanvas room={room} onShake={shake} onPull={(on) => field.current?.setAttribute("data-pull", on ? "1" : "0")} />
@@ -43,39 +47,10 @@ export function LototronHost({ room, state, players }: HostGameProps) {
         </div>
         {g.phase === "roundIntro" && <RoundCard key={g.round} g={g} />}
         {g.phase === "roundEnd" && <RoundEnd key={`e${g.round}`} g={g} byId={byId} />}
-      </FitField>
+      </StageFit>
       {!intro && <SidePanel g={g} byId={byId} />}
-    </div>
-  );
-}
-
-/** Поле найбільшого розміру, що вміщається по висоті й ширині */
-function FitField({ children, wide }: { children: ReactNode; wide: boolean }) {
-  const outer = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
-  useLayoutEffect(() => {
-    const el = outer.current!;
-    const measure = () => {
-      const r = el.getBoundingClientRect();
-      const ratio = LT.w / LT.h;
-      const w = Math.max(300, Math.min(r.width, (window.innerHeight - r.top - 22) * ratio));
-      setSize({ w, h: w / ratio });
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    window.addEventListener("resize", measure);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [wide]);
-  return (
-    <div ref={outer} className={`flex min-w-0 justify-center ${wide ? "flex-[2.7] items-start" : "flex-[1.4] items-center"}`}>
-      <div className="relative" style={{ width: size.w, height: size.h }}>
-        {children}
       </div>
-    </div>
+    </TvStage>
   );
 }
 
@@ -110,7 +85,7 @@ function SidePanel({ g, byId }: { g: LtPublic; byId: Names }) {
   if (g.phase === "drop" || g.phase === "roundEnd") rows.sort((a, b) => b.score - a.score || a.seat - b.seat);
   const build = g.phase === "build";
   return (
-    <div className="flex max-w-[390px] min-w-[280px] flex-1 flex-col gap-3">
+    <div className="tv-plate flex w-[304px] shrink-0 flex-col gap-3 self-start">
       <div className="flex min-h-[76px] items-center gap-2">
         <div className="flex flex-1 flex-wrap items-center gap-2">
           <Chip>
@@ -242,7 +217,7 @@ function Intro({ g }: { g: LtPublic }) {
     "Летить не туди? Раз за залп можна гупнути по автомату",
   ];
   return (
-    <motion.div {...phaseIn} className="flex min-w-0 flex-1 flex-col justify-center gap-4" data-testid="lt-intro">
+    <motion.div {...phaseIn} className="tv-plate my-auto flex w-[600px] shrink-0 flex-col justify-center gap-4 !px-7 !py-6" data-testid="lt-intro">
       <h1 className="font-display text-6xl leading-none font-black">Лототрон</h1>
       <p className="text-2xl leading-snug font-bold text-cream/80">{MODE_NOTE[g.mode]}</p>
       <ol className="flex flex-col gap-2.5">
