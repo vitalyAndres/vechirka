@@ -7,8 +7,10 @@ import {
   CHAPAEV_FX,
   CHAPAEV_MAX_RING,
   CHAPAEV_POINTS,
+  CHAPAEV_ROW_GAP,
   boardBounds,
   chapaevCannon,
+  chapaevRowDist,
   discRadius,
   getChapaevArena,
   type ChapaevDisc,
@@ -374,7 +376,7 @@ test("по черзі: хід переходить, хто відстає — б
 });
 
 test("боти догравають до фіналу в усіх режимах; бали й перемоги сходяться", () => {
-  for (const [n, mode] of [[2, "all"], [5, "all"], [8, "all"], [3, "turns"], [4, "short"], [2, "classic"], [3, "classic"], [5, "classic"], [8, "classic"]] as const) {
+  for (const [n, mode] of [[2, "all"], [5, "all"], [8, "all"], [3, "turns"], [4, "short"], [2, "classic"], [3, "classic"], [4, "classic"], [5, "classic"], [8, "classic"]] as const) {
     const f = fakeContext<Pub, never>(Array.from({ length: n }, (_, i) => `Г${i}`));
     f.ctx.mode = mode;
     const game = new ChapaevGame(f.ctx);
@@ -382,7 +384,7 @@ test("боти догравають до фіналу в усіх режимах
     for (let i = 0; i < 20000 && f.pub.phase !== "final"; i++) {
       if (f.pub.phase === "aim")
         for (const s of f.pub.seats) {
-          const me = s.crew.find((id) => id === f.pub.turn) ?? s.id;
+          const me = s.id;
           if (f.pub.phase !== "aim" || f.pub.ready.includes(me) || (f.pub.turn && f.pub.turn !== me)) continue;
           const a = chapaevBotShot(f.pub, me, f.ctx.random);
           if (a) game.onAction(me, { t: "shoot", ...a });
@@ -396,11 +398,12 @@ test("боти догравають до фіналу в усіх режимах
     if (mode === "classic") {
       // Перемога у війні — це перше місце, хоч би як влучав суперник
       const { id, bonus } = f.pub.champion!;
-      const { crew } = f.pub.seats.find((s) => s.id === id)!;
-      assert.equal(f.pub.wins[id], chapaevPlan(n, "classic").winsNeeded);
+      const plan = chapaevPlan(n, "classic");
+      assert.equal(f.pub.wins[id], Math.max(...wins));
+      assert.ok(f.pub.wins[id] === plan.winsNeeded || f.pub.round!.number === plan.rounds);
       assert.ok(bonus >= CHAPAEV_POINTS.war);
-      const rest = f.players.filter((p) => !crew.includes(p.id)).map((p) => f.scores[p.id] ?? 0);
-      assert.ok(Math.min(...crew.map((p) => f.scores[p])) > Math.max(...rest));
+      const rest = f.players.filter((p) => p.id !== id).map((p) => f.scores[p.id] ?? 0);
+      assert.ok(f.scores[id] > Math.max(...rest));
     } else if (n === 2) assert.ok(Math.max(...wins) === 3 || f.pub.round!.number === f.pub.round!.total);
     else assert.equal(f.pub.round!.number, chapaevPlan(n, mode === "turns" ? "turns" : "all", mode === "short").rounds);
     assert.ok(Object.values(f.pub.stats).some((s) => s.knocked > 0));
@@ -410,13 +413,13 @@ test("боти догравають до фіналу в усіх режимах
 });
 
 test("класика: рівні ряди однакових шашок на простій дошці, без знахідок і обвалу", () => {
-  for (const n of [2, 3, 4, 7]) {
+  for (const n of [2, 3, 4, 5, 6, 7, 8]) {
     const { f, game } = begin(Array.from({ length: n }, (_, i) => `Г${i}`), "classic", "well");
     const { discs, seats, round } = f.pub;
     assert.equal(round!.arena, "yard", "дошка завжди звичайна");
-    assert.equal(seats.length, n === 3 ? 3 : 2);
-    assert.deepEqual(seats.flatMap((s) => s.crew).sort(), f.players.map((p) => p.id).sort());
-    if (n > 3) assert.deepEqual(seats.map((s) => s.id), ["reds", "blues"]);
+    assert.deepEqual(seats.map((s) => s.id).sort(), f.players.map((p) => p.id).sort(), "кожен сам за себе");
+    assert.equal(new Set(seats.map((s) => s.color)).size, n);
+    for (const s of seats) assert.equal(discs.filter((d) => d.owner === s.id).length, chapaevPlan(n, "classic").discs);
     assert.ok(discs.every((d) => d.kind === "plain" && d.x > 40 && d.x < 960 && d.y > 40 && d.y < 960));
     for (const [i, x] of discs.entries()) for (const y of discs.slice(i + 1)) assert.ok(Math.hypot(x.x - y.x, x.y - y.y) > 2 * BOARD.discR);
     assert.equal(game.wager() === null, n === 2, "у двобої ставок немає");
@@ -452,42 +455,70 @@ test("класика: один удар за хід — влучив, схиби
   game.dispose();
 });
 
-test("класика: у команді б'ють по колу, переможці раунду наступають, починають переможені", () => {
+test("класика: ряди не налазять один на одного, хоч би хто наступав", () => {
+  for (let n = 2; n <= 8; n++) {
+    const { discs } = chapaevPlan(n, "classic");
+    const gap = n === 2 ? BOARD.size / BOARD.cells : CHAPAEV_ROW_GAP;
+    for (let mask = 0; mask < 1 << n; mask++) {
+      const all: [number, number][] = [];
+      for (let i = 0; i < n; i++) {
+        const home = Math.PI / 2 + (2 * Math.PI * i) / n;
+        const r = chapaevRowDist(n, discs, home, (mask >> i) & 1);
+        for (let k = 0; k < discs; k++) {
+          const off = (k - (discs - 1) / 2) * gap;
+          all.push([500 + Math.cos(home) * r + Math.sin(home) * off, 500 + Math.sin(home) * r - Math.cos(home) * off]);
+        }
+      }
+      for (const [i, a] of all.entries()) {
+        assert.ok(Math.min(...a) > BOARD.discR && Math.max(...a) < BOARD.size - BOARD.discR);
+        for (const b of all.slice(i + 1)) assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) > 2 * BOARD.discR, `${n} гравців, маска ${mask}`);
+      }
+    }
+  }
+});
+
+test("класика компанією: б'ють по колу, вибулих минають, переможець наступає, а починає переможений", () => {
   const { f, game, place } = begin(["Оля", "Петро", "Марта", "Іван", "Леся"], "classic");
-  const [reds, blues] = f.pub.seats;
-  assert.deepEqual([reds.crew.length, blues.crew.length], [3, 2]);
-  assert.ok(f.pub.discs.every((d) => Math.abs(d.y - (d.owner === "reds" ? 937.5 : 62.5)) < 1));
-  const seen: string[] = [];
-  for (let k = 0; k < 6; k++) {
-    const me = f.pub.turn!;
-    seen.push(me);
-    const mate = f.pub.seats.find((s) => s.crew.includes(me))!;
-    const sleeper = mate.crew.find((id) => id !== me)!;
-    game.onAction(sleeper, tap(f.pub, mate.id));
-    assert.equal(f.pub.phase, "aim", "б'є лише той, чия черга");
-    game.onAction(me, tap(f.pub, mate.id));
+  const ids = f.pub.seats.map((s) => s.id);
+  const from = ids.indexOf(f.pub.turn!);
+  const [a, b, c, d, e] = ids.map((_, k) => ids[(from + k) % 5]);
+  for (const me of [a, b, c, d, e]) {
+    assert.equal(f.pub.turn, me);
+    game.onAction(me === a ? b : a, tap(f.pub, me === a ? b : a));
+    if (me !== a) assert.equal(f.pub.phase, "aim", "б'є лише той, чия черга");
+    game.onAction(me, tap(f.pub, me));
     roll(f);
     f.until("aim");
   }
-  assert.deepEqual(new Set(seen).size, 5);
-  assert.deepEqual(seen.filter((id) => reds.crew.includes(id)), reds.crew);
-  // Того, хто зник, команда пропускає
-  const next = f.pub.turn!;
-  const side = f.pub.seats.find((s) => s.crew.includes(next))!;
-  const foe = f.pub.seats.find((s) => s !== side)!;
-  const own = place(side.id, [500, 500], [500, 700]);
-  place(foe.id, [900, 500]);
-  game.onAction(next, shoot(own[0].id, 1, 0));
+  // Перший збиває останню шашку другого — хід одразу в третього
+  const own = place(a, [500, 500], [500, 700], [500, 800]);
+  place(b, [900, 500]);
+  place(c, [200, 200], [300, 200]);
+  place(d, [200, 800]);
+  place(e, [800, 800]);
+  game.onAction(a, shoot(own[0].id, 1, 0));
+  roll(f);
+  assert.deepEqual(f.pub.last!.eliminated, [b]);
+  f.until("aim");
+  assert.equal(f.pub.turn, c);
+  // Лишаємо двох і добиваємо
+  place(d);
+  place(e);
+  const last = place(c, [900, 500]);
+  game.onAction(c, tap(f.pub, c));
+  roll(f);
+  if (f.pub.phase !== "roundEnd") f.until("aim");
+  place(a, [500, 500], [500, 700]);
+  Object.assign(last[0], { alive: true });
+  place(c, [900, 500]);
+  game.onAction(a, shoot(own[0].id, 1, 0));
   roll(f);
   f.until("roundEnd");
-  assert.equal(f.pub.roundWinner, side.id);
-  for (const id of side.crew) assert.ok(f.scores[id] >= CHAPAEV_POINTS.roundWin);
-  f.players.find((p) => p.id === foe.crew[0])!.connected = false;
+  assert.equal(f.pub.roundWinner, a);
+  assert.ok(f.scores[a] >= CHAPAEV_POINTS.roundWin);
   f.until("aim");
-  assert.ok(foe.crew.slice(1).includes(f.pub.turn!), "починають переможені, без тих, хто не на зв'язку");
-  assert.equal(f.pub.seats.find((s) => s.id === side.id)!.rank, 1);
-  const row = f.pub.discs.filter((d) => d.owner === side.id).map((d) => d.y);
-  assert.ok(row.every((v) => Math.abs(v - (side.id === "reds" ? 812.5 : 187.5)) < 1));
+  assert.notEqual(f.pub.turn, a, "починає не переможець");
+  assert.deepEqual(f.pub.seats.map((s) => s.rank), ids.map((id) => (id === a ? 1 : 0)));
   game.dispose();
 });
 

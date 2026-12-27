@@ -1,5 +1,5 @@
 // «Чапаєв»: ТВ + телефони (PLAYERS, типово 4). Телефони цілять рогаткою в найближчу чужу шашку, вибулі — з гармати.
-// MODE=classic — класика (4+ гравців — команди), MODE=turns — по черзі, MODE=short — коротка партія. THEME, VIEW=1280x720, PHONE=360x640 — тема й розміри екранів.
+// MODE=classic — класика, MODE=turns — по черзі, MODE=short — коротка партія. THEME, VIEW=1280x720, PHONE=360x640 — тема й розміри екранів.
 // Сервер краще запускати з GAME_SPEED=2 INTRO_HOLD=off; дошки — CHAPAEV_ARENAS=well,rink,carousel,cheese.
 const { chromium, devices } = require('playwright');
 const { mockVoice } = require('./voiceMock.cjs');
@@ -61,7 +61,7 @@ const TITLE = { classic: 'Класика', turns: 'По черзі', short: 'К�
     const p = phones[i];
     ids[i] ??= await p.locator('[data-player]').getAttribute('data-player').catch(() => null);
     const me = ids[i];
-    const seat = g.seats.find((s) => s.crew.includes(me));
+    const seat = g.seats.find((s) => s.id === me);
     if (!seat || g.ready.includes(me) || (g.turn && g.turn !== me)) return;
     const foes = g.discs.filter((d) => d.alive && d.owner !== seat.id);
     let mine = g.discs.filter((d) => d.alive && d.owner === seat.id);

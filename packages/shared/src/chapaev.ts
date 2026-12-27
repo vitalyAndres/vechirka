@@ -27,13 +27,6 @@ export type ChapaevPhase = "intro" | "roundIntro" | "aim" | "rolling" | "result"
 /** all — усі водночас; turns — по черзі; classic — дворові правила */
 export type ChapaevMode = "all" | "turns" | "classic";
 
-/** «Класика» від чотирьох гравців — стінка на стінку: дві команди, шашки спільні */
-export const CHAPAEV_TEAMS = [
-  { id: "reds", title: "Червоні", color: 0 },
-  { id: "blues", title: "Сині", color: 1 },
-] as const;
-export const chapaevTeam = (seatId: string) => CHAPAEV_TEAMS.find((t) => t.id === seatId);
-
 // ---------- Шашки ----------
 
 /** plain — звичайна; rider — кіннота: менша й прудкіша; captain — командир: збити його втричі дорожче */
@@ -210,10 +203,8 @@ export const CHAPAEV_PICKUPS: Record<ChapaevPickupKind, { title: string; text: s
 // ---------- Стан ----------
 
 export interface ChapaevSeat {
-  /** Id гравця, а для команди — id із CHAPAEV_TEAMS */
+  /** Id гравця */
   id: string;
-  /** Хто б'є цими шашками: сам гравець або вся команда */
-  crew: string[];
   /** «Класика»: на скільки рядів військо вже просунулось */
   rank: number;
   /** Індекс кольору */
@@ -357,8 +348,29 @@ export interface ChapaevTrack {
 /** «Класика»: до скількох перемог воюють. Компанією — до двох, бо кожен довше чекає свого ходу */
 export const chapaevClassicGoal = (players: number) => (players === 2 ? 3 : 2);
 
+/** «Класика»: більше раундів не буде, навіть якщо ніхто не набрав перемог (що більша компанія, то довший раунд) */
+export const chapaevClassicRounds = (players: number) => (players === 2 ? 7 : players === 3 ? 5 : players === 4 ? 4 : 3);
+
+/** «Класика» від трьох гравців: відстань між сусідніми шашками в ряду */
+export const CHAPAEV_ROW_GAP = 88;
+
+/**
+ * «Класика»: як далеко від центру стоїть ряд. Кожен виграний раунд — крок уперед.
+ * Удвох і вчотирьох ряд стоїть уздовж свого краю; решті місце — теж на краю, але під кутом, тож скільки влізе.
+ */
+export function chapaevRowDist(players: number, discs: number, home: number, rank: number) {
+  const c = BOARD.size / 2;
+  const cell = BOARD.size / BOARD.cells;
+  if (players === 2) return c - cell * (rank + 0.5);
+  if (players === 3) return 360 - 75 * rank;
+  const half = ((discs - 1) / 2) * CHAPAEV_ROW_GAP;
+  const [cos, sin] = [Math.abs(Math.cos(home)), Math.abs(Math.sin(home))];
+  const edge = c - cell / 2;
+  return Math.min(cos > 0.01 ? (edge - sin * half) / cos : Infinity, sin > 0.01 ? (edge - cos * half) / sin : Infinity) - (players > 6 ? 45 : 75) * rank;
+}
+
 /** Чиїми шашками б'є гравець */
-export const chapaevSeatOf = (seats: ChapaevSeat[], playerId: string | null | undefined) => (playerId ? seats.find((s) => s.crew.includes(playerId)) : undefined);
+export const chapaevSeatOf = (seats: ChapaevSeat[], playerId: string | null | undefined) => seats.find((s) => s.id === playerId);
 
 /** «Класика»: про ліміт ударів попереджаємо, коли їх лишилось стільки */
 export const CHAPAEV_LAST_SHOTS = 6;
@@ -382,7 +394,7 @@ export const CHAPAEV_POINTS = {
   roundWin: 400,
   /** Друге місце у раунді «усі проти всіх» */
   second: 150,
-  /** «Класика»: виграна війна — щонайменше стільки кожному переможцю */
+  /** «Класика»: виграна війна — щонайменше стільки переможцю */
   war: 1000,
   /** «Класика»: ставка на чужий удар */
   classicBet: 25,

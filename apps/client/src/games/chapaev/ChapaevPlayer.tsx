@@ -45,8 +45,8 @@ export function ChapaevPlayer({ room, state, players, me }: PlayerGameProps) {
   if (g.phase === "intro")
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
-        <DiscIcon size={150} color={seat && seat.crew.length > 1 ? seatColor(seat) : "#ff4d4f"} kind={g.mode === "classic" ? "plain" : "captain"} />
-        <h2 className="font-display text-4xl font-black">{seat && seat.crew.length > 1 ? `Твоя команда: ${seatName(seat, new Map())}` : "До зброї!"}</h2>
+        <DiscIcon size={150} color={seatColor(seat)} kind={g.mode === "classic" ? "plain" : "captain"} />
+        <h2 className="font-display text-4xl font-black">До зброї!</h2>
         <p className="max-w-[30ch] text-lg leading-snug font-bold text-cream/75">Дошка — на великому екрані, а тут твоя рогатка. Обери шашку, відтягни від центру назад і бий.</p>
       </div>
     );
@@ -72,7 +72,7 @@ function Banner({ g, me, seat, byId, canShoot, locked }: { g: ChapaevPublic; me:
     if (canShoot) {
       text = `${g.cracked ? "Край падає! Тікай" : g.bonus ? "Друге дихання: ще удар" : g.turn ? "Твій хід" : "Цілься"} · ${seconds} с`;
       cls = g.cracked ? "bg-buoy text-white" : "bg-sun text-[#1d120a]";
-    } else text = locked ? "Заряджено! Чекаємо решту" : `Б'є ${turn}${seat.crew.length > 1 && seat.crew.includes(g.turn ?? "") ? " (за твою команду)" : ""}`;
+    } else text = locked ? "Заряджено! Чекаємо решту" : `Б'є ${turn}`;
   } else if (g.phase === "rolling") text = "Вогонь! Дивись на екран";
   else if (g.phase === "crumble") {
     const hit = g.crumbled.includes(me.id);
@@ -82,7 +82,7 @@ function Banner({ g, me, seat, byId, canShoot, locked }: { g: ChapaevPublic; me:
     const r = g.last.rows.find((x) => x.id === me.id);
     const got = g.last.taken.find((t) => t.id === me.id);
     if (g.last.eliminated.includes(seat.id)) {
-      text = g.mode === "all" ? "Вибито! Зате тепер є гармата" : seat.crew.length > 1 ? "Шашки твоєї команди вибито" : "Твої шашки вибито";
+      text = g.mode === "all" ? "Вибито! Зате тепер є гармата" : "Твої шашки вибито";
       cls = "bg-buoy text-white";
     } else if (r?.knocked) {
       text = `Збито: ${r.knocked} · +${r.points}`;
@@ -94,10 +94,10 @@ function Banner({ g, me, seat, byId, canShoot, locked }: { g: ChapaevPublic; me:
     else text = g.last.by ? `${byId.get(g.last.by)?.name}: ${g.last.knocked ? "є влучання" : "мимо"}` : "Без пострілу цього разу";
   } else if (g.phase === "roundEnd") {
     const w = g.seats.find((s) => s.id === g.roundWinner);
-    const team = seat.crew.length > 1;
-    if (g.champion) text = g.champion.id === seat.id ? `Війну виграно! +${g.champion.bonus}` : `Переможці війни: ${seatName(w, byId)}`;
-    else text = w === seat ? (team ? "Раунд за твоєю командою!" : "Раунд твій!") : w ? `${team ? "Раунд забирають" : "Раунд забирає"} ${seatName(w, byId)}` : "Нічия";
-    if (w === seat) cls = "bg-sun text-[#1d120a]";
+    const hero = g.seats.find((s) => s.id === g.champion?.id);
+    if (g.champion) text = g.champion.id === seat.id ? `Війну виграно! +${g.champion.bonus}` : `Війну виграє ${seatName(hero, byId)}`;
+    else text = w === seat ? "Раунд твій!" : w ? `Раунд забирає ${seatName(w, byId)}` : "Нічия";
+    if ((hero ?? w) === seat) cls = "bg-sun text-[#1d120a]";
   }
   return (
     <div className={`sticker-sm px-4 py-2 text-center font-display text-lg leading-tight font-black ${cls}`} data-testid="banner">
@@ -107,7 +107,7 @@ function Banner({ g, me, seat, byId, canShoot, locked }: { g: ChapaevPublic; me:
 }
 
 function RoundResult({ g, seat, byId }: { g: ChapaevPublic; seat: ChapaevSeat; byId: Map<string, PlayerView> }) {
-  const won = g.roundWinner === seat.id;
+  const won = (g.champion?.id ?? g.roundWinner) === seat.id;
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
       <DiscIcon size={140} color={seatColor(seat)} kind={won ? "captain" : "plain"} />
@@ -139,6 +139,15 @@ function towardFoe(g: ChapaevPublic, me: string, from: { x: number; y: number })
   }
   const len = Math.hypot(to.x - from.x, to.y - from.y) || 1;
   return { dx: (to.x - from.x) / len, dy: (to.y - from.y) / len, power: 0 };
+}
+
+/** «Класика»: скільки ударів до мого (вибулих минають) */
+function untilTurn(g: ChapaevPublic, me: string) {
+  if (g.mode !== "classic") return "Скоро твоя черга. А поки — став на удар";
+  const at = (id: string | null) => g.seats.findIndex((s) => s.id === id);
+  let n = 0;
+  for (let i = at(g.turn); i !== at(me); i = (i + 1) % g.seats.length) if (g.seats[i].discs) n++;
+  return n <= 1 ? "Наступний удар — твій. Придивись, кого бити" : `До твого ходу ударів: ${n}`;
 }
 
 /**
@@ -201,7 +210,12 @@ function Controller({ room, g, me, seat, canShoot, locked }: { room: Room; g: Ch
           )}
         </div>
       )}
-      {from && (
+      {/* Компанією по черзі: поки б'є інший, пульт поступається місцем ставкам */}
+      {g.turn && g.turn !== me.id && g.seats.length > 2 ? (
+        <p className="py-3 text-center text-xl leading-snug font-black text-cream/75" data-testid="wait-turn">
+          {untilTurn(g, me.id)}
+        </p>
+      ) : from && (
         <AimPad
           color={color}
           resetKey={`${turnKey}-${disc}`}

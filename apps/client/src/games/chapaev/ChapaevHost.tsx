@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import { CHAPAEV_ARENAS, CHAPAEV_COLORS, CHAPAEV_FX, CHAPAEV_KINDS, CHAPAEV_PICKUPS, CHAPAEV_POINTS, chapaevClassicGoal, chapaevSeatOf, chapaevTeam, getChapaevArena, type ChapaevPickupKind, type ChapaevPublic, type ChapaevSeat, type ChapaevShotRow } from "@vechirka/shared";
+import { CHAPAEV_ARENAS, CHAPAEV_COLORS, CHAPAEV_FX, CHAPAEV_KINDS, CHAPAEV_PICKUPS, CHAPAEV_POINTS, chapaevClassicGoal, chapaevClassicRounds, chapaevSeatOf, getChapaevArena, type ChapaevPickupKind, type ChapaevPublic, type ChapaevSeat, type ChapaevShotRow } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import { phaseIn } from "../../lib/phase";
@@ -31,7 +31,7 @@ export function ChapaevHost({ room, state, players }: HostGameProps) {
   if (g.phase === "intro")
     return (
       <TvStage name="chapaev" scene={<Backdrop paint={paintTable} />}>
-        <div className="flex h-full flex-col px-6 pb-5">{g.mode === "classic" ? <ClassicIntro g={g} byId={byId} /> : <Intro turns={g.mode === "turns"} />}</div>
+        <div className="flex h-full flex-col px-6 pb-5">{g.mode === "classic" ? <ClassicIntro players={g.seats.length} /> : <Intro turns={g.mode === "turns"} />}</div>
       </TvStage>
     );
 
@@ -67,7 +67,7 @@ function useHostSounds(g: ChapaevPublic | null) {
     if (g.phase === "result" && g.last && g.last.knocked >= 3) sfx.applause();
     if (g.phase === "roundEnd") {
       sfx.fanfare();
-      if (g.roundWinner) setTimeout(() => celebrate(1500), 300);
+      if (g.roundWinner || g.champion) setTimeout(() => celebrate(1500), 300);
     }
   }, [g]);
 }
@@ -76,7 +76,7 @@ function useHostSounds(g: ChapaevPublic | null) {
 
 function SidePanel({ g, byId }: { g: ChapaevPublic; byId: Names }) {
   const r = g.round!;
-  if (r.goal)
+  if (r.goal && g.seats.length <= 3)
     return (
       <div className="tv-plate flex w-[540px] shrink-0 flex-col gap-3 self-start">
         <div className="flex flex-wrap items-center gap-2">
@@ -97,8 +97,8 @@ function SidePanel({ g, byId }: { g: ChapaevPublic; byId: Names }) {
         <Chip>
           Раунд {r.number}/{r.total}
         </Chip>
-        <Chip className="bg-sun text-[#1d120a]">{getChapaevArena(r.arena).title}</Chip>
-        {g.seats.length <= 4 && <p className="w-full text-lg leading-snug font-bold text-cream/75">{getChapaevArena(r.arena).text}</p>}
+        <Chip className="bg-sun text-[#1d120a]">{r.goal ? `Класика · до ${r.goal} перемог` : getChapaevArena(r.arena).title}</Chip>
+        {!r.goal && g.seats.length <= 4 && <p className="w-full text-lg leading-snug font-bold text-cream/75">{getChapaevArena(r.arena).text}</p>}
       </div>
       <Status g={g} byId={byId} />
       <div className={`flex flex-col ${g.seats.length > 6 ? "gap-1.5" : "gap-2"}`}>
@@ -110,10 +110,14 @@ function SidePanel({ g, byId }: { g: ChapaevPublic; byId: Names }) {
   );
 }
 
+const squeezed = (g: ChapaevPublic) => g.mode !== "all" && g.seats.length > 4;
+
 /** Що відбувається просто зараз */
 function Status({ g, byId }: { g: ChapaevPublic; byId: Names }) {
   const turn = byId.get(g.turn ?? "");
-  const box = "card relative flex min-h-[120px] flex-col justify-center gap-0.5 px-4 py-3";
+  // Коли б'ють по одному, у кутку стоїть віконце ставок: великій компанії тиснемося, щоб воно не закрило останніх
+  const tight = squeezed(g);
+  const box = `card relative flex flex-col justify-center gap-0.5 px-4 ${tight ? "min-h-[82px] py-1.5" : "min-h-[120px] py-3"}`;
   if (g.phase === "aim") {
     const seat = chapaevSeatOf(g.seats, g.turn);
     return (
@@ -124,14 +128,18 @@ function Status({ g, byId }: { g: ChapaevPublic; byId: Names }) {
               {turn ? turn.name : "Усі цілять!"}
             </div>
             <div className="text-lg leading-tight font-bold text-cream/75">
-              {turn ? (g.bonus ? "Друге дихання: ще один удар" : "б'є просто зараз") : "Стрілки видно всім. Хтось уже цілить у тебе"}
+              {tight && g.cracked ? (
+                <span className="font-black text-buoy">Край упаде після цього удару!</span>
+              ) : tight && g.left !== null ? (
+                <span className="font-black text-sun">Ударів до кінця раунду: {g.left}</span>
+              ) : turn ? (g.bonus ? "Друге дихання: ще один удар" : "б'є просто зараз") : "Стрілки видно всім. Хтось уже цілить у тебе"}
             </div>
           </div>
-          <Timer timer={g.timer} serverNow={g.serverNow} size={76} sound />
+          <Timer timer={g.timer} serverNow={g.serverNow} size={tight ? 64 : 76} sound />
         </div>
-        {g.cracked && <div className="mt-1 rounded-lg bg-buoy px-3 py-1 text-lg font-black text-white">Край тріснув — упаде після цього удару!</div>}
+        {g.cracked && !tight && <div className="mt-1 rounded-lg bg-buoy px-3 py-1 text-lg font-black text-white">Край тріснув — упаде після цього удару!</div>}
         {g.wind && !g.cracked && <Wind g={g} />}
-        {g.left !== null && <div className="mt-1 text-lg font-black text-sun">Ударів до кінця раунду: {g.left}</div>}
+        {g.left !== null && !tight && <div className="mt-1 text-lg font-black text-sun">Ударів до кінця раунду: {g.left}</div>}
       </div>
     );
   }
@@ -205,20 +213,20 @@ const Crown = () => (
   </svg>
 );
 
-/** «Класика»: військо з усіма шашками, коронами за раунди й тими, хто за нього б'є */
+/** «Класика» вдвох і втрьох: гравець з усіма шашками й коронами за раунди */
 function ArmyRow({ g, seat, byId }: { g: ChapaevPublic; seat: ChapaevSeat; byId: Names }) {
   const color = seatColor(seat);
-  const team = chapaevTeam(seat.id);
-  const mine = !!g.turn && seat.crew.includes(g.turn);
+  const mine = g.turn === seat.id;
   const discs = g.discs.filter((d) => d.owner === seat.id);
   const wins = g.wins[seat.id] ?? 0;
-  const solo = team ? undefined : byId.get(seat.id);
+  const p = byId.get(seat.id);
+  if (!p) return null;
   return (
-    <div className={`sticker-sm relative overflow-hidden bg-night-2 pr-3 pl-5 ${team ? "py-1.5" : "py-2.5"}`} data-testid="army">
+    <div className="sticker-sm relative overflow-hidden bg-night-2 py-2.5 pr-3 pl-5" data-testid="army">
       <i className="absolute inset-y-0 left-0 transition-all" style={{ background: color, width: mine ? "100%" : 9, opacity: mine ? 0.24 : 1 }} />
       <div className="relative flex items-center gap-3">
-        {solo && <Avatar avatar={solo.avatar} size={46} offline={!solo.connected} />}
-        <span className="font-display min-w-0 flex-1 truncate text-2xl leading-tight font-black">{seatName(seat, byId)}</span>
+        <Avatar avatar={p.avatar} size={46} offline={!p.connected} />
+        <span className="font-display min-w-0 flex-1 truncate text-2xl leading-tight font-black">{p.name}</span>
         <span className="flex shrink-0 gap-0.5" title={`Виграно раундів: ${wins}`}>
           {Array.from({ length: g.round!.goal! }, (_, i) => (
             <span key={i} className={i < wins ? "" : "opacity-20 grayscale"}>
@@ -226,7 +234,7 @@ function ArmyRow({ g, seat, byId }: { g: ChapaevPublic; seat: ChapaevSeat; byId:
             </span>
           ))}
         </span>
-        {solo && <span className="font-display w-16 text-right text-xl font-black tabular-nums">{solo.score}</span>}
+        <span className="font-display w-16 text-right text-xl font-black tabular-nums">{p.score}</span>
       </div>
       <div className="relative mt-1 -ml-1 flex">
         {discs.map((d, i) => {
@@ -234,26 +242,11 @@ function ArmyRow({ g, seat, byId }: { g: ChapaevPublic; seat: ChapaevSeat; byId:
           const there = g.phase === "rolling" ? i < seat.discs : d.alive;
           return (
             <span key={d.id} className={there ? "" : "opacity-20 grayscale"}>
-              <DiscIcon size={team ? 28 : 32} color={color} kind="plain" />
+              <DiscIcon size={32} color={color} kind="plain" />
             </span>
           );
         })}
       </div>
-      {team && (
-        <div className="relative mt-0.5 grid grid-cols-2 gap-x-3 gap-y-0.5">
-          {seat.crew.map((id) => {
-            const p = byId.get(id);
-            if (!p) return null;
-            return (
-              <div key={id} className={`flex min-w-0 items-center gap-1.5 rounded-lg px-1 py-0.5 ${g.turn === id ? "bg-cream/20" : ""}`}>
-                <Avatar avatar={p.avatar} size={26} offline={!p.connected} />
-                <span className="min-w-0 flex-1 truncate text-base leading-tight font-black">{p.name}</span>
-                <span className="font-display text-base font-black tabular-nums">{p.score}</span>
-              </div>
-            );
-          })}
-        </div>
-      )}
     </div>
   );
 }
@@ -269,7 +262,7 @@ function SeatRow({ g, seat, p, rows }: { g: ChapaevPublic; seat: ChapaevSeat; p?
   // Поки шашки котяться, не видаємо, котра впала
   const kept = g.phase === "rolling" ? null : discs;
   return (
-    <div className={`sticker-sm relative flex items-center gap-3 overflow-hidden bg-night-2 pr-3 pl-5 ${roomy ? "h-[76px]" : rows > 6 ? "h-[43px]" : "h-[58px]"}`}>
+    <div className={`sticker-sm relative flex items-center gap-3 overflow-hidden bg-night-2 pr-3 pl-5 ${roomy ? "h-[76px]" : rows > 6 ? (squeezed(g) ? "h-[39px]" : "h-[43px]") : squeezed(g) ? "h-[52px]" : "h-[58px]"}`}>
       <i className="absolute inset-y-0 left-0 transition-all" style={{ background: color, width: mine ? "100%" : 9, opacity: mine ? 0.28 : 1 }} />
       <Avatar avatar={p.avatar} size={roomy ? 48 : rows > 6 ? 30 : 36} offline={!p.connected} />
       <div className="relative min-w-0 flex-1">
@@ -348,20 +341,22 @@ function FrontCard({ g, byId }: { g: ChapaevPublic; byId: Names }) {
 
 function RoundEnd({ g, byId }: { g: ChapaevPublic; byId: Names }) {
   const w = g.roundWinner;
+  // Останній раунд міг узяти хтось інший: війну виграє той, у кого більше перемог
+  const hero = g.seats.find((s) => s.id === (g.champion?.id ?? w));
   const seats = [...g.seats].sort((a, b) => (a.place ?? 9) - (b.place ?? 9));
   return (
     <motion.div {...phaseIn} className="absolute inset-0 grid place-items-center p-8">
       <div className="card flex max-h-full w-full max-w-[520px] flex-col gap-3 p-6 text-center" data-testid="round-end">
-        {w ? (
+        {hero ? (
           <>
             <div className="text-xl font-bold text-cream/75">{g.champion ? "Війну виграно!" : g.round!.goal ? "Раунд виграно, ряд наступає" : "Дошка лишається за гравцем"}</div>
             <div className="flex items-center justify-center gap-4">
-              <DiscIcon size={84} color={seatColor(g.seats.find((s) => s.id === w))} kind="captain" />
-              <span className="font-display truncate text-5xl leading-tight font-black text-sun">{seatName(g.seats.find((s) => s.id === w), byId)}</span>
+              <DiscIcon size={84} color={seatColor(hero)} kind="captain" />
+              <span className="font-display truncate text-5xl leading-tight font-black text-sun">{seatName(hero, byId)}</span>
             </div>
             {g.champion && (
               <div className="text-xl leading-tight font-black" data-testid="war-bonus">
-                {g.seats.some((s) => s.crew.length > 1) ? "Кожному в команді" : "За перемогу"} +{g.champion.bonus}
+                {g.seats.some((s) => s !== hero && g.wins[s.id] === g.wins[hero.id]) ? "Перемог порівну, вирішили бали" : "За перемогу"}: +{g.champion.bonus}
               </div>
             )}
           </>
@@ -580,13 +575,12 @@ function sceneMarch(g: G, now: number) {
   g.restore();
 }
 
-function ClassicIntro({ g, byId }: { g: ChapaevPublic; byId: Names }) {
-  const teams = g.seats.some((s) => s.crew.length > 1);
-  const goal = chapaevClassicGoal(g.seats.flatMap((s) => s.crew).length);
+function ClassicIntro({ players }: { players: number }) {
+  const goal = chapaevClassicGoal(players);
   const steps = [
     { title: "Цілься", text: "Обери шашку за номером, відтягни на телефоні, як рогатку, і тисни «Удар!»", scene: (q: G, now: number) => sceneAim(q, now, "plain") },
-    { title: "По черзі", text: "Один удар — і хід далі, влучив чи ні. Вибий усі чужі шашки, а свої вбережи", scene: sceneTurns },
-    { title: "Наступай", text: `Хто виграв раунд, стає на ряд ближче. Воюємо до ${goal === 2 ? "двох" : "трьох"} перемог`, scene: sceneMarch },
+    { title: "По черзі", text: `${players > 2 ? "Кожен сам за себе. " : ""}Один удар — і хід далі, влучив чи ні. Вибий усі чужі шашки, а свої вбережи`, scene: sceneTurns },
+    { title: "Наступай", text: `Хто виграв раунд, стає ближче. Воюємо до ${goal === 2 ? "двох" : "трьох"} перемог${players > 3 ? `, щонайбільше ${chapaevClassicRounds(players)} раунди` : ""}`, scene: sceneMarch },
   ];
   return (
     <motion.div {...phaseIn} className="flex min-h-0 flex-1 flex-col justify-center gap-4" data-testid="classic-intro">
@@ -601,21 +595,7 @@ function ClassicIntro({ g, byId }: { g: ChapaevPublic; byId: Names }) {
           </div>
         ))}
       </div>
-      {teams ? (
-        <div className="mx-auto grid w-full max-w-6xl grid-cols-2 gap-5">
-          {g.seats.map((s) => (
-            <div key={s.id} className="card flex items-center gap-4 px-4 py-3">
-              <DiscIcon size={58} color={seatColor(s)} kind="plain" />
-              <div className="min-w-0 flex-1">
-                <div className="font-display text-2xl leading-tight font-black">{seatName(s, byId)}</div>
-                <div className="line-clamp-2 text-lg leading-tight font-bold text-cream/80">{s.crew.map((id) => byId.get(id)?.name).join(", ")}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <p className="text-center text-xl font-bold text-cream/75">Жодних бомб, командирів і хитрих дощок: лише шашки, рука й око</p>
-      )}
+      <p className="text-center text-xl font-bold text-cream/75">Жодних бомб, командирів і хитрих дощок: лише шашки, рука й око</p>
     </motion.div>
   );
 }

@@ -43,7 +43,7 @@ import {
   CLOSER_MODES,
   CLOSER_TWISTS,
   chapaevClassicGoal,
-  chapaevTeam,
+  chapaevClassicRounds,
   getChapaevArena,
   HOCKEY_BONUSES,
   TANKS_MODES,
@@ -248,14 +248,12 @@ export function hockeyLine(g: HockeyPublic, byId: Names): Line | null {
 /** «Класика»: дворові правила й інші репліки там, де про обвал і командирів казати нічого */
 function chapaevClassicLine(g: ChapaevPublic, byId: Names): Line | null {
   const r = g.round;
-  const teams = g.seats.some((s) => s.crew.length > 1);
-  const side = (id: string) => chapaevTeam(id)?.title ?? name(byId, id);
   switch (g.phase) {
     case "intro": {
-      const goal = chapaevClassicGoal(g.seats.flatMap((s) => s.crew).length);
+      const goal = chapaevClassicGoal(g.seats.length);
       return {
         key: "intro",
-        text: `Чапаєв, класика! Обери шашку за номером, відтягни на телефоні, як рогатку, і вибий чужу з дошки. ${teams ? "Граємо стінка на стінку, у кожній команді б'ють по черзі. " : "Б'ємо по черзі. "}Один удар — і хід далі, влучив чи ні. Хто виграв раунд, стає на ряд ближче. Воюємо до ${goal === 2 ? "двох" : "трьох"} перемог.`,
+        text: `Чапаєв, класика! Обери шашку за номером, відтягни на телефоні, як рогатку, і вибий чужу з дошки. ${g.seats.length > 2 ? "Кожен сам за себе, б'ємо по черзі. " : "Б'ємо по черзі. "}Один удар — і хід далі, влучив чи ні. Хто виграв раунд, стає ближче. Воюємо до ${goal === 2 ? "двох" : "трьох"} перемог${g.seats.length > 3 ? `, щонайбільше ${chapaevClassicRounds(g.seats.length) === 3 ? "три" : "чотири"} раунди` : ""}.`,
       };
     }
     case "roundIntro":
@@ -274,7 +272,7 @@ function chapaevClassicLine(g: ChapaevPublic, byId: Names): Line | null {
       if (!l || !row) return null;
       const who = name(byId, row.id);
       const out = g.seats.length > 2 ? l.eliminated : [];
-      const tail = out.length ? ` Без шашок: ${out.map(side).join(", ")}.` : "";
+      const tail = out.length ? ` Без шашок: ${out.map((id) => name(byId, id)).join(", ")}.` : "";
       const key = `result-${r?.number}-${g.shot}`;
       if (row.knocked && row.lost) return { key, text: pick([`Розмін! ${who} міняє своє на чуже.`, "І чужа, і своя. Чесний обмін, хід далі.", `${who} б'є з розмахом: полетіли всі.`]) + tail };
       if (row.knocked >= 3) return { key, text: pick([`${who} косить цілий взвод!`, `Одним махом стільки? ${who}, це незаконно.`]) + tail };
@@ -286,11 +284,13 @@ function chapaevClassicLine(g: ChapaevPublic, byId: Names): Line | null {
     case "roundEnd": {
       if (!r) return null;
       const key = `end-${r.number}`;
+      if (g.champion) {
+        const w = name(byId, g.champion.id);
+        return { key, text: pick([`Війну закінчено! Король двору — ${w}.`, `Перемога! ${w}, двір твій. Решта — додому, вечеряти.`]) };
+      }
       if (!g.roundWinner) return { key, text: "Нічия! Перемогла яма." };
-      const w = side(g.roundWinner);
-      const team = !!chapaevTeam(g.roundWinner);
-      if (g.champion) return { key, text: team ? pick([`Війну закінчено! ${w} забирають двір.`, `Перемога! ${w}, можете збирати шашки. І чужі теж.`]) : pick([`Війну закінчено! Король двору — ${w}.`, `Перемога! ${w}, двір твій. Решта — додому, вечеряти.`]) };
-      return { key, text: team ? pick([`${w} беруть раунд і наступають!`, `Раунд за командою. ${w}, на ряд уперед!`]) : pick([`Раунд за гравцем ${w}. Ряд наступає!`, `${w} бере раунд. Шашки, крок уперед!`]) };
+      const w = name(byId, g.roundWinner);
+      return { key, text: pick([`Раунд за гравцем ${w}. Ряд наступає!`, `${w} бере раунд. Шашки, крок уперед!`]) };
     }
     default:
       return null;

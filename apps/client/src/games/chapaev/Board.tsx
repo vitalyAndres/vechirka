@@ -9,7 +9,7 @@ import {
   boardBounds,
   chapaevCannon,
   chapaevSeatOf,
-  chapaevTeam,
+  chapaevRowDist,
   discRadius,
   discSpeed,
   getChapaevArena,
@@ -22,7 +22,7 @@ import {
 } from "@vechirka/shared";
 import { sfx } from "../../lib/sfx";
 import { stageDpr } from "../../lib/stage";
-import { SLAB, paintAim, paintBall, paintBoard, paintCannon, paintCarousel, paintCracks, paintCrate, paintDisc, paintPickup, paintPlank, paintText, paintWind, seatColor, star, type DiscPaint, type G } from "./paint";
+import { FONT, SLAB, paintAim, paintBall, paintBoard, paintCannon, paintCarousel, paintCracks, paintCrate, paintDisc, paintPickup, paintPlank, paintText, paintWind, seatColor, star, type DiscPaint, type G } from "./paint";
 
 export { seatColor };
 
@@ -64,8 +64,8 @@ export interface BoardProps {
   dim?: boolean;
 }
 
-/** Як звати військо: ім'я гравця або назва команди */
-export const seatName = (seat: ChapaevSeat | undefined, byId: Map<string, { name: string }>) => (seat ? (chapaevTeam(seat.id)?.title ?? byId.get(seat.id)?.name ?? "") : "");
+/** Чиї шашки */
+export const seatName = (seat: ChapaevSeat | undefined, byId: Map<string, { name: string }>) => byId.get(seat?.id ?? "")?.name ?? "";
 
 /** Номери шашок гравця — як на його телефоні: за порядком у раунді, від 1 */
 export function discLabels(discs: ChapaevDisc[]): string[] {
@@ -391,15 +391,21 @@ export function BoardCanvas(props: BoardProps) {
       // Хто де стоїть — на початку раунду
       if (pub.phase === "roundIntro" || (pub.phase === "aim" && pub.last === null && ring === 0))
         for (const s of pub.seats) {
-          if (s.crew.some((id) => pub.aims[id])) continue;
+          if (pub.aims[s.id]) continue;
           // У «Класиці» ряд стоїть на самому краю — підпис перед ним
           const classic = pub.mode === "classic";
-          // Утрьох бічні підписи опинились би під карткою раунду — покажемо, коли вона зникне
+          // Компанією підписи опинились би під карткою раунду — покажемо, коли вона зникне
           if (classic && !pub.round?.duo && pub.phase === "roundIntro") continue;
-          const r = pub.round?.duo ? 437 - s.rank * CELL - 100 : 232 - s.rank * 75;
+          const own = pub.discs.filter((d) => d.owner === s.id).length;
+          const size = classic && pub.seats.length < 4 ? 44 : 32;
+          const name = names[s.id] ?? "";
+          g.font = `900 ${size}px ${FONT}`;
+          // Збоку підпис відсуваємо на пів своєї ширини, щоб не ліг на шашки
+          const gap = pub.seats.length > 3 ? 58 + size * 0.8 * Math.abs(Math.sin(s.home)) + (g.measureText(name).width / 2) * Math.abs(Math.cos(s.home)) : pub.round?.duo ? 100 : 128;
+          const r = chapaevRowDist(pub.seats.length, own, s.home, s.rank) - gap;
           const y = C + Math.sin(s.home) * (classic ? r : pub.round?.duo ? 440 : 448);
           const x = C + Math.cos(s.home) * (classic ? r : 405);
-          paintText(g, names[s.id] ?? "", x, y, classic ? 44 : 32, seatColor(s));
+          paintText(g, name, x, y, size, seatColor(s));
         }
 
       if (dim) {

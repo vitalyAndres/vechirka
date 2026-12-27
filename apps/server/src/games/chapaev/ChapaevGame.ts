@@ -9,12 +9,13 @@ import {
   CHAPAEV_LAST_SHOTS,
   CHAPAEV_MAX_RING,
   CHAPAEV_POINTS,
-  CHAPAEV_TEAMS,
+  CHAPAEV_ROW_GAP,
   boardBounds,
   chapaevCannon,
   chapaevClassicGoal,
+  chapaevClassicRounds,
+  chapaevRowDist,
   chapaevSeatOf,
-  chapaevTeam,
   discMass,
   discRadius,
   discSpeed,
@@ -71,18 +72,17 @@ const MIN_POWER = 0.06;
 /** Скільки шашок, раундів і коли сиплеться дошка */
 export function chapaevPlan(players: number, mode: ChapaevMode = "all", short = false) {
   if (mode === "classic") {
-    const duo = players !== 3;
-    const goal = chapaevClassicGoal(players);
+    const duo = players === 2;
     return {
       duo,
-      discs: duo ? 8 : 6,
-      /** Воюють до перемог, а не до раундів; стеля — на випадок нічиїх */
-      rounds: goal * 2 + 1,
-      winsNeeded: goal,
+      discs: duo ? 8 : players <= 4 ? 6 : players === 5 ? 5 : 4,
+      /** Воюють до перемог, а не до раундів; стеля — на випадок, коли перемоги розходяться по руках */
+      rounds: chapaevClassicRounds(players),
+      winsNeeded: chapaevClassicGoal(players),
       crackFirst: Infinity,
       crackEvery: Infinity,
       /** Стільки ударів на раунд — далі рахуємо, у кого більше шашок */
-      limit: duo ? 40 : 45,
+      limit: duo ? 40 : players === 3 ? 45 : players * 6,
     };
   }
   const duo = players <= 2;
@@ -130,11 +130,8 @@ export class ChapaevGame implements GameInstance {
   private mode: ChapaevMode = "all";
   private plan = chapaevPlan(2);
   private order: string[] = [];
-  /** Війська: гравець сам за себе або команда («Класика», 4+) */
-  private sides: { id: string; color: number; crew: string[] }[] = [];
-  /** «Класика»: на скільки рядів просунулось військо й чия черга бити в команді */
+  /** «Класика»: на скільки рядів просунулось військо */
   private ranks = new Map<string, number>();
-  private crewIdx = new Map<string, number>();
   /** «Класика»: бали за гру без ставок — щоб переможець війни був першим */
   private earned = new Map<string, number>();
   private champion: ChapaevPublic["champion"] = null;
@@ -178,13 +175,9 @@ export class ChapaevGame implements GameInstance {
     this.plan = chapaevPlan(players.length, this.mode, this.ctx.mode === "short");
     this.arenas = this.classic ? Array.from({ length: this.plan.rounds }, () => getChapaevArena("yard")) : pickArenas(this.plan.rounds, this.ctx.random);
     this.order = shuffle(players.map((p) => p.id), this.ctx.random);
-    this.sides =
-      this.classic && this.order.length > 3
-        ? CHAPAEV_TEAMS.map((t, k) => ({ id: t.id, color: t.color, crew: this.order.filter((_, i) => i % 2 === k) }))
-        : this.order.map((id, i) => ({ id, color: i, crew: [id] }));
-    for (const s of this.sides) this.wins.set(s.id, 0);
     if (this.classic) this.seats = this.makeSeats();
     for (const id of this.order) {
+      this.wins.set(id, 0);
       this.stats.set(id, { knocked: 0, lost: 0, bestShot: 0, roundWins: 0, captains: 0, cannon: 0 });
     }
     this.enter("intro", CHAPAEV_TIMING.intro, () => this.nextRound());
@@ -283,26 +276,18 @@ export class ChapaevGame implements GameInstance {
     this.aims.clear();
     this.ready.clear();
     // На заставці раунду «По черзі» вже видно, хто починає
-    this.turn = this.byTurns ? this.shooter() : null;
+    this.turn = this.byTurns ? this.seats[this.turnIdx].id : null;
     this.enter("roundIntro", CHAPAEV_TIMING.roundIntro, () => this.beginAim());
   }
 
   private makeSeats(): ChapaevSeat[] {
-    const n = this.sides.length;
-    return this.sides.map((s, i) => ({ ...s, rank: this.ranks.get(s.id) ?? 0, home: Math.PI / 2 + (2 * Math.PI * i) / n, discs: this.plan.discs, place: null }));
-  }
-
-  /** Хто б'є за військо, чия черга: у команді — по колу, без тих, хто не на зв'язку */
-  private shooter(): string {
-    const { id, crew } = this.seats[this.turnIdx];
-    const from = this.crewIdx.get(id) ?? 0;
-    for (let k = 0; k < crew.length; k++) if (this.online(crew[(from + k) % crew.length])) return crew[(from + k) % crew.length];
-    return crew[from % crew.length];
+    const n = this.order.length;
+    return this.order.map((id, i) => ({ id, color: i, rank: this.ranks.get(id) ?? 0, home: Math.PI / 2 + (2 * Math.PI * i) / n, discs: this.plan.discs, place: null }));
   }
 
   /** «По черзі» й «Класика»: перший раунд починає жереб, далі — той, хто посів останнє місце; за рівності — наступний по колу */
   private pickFirst(): number {
-    const n = this.sides.length;
+    const n = this.order.length;
     if (this.firstIdx < 0) return 0;
     const worst = Math.max(...this.seats.map((s) => s.place ?? 1));
     for (let k = 1; k <= n; k++) {
@@ -333,15 +318,15 @@ export class ChapaevGame implements GameInstance {
     return out;
   }
 
-  /** «Класика»: рівний ряд по центрах клітинок; утрьох — ряд навпроти свого боку. Переможці минулих раундів стоять ближче */
+  /** «Класика»: рівний ряд по центрах клітинок; компанією — кожен уздовж свого краю, ряди по колу. Переможці минулих раундів стоять ближче */
   private classicLayout(): ChapaevDisc[] {
     const c = BOARD.size / 2;
     const cell = BOARD.size / BOARD.cells;
     const out: ChapaevDisc[] = [];
     for (const seat of this.seats)
       for (let k = 0; k < this.plan.discs; k++) {
-        const off = (k - (this.plan.discs - 1) / 2) * (this.plan.duo ? cell : 88);
-        const r = this.plan.duo ? c - cell * (seat.rank + 0.5) : 360 - 75 * seat.rank;
+        const off = (k - (this.plan.discs - 1) / 2) * (this.plan.duo ? cell : CHAPAEV_ROW_GAP);
+        const r = chapaevRowDist(this.seats.length, this.plan.discs, seat.home, seat.rank);
         const [cos, sin] = [Math.cos(seat.home), Math.sin(seat.home)];
         out.push({ id: out.length, owner: seat.id, x: Math.round(c + cos * r + sin * off), y: Math.round(c + sin * r - cos * off), alive: true, kind: "plain", armor: false, bomb: false });
       }
@@ -354,7 +339,7 @@ export class ChapaevGame implements GameInstance {
     this.aims.clear();
     this.ready.clear();
     this.crumbled = [];
-    if (this.byTurns) this.turn = this.shooter();
+    if (this.byTurns) this.turn = this.seats[this.turnIdx].id;
     if (this.arena.wind) {
       const a = this.ctx.random() * Math.PI * 2;
       this.wind = { x: round3(Math.cos(a)), y: round3(Math.sin(a)) };
@@ -445,7 +430,7 @@ export class ChapaevGame implements GameInstance {
       disc.y = to.y;
       this.publish();
     });
-    const who = chapaevTeam(disc.owner)?.title ?? this.ctx.players().find((p) => p.id === disc.owner)?.name ?? "Гравці";
+    const who = this.ctx.players().find((p) => p.id === disc.owner)?.name ?? "Гравці";
     const S = BOARD.size + 2 * BOARD_PAD;
     return {
       kind: "peck",
@@ -714,12 +699,8 @@ export class ChapaevGame implements GameInstance {
   }
 
   private nextShot() {
-    if (this.classic) {
-      // Один удар — і хід далі, влучив чи ні; у команді наступного разу битиме наступний
-      const { id, crew } = this.seats[this.turnIdx];
-      this.crewIdx.set(id, (crew.indexOf(this.turn!) + 1) % crew.length);
-      this.nextTurn();
-    }
+    // «Класика»: один удар — і хід далі, влучив чи ні
+    if (this.classic) this.nextTurn();
     if (this.mode === "turns") {
       // «Друге дихання»: хто після свого удару відстає від лідера на 2+ шашки, б'є ще раз (не більше одного зайвого поспіль)
       const shooter = this.seats[this.turnIdx];
@@ -749,10 +730,8 @@ export class ChapaevGame implements GameInstance {
     this.roundWinner = ranking[0].length === 1 ? ranking[0][0] : null;
     if (this.roundWinner) {
       this.wins.set(this.roundWinner, this.wins.get(this.roundWinner)! + 1);
-      for (const id of this.seat(this.roundWinner)!.crew) {
-        this.stats.get(id)!.roundWins++;
-        this.award(id, CHAPAEV_POINTS.roundWin);
-      }
+      this.stats.get(this.roundWinner)!.roundWins++;
+      this.award(this.roundWinner, CHAPAEV_POINTS.roundWin);
       // Переможці наступають: наступного разу їхній ряд — ближче до ворога
       if (this.classic) this.ranks.set(this.roundWinner, (this.ranks.get(this.roundWinner) ?? 0) + 1);
     }
@@ -762,17 +741,15 @@ export class ChapaevGame implements GameInstance {
     this.enter("roundEnd", CHAPAEV_TIMING.roundEnd, () => (last ? this.finish() : this.nextRound()));
   }
 
-  /** «Класика»: хто виграв війну, той і перший — навіть якщо в переможених влучніша рука */
+  /** «Класика»: хто виграв війну, той і перший — навіть якщо в когось влучніша рука. Перемог порівну — вирішують бали */
   private crown() {
-    const top = Math.max(...this.wins.values());
-    const best = this.seats.filter((s) => this.wins.get(s.id) === top);
-    if (best.length !== 1) return;
-    const { id, crew } = best[0];
-    const got = (p: string) => this.earned.get(p) ?? 0;
-    const rival = Math.max(0, ...this.order.filter((p) => !crew.includes(p)).map(got));
-    const bonus = Math.max(CHAPAEV_POINTS.war, Math.ceil((rival - Math.min(...crew.map(got)) + 300) / 100) * 100);
-    for (const p of crew) this.award(p, bonus);
-    this.champion = { id, bonus };
+    const got = (id: string) => this.earned.get(id) ?? 0;
+    const [best, next] = [...this.order].sort((a, b) => this.wins.get(b)! - this.wins.get(a)! || got(b) - got(a));
+    if (!this.wins.get(best) || (this.wins.get(best) === this.wins.get(next) && got(best) === got(next))) return;
+    const rival = Math.max(...this.order.filter((id) => id !== best).map(got));
+    const bonus = Math.max(CHAPAEV_POINTS.war, Math.ceil((rival - got(best) + 300) / 100) * 100);
+    this.award(best, bonus);
+    this.champion = { id: best, bonus };
   }
 
   private finish() {
