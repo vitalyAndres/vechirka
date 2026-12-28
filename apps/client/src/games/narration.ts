@@ -86,7 +86,7 @@ import {
   type HockeyPublic,
   type QuizPublic,
 } from "@vechirka/shared";
-import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPublic, type HkPublic, type IcePublic, ROB_TEAMS, ROB_TWISTS, type RobPublic } from "@vechirka/shared";
+import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPublic, type HkPublic, type IcePublic, ROB_TEAMS, ROB_TWISTS, type RobPublic, TSYT_TWISTS, type TsytPublic } from "@vechirka/shared";
 import { CURSE_NPC, CURSE_NPC_NAME, type CurseFx, type CursePublic, type NoisePublic, type ReviewPublic, type SmsPublic } from "@vechirka/shared";
 import { LT_EVENTS, LT_PARTS, type LtPublic } from "@vechirka/shared";
 import { GM_HIT, GM_MISS, type GmPublic } from "@vechirka/shared";
@@ -2922,4 +2922,38 @@ export function moveShout(g: MvPublic, byId: Names, bills: MvBill[], things: MvT
   }
   const fly = things.find((t) => t.kind === "servant") ?? things.find((t) => t.kind === "goose");
   return fly ? fresh(fly.kind === "goose" ? MV_GOOSE_FLY : MV_SERVANT_FLY) : null;
+}
+
+// ---------- «Цить!» ----------
+
+const TSYT_RULES =
+  "Ви — миші. Виносьте сир у нору й не шуміть: велетень чує вас по-справжньому, через мікрофон. Розплющив очі — завмріть. Голову сиру котіть гуртом, у капцях можна сховатися. А ми тим часом будемо вас смішити.";
+
+export function tsytLine(g: TsytPublic, byId: Names): Line | null {
+  switch (g.phase) {
+    case "intro":
+      return {
+        key: "intro",
+        text: pick(["Цить! Нарешті гра, у якій ваш регіт має наслідки. " + TSYT_RULES, "Цить! Тут спить велетень, а ви, як завжди, прийшли голодні. " + TSYT_RULES]),
+      };
+    case "ears":
+      if (g.tv === "ok" || g.phones.length) return { key: "ears-ok", text: "Чує! Тепер стережіться." };
+      return { key: "ears", text: "Велетень вас не чує. Дозвольте мікрофон на екрані або ввімкніть на телефоні. Можна й без нього, але тоді ваш регіт пропаде намарно." };
+    case "prep": {
+      const t = g.twist && TSYT_TWISTS[g.twist];
+      return { key: `prep-${g.night}`, text: t ? `Ніч ${g.night === 2 ? "друга" : g.night === 3 ? "третя" : "перша"}. ${t.title}! ${t.text}.` : pick(["Ніч перша, тиха. Далі я мовчу, і вам того ж раджу.", "Перша ніч. Велетень хропе, сир чекає. Ані пари з вуст!"]) };
+    }
+    case "morning": {
+      const r = g.results[g.results.length - 1];
+      if (!r) return null;
+      const key = `morning-${g.night}`;
+      const loud = name(byId, r.loud);
+      const tail = loud ? pick([` Найгучніше іржання: ${loud}.`, ` За регіт дякуємо. Так, ${loud}, це про тебе.`]) : "";
+      if (r.cheese >= r.quota) return { key, text: pick(["Комора повна! Хто б подумав, що ви вмієте мовчати.", "Сиру вистачить на всю зиму. Або до вечора, якщо чесно."]) + (r.wakes ? "" : " А велетень навіть вухом не повів!") + tail };
+      if (r.how === "up") return { key, text: pick(["Велетень устав, дійшов до кухні й порахував сир. Ваші справи кепські.", "Доброго ранку, велетню! Це все вони, я нічого не казав."]) + tail };
+      return { key, text: pick(["Світає. Сиру мало, зате скільки вражень!", "Півень, ранок, порожня комора. Нагадує кінець місяця."]) + tail };
+    }
+    default:
+      return null;
+  }
 }

@@ -640,7 +640,67 @@ export const COVERS: Record<string, CoverArt> = {
     ),
   },
 
-  // Останній на льодині — двоє в кожухах, третій уже у воді
+  // Цить! — велетень хропе, миша навшпиньки тягне сир
+  tsyt: {
+    bg: "#46587a",
+    bg2: "#50648a",
+    deep: "#1a2238",
+    pattern: "plain",
+    art: (
+      <O>
+        <path d="M-20 236H420V320H-20Z" fill="#80624f" />
+        <path d="M60 236l-22 84M190 236l-4 84M320 236l18 84" fill="none" stroke="#5f4838" strokeWidth={5} />
+        {/* Вікно з місяцем */}
+        <path d="M26 34h92v96H26z" fill="#1d2c4d" />
+        <circle cx="86" cy="68" r="19" fill="#f4efd9" strokeWidth={0} />
+        <circle cx="94" cy="62" r="17" fill="#1d2c4d" strokeWidth={0} />
+        <path d="M72 34v96M26 82h92" stroke="#9a6a42" strokeWidth={6} />
+        {/* Велетень під ковдрою */}
+        <path d="M150 236c-14-40-6-92 20-100h250v100z" fill="#efe6d2" />
+        <path d="M300 250C290 150 340 96 430 92v158z" fill="#e3a83a" />
+        <path d="M352 118v132M300 186h130M318 150h110" fill="none" strokeWidth={4} strokeDasharray="9 8" />
+        <path d="M354 120h70v64h-70z" fill="#4f8a86" strokeWidth={4} />
+        <path d="M304 188h48v58h-48z" fill="#c2513f" strokeWidth={4} />
+        <g className="cv-float">
+          <circle cx="316" cy="146" r="17" fill="#e8a882" />
+          <path d="M166 164c-6-58 32-84 72-84s76 28 74 82c-2 46-34 72-72 72s-70-24-74-70z" fill="#e8a882" />
+          <path d="M168 176c-2 42 26 76 70 76s72-32 74-76c-14 18-32 20-46 20h-54c-14 0-32-4-44-20z" fill="#a8502b" />
+          <ellipse cx="240" cy="212" rx="17" ry="14" fill="#4a1518" strokeWidth={5} />
+          <path d="M240 186c-22-6-46-2-62 16 26 8 48 2 62-6 14 8 36 14 62 6-16-18-40-22-62-16z" fill="#c4683e" strokeWidth={5} />
+          <circle cx="238" cy="166" r="22" fill="#d98d68" />
+          <path d="M188 140q17 15 34 0M258 140q17 15 34 0" fill="none" />
+          <path d="M184 118q18-14 38-2M256 116q20-12 38 2" fill="none" strokeWidth={14} />
+          <path d="M184 118q18-14 38-2M256 116q20-12 38 2" fill="none" stroke="#a8502b" strokeWidth={6} />
+          <path d="M168 108C180 44 236 24 290 46c40 10 70 36 74 66-24-20-44-26-58-22z" fill="#4f8a86" />
+          <circle cx="366" cy="118" r="15" fill="#efe6d2" />
+          <path d="M160 112c38-30 118-30 154-2 8-14 4-26-6-32-40-22-104-22-140 0-12 8-14 22-8 34z" fill="#efe6d2" />
+        </g>
+        <path d="M196 26h26l-26 24h28M150 10h18l-18 16h19" fill="none" stroke="#fdf6e4" strokeWidth={7} />
+        {/* Миша з сиром */}
+        <g transform="translate(92 292) scale(1.28)">
+          <path d="M-20-12c-26 6-28-14-42-10-8 4-10-8-4-14" fill="none" strokeWidth={9} />
+          <path d="M-20-12c-26 6-28-14-42-10-8 4-10-8-4-14" fill="none" stroke="#d99a93" strokeWidth={4} />
+          <ellipse cx="-12" cy="-4" rx="11" ry="6" fill="#d99a93" strokeWidth={4} />
+          <ellipse cx="14" cy="-6" rx="11" ry="6" fill="#d99a93" strokeWidth={4} />
+          <path d="M-23-10c-5-24 7-42 25-42s24 22 20 44c-12 7-36 7-45-2z" fill="#b9b3ae" strokeWidth={5} />
+          <path d="M-12-38c-28-14-28-52-8-70M16-40c30-12 30-50 12-68" fill="none" strokeWidth={14} />
+          <path d="M-12-38c-28-14-28-52-8-70M16-40c30-12 30-50 12-68" fill="none" stroke="#b9b3ae" strokeWidth={6} />
+          <circle cx="18" cy="-86" r="14" fill="#8f8985" strokeWidth={5} />
+          <path d="M-18-62c0-20 20-26 34-20s26 18 30 26c-8 10-36 14-50 12s-14-10-14-18z" fill="#b9b3ae" strokeWidth={5} />
+          <circle cx="-10" cy="-86" r="18" fill="#b9b3ae" strokeWidth={5} />
+          <circle cx="-9" cy="-85" r="10" fill="#e3aaa4" strokeWidth={0} />
+          <circle cx="17" cy="-67" r="8" fill="#fff" strokeWidth={3} />
+          <circle cx="20" cy="-66" r="4" fill="#14222b" strokeWidth={0} />
+          <circle cx="46" cy="-57" r="5" fill="#d9736c" strokeWidth={3} />
+          <path d="M-19-52c11 10 33 12 45 6l-2 10c-14 6-36 4-46-6z" fill="#e5484d" strokeWidth={4} />
+          <path d="M-26-112l50-32c14 4 18 20 16 32z" fill="#f7c93f" strokeWidth={5} />
+          <path d="M-26-112h66v15h-66z" fill="#d99a22" strokeWidth={5} />
+        </g>
+      </O>
+    ),
+  },
+
+  // Кран-машина — кролик у клешні, хтось ховається за ведмедем
   claw: {
     bg: "#2c6d70",
     bg2: "#347b7d",

@@ -629,6 +629,103 @@ const SOUNDS = {
     noise(1.5, 0.13, 0, 300, { to: 1900, wet: 0.3 });
     tone({ freq: 95, to: 210, dur: 1.4, type: "sawtooth", vol: 0.05, attack: 0.25, wet: 0.3 });
   },
+
+  /* ── «Цить!» ── */
+
+  /** Хропіння: вдих із бульканням (out — видих зі свистом). Саме низи: мікрофон їх не чує */
+  snore: (out = false, vol = 0.12) => {
+    if (out) {
+      noise(1.3, vol * 0.5, 0, 420, { to: 180, attack: 0.3, type: "lowpass" });
+      tone({ freq: 240, to: 130, dur: 1.1, vol: vol * 0.16, attack: 0.25, vib: 60 });
+      return;
+    }
+    for (let i = 0; i < 13; i++) tone({ freq: 58 + i * 1.6, to: 44, dur: 0.1, type: "sawtooth", vol: vol * (0.25 + 0.75 * Math.sin(((i + 1) / 14) * Math.PI)), lp: 340, delay: i * 0.095 });
+  },
+  /** Хрю-хрю */
+  oink: () =>
+    [0, 0.27].forEach((d) => {
+      for (let i = 0; i < 7; i++) tone({ freq: 210 + i * 14, to: 130, dur: 0.045, type: "sawtooth", vol: 0.3, lp: 1500, delay: d + i * 0.026 });
+      noise(0.17, 0.3, d, 950, { to: 520, q: 2.5 });
+    }),
+  /** Му-у */
+  moo: () => {
+    tone({ freq: 128, to: 172, dur: 0.35, type: "sawtooth", vol: 0.26, lp: 480, lpTo: 1000, attack: 0.08, hold: 0.2 });
+    tone({ freq: 172, to: 112, dur: 0.75, type: "sawtooth", vol: 0.3, lp: 1000, lpTo: 420, attack: 0.05, hold: 0.35, delay: 0.24, vib: 30 });
+  },
+  /** Ках-ках */
+  quack: () =>
+    [0, 0.2, 0.36].forEach((d, i) => {
+      tone({ freq: 640 - i * 40, to: 400, dur: 0.14, type: "sawtooth", vol: 0.26, lp: 2300, vib: 90, delay: d });
+      tone({ freq: 1280, to: 800, dur: 0.12, type: "square", vol: 0.07, lp: 2600, delay: d });
+    }),
+  /** Те, за що перепрошують */
+  toot: (dur = 0.8) => {
+    const n = Math.round(dur * 34);
+    for (let i = 0; i < n; i++) {
+      const k = i / n;
+      tone({ freq: vary(118 - k * 44 + (k > 0.8 ? (k - 0.8) * 420 : 0), 0.1), to: 62, dur: 0.05, type: "sawtooth", vol: 0.32 * (1 - k * 0.45), lp: 900 - k * 420, delay: i / 34 });
+    }
+  },
+  /** Гумова качечка, на яку сіли */
+  squeaky: () =>
+    [[0, 900, 1700, 0.16], [0.2, 1650, 800, 0.24]].forEach(([d, f, to, len]) => {
+      tone({ freq: f, to, dur: len, type: "square", vol: 0.13, lp: 4200, delay: d });
+      tone({ freq: f * 1.5, to: to * 1.5, dur: len, type: "triangle", vol: 0.16, delay: d });
+    }),
+  /** Сумний тромбон: ва-ва-ва-а-а */
+  trombone: () =>
+    [[0, 58, 0.24], [0.26, 57, 0.24], [0.52, 56, 0.24], [0.78, 55, 0.9]].forEach(([d, m, len], i) =>
+      tone({ freq: midi(m), to: i === 3 ? midi(m - 1.6) : midi(m - 0.3), dur: len, type: "sawtooth", vol: 0.22, lp: 1500, lpTo: 600, attack: 0.03, hold: len * 0.6, vib: i === 3 ? 70 : 0, delay: d, wet: 0.15 }),
+    ),
+  /** Гусак: ґа! */
+  honk: () => {
+    tone({ freq: 430, to: 330, dur: 0.24, type: "sawtooth", vol: 0.24, lp: 2000, vib: 120, wet: 0.15 });
+    noise(0.2, 0.09, 0, 1500, { q: 3 });
+  },
+  /** Котиться сходами: що ближче, то гучніше */
+  tumble: () => {
+    [0, 0.24, 0.45, 0.63, 0.79, 0.93, 1.06, 1.18].forEach((d, i) => {
+      tone({ freq: vary(150, 0.2), to: 70, dur: 0.1, vol: 0.2 + i * 0.03, delay: d, pan: -0.8 + i * 0.09 });
+      noise(0.05, 0.16, d, 900 + (i % 3) * 420, { q: 2, pan: -0.8 + i * 0.09 });
+    });
+    [0.4, 0.8, 1.3].forEach((d) => bell(vary(900, 0.3), 0.4, 0.14, d, { ratio: 2.7, bright: 2, pan: -0.4 }));
+    noise(0.3, 0.3, 1.32, 500);
+  },
+  /** Каструля по підлозі */
+  pan: () => {
+    const f = vary(520, 0.2);
+    bell(f, 0.75, 0.26, 0, { ratio: 2.76, bright: 2.4, wet: 0.2 });
+    [0.12, 0.21, 0.28, 0.33].forEach((d, i) => bell(f * 1.04, 0.16, 0.13 - i * 0.025, d, { ratio: 2.76, bright: 2 }));
+  },
+  /** «А… а… апчхи!» — самий вибух */
+  sneeze: () => {
+    noise(0.12, 0.2, 0, 2400, { attack: 0.06 });
+    noise(0.75, 0.5, 0.1, 1700, { to: 320, q: 0.5, attack: 0.02, wet: 0.35 });
+    tone({ freq: 310, to: 88, dur: 0.45, type: "sawtooth", vol: 0.24, lp: 1300, delay: 0.1 });
+  },
+  /** Набирає повітря перед чханням */
+  gasp: () => [0, 0.5].forEach((d, i) => noise(0.4, 0.12 + i * 0.07, d, 500 + i * 250, { to: 1500 + i * 700, attack: 0.3, q: 1.5 })),
+  /** Велетень прокидається: «Гм-м?!» */
+  hm: () => {
+    accent(1.2);
+    tone({ freq: 92, to: 150, dur: 0.75, type: "sawtooth", vol: 0.3, lp: 520, lpTo: 900, attack: 0.05, hold: 0.4, vib: 25, wet: 0.2 });
+    tone({ freq: 184, to: 300, dur: 0.7, type: "triangle", vol: 0.12, attack: 0.05, hold: 0.3, wet: 0.2 });
+    kick(0, 0.4, 90);
+  },
+  /** Бурчить і вкладається назад */
+  grumble: () => [0, 0.3, 0.55].forEach((d, i) => tone({ freq: 105 - i * 9, to: 74, dur: 0.3, type: "sawtooth", vol: 0.13, lp: 420, delay: d, vib: 40 })),
+  /** «Бе-е» язиком */
+  raspberry: () => {
+    for (let i = 0; i < 26; i++) {
+      tone({ freq: vary(150, 0.14), to: 90, dur: 0.034, type: "square", vol: 0.13, lp: 1700, delay: i * 0.036 });
+      if (i % 2) noise(0.03, 0.12, i * 0.036, 2200, { q: 2 });
+    }
+  },
+  /** Духовий оркестр з одного їжака: марш, що весь час промахується */
+  oompah: () => {
+    [0, 1, 2, 3, 4, 5, 6, 7].forEach((i) => tone({ freq: midi([41, 36, 41, 36, 42.4, 36, 41, 29][i]), dur: 0.2, type: "sawtooth", vol: 0.2, lp: 700, delay: i * 0.38, pan: -0.5 + i * 0.14 }));
+    [60, 60, 65, 64.4, 62, 60, 57.5, 66.3].forEach((m, i) => tone({ freq: midi(m), to: midi(m - (i > 5 ? 2 : 0.1)), dur: i === 7 ? 0.6 : 0.24, type: "square", vol: 0.1, lp: 2200, vib: i > 4 ? 90 : 20, delay: 0.19 + i * 0.38, pan: -0.5 + i * 0.14 }));
+  },
   /** Далекий півень */
   rooster: () => {
     [

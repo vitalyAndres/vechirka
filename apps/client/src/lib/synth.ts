@@ -9,6 +9,9 @@ interface Bus {
   /** Вхід реверберації; створюється, коли знадобиться вперше */
   wet: GainNode | null;
   master: GainNode;
+  /** Вихід усієї шини */
+  trim: GainNode;
+  eye?: AnalyserNode;
 }
 
 const buses = new WeakMap<BaseAudioContext, Bus>();
@@ -50,6 +53,26 @@ export function speaker(): { ctx: AudioContext; out: AudioNode } | null {
   return { ctx: live, out: bus(live).dry };
 }
 
+/** Наскільки голосно зараз звучить сама гра, дБ (−100 — тиша): щоб мікрофон не сплутав її з людьми */
+export function ownLevel(): number {
+  const b = live?.state === "running" ? buses.get(live) : undefined;
+  if (!live || !b) return -100;
+  if (!b.eye) {
+    b.eye = live.createAnalyser();
+    b.eye.fftSize = 2048;
+    // Той самий зріз низів, що й у вуха: порівнюємо однакове з однаковим
+    const high = live.createBiquadFilter();
+    high.type = "highpass";
+    high.frequency.value = 220;
+    b.trim.connect(high).connect(b.eye);
+  }
+  b.eye.getFloatTimeDomainData(eyeData);
+  let m = 0;
+  for (const v of eyeData) m += v * v;
+  return Math.max(-100, 10 * Math.log10(m / eyeData.length + 1e-10));
+}
+const eyeData = new Float32Array(2048);
+
 export function setSynthVolume(v: number) {
   volume = v;
   const b = live && buses.get(live);
@@ -80,7 +103,7 @@ function bus(a: BaseAudioContext): Bus {
     warm.connect(hush).connect(limit);
     warm.start();
     warm.stop(a.currentTime + 0.25);
-    b = { dry, wet: null, master };
+    b = { dry, wet: null, master, trim };
     buses.set(a, b);
   }
   return b;

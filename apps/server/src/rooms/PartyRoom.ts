@@ -172,6 +172,9 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
       const player = this.playerOf(client);
       if (player && this.game && !this.state.paused) this.game.onAction(player.id, action);
     });
+    this.onMessage(GameMsg.Host, (client, data: unknown) => {
+      if (client.sessionId === this.hostSessionId && !this.state.paused) this.game?.onHost?.(data);
+    });
     this.onMessage(Msg.React, (client, emoji: string) => {
       const player = this.playerOf(client);
       if (!player || !(REACTIONS as readonly string[]).includes(emoji)) return;

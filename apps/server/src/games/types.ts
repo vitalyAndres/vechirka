@@ -58,6 +58,8 @@ export interface HallWager {
 export interface GameInstance {
   start(): void;
   onAction(playerId: string, action: unknown): void;
+  /** Дані від екрана ведучого: наприклад, що чує його мікрофон */
+  onHost?(data: unknown): void;
   /** Гравець відключився або повернувся */
   onConnectionChange?(playerId: string): void;
   /**
