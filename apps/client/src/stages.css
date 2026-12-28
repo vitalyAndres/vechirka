@@ -65,6 +65,27 @@
 }
 :root[data-stage="tsyt"] .tv-tools > div.tv-code.sticker-sm { border: 2.5px solid #14222b; border-radius: 0.5em; background: radial-gradient(circle at 12% 24%, #d99a22 0 0.22em, #0000 0.24em), radial-gradient(circle at 90% 74%, #d99a22 0 0.3em, #0000 0.32em), #f7c93f; }
 
+/* Кріт у бригаді: вечірнє місто, глина, ліхтарі, смугаста стрічка */
+:root[data-stage="krit"] {
+  --st-fg: #fdf6e4;
+  --st-hot: #f7c93f;
+  --st-shade: #3a2436;
+  --st-cover: 60%;
+  --st-dim: 0.7;
+  --st-pen: #14222b;
+  --st-ink: #40304a;
+  --st-ink-2: #4d3b58;
+  --st-ink-3: #665073;
+  --st-edge: #f0dcae;
+  --st-line: #8a7396;
+  --st-acc: #2f8f86;
+  --st-radius: 10px;
+  --st-code: #f7c93f;
+  --st-code-fg: #14222b;
+  --st-code-num: #14222b;
+}
+:root[data-stage="krit"] .tv-tools > div.tv-code.sticker-sm { border: 2.5px solid #14222b; border-radius: 0.35em; background: repeating-linear-gradient(-45deg, #14222b 0 0.4em, #f7c93f 0 0.8em) top / 100% 0.28em no-repeat, repeating-linear-gradient(-45deg, #14222b 0 0.4em, #f7c93f 0 0.8em) bottom / 100% 0.28em no-repeat, #f7c93f; }
+
 /* Переїзд: сонячний двір, картон, скотч */
 :root[data-stage="move"] {
   --st-fg: #fff6e2;

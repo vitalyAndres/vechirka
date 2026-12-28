@@ -2,7 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { Client } from "@colyseus/sdk";
-import { Msg } from "@vechirka/shared";
+import { MAX_PLAYERS, Msg } from "@vechirka/shared";
 
 const PORT = 25670;
 const url = `http://localhost:${PORT}`;
@@ -110,12 +110,13 @@ test("хост створює кімнату, гравці заходять за
   void a;
 });
 
-test("кімната не приймає більше 8 гравців", async () => {
+test("кімната не приймає більше 10 гравців", async () => {
   const host = await sdk().create("party", { role: "host" });
   await until(() => !!host.state?.code);
   const code = host.state.code as string;
-  for (let i = 0; i < 8; i++) await sdk().joinById(code, { name: `Гравець ${i}`, playerId: `x${i}` });
-  await assert.rejects(sdk().joinById(code, { name: "Зайвий", playerId: "x9" }), /ROOM_FULL/);
+  assert.equal(MAX_PLAYERS, 10);
+  for (let i = 0; i < MAX_PLAYERS; i++) await sdk().joinById(code, { name: `Гравець ${i}`, playerId: `x${i}` });
+  await assert.rejects(sdk().joinById(code, { name: "Зайвий", playerId: "x-more" }), /ROOM_FULL/);
 });
 
 test("тема оформлення: ведучий і VIP змінюють, звичайний гравець — ні, невідома тема ігнорується", async () => {

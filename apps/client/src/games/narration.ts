@@ -86,7 +86,7 @@ import {
   type HockeyPublic,
   type QuizPublic,
 } from "@vechirka/shared";
-import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPublic, type HkPublic, type IcePublic, ROB_TEAMS, ROB_TWISTS, type RobPublic, TSYT_TWISTS, type TsytPublic } from "@vechirka/shared";
+import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPublic, type HkPublic, type IcePublic, ROB_TEAMS, ROB_TWISTS, type RobPublic, TSYT_TWISTS, type TsytPublic, KR_DUDS, type KrPublic } from "@vechirka/shared";
 import { CURSE_NPC, CURSE_NPC_NAME, type CurseFx, type CursePublic, type NoisePublic, type ReviewPublic, type SmsPublic } from "@vechirka/shared";
 import { LT_EVENTS, LT_PARTS, type LtPublic } from "@vechirka/shared";
 import { GM_HIT, GM_MISS, type GmPublic } from "@vechirka/shared";
@@ -2952,6 +2952,73 @@ export function tsytLine(g: TsytPublic, byId: Names): Line | null {
       if (r.cheese >= r.quota) return { key, text: pick(["Комора повна! Хто б подумав, що ви вмієте мовчати.", "Сиру вистачить на всю зиму. Або до вечора, якщо чесно."]) + (r.wakes ? "" : " А велетень навіть вухом не повів!") + tail };
       if (r.how === "up") return { key, text: pick(["Велетень устав, дійшов до кухні й порахував сир. Ваші справи кепські.", "Доброго ранку, велетню! Це все вони, я нічого не казав."]) + tail };
       return { key, text: pick(["Світає. Сиру мало, зате скільки вражень!", "Півень, ранок, порожня комора. Нагадує кінець місяця."]) + tail };
+    }
+    default:
+      return null;
+  }
+}
+
+// ---------- «Кріт у бригаді» ----------
+
+const KR_RULES =
+  "Копайте від депо вниз: за одним із трьох люків склад згущика. Але хтось у бригаді — переодягнений кріт, і тунель йому ні до чого. Хто заглядає за люк, може збрехати. Хто дістає догану, пише пояснювальну. Скінчаться ходи — перемогли кроти.";
+const KR_WIN = ["Згущик! Справжній! Бригадо, діставайте ложки.", "Докопали! Хто б подумав, що сварка на кожному кроці допомагає.", "Є згущик! Кроти роблять вигляд, що радіють разом з усіма."];
+const KR_DUD = ["{t}. Згущику нема, зате які спогади.", "{t}. Копали-копали й докопалися.", "За люком — {t}. Хтось тут казав, що знає дорогу."];
+const KR_BOOM = ["{n} підриває тунель. Сподіваюся, так треба.", "Бабах! {n} пояснить це на планірці.", "{n} вважає, що тут було зайве. Земля погоджується."];
+const KR_DEAD = ["{n} кладе завал. Рука здригнулася, звісно.", "Глухий кут від майстра. {n}, усі це бачать.", "{n} будує стіну посеред тунелю. Сміливе рішення."];
+const KR_SCOLD = ["Догана! {t}, бери ручку й фантазуй.", "{n} має претензії. {t} має проблеми.", "{t}, вам папірець. Від {n} з любов'ю."];
+const KR_YES = ["{n} каже, що там згущик. Очі чесні. Занадто чесні.", "{n} присягається: згущик там. Вірте на свій ризик."];
+const KR_NO = ["{n} каже: порожньо. А чого тоді так посміхатися?", "{n} запевняє, що там нічого. Нам би таку впевненість."];
+const KR_MUTE = ["{n} мовчить. Це теж свідчення.", "{n} без коментарів. Бригадо, робіть висновки."];
+const KR_NIGHT = ["Відбій! Хто спить, той спить. Хто гризе — гризіть тихіше.", "Ніч. Кріт іде на роботу, решта нашорошує вуха.", "Гасимо світло. Якщо почуєте хрускіт, це не печиво."];
+const KR_FELL = ["Доброго ранку. Тунелю поменшало.", "Уночі щось гупнуло, і ніхто нічого не знає. Класика.", "Ранок показав: сон у цій бригаді не всім до душі."];
+const KR_QUIET = ["Усе на місці. Кріт або спить, або хитрує.", "Тиха ніч. Саме такі мене й лякають."];
+const KR_COUNCIL = ["Планірка! Дивіться одне одному в очі й кажіть, де ви були.", "Планірка. Хто перший виправдовується, той найпідозріліший.", "Сідаємо, сперечаємось, пишемо догану. Порядок саме такий."];
+const KR_GUILTY = ["{n}, вам догана. Готуйте пояснювальну.", "Бригада вирішила: {n}. Помилились чи ні, дізнаємось згодом.", "{n} отримує папірець. Якщо це помилка, кріт зараз щасливий."];
+const KR_FREE = ["Нікого не покарали. Кріт зворушений.", "Голоси розбіглися. Демократія перемогла, тунель — навряд."];
+
+export function kritLine(g: KrPublic, byId: Names): Line | null {
+  const say = (lines: string[], n = "", t = "") => fill(fresh(lines), n, t);
+  switch (g.phase) {
+    case "intro":
+      return { key: "intro", text: pick(["Кріт у бригаді! Дивний колектив: усі копають, а тунель не довшає. ", "Кріт у бригаді! Пахне згущиком і зрадою. "]) + KR_RULES + (g.nights ? " А ночами тунель сам собою обвалюється. Принаймні так кажуть кроти." : "") };
+    case "roles": {
+      const n = g.moles === 1 ? "один кріт" : g.moles === 2 ? "двоє кротів" : "троє кротів";
+      return { key: `roles-${g.round}`, text: g.round === 1 ? `Гляньте в телефон, хто ви. Серед вас ${n}. Не зітхайте так гучно, вас видно.` : `Нова зміна, нові зрадники. Кротів: ${g.moles}. Гляньте в телефон.` };
+    }
+    case "judge":
+      return g.excuse?.text ? { key: `judge-${g.act?.id}-${g.excuse.who}`, text: `${g.excuse.text}. ${pick(["Вірите?", "І ми маємо в це повірити?", "Бригадо, ваше слово."])}` } : null;
+    case "show": {
+      const a = g.act;
+      if (!a) return null;
+      const key = `act-${g.round}-${a.id}`;
+      const n = name(byId, a.who);
+      if (a.opened !== undefined) {
+        const h = g.hatches[a.opened];
+        return { key, text: h === -1 ? fresh(KR_WIN) : say(KR_DUD, n, KR_DUDS[h ?? 0]) };
+      }
+      if (a.kind === "blast") return { key, text: say(KR_BOOM, n) };
+      if (a.kind === "scold") return { key, text: say(KR_SCOLD, n, name(byId, a.target)) };
+      if (a.kind === "xray" || a.kind === "map") {
+        const c = g.claims.find((q) => q.who === a.who && q.hatch === a.hatch);
+        return { key: `${key}-said`, text: say(!c ? KR_MUTE : c.yes ? KR_YES : KR_NO, n) };
+      }
+      if (a.kind === "tile" && g.cells.find((c) => c.x === a.x && c.y === a.y)?.dead) return { key, text: say(KR_DEAD, n) };
+      return null;
+    }
+    case "night":
+      return { key: `night-${g.round}-${g.night.n}`, text: fresh(KR_NIGHT) };
+    case "dawn":
+      return { key: `dawn-${g.round}-${g.night.n}`, text: fresh(g.night.fell ? KR_FELL : KR_QUIET) };
+    case "council":
+      return { key: `council-${g.round}-${g.night.n}`, text: fresh(KR_COUNCIL) };
+    case "sentence":
+      return { key: `sentence-${g.round}-${g.night.n}`, text: g.sentence?.who ? say(KR_GUILTY, name(byId, g.sentence.who)) : fresh(KR_FREE) };
+    case "accuse":
+      return { key: `accuse-${g.round}`, text: g.hatches.includes(-1) ? "Згущик наш. Лишилося з'ясувати, хто заважав. Позначте на телефоні!" : "Зміну закінчено, згущику катма. Хтось тут дуже старався. Хто? Позначте на телефоні!" };
+    case "reveal": {
+      const r = g.results[g.results.length - 1];
+      return r ? { key: `reveal-${g.round}`, text: `Знімаємо костюми! ${r.moles.length > 1 ? "Кроти" : "Кріт"}: ${list(byId, r.moles)}.` } : null;
     }
     default:
       return null;

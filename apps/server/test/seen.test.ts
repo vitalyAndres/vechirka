@@ -72,6 +72,8 @@ function play(id: string, seen: Set<string>, store: ContentStore, seed: number, 
   const f = fakeContext<any, any>(["Оля", "Петро", "Марта", "Іван"]);
   const content = () => store.gameContent(id, false, Math.random, (k) => !seen.has(k));
   Object.assign(f.ctx, { usedContent: seen, mode: resolveMode(getGame(id), mode), adult: false, content, random: rng(seed) });
+  // У «Кроті» виправдання звучать, лише коли хтось пише догани, — ходять боти
+  if (id === "krit") f.players.forEach((p) => (p.bot = true));
   const g = GAME_DEFINITIONS[id].create(f.ctx);
   g.start();
   // «Реверс» чекає, доки оберуть мікрофон

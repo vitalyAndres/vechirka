@@ -640,6 +640,73 @@ export const COVERS: Record<string, CoverArt> = {
     ),
   },
 
+  // Кріт у бригаді — усередині звірячого костюма хтось у чорних окулярах
+  krit: {
+    bg: "#8a5a3a",
+    bg2: "#a9683d",
+    deep: "#3a2436",
+    pattern: "plain",
+    art: (
+      <O>
+        <path d="M-20-20H420V62H-20Z" fill="#f7cd8c" />
+        <path d="M-10 62V28h46v34M60 62V12h52v50M136 62V34h40v28M232 62V20h50v42M306 62V36h44v26M366 62V8h60v54" fill="#c9826a" strokeWidth={4} />
+        <path d="M-20 56H420V72H-20Z" fill="#4a4f5c" strokeWidth={5} />
+        <path d="M-20 150Q80 130 190 148T420 140V240H-20Z" fill="#b98346" strokeWidth={4} />
+        <path d="M-20 238Q100 222 210 240T420 232V340H-20Z" fill="#56617e" strokeWidth={4} />
+        {/* Тунель */}
+        <path d="M200 72V320M-20 232H420" fill="none" strokeWidth={164} />
+        <path d="M200 72V320M-20 232H420" fill="none" stroke="#9db1ad" strokeWidth={150} strokeLinecap="butt" />
+        <path d="M200 72V320M-20 232H420" fill="none" stroke="#6f8583" strokeWidth={150} strokeLinecap="butt" strokeDasharray="6 26" />
+        <path d="M200 72V320M-20 232H420" fill="none" strokeWidth={132} strokeLinecap="butt" />
+        <path d="M200 72V320M-20 232H420" fill="none" stroke="#4a3c55" strokeWidth={122} strokeLinecap="butt" />
+        <path d="M-20 288H420" stroke="#cfd8da" strokeWidth={9} />
+        {/* Промінь каски */}
+        <path d="M150 118L-30 60V250Z" fill="#ffe58a" strokeWidth={0} opacity={0.4} />
+        {/* Заєць копає */}
+        <g transform="translate(98 288) scale(.86)">
+          <path d="M-22-118C-40-150-36-184-22-186C-8-184-6-150-6-120ZM6-120C4-152 14-186 26-184C40-180 34-146 22-118Z" fill="#cbb79a" strokeWidth={6} />
+          <path d="M-30-10C-38-40-28-66 0-66C28-66 38-40 30-10Z" fill="#3478f6" strokeWidth={6} />
+          <path d="M-33-34H33" stroke="#fff1b8" strokeWidth={9} />
+          <path d="M-40-88C-42-116-22-130 0-130C22-130 42-116 40-88C38-66 20-58 0-58C-20-58-38-66-40-88Z" fill="#cbb79a" strokeWidth={6} />
+          <ellipse cx="0" cy="-74" rx="24" ry="15" fill="#fbf3e4" strokeWidth={0} />
+          <circle cx="-15" cy="-96" r="9" fill="#fff" strokeWidth={4} />
+          <circle cx="15" cy="-96" r="9" fill="#fff" strokeWidth={4} />
+          <circle cx="-11" cy="-95" r="4.5" fill={INK} strokeWidth={0} />
+          <circle cx="19" cy="-95" r="4.5" fill={INK} strokeWidth={0} />
+          <path d="M-6-72H6V-62H-6Z" fill="#fff" strokeWidth={3} />
+          <path d="M-34-116C-34-146-16-156 0-156C16-156 34-146 34-116Z" fill="#3478f6" strokeWidth={6} />
+          <path d="M-42-116H42V-107H-42Z" fill="#2a60c4" strokeWidth={6} />
+          <circle cx="0" cy="-131" r="10" fill="#fff3b0" strokeWidth={5} />
+          <path d="M-20-6v14M20-6v14" strokeWidth={15} />
+        </g>
+        {/* Кріт вилазить із лисячого костюма */}
+        <g className="cv-float">
+          <g transform="translate(262 292) scale(1.32)">
+            <path d="M-36-4C-50-50-42-128 0-130C42-128 50-50 36-4Z" fill="#453d58" strokeWidth={6} />
+            <path d="M-24-86C-22-102 22-102 24-86C26-68 14-60 0-60C-14-60-26-68-24-86Z" fill="#6d6289" strokeWidth={4} />
+            <circle cx="-18" cy="-107" r="12" fill="#1d1a28" strokeWidth={4} />
+            <circle cx="18" cy="-107" r="12" fill="#1d1a28" strokeWidth={4} />
+            <path d="M-8-109H8" strokeWidth={5} />
+            <path d="M-25-110l7-5M11-110l7-5" stroke="#8fd0e8" strokeWidth={4} />
+            <ellipse cx="0" cy="-92" rx="12" ry="9" fill="#f0827f" strokeWidth={4} />
+            <path d="M-12-76Q0-62 12-76Z" fill="#5b1f2a" strokeWidth={3.5} />
+            <path d="M-46-2C-54-24-52-48-40-60L-26-46L-10-58L4-44L20-58L32-46L44-60C54-46 54-22 46-2C30 8-30 8-46-2Z" fill="#e6762c" strokeWidth={6} />
+            <path d="M-34 2C-40-14-38-30-30-40L-10-28V4ZM34 2C40-14 38-30 30-40L10-28V4Z" fill="#2fa866" strokeWidth={4} />
+            <path d="M-36-16L-10-14M36-16L10-14" stroke="#fff1b8" strokeWidth={7} />
+            <path d="M-62-50C-72-68-58-82-44-78C-30-74-30-56-40-46C-48-40-58-42-62-50Z" fill="#f0a3a0" strokeWidth={5} />
+            <path d="M-60-48l-6 15 14-9M-50-42l0 16 9-14" fill="#fdf3e2" strokeWidth={3.5} />
+            <g transform="translate(62 -64) rotate(18)">
+              <path d="M-26 20C-28-10-14-20 0-20C14-20 28-10 26 20Z" fill="#2fa866" strokeWidth={5} />
+              <path d="M-34 20H34V28H-34Z" fill="#23824e" strokeWidth={5} />
+              <path d="M-26-4l-4-26 18 12M26-4l4-26-18 12" fill="#e6762c" strokeWidth={5} />
+              <circle cx="0" cy="2" r="8" fill="#fff3b0" strokeWidth={4} />
+            </g>
+          </g>
+        </g>
+      </O>
+    ),
+  },
+
   // Цить! — велетень хропе, миша навшпиньки тягне сир
   tsyt: {
     bg: "#46587a",

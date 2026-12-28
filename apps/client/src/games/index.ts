@@ -63,6 +63,8 @@ import { ClawHost } from "./claw/ClawHost";
 import { ClawPlayer } from "./claw/ClawPlayer";
 import { TsytHost } from "./tsyt/TsytHost";
 import { TsytPlayer } from "./tsyt/TsytPlayer";
+import { KritHost } from "./krit/KritHost";
+import { KritPlayer } from "./krit/KritPlayer";
 import { BlurryHost } from "./blurry/BlurryHost";
 import { BlurryPlayer } from "./blurry/BlurryPlayer";
 import { CitiesHost } from "./cities/CitiesHost";
@@ -131,6 +133,7 @@ export const GAME_VIEWS: Record<string, GameViews> = {
   ice: { Host: IceHost, Player: IcePlayer },
   claw: { Host: ClawHost, Player: ClawPlayer },
   tsyt: { Host: TsytHost, Player: TsytPlayer },
+  krit: { Host: KritHost, Player: KritPlayer },
   where: { Host: WhereHost, Player: WherePlayer },
   blurry: { Host: BlurryHost, Player: BlurryPlayer },
   cities: { Host: CitiesHost, Player: CitiesPlayer },

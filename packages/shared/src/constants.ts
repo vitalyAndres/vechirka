@@ -1,6 +1,6 @@
 export const ROOM_NAME = "party";
 /** Абсолютний максимум людей у кімнаті (гравців). Конкретна гра може мати менший ліміт. */
-export const MAX_PLAYERS = 8;
+export const MAX_PLAYERS = 10;
 export const NAME_MAX_LENGTH = 14;
 export const ROOM_CODE_LENGTH = 4;
 
