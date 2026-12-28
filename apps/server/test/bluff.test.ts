@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BLUFF_LAUGH, BLUFF_LIE_MAX, isNumberAnswer, type BluffPrivate, type BluffPublic } from "@vechirka/shared";
+import { BLUFF_LAUGH, BLUFF_LIE_MAX, CONTENT_SPECS, isNumberAnswer, type BluffPrivate, type BluffPublic } from "@vechirka/shared";
 import { BluffGame, BLUFF_ROUNDS, BLUFF_TIMING, POINTS_FOOLED, POINTS_TRUTH } from "../src/games/bluff/BluffGame.ts";
 import { BLUFF_QUESTIONS } from "../src/games/bluff/content.ts";
 import { BLUFF_WORDS, BLUFF_WORDS_ADULT } from "../src/games/bluff/words.ts";
 import { ADULT_SEEDS } from "../src/content/adult.ts";
 import { ADULT_HOT_SEEDS } from "../src/content/adultHot.ts";
+import { normalizeAnswer } from "../src/games/util.ts";
 import type { GameContext, GamePlayer } from "../src/games/types.ts";
 
 /** Тестовий контекст з керованим годинником */
@@ -273,6 +274,22 @@ test("Вигадай: жодне питання не має відповіді-�
   for (const q of [...BLUFF_QUESTIONS, ...BLUFF_WORDS, ...BLUFF_WORDS_ADULT, ...adult]) for (const x of [q.answer, ...q.decoys]) assert.ok(!isNumberAnswer(x), `${q.id}: ${x}`);
   for (const x of ["3", "22", "2,7", "70%", "70 %", "1710-го року", "три", "Тридцять вісім", "близько 22 годин", "п’ятнадцять", "півгодини", "третину", "сорок відсотків", "2,7 мільйона доларів", "5–7", "двічі", "три рази", "сто років", "-40 °C", "чверть"]) assert.ok(isNumberAnswer(x), x);
   for (const x of ["LEGO", "Боїнг 747", "одне одного", "рік", "три поросята", "сім'я", "двоє футболістів", "стоматолог", "метро", "століття", "трикутник", "День бабака", "літак"]) assert.ok(!isNumberAnswer(x), x);
+});
+
+test("Вигадай: вбудовані факти проходять перевірку адмінки, без повторів, а брехня не збігається з правдою", () => {
+  const adult = [...ADULT_SEEDS, ...ADULT_HOT_SEEDS].filter((s) => s.game === "bluff").flatMap((s) => s.items);
+  const all = [...BLUFF_QUESTIONS.map(({ id, ...data }) => ({ id, data: { ...data, note: "" } as Record<string, unknown> })), ...adult];
+  assert.ok(BLUFF_QUESTIONS.length >= 185 && adult.length >= 45);
+  for (const { id, data } of all) {
+    const v = CONTENT_SPECS.bluff.validate(data);
+    assert.ok(v.ok, `${id}: ${v.ok ? "" : v.error}`);
+    const d = data as unknown as { answer: string; accept: string[]; decoys: string[] };
+    assert.ok(d.decoys.length >= 3, id);
+    const truth = [d.answer, ...d.accept].map(normalizeAnswer);
+    for (const x of d.decoys) assert.ok(!truth.includes(normalizeAnswer(x)), `${id}: ${x}`);
+  }
+  assert.equal(new Set(all.map((q) => q.id)).size, all.length);
+  assert.equal(new Set(all.map((q) => normalizeAnswer(String(q.data.text)))).size, all.length);
 });
 
 test("Вигадай: числове питання з власного набору гра пропускає", () => {

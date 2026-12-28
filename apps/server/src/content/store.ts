@@ -279,10 +279,13 @@ export class ContentStore {
         // Нові вбудовані елементи — у базовий набір (якщо він є), без дублікатів
         const base = this.db.prepare("SELECT p.id FROM packs p JOIN items i ON i.pack_id = p.id WHERE p.game = ? AND p.adult = 0 AND i.source = 'seed' LIMIT 1").get(game) as Row | undefined;
         const isNew = (id: string) => Object.entries(added ?? {}).some(([r, test]) => Number(r) > current && test(id));
-        if (base)
+        if (base || added)
           for (const { id, data } of items()) {
             if (!isNew(id) || this.db.prepare("SELECT 1 FROM items WHERE id = ?").get(id) || this.findDuplicate(game, dedupeKey(game, data))) continue;
-            this.insertItem(String(base.id), data, "approved", "seed", id, now);
+            // Елементи 18+ — лише до свого набору 18+ (xb…, hb…); якщо його видалено, не додаємо
+            const adult = /^[xh]b\d/.test(id);
+            const home = adult ? (this.db.prepare("SELECT p.id FROM packs p JOIN items i ON i.pack_id = p.id WHERE p.game = ? AND p.adult = 1 AND i.source = 'seed' AND i.id LIKE ? LIMIT 1").get(game, `${id.slice(0, 2)}%`) as Row | undefined) : base;
+            if (home) this.insertItem(String(home.id), data, "approved", "seed", id, now);
           }
         this.db.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, String(rev));
       });

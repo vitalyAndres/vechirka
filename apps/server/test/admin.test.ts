@@ -96,6 +96,25 @@ test("«Вигадай!»: числа й відсотки не приймаєм�
   for (const f of [file, file + "-wal", file + "-shm"]) fs.rmSync(f, { force: true });
 });
 
+test("«Вигадай!»: нові факти дописуються в стару базу, 18+ — лише у свої набори", () => {
+  const file = path.join(os.tmpdir(), `vk-bluffnew-${process.pid}-${Date.now()}.db`);
+  const first = new ContentStore(file);
+  const full = first.approvedContent("bluff", true).length;
+  const db = (first as unknown as { db: { exec(sql: string): void } }).db;
+  db.exec(`DELETE FROM items WHERE (id GLOB 'b[0-9]*' AND id >= 'b072') OR (id GLOB 'xb*' AND id >= 'xb017') OR (id GLOB 'hb*' AND id >= 'hb011');
+    UPDATE meta SET value = '3' WHERE key = 'seedrev:bluff';`);
+  const old = first.approvedContent("bluff", true).length;
+  assert.ok(full - old >= 130);
+  const s = new ContentStore(file);
+  assert.equal(s.approvedContent("bluff", true).length, full);
+  assert.equal(s.approvedContent("bluff", false).length, BLUFF_QUESTIONS.length, "дорослі факти не потрапляють у базовий набір");
+  // Набір 18+ видалено — його факти не повертаються
+  for (const p of s.listPacks("bluff")) if (p.adult) s.deletePack(p.id);
+  db.exec("UPDATE meta SET value = '3' WHERE key = 'seedrev:bluff';");
+  assert.equal(new ContentStore(file).approvedContent("bluff", true).length, BLUFF_QUESTIONS.length);
+  for (const f of [file, file + "-wal", file + "-shm"]) fs.rmSync(f, { force: true });
+});
+
 test("сховище: стартове наповнення і фільтри для гри", () => {
   const s = new ContentStore(":memory:");
   assert.equal(s.hasAdultContent(), true, "вбудовані набори 18+");
