@@ -165,7 +165,8 @@ export interface FlavoredLine {
 /** Додати до репліки коментар у характері; random — для тестів */
 export function flavorParts(persona: Persona, key: string, text: string, random: () => number = Math.random): FlavoredLine {
   const plain = { before: null, main: text, after: null };
-  if (persona.id === "classic" || !text) return plain;
+  // Чужі слова ведучий лише зачитує, без своїх жартів
+  if (persona.id === "classic" || !text || key.startsWith("say:")) return plain;
   // Спершу — підкол конкретним гравцям, а як не вийшло — звичайний коментар у характері
   const sense = moodOf(key, text);
   const place = (comment: string, wantBefore: boolean): FlavoredLine =>

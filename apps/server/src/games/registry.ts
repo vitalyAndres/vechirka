@@ -21,6 +21,7 @@ import { iceGame } from "./ice/IceGame.ts";
 import { robotsGame } from "./robots/RobotsGame.ts";
 import { tsytGame } from "./tsyt/TsytGame.ts";
 import { kritGame } from "./krit/KritGame.ts";
+import { tourGame } from "./tour/TourGame.ts";
 import { clawGame } from "./claw/ClawGame.ts";
 import { pinballGame } from "./pinball/PinballGame.ts";
 import { hooksGame } from "./hooks/HooksGame.ts";
@@ -85,6 +86,7 @@ export const GAME_DEFINITIONS: Record<string, GameDefinition> = {
   [clawGame.info.id]: clawGame,
   [tsytGame.info.id]: tsytGame,
   [kritGame.info.id]: kritGame,
+  [tourGame.info.id]: tourGame,
   [pinballGame.info.id]: pinballGame,
   [hooksGame.info.id]: hooksGame,
   [wheelGame.info.id]: wheelGame,

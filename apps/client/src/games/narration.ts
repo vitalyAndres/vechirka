@@ -86,7 +86,7 @@ import {
   type HockeyPublic,
   type QuizPublic,
 } from "@vechirka/shared";
-import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPublic, type HkPublic, type IcePublic, ROB_TEAMS, ROB_TWISTS, type RobPublic, TSYT_TWISTS, type TsytPublic, KR_DUDS, type KrPublic } from "@vechirka/shared";
+import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPublic, type HkPublic, type IcePublic, ROB_TEAMS, ROB_TWISTS, type RobPublic, TSYT_TWISTS, type TsytPublic, KR_DUDS, type KrPublic, trExhibit, type TrPublic } from "@vechirka/shared";
 import { CURSE_NPC, CURSE_NPC_NAME, type CurseFx, type CursePublic, type NoisePublic, type ReviewPublic, type SmsPublic } from "@vechirka/shared";
 import { LT_EVENTS, LT_PARTS, type LtPublic } from "@vechirka/shared";
 import { GM_HIT, GM_MISS, type GmPublic } from "@vechirka/shared";
@@ -3019,6 +3019,53 @@ export function kritLine(g: KrPublic, byId: Names): Line | null {
     case "reveal": {
       const r = g.results[g.results.length - 1];
       return r ? { key: `reveal-${g.round}`, text: `Знімаємо костюми! ${r.moles.length > 1 ? "Кроти" : "Кріт"}: ${list(byId, r.moles)}.` } : null;
+    }
+    default:
+      return null;
+  }
+}
+
+// ---------- «Екскурсія з підставою» ----------
+
+const TR_RULES =
+  "Гід вигадує історію про безглуздий експонат і непомітно вставляє в неї три таємні слова. А ще має приманки, щоб ви схопили не те. Почули щось підозріле — тисніть на телефоні. А після екскурсії знайдіть три підстави серед дванадцяти слів.";
+const TR_PREP = [
+  "Під простирадлом шедевр. Принаймні так сказано в накладній. {n} готує розповідь, а ви обирайте питання наосліп.",
+  "Наступна зала! {n} зараз дізнається, що там, і пошкодує. Обирайте гідові питання.",
+  "{n}, у тебе пів хвилини, щоб стати мистецтвознавцем. Решта, підготуйте незручні питання.",
+  "Просимо тиші. {n} терміново вигадує історію мистецтв. Зала, оберіть питання.",
+];
+const TR_GO = ["Простирадло геть! {t}. Слово має {n}.", "Перед вами «{t}». {n}, викручуйся.", "«{t}»! {n}, розповідай, ми вже боїмося."];
+const TR_PICK = ["Дякуємо за цю дивну лекцію. А тепер: які слова були підставними?", "Екскурсію завершено, підозри лишилися. Шукайте підстави в телефоні.", "Хтось тут явно забалакував нам зуби. Де були таємні слова?"];
+const TR_ALL_HID = ["Ніхто нічого не помітив! З таким обличчям тільки в політику.", "Повз вуха пройшло все. Сторож і той слухав уважніше."];
+const TR_SOME = ["Дещо проскочило. Зала почервоніла, гід видихає.", "Не все, але дещо сховати вдалося. Непогано як на музей."];
+const TR_NONE = ["Зала почула все. Це була не екскурсія, а зізнання.", "Усі підстави розкрито. Музей просить здати уніформу."];
+const TR_SILENT = ["Жодного таємного слова не прозвучало. Зате хвилина мистецтва нам не завадила."];
+
+export function tourLine(g: TrPublic, byId: Names): Line | null {
+  const n = list(byId, g.guides);
+  const say = (lines: string[], t = "") => fill(fresh(lines), n, t);
+  switch (g.phase) {
+    case "intro":
+      return { key: "intro", text: pick(["Екскурсія з підставою! Вхід вільний, вихід через сувенірну крамницю. ", "Ласкаво просимо до музею, якого немає в жодному путівнику. "]) + TR_RULES };
+    case "prep":
+      return { key: `prep-${g.tour}`, text: say(TR_PREP) };
+    case "talk": {
+      // За гіда-бота говорить ведучий; людину не перебиваємо
+      if (g.line) return { key: `say:${g.line.n}`, text: g.line.text };
+      const bot = byId.get(g.talker ?? "")?.bot;
+      if (bot && g.question) return { key: `say:q${g.question.n}`, text: `Питання із зали. ${g.question.text}` };
+      return bot || g.question ? null : { key: `go-${g.tour}`, text: say(TR_GO, trExhibit(g.exhibit)?.title ?? "") };
+    }
+    case "pick":
+      return { key: `pick-${g.tour}`, text: fresh(TR_PICK) };
+    case "check": {
+      const r = g.reveal;
+      return r ? { key: `check-${g.tour}`, text: `Таємні слова: ${r.secret.map((i) => g.words[i]).join(", ")}.` } : null;
+    }
+    case "score": {
+      const r = g.result;
+      return r ? { key: `score-${g.tour}`, text: fresh(!r.said ? TR_SILENT : r.hidden === r.total ? TR_ALL_HID : r.hidden ? TR_SOME : TR_NONE) } : null;
     }
     default:
       return null;

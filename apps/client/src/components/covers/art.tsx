@@ -640,6 +640,58 @@ export const COVERS: Record<string, CoverArt> = {
     ),
   },
 
+  // Екскурсія з підставою — гід показує на праску з крилами, а з рота вилітає зайве слово
+  tour: {
+    bg: "#2f6d5f",
+    bg2: "#3a7d6d",
+    deep: "#2a1c1c",
+    pattern: "dots",
+    art: (
+      <O>
+        <path d="M-20-60H420V6H-20Z" fill="#5b3a2c" />
+        <path d="M-20 6H420V22H-20Z" fill="#d9a441" />
+        <path d="M-20 296H420V420H-20Z" fill="#b97a45" />
+        <path d="M-20 330H420M-20 372H420" stroke="#8f5a30" strokeWidth={5} />
+        <path d="M150 300V170C150 20 400 20 400 170V300Z" fill="#234f47" />
+        <path d="M150 300V170C150 20 400 20 400 170V300" fill="none" stroke="#efe4cb" strokeWidth={14} />
+        <path d="M262 62H288L350 290H200Z" fill="#fff3c4" strokeWidth={0} opacity={0.3} />
+        <path d="M180 250H370V400H180Z" fill="#efe4cb" />
+        <path d="M166 236H384V258H166Z" fill="#fbf6ea" />
+        <path d="M204 272H346V296H204Z" fill="#d9a441" />
+        <g className="cv-float">
+          <g transform="translate(272 236) scale(.72)">
+            <path d="M-20-104C-60-190-140-214-150-196C-146-184-132-178-124-172C-142-172-150-160-144-150C-132-144-118-142-110-138C-122-132-124-122-114-114C-84-96-46-92-20-96Z" fill="#fbf6ea" />
+            <path d="M-104-14C-104-70-60-104 20-106H112C122-70 128-40 130-14Z" fill="#8d99a8" />
+            <path d="M-112-18H138V0H-112Z" fill="#c9d3da" />
+            <path d="M-40-100C-36-160 96-164 108-104" fill="none" strokeWidth={30} />
+            <path d="M-40-100C-36-160 96-164 108-104" fill="none" stroke="#a8402f" strokeWidth={15} />
+            <path d="M46-92C70-186 140-222 152-204C150-192 136-184 130-178C148-180 156-168 148-158C138-150 124-148 118-142C130-138 132-128 122-120C100-102 70-88 46-84Z" fill="#fbf6ea" />
+            <circle cx="-30" cy="-46" r="17" fill="#f2c14b" />
+          </g>
+        </g>
+        <g transform="translate(88 366) scale(.98)">
+          <path d="M-42-178C-34-184-14-186 0-186S34-184 42-178C50-120 46-60 44 0H-44C-46-60-50-120-42-178Z" fill="#8f3440" />
+          <path d="M-16-186L0-150L16-186Z" fill="#fbf6ea" />
+          <path d="M-5-176H5L9-138L0-126L-9-138Z" fill="#ffd15c" strokeWidth={5} />
+          <path d="M34-160C52-146 66-156 82-172" fill="none" strokeWidth={28} />
+          <path d="M34-160C52-146 66-156 82-172" fill="none" stroke="#8f3440" strokeWidth={15} />
+          <path d="M84-174L128-196" strokeWidth={11} />
+          <circle cx="86" cy="-176" r="10" fill="#f3c9a4" />
+          <path d="M-34-232C-34-272 34-272 34-232C34-204 18-191 0-191C-18-191-34-204-34-232Z" fill="#f3c9a4" />
+          <path d="M-38-240C-46-286 46-286 38-240C28-252 8-258-14-254C-26-252-34-248-38-240Z" fill="#3a2a2a" />
+          <path d="M-20-234Q-13-243-6-234M6-234Q13-243 20-234" fill="none" strokeWidth={5} />
+          <path d="M-10-216H12C12-202-10-202-10-216Z" fill="#7d2433" strokeWidth={5} />
+        </g>
+        <g className="cv-sway" style={{ transformOrigin: "120px 86px" }}>
+          <path d="M64 6H198C208 6 214 12 214 22V46C214 56 208 62 198 62H146L126 82L126 62H64C54 62 48 56 48 46V22C48 12 54 6 64 6Z" fill="#ffd15c" />
+          <text x="131" y="35" fontSize="30" fontWeight={900} textAnchor="middle" dominantBaseline="central" fill={INK} stroke="none" fontFamily="'Unbounded Variable', sans-serif">
+            кефір
+          </text>
+        </g>
+      </O>
+    ),
+  },
+
   // Кріт у бригаді — усередині звірячого костюма хтось у чорних окулярах
   krit: {
     bg: "#8a5a3a",
