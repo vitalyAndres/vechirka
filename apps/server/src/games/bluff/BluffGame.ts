@@ -7,6 +7,7 @@ import {
   BLUFF_SURE_TOKENS,
   BLUFF_WORD_ROUND,
   getGame,
+  isNumberAnswer,
   type BluffAction,
   type BluffAward,
   type BluffQuestionData,
@@ -102,7 +103,7 @@ export class BluffGame implements GameInstance {
     const words = BLUFF_ROUNDS[BLUFF_WORD_ROUND - 1];
     const total = BLUFF_ROUNDS.reduce((a, b) => a + b, 0) - words;
     const r = this.ctx.random;
-    const fromStore: BluffQuestion[] = this.ctx.content<BluffQuestionData>().map(({ id, data }) => ({ id, ...data }));
+    const fromStore: BluffQuestion[] = this.ctx.content<BluffQuestionData>().map(({ id, data }) => ({ id, ...data })).filter((q) => !isNumberAnswer(q.answer));
     // Якщо в базі замало питань — доповнюємо вбудованим набором.
     const all = fromStore.length >= total ? fromStore : [...fromStore, ...BLUFF_QUESTIONS.filter((q) => !fromStore.some((s) => s.id === q.id))];
     // Якщо свіжих питань забракло — додаємо найдавніші.

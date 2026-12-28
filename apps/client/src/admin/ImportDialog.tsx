@@ -5,7 +5,7 @@ import { ErrorBox, Modal } from "./Modal";
 
 const EXAMPLES: Record<string, string> = {
   bluff: `category,text,answer,accept,decoys,note
-Тварини,У восьминога ______ серця.,три,3,два | чотири | п'ять,Britannica: Octopus`,
+Тварини,Морські видри під час сну тримаються за ______.,лапки,лапи | руки,вуса | хвости | каміння,Britannica: Sea otter`,
   quiz: `category,text,answer,wrong,note
 Географія,Яке місто — столиця Канади?,Оттава,Торонто | Монреаль | Ванкувер,
 Україна,Яке природне озеро найбільше в Україні?,Ялпуг,Світязь | Синевир | Кагул,Ялпуг — 149 км²`,

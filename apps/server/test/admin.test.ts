@@ -80,6 +80,22 @@ test("сховище: оновлені вбудовані питання зам�
   for (const f of [file, file + "-wal", file + "-shm"]) fs.rmSync(f, { force: true });
 });
 
+test("«Вигадай!»: числа й відсотки не приймаємо, а в старій базі вбудовані числові факти замінюємо", () => {
+  const file = path.join(os.tmpdir(), `vk-bluffnum-${process.pid}-${Date.now()}.db`);
+  const first = new ContentStore(file);
+  const db = (first as unknown as { db: { exec(sql: string): void } }).db;
+  const changed = ["b004", "b005", "b006", "b008", "b030", "xb008", "xb012", "hb001"];
+  db.exec(`UPDATE items SET data = json_set(data, '$.answer', '22') WHERE id IN (${changed.map((id) => `'${id}'`).join()});
+    UPDATE meta SET value = '2' WHERE key = 'seedrev:bluff';`);
+  const s = new ContentStore(file);
+  const all = s.approvedContent("bluff", true);
+  for (const id of changed) assert.notEqual((all.find((i) => i.id === id)!.data as { answer: string }).answer, "22", id);
+  const pack = s.listPacks("bluff").find((p) => !p.adult)!;
+  const bad = s.createItem(pack.id, { ...bluffItem(1), answer: "70%" }, "approved", "manual");
+  assert.ok(!bad.ok && /числом/.test(bad.error));
+  for (const f of [file, file + "-wal", file + "-shm"]) fs.rmSync(f, { force: true });
+});
+
 test("сховище: стартове наповнення і фільтри для гри", () => {
   const s = new ContentStore(":memory:");
   assert.equal(s.hasAdultContent(), true, "вбудовані набори 18+");
@@ -241,22 +257,22 @@ test("API: імпорт і експорт CSV", async () => {
   const { body: pack } = await api("/packs", { method: "POST", json: { game: "bluff", title: "Імпорт" } });
   const csv = [
     "category;text;answer;accept;decoys",
-    "Тварини;Слон спить ______ на добу.;2 години;дві години|2 год;8 годин|5 годин",
+    "Тварини;Слон боїться ______.;бджіл;бджоли|бджілок;мишей|равликів",
     "Тварини;Без пропуску;так;;",
-    "Тварини;Слон спить ______ на добу.;2 години;;",
+    "Тварини;Слон боїться ______.;бджіл;;",
   ].join("\n");
   const dry = await api(`/packs/${pack.id}/import`, { method: "POST", json: { csv, dryRun: true } });
   assert.deepEqual(dry.body, { added: 1, duplicates: 1, errors: [{ line: 3, error: "У факті має бути рівно один пропуск ______" }] });
   const real = await api(`/packs/${pack.id}/import`, { method: "POST", json: { csv, status: "approved" } });
   assert.equal(real.body.added, 1);
   const items = (await api(`/packs/${pack.id}/items`)).body;
-  assert.deepEqual(items[0].data.accept, ["дві години", "2 год"]);
+  assert.deepEqual(items[0].data.accept, ["бджоли", "бджілок"]);
   assert.equal(items[0].status, "approved");
 
   const exp = await api(`/packs/${pack.id}/export.csv`);
   assert.match(exp.res.headers.get("content-type")!, /text\/csv/);
   assert.equal((exp.body as string).charCodeAt(0), 0xfeff, "BOM для Excel");
-  assert.match(exp.body as string, /Слон спить ______ на добу\.,2 години,дві години \| 2 год/);
+  assert.match(exp.body as string, /Слон боїться ______\.,бджіл,бджоли \| бджілок/);
   // Експорт → імпорт в інший набір: дублікати впізнаються
   const { body: other } = await api("/packs", { method: "POST", json: { game: "bluff", title: "Копія" } });
   const again = await api(`/packs/${other.id}/import`, { method: "POST", json: { csv: exp.body } });

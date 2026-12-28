@@ -96,9 +96,10 @@ Game "Вигадай!" (bluff trivia). The TV shows a strange-but-true fact with
 
 What makes a great item:
 - The fact is TRUE and verifiable. This matters more than anything: players hunt for the truth, so a false "fact" ruins the round. Include only facts you are confident about; skip anything you are unsure of.
-- The real answer is surprising, so the truth is hard to guess — yet the blank invites many plausible fakes (numbers, names, objects, places).
+- The real answer is surprising, so the truth is hard to guess — yet the blank invites many plausible fakes (names, objects, places, actions, reasons).
 - The answer is short: 1–3 words, at most ${BLUFF_LIE_MAX} characters. The fact text is at most 200 characters and contains exactly one "______".
-- "accept": other spellings of the same correct answer (e.g. "3" for "три"), so players who type the truth by accident are caught.
+- The answer is NEVER a number, a year, a fraction or a percentage, neither in digits nor in words: such items are rejected.
+- "accept": other spellings of the same correct answer (e.g. "потяг" for "поїзд"), so players who type the truth by accident are caught.
 - "decoys": 3 believable wrong answers of the same type as the real one — used when there are too few players.
 - "category": one or two words (e.g. "Тварини", "Історія", "Їжа").
 - "note": a short source or explanation (in Ukrainian) so an editor can verify the fact quickly.

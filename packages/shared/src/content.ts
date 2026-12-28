@@ -2,7 +2,7 @@
  * Контент ігор: набори (паки) і елементи (питання). Спільне для сервера та адмінки.
  * Кожна гра описує поля свого елемента — адмінка будує форми й таблиці за цим описом.
  */
-import { BLUFF_LIE_MAX } from "./bluff";
+import { BLUFF_LIE_MAX, isNumberAnswer } from "./bluff";
 import { DUEL_ANSWER_MAX } from "./duel";
 import { QUIZ_OPTION_MAX, type QuizQuestionData } from "./quiz";
 import { normalizeGuess, stemOf, type AliasLevel, type AliasWordData } from "./alias";
@@ -116,10 +116,10 @@ export const bluffSpec: GameContentSpec<BluffQuestionData> = {
       required: true,
       max: 220,
       hint: "Місце відповіді позначте ______ (кілька підкреслень)",
-      placeholder: "У восьминога ______ серця.",
+      placeholder: "Морські видри під час сну тримаються за ______.",
     },
-    { key: "answer", label: "Правильна відповідь", type: "text", required: true, max: BLUFF_LIE_MAX, placeholder: "три" },
-    { key: "accept", label: "Також правильно", type: "list", hint: "Інші написання через «|»: 3 | три серця" },
+    { key: "answer", label: "Правильна відповідь", type: "text", required: true, max: BLUFF_LIE_MAX, placeholder: "лапки", hint: "Слово, а не число чи відсоток" },
+    { key: "accept", label: "Також правильно", type: "list", hint: "Інші написання через «|»: лапи | руки" },
     { key: "decoys", label: "Брехня від гри", type: "list", hint: "2–4 правдоподібні неправильні варіанти через «|»" },
     { key: "note", label: "Джерело / примітка", type: "text", max: 300, hint: "Для перевірки факту, гравці не бачать" },
   ],
@@ -138,6 +138,7 @@ export const bluffSpec: GameContentSpec<BluffQuestionData> = {
     if (text.split(BLANK).length !== 2) return { ok: false, error: "У факті має бути рівно один пропуск ______" };
     if (!answer) return { ok: false, error: "Вкажіть правильну відповідь" };
     if (answer.length > BLUFF_LIE_MAX) return { ok: false, error: `Відповідь задовга (до ${BLUFF_LIE_MAX} символів)` };
+    if (isNumberAnswer(answer)) return { ok: false, error: "Відповідь не може бути числом чи відсотком: у «Вигадай!» брешуть словами" };
     const truths = [answer, ...accept];
     const badDecoy = decoys.find((d) => truths.some((t) => same(t, d)));
     if (badDecoy) return { ok: false, error: `«${badDecoy}» — це правильна відповідь, а не брехня` };

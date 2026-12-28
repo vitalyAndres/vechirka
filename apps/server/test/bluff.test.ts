@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BLUFF_LAUGH, BLUFF_LIE_MAX, type BluffPrivate, type BluffPublic } from "@vechirka/shared";
+import { BLUFF_LAUGH, BLUFF_LIE_MAX, isNumberAnswer, type BluffPrivate, type BluffPublic } from "@vechirka/shared";
 import { BluffGame, BLUFF_ROUNDS, BLUFF_TIMING, POINTS_FOOLED, POINTS_TRUTH } from "../src/games/bluff/BluffGame.ts";
 import { BLUFF_QUESTIONS } from "../src/games/bluff/content.ts";
 import { BLUFF_WORDS, BLUFF_WORDS_ADULT } from "../src/games/bluff/words.ts";
+import { ADULT_SEEDS } from "../src/content/adult.ts";
+import { ADULT_HOT_SEEDS } from "../src/content/adultHot.ts";
 import type { GameContext, GamePlayer } from "../src/games/types.ts";
 
 /** Тестовий контекст з керованим годинником */
@@ -262,5 +264,23 @@ test("словник: тлумачення вміщаються, наживка 
     assert.ok([w.answer, ...w.decoys].every((x) => x.length <= BLUFF_LIE_MAX), w.text);
     const truths = [w.answer, ...w.accept].map((x) => x.toLowerCase());
     assert.ok(w.decoys.length >= 3 && w.decoys.every((d) => !truths.includes(d.toLowerCase())), w.text);
+  }
+});
+
+test("Вигадай: жодне питання не має відповіді-числа чи відсотка", () => {
+  const adult = [...ADULT_SEEDS, ...ADULT_HOT_SEEDS].filter((s) => s.game === "bluff").flatMap((s) => s.items.map((i) => ({ id: i.id, ...(i.data as { answer: string; decoys: string[] }) })));
+  assert.ok(adult.length > 20);
+  for (const q of [...BLUFF_QUESTIONS, ...BLUFF_WORDS, ...BLUFF_WORDS_ADULT, ...adult]) for (const x of [q.answer, ...q.decoys]) assert.ok(!isNumberAnswer(x), `${q.id}: ${x}`);
+  for (const x of ["3", "22", "2,7", "70%", "70 %", "1710-го року", "три", "Тридцять вісім", "близько 22 годин", "п’ятнадцять", "півгодини", "третину", "сорок відсотків", "2,7 мільйона доларів", "5–7", "двічі", "три рази", "сто років", "-40 °C", "чверть"]) assert.ok(isNumberAnswer(x), x);
+  for (const x of ["LEGO", "Боїнг 747", "одне одного", "рік", "три поросята", "сім'я", "двоє футболістів", "стоматолог", "метро", "століття", "трикутник", "День бабака", "літак"]) assert.ok(!isNumberAnswer(x), x);
+});
+
+test("Вигадай: числове питання з власного набору гра пропускає", () => {
+  const h = setup();
+  const own = BLUFF_QUESTIONS.slice(0, 20).map(({ id, ...data }, i) => ({ id: `own${id}`, data: { ...data, note: "", answer: i % 2 ? "42" : data.answer } }));
+  (h.ctx as { content: unknown }).content = () => own;
+  for (let n = 0; n < 20; n++) {
+    const g = new BluffGame(h.ctx) as unknown as { pickQuestions(): { answer: string }[] };
+    assert.ok(g.pickQuestions().every((q) => q.answer !== "42"));
   }
 });

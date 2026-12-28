@@ -253,7 +253,7 @@ export class ContentStore {
     const plain = (items: { id: string }[]) => items.map(({ id, ...data }) => ({ id, data }));
     /** added: у якій версії з'явилися нові вбудовані елементи — їх дописуємо в базовий набір */
     const revisions: Record<string, { rev: number; items: () => { id: string; data: Record<string, unknown> }[]; added?: Record<number, (id: string) => boolean> }> = {
-      bluff: { rev: BLUFF_SEED_REVISION, items: () => note(BLUFF_QUESTIONS), added: BLUFF_SEED_ADDED },
+      bluff: { rev: BLUFF_SEED_REVISION, items: () => [...note(BLUFF_QUESTIONS), ...[...ADULT_SEEDS, ...ADULT_HOT_SEEDS].filter((s) => s.game === "bluff").flatMap((s) => s.items)], added: BLUFF_SEED_ADDED },
       duel: {
         rev: DUEL_SEED_REVISION,
         items: () => [...DUEL_PROMPTS.map((p) => ({ id: p.id, data: { text: p.text, kind: "duel" } })), ...SHOWDOWN_PROMPTS.map((p) => ({ id: p.id, data: { text: p.text, kind: "showdown" } }))],
