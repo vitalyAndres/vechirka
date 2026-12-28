@@ -156,6 +156,13 @@ async function drive(p, log) {
         for (const s of await spill(page)) if ((await pub())?.phase !== 'final') errors.push(`${who}, ${key}: ${s}`);
       if (g.phase === 'reveal') {
         const r = (await pub()).results.at(-1);
+        // Картка підсумку з'являється, коли спали всі костюми (на GAME_SPEED=3 не встигає)
+        if (await host.waitForSelector('[data-testid=krit-reveal]', { timeout: 6000 }).catch(() => null)) {
+          log.cards = (log.cards ?? 0) + 1;
+          await sleep(300);
+          if (process.env.SHOTS) await host.screenshot({ path: `${S}/${TAG}-${n}-${key}-картка.png` });
+          for (const s of await spill(host)) if ((await pub())?.phase === 'reveal') errors.push(`ТВ, підсумок: ${s}`);
+        }
         results.push(`${r.win === 'crew' ? 'бригада' : 'кроти'}, лишилось ходів ${g.left}`);
       }
     }
