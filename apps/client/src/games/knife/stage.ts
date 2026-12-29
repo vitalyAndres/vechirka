@@ -232,6 +232,9 @@ export class Stage {
     this.table.clear();
     this.rolls = [];
     this.chef.reset();
+    // Поки сервер мовчить (пояснення), шеф уже стоїть за дальнім краєм столу
+    this.chef.root.position.set(0, KNIFE.head.y - 7.4, -(KNIFE.len + 4.6));
+    this.chef.root.scale.setScalar(2.05);
     this.chef.knives(s.twist === "double");
     this.items = s.items.map(([k, x, z], i) => {
       const g = buildItem(KNIFE_ITEMS[k], i);

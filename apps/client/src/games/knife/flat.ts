@@ -79,17 +79,44 @@ export class FlatStage {
     const near = this.cam + 1;
     const W = KNIFE.w / 2 + 0.3;
     const end = KNIFE.len;
-    this.poly([[-W, 0, near], [W, 0, near], [W, 0, end], [-W, 0, end]], "#c98e52", "#5a2f14");
-    for (let z = Math.ceil(near / 4) * 4; z < end; z += 4) this.poly([[-W, 0, z], [W, 0, z], [W, 0, z + 0.1], [-W, 0, z + 0.1]], "#8f562a");
     // Шеф
     const face = this.project(0, 6, end + 4);
     const r = Math.max(26, Math.abs(this.project(1.9, 6, end + 4).x - face.x));
     const ball = (x: number, y: number, q: number, c: string) => ((g.fillStyle = c), g.beginPath(), g.arc(x, y, q, 0, 7), g.fill());
-    ball(face.x, face.y + r * 1.7, r * 1.5, "#1f5fa8");
+    const ko = f.h[0] <= 0;
+    // Тулуб, фартух і ніж у руці — у частках голови, щоб не губилися здалеку
+    const body = (pts: [number, number][], fill: string) => {
+      g.beginPath();
+      pts.forEach(([x, y], i) => g[i ? "lineTo" : "moveTo"](face.x + x * r, face.y + y * r));
+      g.closePath();
+      g.fillStyle = fill;
+      g.fill();
+      g.strokeStyle = "#1b1420";
+      g.lineWidth = 2;
+      g.stroke();
+    };
+    body([[-1.1, 0.8], [1.1, 0.8], [2, 1.7], [2.2, 9], [-2.2, 9], [-2, 1.7]], "#1f5fa8");
+    body([[-0.7, 1.6], [0.7, 1.6], [1, 9], [-1, 9]], "#efe3c8");
+    if (!ko) {
+      body([[2.1, 1.2], [2.5, 1.2], [2.5, 2.2], [2.1, 2.2]], "#3a2416");
+      body([[1.9, -1.1], [2.9, -0.7], [2.9, 1.2], [1.9, 1.2]], "#dfe6ec");
+    }
     ball(face.x, face.y, r, f.h[1] > 55 ? "#e06a4a" : "#e9a878");
     for (const q of [-1, 1]) {
-      ball(face.x + q * r * 0.35, face.y - r * 0.1, r * 0.2, "#fff");
-      ball(face.x + q * r * 0.35, face.y - r * 0.06, r * 0.09, "#1b1420");
+      const [ex, ey] = [face.x + q * r * 0.35, face.y - r * 0.08];
+      if (ko) {
+        g.strokeStyle = "#1b1420";
+        g.lineWidth = r * 0.1;
+        g.beginPath();
+        for (const d of [-1, 1]) {
+          g.moveTo(ex - r * 0.16, ey - d * r * 0.16);
+          g.lineTo(ex + r * 0.16, ey + d * r * 0.16);
+        }
+        g.stroke();
+        continue;
+      }
+      ball(ex, ey, r * 0.2, "#fff");
+      ball(ex, ey + r * 0.03, r * 0.09, "#1b1420");
       g.strokeStyle = "#8a3a18";
       g.lineWidth = r * 0.16;
       g.beginPath();
@@ -101,6 +128,9 @@ export class FlatStage {
     g.fillStyle = "#b3261e";
     g.fillRect(face.x - r, face.y - r * 0.85, r * 2, r * 0.26);
 
+    // Стіл поверх шефа: тулуб ховається за дальнім краєм
+    this.poly([[-W, 0, near], [W, 0, near], [W, 0, end], [-W, 0, end]], "#c98e52", "#5a2f14");
+    for (let z = Math.ceil(near / 4) * 4; z < end; z += 4) this.poly([[-W, 0, z], [W, 0, z], [W, 0, z + 0.1], [-W, 0, z + 0.1]], "#8f562a");
     const draw: { z: number; go: () => void }[] = [];
     const C: Record<string, string> = { bottle: "#5a1f14", bowl: "#2b5d8a", cucumber: "#3f7d2c", soy: "#2a0f08", wasabi: "#8fd14a", rice: "#fffdf4", lid: "#dfe6ec" };
     s.items.forEach(([k, x, z], i) => {
@@ -165,6 +195,8 @@ export class FlatStage {
     f.k.forEach(([x, y, z, flags, vol], i) => {
       const p = this.project(x / 100, y / 100 + (flags & F.fly ? 0.4 : this.bodies[i].top + 0.3), z / 100);
       const el = this.labels[i];
+      // Летить лобом — підпис лише заважає
+      if (el) el.style.opacity = flags & F.butt ? "0" : "";
       if (el) el.style.transform = `translate(-50%,-100%) translate(${p.x.toFixed(1)}px,${Math.max(size.top + 30, p.y).toFixed(1)}px)`;
       if (this.bars[i]) this.bars[i]!.textContent = flags & F.fly ? "муха" : `${vol}%`;
       if (this.dots[i]) this.dots[i]!.style.left = `${Math.max(0, Math.min(100, z / KNIFE.len))}%`;
