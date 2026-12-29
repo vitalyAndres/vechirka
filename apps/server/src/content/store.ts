@@ -10,7 +10,7 @@ import {
   type ItemView,
   type PackView,
 } from "@vechirka/shared";
-import { BLUFF_QUESTIONS, BLUFF_SEED_ADDED, BLUFF_SEED_REVISION } from "../games/bluff/content.ts";
+import { BLUFF_QUESTIONS, BLUFF_SEED_ADDED, BLUFF_SEED_REVISION, isBluffSeedId } from "../games/bluff/content.ts";
 import { DUEL_PROMPTS, DUEL_SEED_ADDED, DUEL_SEED_REVISION, SHOWDOWN_PROMPTS } from "../games/duel/content.ts";
 import { QUIZ_QUESTIONS, QUIZ_SEED_ADDED, QUIZ_SEED_REVISION } from "../games/quiz/content.ts";
 import { WG_QUESTIONS, WG_SEED_REVISION } from "../games/wagon/content.ts";
@@ -251,9 +251,12 @@ export class ContentStore {
   private reseed() {
     const note = (items: { id: string }[]) => items.map(({ id, ...data }) => ({ id, data: { ...data, note: "" } }));
     const plain = (items: { id: string }[]) => items.map(({ id, ...data }) => ({ id, data }));
-    /** added: у якій версії з'явилися нові вбудовані елементи — їх дописуємо в базовий набір */
-    const revisions: Record<string, { rev: number; items: () => { id: string; data: Record<string, unknown> }[]; added?: Record<number, (id: string) => boolean> }> = {
-      bluff: { rev: BLUFF_SEED_REVISION, items: () => [...note(BLUFF_QUESTIONS), ...[...ADULT_SEEDS, ...ADULT_HOT_SEEDS].filter((s) => s.game === "bluff").flatMap((s) => s.items)], added: BLUFF_SEED_ADDED },
+    /**
+     * added: у якій версії з'явилися нові вбудовані елементи — їх дописуємо в базовий набір.
+     * seedId: чи це id вбудованого елемента; ті, яких серед вбудованих уже нема, прибираємо і з бази (крім змінених редактором)
+     */
+    const revisions: Record<string, { rev: number; items: () => { id: string; data: Record<string, unknown> }[]; added?: Record<number, (id: string) => boolean>; seedId?: (id: string) => boolean }> = {
+      bluff: { rev: BLUFF_SEED_REVISION, items: () => [...note(BLUFF_QUESTIONS), ...[...ADULT_SEEDS, ...ADULT_HOT_SEEDS].filter((s) => s.game === "bluff").flatMap((s) => s.items)], added: BLUFF_SEED_ADDED, seedId: isBluffSeedId },
       duel: {
         rev: DUEL_SEED_REVISION,
         items: () => [...DUEL_PROMPTS.map((p) => ({ id: p.id, data: { text: p.text, kind: "duel" } })), ...SHOWDOWN_PROMPTS.map((p) => ({ id: p.id, data: { text: p.text, kind: "showdown" } }))],
@@ -263,7 +266,7 @@ export class ContentStore {
       wagon: { rev: WG_SEED_REVISION, items: () => note(WG_QUESTIONS) },
       closer: { rev: CLOSER_SEED_REVISION, items: () => plain(CLOSER_QUESTIONS), added: CLOSER_SEED_ADDED },
     };
-    for (const [game, { rev, items, added }] of Object.entries(revisions)) {
+    for (const [game, { rev, items, added, seedId }] of Object.entries(revisions)) {
       const key = `seedrev:${game}`;
       const row = this.db.prepare("SELECT value FROM meta WHERE key = ?").get(key) as Row | undefined;
       const current = row ? Number(row.value) : 1;
@@ -287,6 +290,12 @@ export class ContentStore {
             const home = adult ? (this.db.prepare("SELECT p.id FROM packs p JOIN items i ON i.pack_id = p.id WHERE p.game = ? AND p.adult = 1 AND i.source = 'seed' AND i.id LIKE ? LIMIT 1").get(game, `${id.slice(0, 2)}%`) as Row | undefined) : base;
             if (home) this.insertItem(String(home.id), data, "approved", "seed", id, now);
           }
+        if (seedId) {
+          const builtIn = new Set(items().map((i) => i.id));
+          const seeded = this.db.prepare("SELECT id FROM items WHERE source = 'seed' AND updated_at = created_at AND pack_id IN (SELECT id FROM packs WHERE game = ?)").all(game) as Row[];
+          const drop = this.db.prepare("DELETE FROM items WHERE id = ?");
+          for (const { id } of seeded) if (seedId(String(id)) && !builtIn.has(String(id))) drop.run(id);
+        }
         this.db.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, String(rev));
       });
     }

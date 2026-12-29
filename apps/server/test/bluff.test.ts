@@ -279,7 +279,7 @@ test("Вигадай: жодне питання не має відповіді-�
 test("Вигадай: вбудовані факти проходять перевірку адмінки, без повторів, а брехня не збігається з правдою", () => {
   const adult = [...ADULT_SEEDS, ...ADULT_HOT_SEEDS].filter((s) => s.game === "bluff").flatMap((s) => s.items);
   const all = [...BLUFF_QUESTIONS.map(({ id, ...data }) => ({ id, data: { ...data, note: "" } as Record<string, unknown> })), ...adult];
-  assert.ok(BLUFF_QUESTIONS.length >= 185 && adult.length >= 45);
+  assert.ok(BLUFF_QUESTIONS.length >= 160 && adult.length >= 35 && BLUFF_WORDS.length >= 55);
   for (const { id, data } of all) {
     const v = CONTENT_SPECS.bluff.validate(data);
     assert.ok(v.ok, `${id}: ${v.ok ? "" : v.error}`);

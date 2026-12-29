@@ -84,7 +84,7 @@ test("«Вигадай!»: числа й відсотки не приймаєм�
   const file = path.join(os.tmpdir(), `vk-bluffnum-${process.pid}-${Date.now()}.db`);
   const first = new ContentStore(file);
   const db = (first as unknown as { db: { exec(sql: string): void } }).db;
-  const changed = ["b004", "b005", "b006", "b008", "b030", "xb008", "xb012", "hb001"];
+  const changed = ["b004", "b025", "b034", "b054", "xb008", "xb010", "hb001"];
   db.exec(`UPDATE items SET data = json_set(data, '$.answer', '22') WHERE id IN (${changed.map((id) => `'${id}'`).join()});
     UPDATE meta SET value = '2' WHERE key = 'seedrev:bluff';`);
   const s = new ContentStore(file);
@@ -112,6 +112,26 @@ test("«Вигадай!»: нові факти дописуються в ста�
   for (const p of s.listPacks("bluff")) if (p.adult) s.deletePack(p.id);
   db.exec("UPDATE meta SET value = '3' WHERE key = 'seedrev:bluff';");
   assert.equal(new ContentStore(file).approvedContent("bluff", true).length, BLUFF_QUESTIONS.length);
+  for (const f of [file, file + "-wal", file + "-shm"]) fs.rmSync(f, { force: true });
+});
+
+test("«Вигадай!»: прибрані легкі питання зникають і зі старої бази, а змінені редактором і власні лишаються", () => {
+  const file = path.join(os.tmpdir(), `vk-blufeasy-${process.pid}-${Date.now()}.db`);
+  const first = new ContentStore(file);
+  const db = (first as unknown as { db: { exec(sql: string): void } }).db;
+  const pack = first.listPacks("bluff").find((p) => !p.adult)!;
+  const own = first.createItem(pack.id, bluffItem(7), "approved", "manual");
+  assert.ok(own.ok);
+  // Так виглядала база до ревізії 5: b001 і xb001 — неторкані, b002 змінено в адмінці
+  db.exec(`UPDATE items SET id = 'b001' WHERE id = 'b186'; UPDATE items SET id = 'xb001' WHERE id = 'xb026';
+    UPDATE items SET id = 'b002', updated_at = created_at + 1 WHERE id = 'b187';
+    UPDATE meta SET value = '4' WHERE key = 'seedrev:bluff';`);
+  const s = new ContentStore(file);
+  const ids = new Set(s.approvedContent("bluff", true).map((i) => i.id));
+  assert.ok(!ids.has("b001") && !ids.has("xb001"), "легкі прибрано");
+  assert.ok(ids.has("b002"), "правку редактора не чіпаємо");
+  assert.ok(ids.has(own.item.id), "власне питання лишилось");
+  assert.ok(ids.has("b004") && ids.has("b188"));
   for (const f of [file, file + "-wal", file + "-shm"]) fs.rmSync(f, { force: true });
 });
 
