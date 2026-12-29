@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import express from "express";
 import type { AddressInfo } from "node:net";
-import { CONTENT_SPECS, PP_SLIDES, ppCredit, ppLicenseLabel, type PPImageData, type PPPrivate, type PPPublic } from "@vechirka/shared";
+import { CONTENT_SPECS, ppCredit, ppLicenseLabel, type PPImageData, type PPPrivate, type PPPublic } from "@vechirka/shared";
 import { bundledImages, imageDir, resetImageCaches } from "../src/games/powerpointer/images.ts";
 import { PowerpointerGame, PP_TIMING } from "../src/games/powerpointer/PowerpointerGame.ts";
 import { ContentStore } from "../src/content/store.ts";
@@ -81,13 +81,14 @@ after(() => {
   fs.rmSync(process.env.DATA_DIR!, { recursive: true, force: true });
 });
 
-test("вбудований набір: фото в суспільному надбанні / CC0, у кожного є файл", () => {
+test("вбудований набір: фото з вільними ліцензіями, у кожного є файл", () => {
   const imgs = bundledImages();
-  assert.ok(imgs.length >= 30, `фото: ${imgs.length}`);
+  assert.ok(imgs.length >= 8 * 3 * 3 * 2, `фото: ${imgs.length}`);
   assert.equal(new Set(imgs.map((p) => p.id)).size, imgs.length);
   for (const p of imgs) {
     assert.ok(fs.statSync(path.join(BUNDLE, `${p.id}.jpg`)).size > 3000, p.id);
-    assert.ok(["pdm", "cc0"].includes(p.license), p.id);
+    assert.ok(["pdm", "cc0", "by"].includes(p.license), p.id);
+    if (p.license === "by") assert.ok(p.creator && p.url.startsWith("https://") && p.licenseVersion, `${p.id}: автор і джерело обов'язкові`);
     assert.ok(CONTENT_SPECS.powerpointer.validate({ ...p }).ok, p.id);
   }
   assert.equal(ppLicenseLabel("by-nc-sa", "2.0"), "CC BY-NC-SA 2.0");
@@ -211,7 +212,7 @@ function play(content: { id: string; data: unknown }[], names = ["Оля", "Пе
     t.until("present");
     for (let guard = 0; t.pub.phase === "present" && guard < 20; guard++) {
       const a = t.priv[t.pub.assistant!];
-      if (a.optionsFor !== null && PP_SLIDES[a.optionsFor] === "picture") seen.push(...a.options.map((o) => o.picture?.id ?? "текст"));
+      if (a.optionsFor !== null && t.pub.kinds[a.optionsFor] === "picture") seen.push(...a.options.map((o) => o.picture?.id ?? "текст"));
       t.advance(PP_TIMING.slideMin);
       game.onAction(t.pub.speaker!, { type: "next" });
       if (t.pub.slide) kinds.push(t.pub.slide.kind);
@@ -224,7 +225,7 @@ function play(content: { id: string; data: unknown }[], names = ["Оля", "Пе
 test("у грі: варіанти лише з відібраних картинок, без повторів, поки вистачає", () => {
   const content = store.gameContent<PPImageData>("powerpointer", false);
   const { seen } = play(content);
-  assert.equal(seen.length, 4 * 3 * 3);
+  assert.ok(seen.length >= 4 * 3, "щонайменше одна картинка на доповідь");
   assert.equal(new Set(seen).size, seen.length);
   const allowed = new Set(content.map((c) => c.data.id));
   assert.ok(seen.every((id) => allowed.has(id)));
@@ -236,5 +237,5 @@ test("у грі: мало картинок — повторюються; нем�
   assert.ok(seen.length > 0 && seen.every((id) => few.some((c) => c.data.id === id)));
   const { kinds } = play([], ["А", "Б", "В"]);
   assert.ok(!kinds.includes("picture"));
-  assert.ok(kinds.filter((k) => k === "text").length >= 3 * 5);
+  assert.ok(kinds.filter((k) => k === "text").length >= 3 * 2);
 });

@@ -65,6 +65,8 @@ export type ItemResult = { ok: true; item: ItemView } | { ok: false; error: stri
  * Сховище контенту в SQLite (вбудований node:sqlite).
  * Дані: DATA_DIR/vechirka.db; ":memory:" — для тестів.
  */
+const ppSeedId = (id: string) => `ppimg-${id.slice(0, 13)}`;
+
 export class ContentStore {
   readonly db: DatabaseSync;
 
@@ -212,9 +214,9 @@ export class ContentStore {
         },
       },
       powerpointer: {
-        description: "Дивні фото в суспільному надбанні / CC0 з Openverse. Додавайте свої через «Пошук картинок» (Pixabay).",
+        description: "Дивні фото з вільними ліцензіями (суспільне надбання, CC0, CC BY). Додавайте свої через «Пошук картинок» (Pixabay).",
         fill: (packId, now) => {
-          for (const img of bundledImages()) this.insertItem(packId, img, "approved", "seed", `ppimg-${img.id.slice(0, 13)}`, now);
+          for (const img of bundledImages()) this.insertItem(packId, img, "approved", "seed", ppSeedId(img.id), now);
         },
       },
       wisdom: {
@@ -329,6 +331,12 @@ export class ContentStore {
       },
       quiz: { rev: QUIZ_SEED_REVISION, items: () => note(QUIZ_QUESTIONS), added: QUIZ_SEED_ADDED },
       wagon: { rev: WG_SEED_REVISION, items: () => note(WG_QUESTIONS) },
+      powerpointer: {
+        rev: 2,
+        items: () => bundledImages().map((img) => ({ id: ppSeedId(img.id), data: { ...img } })),
+        // Друга поповнена добірка: фото Creative Commons BY
+        added: { 2: ((fresh) => (id: string) => (fresh ??= new Set(bundledImages().filter((i) => i.license === "by").map((i) => ppSeedId(i.id)))).has(id))(null as Set<string> | null) },
+      },
       closer: { rev: CLOSER_SEED_REVISION, items: () => plain(CLOSER_QUESTIONS), added: CLOSER_SEED_ADDED },
     };
     for (const [game, { rev, items, added, seedId }] of Object.entries(revisions)) {

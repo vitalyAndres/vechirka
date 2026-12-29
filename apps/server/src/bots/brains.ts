@@ -34,6 +34,7 @@ import { chapaevBotShot } from "../games/chapaev/bot.ts";
 import { golfBotShot } from "../games/golf/bot.ts";
 import { mafiaBotClaim, mafiaBotPick, mafiaBotPoint, mafiaBotVote, mafiaSuspicion, type MafiaBotView } from "../games/mafia/bot.ts";
 import { maskTitle } from "../games/emoji/EmojiGame.ts";
+import { PP_CHOSEN } from "@vechirka/shared";
 import { PP_QUESTIONS } from "../games/powerpointer/content.ts";
 import { EMOJI_TITLES, EMOJI_TITLES_ADULT } from "../games/emoji/content.ts";
 import { WHO_PEOPLE, WHO_THINGS, deckAnswer, type WhoCard } from "../games/whoami/content.ts";
@@ -744,6 +745,19 @@ export const BRAINS: Record<string, Brain> = {
   powerpointer(v) {
     const { pub, priv } = v;
     if (!priv) return null;
+    const talking = () => {
+      // Бот-доповідач каже свою репліку, тримає паузу, як справжній оратор, і гортає
+      const key = `${pub.phase}-${pub.talk}-${pub.slideIndex}`;
+      if (v.mem.slideKey !== key) {
+        v.mem.slideKey = key;
+        v.mem.slideAt = v.now + 3800 + String(pub.say ?? "").length * 75 + v.rnd() * 1500;
+      }
+      return v.now >= v.mem.slideAt && (pub.phase === "relay" || pub.nextReady || !PP_CHOSEN.includes(pub.kinds[pub.slideIndex + 1])) ? { type: "next" } : null;
+    };
+    const watching = () => {
+      v.mem.wait = 1200 + v.rnd() * 2600;
+      return { type: "react", up: v.rnd() < 0.8 };
+    };
     switch (pub.phase) {
       case "titles": {
         if (!ready(v, 0.05, 0.25)) return null;
@@ -751,32 +765,43 @@ export const BRAINS: Record<string, Brain> = {
         return s && { type: "fill", index: s.index, text: pick(v, BOT_FILLS) };
       }
       case "pick": {
-        if (pub.speaker !== v.me || !priv.titleOptions.length || !ready(v, 0.15, 0.4)) return null;
+        if (pub.speaker !== v.me || !priv.titleOptions.length || !ready(v, 0.3, 0.5)) return null;
         return { type: "pickTitle", id: pick(v, priv.titleOptions as { id: string }[])!.id };
       }
       case "present": {
         if (pub.speaker === v.me) {
-          // Бот-доповідач мовчки гортає слайди, тримаючи паузу, як справжній оратор
-          if (v.mem.slideKey !== pub.slideIndex) {
-            v.mem.slideKey = pub.slideIndex;
-            v.mem.slideAt = v.now + 4000 + v.rnd() * 4000;
-          }
-          return pub.nextReady && v.now >= v.mem.slideAt ? { type: "next" } : null;
+          if (priv.tools.toss && pub.slideIndex === 3 && once(v, `toss-${pub.talk}`) && v.rnd() < 0.5) return { type: "toss" };
+          return talking();
         }
         if (pub.assistant === v.me) {
-          if (priv.optionsFor == null || priv.chosen != null || !priv.options.length) return null;
-          if (v.mem.optKey !== priv.optionsFor) {
-            v.mem.optKey = priv.optionsFor;
+          if (priv.optionsFor == null || priv.chosen != null || !priv.options.length) {
+            // Нудно — бот тисне кнопки на пульті
+            v.mem.wait = 2500 + v.rnd() * 4000;
+            if (v.rnd() < 0.3) return { type: "sound", id: pick(v, ["claps", "drum", "tada", "fail", "bell", "gasp"]) };
+            if (v.rnd() < 0.3) {
+              const [x, y, r] = [250 + v.rnd() * 500, 300 + v.rnd() * 400, 60 + v.rnd() * 70];
+              return { type: "ink", c: 0, p: Array.from({ length: 21 }, (_, i) => [x + r * Math.cos(i / 3), y + r * 1.4 * Math.sin(i / 3)]).flat() };
+            }
+            return null;
+          }
+          if (v.mem.optKey !== `${pub.talk}-${priv.optionsFor}`) {
+            v.mem.optKey = `${pub.talk}-${priv.optionsFor}`;
             v.mem.optAt = v.now + 1000 + v.rnd() * 2500;
           }
           return v.now >= v.mem.optAt ? { type: "choose", index: Math.floor(v.rnd() * priv.options.length) } : null;
         }
-        v.mem.wait = 1500 + v.rnd() * 3000;
         if (priv.canAsk && pub.slideIndex >= 2 && once(v, `ask-${pub.talk}`) && v.rnd() < 0.7) return { type: "ask", text: pick(v, PP_QUESTIONS) };
-        return { type: "react", up: v.rnd() < 0.8 };
+        if (priv.canStand && pub.meter >= 85 && once(v, `stand-${pub.talk}`) && v.rnd() < 0.5) return { type: "stand" };
+        return watching();
       }
+      case "relay":
+        return pub.speaker === v.me ? talking() : watching();
       case "comments":
         return pub.actors.includes(v.me) && !priv.comment && ready(v, 0.15, 0.45) ? { type: "comment", text: pick(v, BOT_COMMENTS) } : null;
+      case "review": {
+        const by = pub.speaker === v.me && !pub.result?.favourite && ready(v, 0.4, 0.6) ? pick(v, (pub.result?.comments ?? []) as { by: string }[])?.by : null;
+        return by ? { type: "favourite", by } : null;
+      }
       case "awardsWrite":
         return !priv.award && priv.awardTargets.length && ready(v, 0.15, 0.45) ? { type: "award", name: pick(v, BOT_AWARDS), to: pick(v, priv.awardTargets) } : null;
     }

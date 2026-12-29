@@ -14,8 +14,7 @@ import {
   type DuelPublic,
   type ManualPrivate,
   type ManualPublic,
-  PP_QUESTION_POINTS,
-  PP_SLIDES,
+  PP_POINTS,
   RAP_FEAT_POINTS,
   rapLineText,
   TEL_POINTS,
@@ -259,34 +258,41 @@ test("енімем: фіт підміняє слово в чужому трек�
 });
 
 test("паверпоінтер: питання із залу стає слайдом, автор питання отримує бали", () => {
-  const f = fakeContext<PPPublic, PPPrivate>(["А", "Б", "В", "Г"]);
-  const g = new PowerpointerGame(f.ctx);
-  g.start();
-  f.until("present");
-  const { speaker, assistant } = f.pub;
-  const [x, y] = f.players.map((p) => p.id).filter((id) => id !== speaker && id !== assistant);
-  assert.ok(f.priv[x].canAsk && !f.priv[speaker!].canAsk && !f.priv[assistant!].canAsk);
-  g.onAction(speaker!, { type: "ask", text: "самому собі" });
-  g.onAction(x, { type: "ask", text: "А де туалет?" });
-  g.onAction(x, { type: "ask", text: "друге" });
-  assert.equal(f.priv[x].question, "А де туалет?");
-  const qi = PP_SLIDES.indexOf("question");
-  const next = () => {
-    f.advance(PP_TIMING.slideMin);
-    g.onAction(speaker!, { type: "next" });
-  };
-  while (f.pub.slideIndex < qi - 1) next();
-  const opts = f.priv[assistant!].options;
-  assert.equal(opts.filter((o) => o.by === x).length, 1);
-  // Запізніле питання заміняє запасне від гри
-  g.onAction(y, { type: "ask", text: "Хто це все прибиратиме?" });
-  const i = f.priv[assistant!].options.findIndex((o) => o.by === y);
-  assert.ok(i >= 0);
-  g.onAction(assistant!, { type: "choose", index: i });
-  next();
-  assert.deepEqual(f.pub.slide, { kind: "question", text: "Хто це все прибиратиме?", by: y });
-  assert.equal(f.scores[y], PP_QUESTION_POINTS);
-  assert.equal(f.scores[x], undefined);
+  // Жанр випадковий: шукаємо гру, де перша доповідь закінчується питанням
+  for (let skip = 0; ; skip++) {
+    const f = fakeContext<PPPublic, PPPrivate>(["А", "Б", "В", "Г"]);
+    for (let i = 0; i < skip; i++) f.ctx.random();
+    const g = new PowerpointerGame(f.ctx);
+    g.start();
+    f.until("present");
+    const qi = f.pub.kinds.indexOf("question");
+    if (qi < 0 && skip < 20) continue;
+    const { speaker, assistant } = f.pub;
+    const [x, y] = f.players.map((p) => p.id).filter((id) => id !== speaker && id !== assistant);
+    assert.ok(f.priv[x].canAsk && !f.priv[speaker!].canAsk && !f.priv[assistant!].canAsk);
+    g.onAction(speaker!, { type: "ask", text: "самому собі" });
+    g.onAction(x, { type: "ask", text: "А де туалет?" });
+    g.onAction(x, { type: "ask", text: "друге" });
+    assert.equal(f.priv[x].question, "А де туалет?");
+    const next = () => {
+      f.advance(PP_TIMING.slideMin);
+      g.onAction(speaker!, { type: "next" });
+    };
+    while (f.pub.slideIndex < qi - 1) next();
+    const opts = f.priv[assistant!].options;
+    assert.equal(opts.filter((o) => o.by === x).length, 1);
+    // Запізніле питання заміняє запасне від гри
+    g.onAction(y, { type: "ask", text: "Хто це все прибиратиме?" });
+    const i = f.priv[assistant!].options.findIndex((o) => o.by === y);
+    assert.ok(i >= 0);
+    g.onAction(assistant!, { type: "choose", index: i });
+    const before = { ...f.scores };
+    next();
+    assert.deepEqual(f.pub.slide, { kind: "question", text: "Хто це все прибиратиме?", by: y });
+    assert.equal(f.scores[y] - (before[y] ?? 0), PP_POINTS.question);
+    assert.equal(f.scores[x], before[x]);
+    return;
+  }
 });
 
 // ---------- Вікторини, слова, «Півні», «Хто я?», пиріг ----------
