@@ -51,6 +51,8 @@ interface Stats {
   whole: number;
   crumbs: number;
   swats: number;
+  stole: number;
+  falls: number;
 }
 
 export class KnifeGame implements GameInstance {
@@ -86,7 +88,7 @@ export class KnifeGame implements GameInstance {
   start() {
     const rnd = () => this.ctx.random();
     this.ids = this.ctx.players().slice(0, KNIFE.maxPlayers).map((p) => p.id);
-    for (const id of this.ids) this.stats.set(id, { cuts: 0, near: 0, butts: 0, stomps: 0, whole: 0, crumbs: 0, swats: 0 });
+    for (const id of this.ids) this.stats.set(id, { cuts: 0, near: 0, butts: 0, stomps: 0, whole: 0, crumbs: 0, swats: 0, stole: 0, falls: 0 });
     this.bots = shuffle(KNIFE_BOT_NAMES, rnd)
       .slice(0, Math.max(0, KNIFE_BOTS.min - this.ids.length))
       .map((name, i) => ({ id: `bot:${i}`, name }));
@@ -183,7 +185,9 @@ export class KnifeGame implements GameInstance {
       w: w.frameWaves(),
       o: w.rolls.map((o) => [r(o.x * 100), r(o.z * 100)]),
       i: w.frameItems(),
-      h: [r((w.hp / w.hp0) * 100), r(w.anger * 100), r(w.aimX * 100)],
+      h: [r((w.hp / w.hp0) * 100), r(w.anger * 100), r(w.aimX * 100), r(w.cx * 100)],
+      c: w.frameChunks(),
+      p: w.framePalm(),
       e: w.readEvents(),
     };
     if (w.dirty || this.ticks % 30 === 0) {
@@ -234,6 +238,12 @@ export class KnifeGame implements GameInstance {
         break;
       case "stomp":
         if (st) st.stomps++;
+        break;
+      case "regrow":
+        if (st && h.from !== h.who) st.stole++;
+        break;
+      case "fall":
+        if (st) st.falls++;
         break;
       case "ring":
         this.give(h.who, KNIFE_POINTS.first);
@@ -286,6 +296,8 @@ export class KnifeGame implements GameInstance {
     add("near", "💨", "Голився ножем", "near", 5, (n) => `хвиль пройшло впритул: ${n}`);
     add("salad", "🥗", "Нарізка дня", "cuts", 6, (n) => `отримано зрізів: ${n}`);
     add("stomp", "👟", "По головах", "stomps", 3, (n) => `приземлень на чужу маківку: ${n}`);
+    add("steal", "🍴", "З чужої тарілки", "stole", 2, (n) => `підібрано чужих шматків: ${n}`);
+    add("fall", "🕳️", "Знавець підлоги", "falls", 2, (n) => `падінь під стіл: ${n}`);
     add("fly", "🪰", "Муха року", "swats", 1, (n) => `зведено під ніж уже з того світу: ${n}`);
     add("crumb", "🍞", "Панірувальні сухарі", "crumbs", 2, (n) => `розсипань на крихти: ${n}`);
     const seen = new Set<string>();
@@ -320,6 +332,7 @@ export class KnifeGame implements GameInstance {
       foods: this.foods,
       bots: this.bots,
       items: w.layout(),
+      zones: w.paving(),
       alive: w.alive.map((r) => r.id),
       news: this.news,
       result: this.result,

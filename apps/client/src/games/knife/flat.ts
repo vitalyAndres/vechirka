@@ -51,6 +51,10 @@ export class FlatStage {
     const k = (room * 1.15) / d;
     return { x: w / 2 + x * k, y: top + room * 0.3 + (4.4 - y) * k };
   }
+  headAt() {
+    const x = (this.f?.h[3] ?? 0) / 100;
+    return { ...this.project(x + 2.2, 7, KNIFE.len + 4), ko: this.f?.h[0] === 0 };
+  }
   private poly(p: V3[], fill: string, line = "") {
     const g = this.g;
     g.beginPath();
@@ -78,10 +82,11 @@ export class FlatStage {
     this.cam += (Math.max(Math.min(...zs), Math.max(...zs) - 7) - 8.6 - this.cam) * 0.15;
     const near = this.cam + 1;
     const W = KNIFE.w / 2 + 0.3;
-    const end = KNIFE.len;
+    const end = KNIFE.len + KNIFE.end;
+    const cx = f.h[3] / 100;
     // Шеф
-    const face = this.project(0, 6, end + 4);
-    const r = Math.max(26, Math.abs(this.project(1.9, 6, end + 4).x - face.x));
+    const face = this.project(cx, 6, end + 3);
+    const r = Math.max(26, Math.abs(this.project(cx + 1.9, 6, end + 3).x - face.x));
     const ball = (x: number, y: number, q: number, c: string) => ((g.fillStyle = c), g.beginPath(), g.arc(x, y, q, 0, 7), g.fill());
     const ko = f.h[0] <= 0;
     // Тулуб, фартух і ніж у руці — у частках голови, щоб не губилися здалеку
@@ -131,6 +136,21 @@ export class FlatStage {
     // Стіл поверх шефа: тулуб ховається за дальнім краєм
     this.poly([[-W, 0, near], [W, 0, near], [W, 0, end], [-W, 0, end]], "#c98e52", "#5a2f14");
     for (let z = Math.ceil(near / 4) * 4; z < end; z += 4) this.poly([[-W, 0, z], [W, 0, z], [W, 0, z + 0.1], [-W, 0, z + 0.1]], "#8f562a");
+    // Ділянки: конвеєр зі стрілками, плита, щілина
+    const strip = (x0: number, x1: number, z0: number, z1: number, c: string) => z1 > near && this.poly([[x0, 0, Math.max(near, z0)], [x1, 0, Math.max(near, z0)], [x1, 0, z1], [x0, 0, z1]], c);
+    for (const [kind, a, b, dir] of s.zones) {
+      const [z0, z1] = [a / 100, b / 100];
+      strip(-W, W, z0, z1, ["#2c3a44", "#5a2416", "#0b161c"][kind]);
+      if (kind === 2) strip(-W, W, z0 - 0.5, z0 - 0.15, "#c8322b");
+      if (kind === 1) for (let z = z0 + 0.4; z < z1; z += 0.9) strip(-W + 0.4, W - 0.4, z, z + 0.4, "#ff8a2e");
+      if (kind === 0)
+        for (let x = -3; x <= 3; x += 1.5)
+          for (let z = z0 + 0.6; z < z1 - 1; z += 2)
+            if (z > near) this.poly([[x - dir * 0.3, 0, z], [x + dir * 0.4, 0, z + 0.5], [x - dir * 0.3, 0, z + 1]], "#ffd23f");
+    }
+    if (Math.max(...zs) > KNIFE.len - KNIFE.ring && !ko) strip(cx - 2.05, cx + 2.05, KNIFE.len - 3.3, KNIFE.len, "#ffd23f90");
+    const oval = (x: number, z: number, q: number, c: string, line = "") => this.poly(Array.from({ length: 18 }, (_, i) => [x + Math.cos(i / 2.865) * q, 0, z + Math.sin(i / 2.865) * q] as V3), c, line);
+    if (f.p.length) oval(f.p[0] / 100, f.p[1] / 100, KNIFE.palm.r, f.p[2] > 100 ? "#e9a878" : "#1b0a08a0", f.p[2] > 100 ? "#1b1420" : "#ff3b2a");
     const draw: { z: number; go: () => void }[] = [];
     const C: Record<string, string> = { bottle: "#5a1f14", bowl: "#2b5d8a", cucumber: "#3f7d2c", soy: "#2a0f08", wasabi: "#8fd14a", rice: "#fffdf4", lid: "#dfe6ec" };
     s.items.forEach(([k, x, z], i) => {
@@ -140,6 +160,11 @@ export class FlatStage {
       const [w, h] = { bottle: [0.42, 2.2], bowl: [0.72, 0.6], cucumber: [1.35, 0.55], soy: [1.05, 0], wasabi: [0.5, 0.6], rice: [0.5, 0.9], lid: [0.5, 0.6] }[kind];
       draw.push({ z: Z, go: () => (h ? this.poly([[X - w, 0, Z], [X + w, 0, Z], [X + w * 0.8, h, Z], [X - w * 0.8, h, Z]], C[kind], "#1b1420") : this.poly([[X - w, 0, Z - 0.7], [X + w, 0, Z - 0.7], [X + w, 0, Z + 0.7], [X - w, 0, Z + 0.7]], C[kind])) });
     });
+    for (const [, who, x, z] of f.c) {
+      const [X, Z] = [x / 100, z / 100];
+      const food = KNIFE_FOODS[this.foods[who] ?? 0];
+      if (Z > near) oval(X, Z, 0.7, food.inside + "80", food.inside), draw.push({ z: Z, go: () => this.poly([[X - 0.35, 0.1, Z], [X + 0.35, 0.1, Z], [X + 0.2, 0.65, Z], [X - 0.35, 0.5, Z]], food.color, "#1b1420") });
+    }
     f.o.forEach(([x, z]) => {
       const [X, Z] = [x / 100, z / 100];
       if (Z > near) draw.push({ z: Z, go: () => this.poly([[X - 0.95, 0, Z], [X + 0.95, 0, Z], [X + 0.95, 1.6, Z], [X - 0.95, 1.6, Z]], "#fbf6e6", "#1b1420") });
@@ -196,7 +221,7 @@ export class FlatStage {
       const p = this.project(x / 100, y / 100 + (flags & F.fly ? 0.4 : this.bodies[i].top + 0.3), z / 100);
       const el = this.labels[i];
       // Летить лобом — підпис лише заважає
-      if (el) el.style.opacity = flags & F.butt ? "0" : "";
+      if (el) el.style.opacity = flags & (F.butt | F.fell) ? "0" : "";
       if (el) el.style.transform = `translate(-50%,-100%) translate(${p.x.toFixed(1)}px,${Math.max(size.top + 30, p.y).toFixed(1)}px)`;
       if (this.bars[i]) this.bars[i]!.textContent = flags & F.fly ? "муха" : `${vol}%`;
       if (this.dots[i]) this.dots[i]!.style.left = `${Math.max(0, Math.min(100, z / KNIFE.len))}%`;

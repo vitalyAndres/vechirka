@@ -234,15 +234,10 @@ function many(geo: THREE.BufferGeometry, mat: THREE.Material, list: THREE.Matrix
   return m;
 }
 
-/** Нічна кухня: стіл посередині, обабіч плити, полиці, ліхтарі; позаду шефа — завіса з рибами */
-export function buildKitchen() {
+/** Стіл із ділянок: [вид, від z, до z, куди несе]. Закінчується перед шефом, а не під ним */
+export function buildTable(zones: number[][]) {
   const g = new THREE.Group();
   const L = KNIFE.len;
-  const from = 26;
-  const long = L + from + 12;
-  const mid = -(L + 12 - from) / 2;
-
-  // Стіл
   const wood = art(512, 1024, (q) => {
     q.fillStyle = "#c98e52";
     q.fillRect(0, 0, 512, 1024);
@@ -273,26 +268,103 @@ export function buildKitchen() {
       q.lineTo(x + 30 + (i % 5) * 12, y + (i % 7) * 7 - 20);
       q.stroke();
     }
-  }, [1, long / 14]);
-  const top = mesh(new THREE.PlaneGeometry(KNIFE.w + 0.5, long), new THREE.MeshStandardMaterial({ map: wood, roughness: 0.48 }), 0, 0, mid, false);
-  top.rotation.x = -Math.PI / 2;
-  g.add(top);
+  }, [1, 1]);
+  const W = KNIFE.w + 0.5;
+  const topMat = new THREE.MeshStandardMaterial({ map: wood, roughness: 0.48 });
   const edge = std("#8a4f28", 0.55);
-  g.add(mesh(new THREE.BoxGeometry(KNIFE.w + 0.5, 1.3, long), std("#75411f", 0.6), 0, -0.67, mid, false));
-  for (const s of [-1, 1]) g.add(mesh(new RoundedBoxGeometry(0.34, 0.5, long, 2, 0.1), edge, s * (KNIFE.w / 2 + 0.3), -0.1, mid, false));
-  // Мітки: скільки до шефа
-  for (let z = 14; z < L; z += 14) {
-    const t = new THREE.Mesh(new THREE.PlaneGeometry(KNIFE.w, 0.1), new THREE.MeshBasicMaterial({ color: "#5a2f14", transparent: true, opacity: 0.4 }));
-    t.rotation.x = -Math.PI / 2;
-    t.position.set(0, 0.008, -z);
-    g.add(t);
+  const under = std("#75411f", 0.6);
+  const tape = new THREE.MeshBasicMaterial({ map: art(256, 32, (q) => {
+    q.fillStyle = "#f4e6c4";
+    q.fillRect(0, 0, 256, 32);
+    q.fillStyle = "#c8322b";
+    for (let i = -1; i < 9; i++) q.beginPath(), q.moveTo(i * 32, 32), q.lineTo(i * 32 + 16, 32), q.lineTo(i * 32 + 32, 0), q.lineTo(i * 32 + 16, 0), q.fill();
+  }) });
+  const flat = (w: number, d: number, mat: THREE.Material, y: number, z: number, x = 0) => {
+    const m = mesh(new THREE.PlaneGeometry(w, d), mat, x, y, -z, false);
+    m.rotation.x = -Math.PI / 2;
+    g.add(m);
+    return m;
+  };
+  const gaps = zones.filter((z) => z[0] === 2).sort((a, b) => a[1] - b[1]);
+  let from = -26;
+  for (const to of [...gaps.map((z) => z[1] / 100), L + KNIFE.end]) {
+    const [len, mid] = [to - from, (to + from) / 2];
+    const top = new THREE.PlaneGeometry(W, len);
+    // Дошки однакові на всіх столах, хоч які вони завдовжки
+    const uv = top.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, (from + uv.getY(i) * len) / 14);
+    const m = mesh(top, topMat, 0, 0, -mid, false);
+    m.rotation.x = -Math.PI / 2;
+    g.add(m, mesh(new THREE.BoxGeometry(W, 1.3, len - 0.02), under, 0, -0.67, -mid, false));
+    for (const s of [-1, 1]) g.add(mesh(new RoundedBoxGeometry(0.34, 0.5, len, 2, 0.1), edge, s * (KNIFE.w / 2 + 0.3), -0.1, -mid, false));
+    // Торці: видно, що стіл справді скінчився
+    for (const z of [from + 0.1, to - 0.1]) g.add(mesh(new RoundedBoxGeometry(W + 0.3, 0.5, 0.24, 2, 0.08), edge, 0, -0.2, -z, false));
+    for (const s of [-1, 1]) for (const z of [from + 1.2, to - 1.2]) g.add(mesh(new THREE.BoxGeometry(0.6, 8, 0.6), under, s * (KNIFE.w / 2 - 0.4), -5, -z, false));
+    if (to < L) flat(KNIFE.w, 0.34, tape, 0.012, to - 0.42);
+    from = gaps.find((z) => z[1] / 100 === to)?.[2]! / 100;
   }
-  const line = new THREE.Mesh(new THREE.PlaneGeometry(KNIFE.w, 0.5), new THREE.MeshBasicMaterial({ map: art(256, 32, (q) => {
+  // Мітки: скільки до шефа
+  const mark = new THREE.MeshBasicMaterial({ color: "#5a2f14", transparent: true, opacity: 0.4 });
+  for (let z = 14; z < L; z += 14) if (!zones.some((q) => z > q[1] / 100 - 0.3 && z < q[2] / 100 + 0.3)) flat(KNIFE.w, 0.1, mark, 0.008, z);
+  const line = new THREE.MeshBasicMaterial({ map: art(256, 32, (q) => {
     for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) (q.fillStyle = (i + j) % 2 ? "#b3261e" : "#f4e6c4"), q.fillRect(i * 16, j * 16, 16, 16);
-  }), transparent: true, opacity: 0.85 }));
-  line.rotation.x = -Math.PI / 2;
-  line.position.set(0, 0.012, -(L - KNIFE.ring));
-  g.add(line);
+  }), transparent: true, opacity: 0.85 });
+  flat(KNIFE.w, 0.5, line, 0.012, L - KNIFE.ring);
+
+  const belts: { map: THREE.Texture; dir: number }[] = [];
+  const steel = std("#aab4bb", 0.3, 0.8);
+  for (const [kind, a, b, dir] of zones) {
+    const [z0, z1] = [a / 100, b / 100];
+    if (kind === 0) {
+      // Стрічка конвеєра: шеврони показують, куди везе
+      const map = art(128, 128, (q) => {
+        q.fillStyle = "#2c3a44";
+        q.fillRect(0, 0, 128, 128);
+        q.fillStyle = "#354752";
+        q.fillRect(0, 0, 6, 128);
+        q.strokeStyle = "#ffd23f";
+        q.lineWidth = 13;
+        q.lineJoin = "miter";
+        q.beginPath();
+        q.moveTo(64 - dir * 16, 28);
+        q.lineTo(64 + dir * 16, 64);
+        q.lineTo(64 - dir * 16, 100);
+        q.stroke();
+      }, [5, Math.round((z1 - z0) / 1.6)]);
+      flat(KNIFE.w, z1 - z0, new THREE.MeshStandardMaterial({ map, roughness: 0.75 }), 0.014, (z0 + z1) / 2);
+      for (const z of [z0, z1]) {
+        const bar = mesh(new THREE.CylinderGeometry(0.09, 0.09, KNIFE.w, 10), steel, 0, 0.02, -z, false);
+        bar.rotation.z = Math.PI / 2;
+        g.add(bar);
+      }
+      belts.push({ map, dir });
+    } else if (kind === 1) {
+      const hot = art(256, 128, (q) => {
+        q.fillStyle = "#2a2422";
+        q.fillRect(0, 0, 256, 128);
+        for (let i = 0; i < 8; i++) {
+          const k = q.createLinearGradient(0, i * 16 + 3, 0, i * 16 + 13);
+          k.addColorStop(0, "#7a1f0c");
+          k.addColorStop(0.5, "#ff8a2e");
+          k.addColorStop(1, "#7a1f0c");
+          q.fillStyle = k;
+          q.fillRect(8, i * 16 + 4, 240, 8);
+        }
+      });
+      flat(KNIFE.w, z1 - z0, new THREE.MeshBasicMaterial({ map: hot }), 0.014, (z0 + z1) / 2);
+      for (const z of [z0, z1]) g.add(mesh(new THREE.BoxGeometry(KNIFE.w, 0.07, 0.16), steel, 0, 0.02, -z, false));
+    }
+  }
+  return { group: g, belts };
+}
+
+/** Нічна кухня: обабіч столу плити, полиці, ліхтарі; позаду шефа — завіса з рибами */
+export function buildKitchen() {
+  const g = new THREE.Group();
+  const L = KNIFE.len;
+  const from = 26;
+  const long = L + from + 12;
+  const mid = -(L + 12 - from) / 2;
 
   // Підлога й стіни
   const floor = mesh(new THREE.PlaneGeometry(60, long + 30), std("#1a2730", 0.35), 0, -9, mid, false);
@@ -412,6 +484,35 @@ export function buildKitchen() {
 
 // ---------- Шеф ----------
 
+/** Фартух: риба, кишеня й сліди попередніх гравців */
+const apronArt = () => art(256, 384, (q) => {
+  q.fillStyle = "#f1e7cf";
+  q.fillRect(0, 0, 256, 384);
+  q.strokeStyle = "#b3261e";
+  q.lineWidth = 7;
+  q.strokeRect(9, 9, 238, 366);
+  q.fillStyle = "#1f5fa8";
+  q.beginPath();
+  q.ellipse(118, 120, 46, 24, 0, 0, 7);
+  q.moveTo(154, 120);
+  q.lineTo(194, 94);
+  q.lineTo(194, 146);
+  q.fill();
+  q.fillStyle = "#f1e7cf";
+  q.beginPath();
+  q.arc(92, 114, 5, 0, 7);
+  q.fill();
+  q.strokeStyle = "#c9b98f";
+  q.lineWidth = 5;
+  q.strokeRect(62, 196, 132, 78);
+  for (const [x, y, r, c] of [[200, 180, 13, "#b5402a"], [48, 176, 9, "#7a4a1c"], [190, 60, 8, "#8fbf4d"], [60, 300, 15, "#b5402a"], [176, 316, 10, "#7a4a1c"]] as const) {
+    q.fillStyle = c + "a0";
+    q.beginPath();
+    for (let i = 0; i < 14; i++) q.lineTo(x + Math.cos(i * 0.449) * r * (i % 2 ? 1 : 0.72), y + Math.sin(i * 0.449) * r * (i % 3 ? 1 : 0.7));
+    q.fill();
+  }
+});
+
 export class Chef {
   readonly root = new THREE.Group();
   private tilt = new THREE.Group();
@@ -421,9 +522,16 @@ export class Chef {
   private eyes: THREE.Mesh[] = [];
   private jaw!: THREE.Mesh;
   private crosses = new THREE.Group();
+  /** Ґулі й пластир: ростуть, що менше в шефа нервів */
+  private bumps: THREE.Object3D[] = [];
+  private bump = [0, 0, 0];
+  /** Долоня на столі: куди, у світі шефа; замах чи вже лежить */
+  private slapTo: { at: THREE.Vector3; down: boolean } | null = null;
+  /** Стіл порожній, шеф задоволений */
+  glee = false;
   /** Зірки довкола голови після нокауту */
   private stars = new THREE.Group();
-  private arms: { sh: THREE.Vector3; hand: THREE.Vector3; to: THREE.Vector3; up: THREE.Mesh; low: THREE.Mesh; fist: THREE.Group; knife: THREE.Group }[] = [];
+  private arms: { sh: THREE.Vector3; hand: THREE.Vector3; to: THREE.Vector3; up: THREE.Mesh; low: THREE.Mesh; fist: THREE.Group; knife: THREE.Group; palm: THREE.Group }[] = [];
   private act: { kind: number; a: number; left: number; warn: number; hit: number; arm: number } | null = null;
   private hurt = 0;
   private down = 0;
@@ -438,15 +546,21 @@ export class Chef {
     const coat = std("#1f5fa8", 0.75);
     const trim = std("#d8c69c", 0.9);
     const dark = std("#231a24", 0.7);
-    tilt.add(mesh(lathe([[0, -4], [2.9, -4], [3.1, -1], [3, 1.6], [2.6, 3.8], [1.5, 5.1], [0, 5.3]], 30).scale(1, 1, 0.78), coat));
+    const shape: [number, number][] = [[0, -4], [2.75, -4], [2.95, -1], [2.9, 1.6], [2.6, 3.8], [1.5, 5.1], [0, 5.3]];
+    tilt.add(mesh(lathe(shape, 30).scale(1, 1, 0.78), coat));
+    // Фартух облягає живіт спереду
+    const front = new THREE.LatheGeometry([[2.95, -4.2], [3.03, -1], [2.98, 1.6], [2.78, 3.1]].map(([x, y]) => new THREE.Vector2(x, y)), 22, -0.82, 1.64).scale(1, 1, 0.79);
+    tilt.add(mesh(front, new THREE.MeshStandardMaterial({ map: apronArt(), roughness: 0.9, side: THREE.DoubleSide })));
     for (const s of [-1, 1]) {
-      const l = mesh(new THREE.BoxGeometry(0.62, 5.2, 0.24), trim, s * 0.95, 2.5, 2.08);
-      l.rotation.set(-0.16, 0, s * -0.26);
+      const l = mesh(new THREE.BoxGeometry(0.34, 2.3, 0.16), trim, s * 1.35, 4.05, 1.5);
+      l.rotation.set(-0.62, 0, s * 0.24);
       tilt.add(l);
+      // Штани й чоботи: шеф стоїть на підлозі, а не росте зі столу
+      this.root.add(mesh(new THREE.CylinderGeometry(1.12, 0.95, 3, 18), std("#38424d", 0.8), s * 1.3, -5.1, 0), mesh(new RoundedBoxGeometry(1.7, 0.9, 2.7, 3, 0.3), dark, s * 1.35, -6.75, 0.45));
     }
     const v = mesh(new THREE.CircleGeometry(0.9, 3), skin, 0, 4.35, 1.74);
     v.rotation.set(-0.3, 0, -Math.PI / 2);
-    tilt.add(v, mesh(new THREE.TorusGeometry(2.66, 0.3, 10, 36).scale(1.08, 0.8, 1), std("#b3261e", 0.7), 0, 0.5, 0).rotateX(Math.PI / 2));
+    tilt.add(v, mesh(new THREE.TorusGeometry(2.62, 0.22, 10, 36).scale(1.12, 0.84, 1), std("#b3261e", 0.7), 0, 0.3, 0).rotateX(Math.PI / 2));
 
     head.position.set(0, 7.4, 0.2);
     tilt.add(head);
@@ -489,6 +603,17 @@ export class Chef {
     const hair = std("#9c4420", 0.9);
     head.add(mesh(new THREE.SphereGeometry(1.5, 26, 12, 0, 6.3, 0, 1.2).scale(1.02, 0.75, 0.95), hair, 0, 0.95, -0.05), mesh(new THREE.SphereGeometry(0.62, 18, 14), hair, 0, 2.28, -0.2), mesh(new THREE.TorusGeometry(0.42, 0.12, 8, 20), std("#b3261e", 0.7), 0, 1.86, -0.15).rotateX(Math.PI / 2));
 
+    // Три ґулі, на другій — пластир навхрест
+    for (const [x, y, z, k] of [[-0.75, 1.42, 0.95, 0.42], [0.72, 1.5, 0.9, 0.5], [0.05, 1.62, 0.85, 0.62]]) {
+      const b = new THREE.Group();
+      b.add(mesh(new THREE.SphereGeometry(k, 18, 14), std("#e0524a", 0.4)));
+      if (x > 0.5) for (const q of [-0.7, 0.7]) b.add(mesh(new RoundedBoxGeometry(0.8, 0.2, 0.06, 2, 0.03), std("#f3d9b0", 0.9), 0, 0.02, k + 0.01).rotateZ(q));
+      b.position.set(x, y, z);
+      b.scale.setScalar(0.001);
+      this.bumps.push(b);
+      head.add(b);
+    }
+
     for (const s of [-1, 1]) {
       const up = mesh(new THREE.CylinderGeometry(0.62, 0.95, 1, 18), coat);
       const low = mesh(new THREE.CylinderGeometry(0.42, 0.5, 1, 16), skin);
@@ -505,41 +630,66 @@ export class Chef {
         mesh(new THREE.ExtrudeGeometry(blade, { depth: 0.08, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.03, bevelSegments: 2 }).translate(0.7, 0, -0.04), std("#c3ced5", 0.5, 0.45)),
         mesh(new THREE.CylinderGeometry(0.2, 0.24, 1.7, 14).rotateZ(Math.PI / 2), std("#3a2118", 0.6)),
       );
+      const ball = fist.children[0];
       fist.add(knife);
-      this.root.add(up, low, fist);
+      // Розчепірена долоня: пальцями до гравців
+      const palm = new THREE.Group();
+      palm.add(mesh(new RoundedBoxGeometry(1.7, 0.5, 1.6, 4, 0.22), skin));
+      for (let i = 0; i < 4; i++) palm.add(mesh(new THREE.CapsuleGeometry(0.21, 0.8 - Math.abs(i - 1.4) * 0.14, 6, 12).rotateX(Math.PI / 2), skin, -0.63 + i * 0.42, -0.02, 1.15 - Math.abs(i - 1.4) * 0.08));
+      palm.add(mesh(new THREE.CapsuleGeometry(0.23, 0.6, 6, 12).rotateZ(Math.PI / 2).rotateY(-s * 0.6), skin, -s * 1.05, -0.02, 0.25));
+      palm.name = "palm";
+      palm.visible = false;
+      ball.name = "ball";
+      this.root.add(up, low, fist, palm);
       const sh = new THREE.Vector3(s * 2.35, 4.4, 0.2);
       const rest = new THREE.Vector3(s * 3.9, 1.6, 2.4);
-      this.arms.push({ sh, hand: rest.clone(), to: rest.clone(), up, low, fist, knife });
+      this.arms.push({ sh, hand: rest.clone(), to: rest.clone(), up, low, fist, knife, palm });
     }
   }
   /** Другий ніж дістає лише на «Два ножі» */
   knives(two: boolean) {
-    this.arms[0].knife.visible = two;
     this.two = two;
   }
   private two = false;
+  private leaned = 0;
 
   swing(kind: number, a: number, warn: number) {
     if (this.ko) return;
     const arm = this.two ? (this.turnArm = 1 - this.turnArm) : 1;
     this.act = { kind, a, left: warn, warn, hit: 0, arm };
   }
+  /** Де в шефа над столом долоня; null — руки вільні */
+  slap(at: THREE.Vector3 | null, down: boolean) {
+    this.slapTo = at && { at, down };
+  }
+  /** Частка нервів: що менше, то більше ґуль */
+  nerves(hp: number) {
+    this.bump = [0.78, 0.5, 0.24].map((k) => (hp < k ? 1 : 0));
+  }
   bonk(power: number) {
     this.hurt = Math.min(1.4, 0.6 + power * 0.5);
   }
   reset() {
-    this.ko = false;
+    this.ko = this.glee = false;
+    this.slapTo = null;
+    this.bump = [0, 0, 0];
     this.down = this.hurt = 0;
     this.act = null;
   }
 
-  step(dt: number, anger: number, aim: number, calm: boolean) {
+  step(dt: number, anger: number, aim: number, calm: boolean, real = dt) {
     this.t += dt;
     this.hurt = Math.max(0, this.hurt - dt * 2.2);
-    this.down = this.ko ? Math.min(1, this.down + dt / 1.5) : 0;
-    const fall = this.down * this.down;
-    this.tilt.rotation.x = -this.hurt * 0.3 - fall * 0.42;
-    this.tilt.position.y = calm ? 0 : Math.sin(this.t * (2 + anger * 5)) * (0.06 + anger * 0.07) - fall * 2.1;
+    this.down = this.ko ? Math.min(1, this.down + real / 1.5) : 0;
+    // Нокаут: хитнувся назад, а тоді осів за стіл і поклав підборіддя на край
+    const back = Math.sin(Math.min(1, this.down / 0.45) * Math.PI);
+    const k = Math.max(0, (this.down - 0.35) / 0.65);
+    const fall = k < 0.72 ? (k / 0.72) ** 2 : 1 - Math.sin(((k - 0.72) / 0.28) * Math.PI) * 0.07;
+    const lean = this.slapTo ? (this.slapTo.down ? 0.3 : 0.08) : this.act ? (this.act.left > 0 ? -0.1 : 0.16) : anger * 0.07;
+    this.leaned += (lean * (this.ko ? 0 : 1) - this.leaned) * (1 - Math.exp(-14 * dt));
+    this.tilt.rotation.x = this.leaned - this.hurt * 0.3 * (1 - fall) - back * 0.3 + fall * 0.2;
+    this.tilt.position.y = (calm || this.ko ? 0 : Math.sin(this.t * (this.glee ? 9 : 2 + anger * 5)) * (this.glee ? 0.25 : 0.06 + anger * 0.07)) - fall * 4.05;
+    this.bumps.forEach((b, i) => b.scale.setScalar(Math.max(0.001, b.scale.x + (this.bump[i] * (1 + this.hurt * 0.3) - b.scale.x) * (1 - Math.exp(-9 * dt)))));
     this.head.rotation.set(-this.hurt * 0.4, Math.max(-0.35, Math.min(0.35, aim * 0.08)) * (1 - fall), Math.sin(this.t * 22) * (calm ? 0 : anger * 0.02 + this.hurt * 0.1));
     this.skin.color.set("#e9a878").lerp(new THREE.Color("#e0402c"), anger * 0.75);
     this.brows.forEach((b, i) => {
@@ -549,6 +699,8 @@ export class Chef {
     });
     this.eyes.forEach((e) => {
       e.visible = !this.ko;
+      // Кліпає; коли влучили — мружиться
+      e.scale.y = this.t % 3.7 < 0.12 ? 0.1 : this.hurt > 0.5 ? 0.35 : 1;
       const d = e.getObjectByName("dot")!;
       d.position.set(Math.max(-0.16, Math.min(0.16, aim * 0.05)), -0.08, 0.2);
     });
@@ -561,10 +713,16 @@ export class Chef {
     const act = this.act;
     this.arms.forEach((m, i) => {
       const s = i ? 1 : -1;
-      m.to.set(s * 3.9, 1.7 + Math.sin(this.t * 3 + i) * 0.15, 2.6);
+      const armed = i === 1 || this.two;
+      const slap = !this.ko && i === 0 ? this.slapTo : null;
+      // Порожня рука спирається на край столу, права тримає ніж напоготові
+      if (armed) m.to.set(s * 3.9, 3 + Math.sin(this.t * 3 + i) * 0.2, 2.6);
+      else m.to.set(s * 2.9, 2.08, 3.75);
       let rate = 7;
       let roll = s > 0 ? 0.5 : Math.PI - 0.5;
-      if (this.ko) m.to.set(s * 5.4, 6.4 - fall * 7, 1), (rate = 5);
+      if (this.ko) fall > 0.1 ? m.to.set(s * 2.9, 2.08, 3.8) : m.to.set(s * 4.6, 7.4, 1.4), (rate = 7);
+      else if (this.glee) m.to.set(s * 3.4, 8.6 + Math.sin(this.t * 9 + i) * 0.7, 1.6), (roll = Math.PI / 2 - s * 0.3);
+      else if (slap) m.to.copy(slap.at), (rate = slap.down ? 40 : 8);
       else if (act && act.arm === i) {
         const up = act.left > 0;
         rate = up ? 9 : 34;
@@ -589,6 +747,13 @@ export class Chef {
       el.y -= 0.6;
       stretch(m.up, sh, el);
       stretch(m.low, el, m.hand);
+      const open = !!slap || (this.ko && fall > 0.1) || (!armed && !this.glee);
+      m.palm.visible = open;
+      m.fist.visible = !open;
+      m.palm.position.copy(m.hand);
+      m.palm.rotation.set(slap && !slap.down ? -0.5 : 0, slap ? Math.atan2(m.hand.x - sh.x, m.hand.z - sh.z) : 0, 0);
+      m.palm.scale.setScalar(slap ? 1.45 : 1);
+      m.knife.visible = armed;
       m.fist.position.copy(m.hand);
       m.fist.rotation.z += Math.atan2(Math.sin(roll - m.fist.rotation.z), Math.cos(roll - m.fist.rotation.z)) * (1 - Math.exp(-rate * dt));
       m.fist.rotation.x = act && act.arm === i && act.left <= 0 ? -0.5 : 0;

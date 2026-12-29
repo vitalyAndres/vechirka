@@ -41,7 +41,7 @@ export function KnifePlayer({ room, state, players, me, priv }: PlayerGameProps<
               ? "Порція дієтична, зате горда"
               : "На один зуб, але до шефа дійшло";
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center select-none">
         {left ? <Cubelet food={priv.food} cuts={r.cuts[me.id]} mood={r.win ? "win" : "hurt"} size={190} /> : <Crumbs food={priv.food} size={150} />}
         <p className="font-display text-5xl font-black tabular-nums">{left}%</p>
         <p className="max-w-[28ch] text-lg leading-snug font-bold text-cream/80">{text}</p>
@@ -71,7 +71,7 @@ function Controller({ room, g, priv }: { room: Room; g: KnifePublic; priv: Knife
     : !priv.alive
       ? { t: "Тепер ти муха", s: `Літай і штовхай живих під ніж: +${KNIFE_POINTS.fly * g.mult} за кожен зріз`, c: "bg-night-2 text-cream" }
       : priv.edge
-        ? { t: "Стрибай шефові в лоб!", s: "Цілий кубик б'є сильніше", c: "bg-sun text-ink" }
+        ? { t: "Стрибай шефові в лоб!", s: "Стань навпроти нього, у жовту смугу", c: "bg-sun text-ink" }
         : priv.shield
           ? { t: "На тобі кришка", s: "Одну хвилю витримає", c: "bg-lime text-ink" }
           : priv.body < 35

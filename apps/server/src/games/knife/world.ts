@@ -5,6 +5,7 @@ import {
   KNIFE_FLAG as F,
   KNIFE_ITEMS,
   KNIFE_WAVES,
+  KNIFE_ZONES,
   knifeBody,
   knifeBounds,
   knifeClip,
@@ -15,6 +16,7 @@ import {
   type KnifePlane,
   type KnifeTwist,
   type KnifeWave,
+  type KnifeZone,
 } from "@vechirka/shared";
 
 export interface Runner {
@@ -43,7 +45,11 @@ export interface Runner {
   /** Скільки ще не чіпають після удару */
   safe: number;
   /** Політ у лоб шефові й назад, 0…1 */
-  butt: { k: number; from: { x: number; y: number; z: number }; back: { x: number; z: number }; hit: boolean } | null;
+  butt: { k: number; from: { x: number; y: number; z: number }; to: number; strong: boolean; back: { x: number; z: number }; hit: boolean } | null;
+  /** Провалився в щілину: скільки ще летіти */
+  fell: number;
+  /** Відкинуло назад: швидкість */
+  kick: number;
   /** Скільки стоїть біля краю */
   waits: number;
   cool: number;
@@ -72,6 +78,22 @@ export interface Item {
   z: number;
   taken: boolean;
 }
+/** Ділянка столу від z0 до z1 */
+export interface Zone {
+  kind: KnifeZone;
+  z0: number;
+  z1: number;
+  dir: number;
+}
+/** Відтятий шматок: підбере власник — приросте, підбере хтось інший — залатає свій останній зріз */
+export interface Chunk {
+  id: number;
+  who: string;
+  plane: KnifePlane;
+  x: number;
+  z: number;
+  age: number;
+}
 export type Happening =
   | { t: "cut"; who: string; lost: number; by: string | null }
   | { t: "crumble"; who: string; by: string | null }
@@ -80,7 +102,11 @@ export type Happening =
   | { t: "ring"; who: string }
   | { t: "near"; who: string }
   | { t: "stomp"; who: string; on: string }
-  | { t: "pick"; who: string };
+  | { t: "pick"; who: string }
+  | { t: "regrow"; who: string; from: string }
+  | { t: "miss"; who: string }
+  | { t: "slam"; who: string }
+  | { t: "fall"; who: string };
 
 const HALF = KNIFE.w / 2;
 const RADIUS: Partial<Record<KnifeItem, number>> = { bottle: 0.42, bowl: 0.72 };
@@ -107,6 +133,15 @@ export class KnifeWorld {
   /** Зрізи змінились: слати знову */
   dirty = true;
   aimX = 0;
+  zones: Zone[] = [];
+  chunks: Chunk[] = [];
+  /** Де стоїть шеф */
+  cx = 0;
+  private cgoal = 0;
+  private cwait = 0;
+  /** Долоня: спершу тінь, тоді ляпас, тоді рука трохи лежить на столі */
+  palm: { x: number; z: number; warn: number; down: number } | null = null;
+  private nextPalm = 1.6;
 
   constructor(
     order: string[],
@@ -129,7 +164,7 @@ export class KnifeWorld {
         joy: { x: 0, y: 0 },
         want: 0, air: false, alive: true, far: 0,
         cuts: [], faces: knifeBody([]), box: knifeBounds(knifeBody([])), vol: 1,
-        shield: false, stun: 0, fast: 0, slip: 0, safe: 0, butt: null, waits: 0, cool: 0, hits: 0, pushed: null,
+        shield: false, stun: 0, fast: 0, slip: 0, safe: 0, butt: null, waits: 0, cool: 0, hits: 0, pushed: null, fell: 0, kick: 0,
       };
     });
     this.lay();
@@ -153,6 +188,7 @@ export class KnifeWorld {
   /** Розставити посуд: щоразу лишаємо прохід щонайменше на два тіла */
   private lay() {
     const r = this.rnd;
+    this.pave();
     const put = (kind: KnifeItem, x: number, z: number) => this.items.push({ kind, x, z, taken: false });
     let good = 0;
     for (let z = 11; z < KNIFE.len - KNIFE.ring - 3; z += 4.6 - this.level * 0.35 + r() * 2) {
@@ -167,8 +203,27 @@ export class KnifeWorld {
       if (this.twist === "wasabi" && r() < 0.7) put("wasabi", (r() * 2 - 1) * (HALF - 0.8), z + 1.2);
       if (this.twist === "soy") put("soy", (r() * 2 - 1) * (HALF - 1), z + 1.5);
     }
+    // На плиті, конвеєрі й біля щілин посуд не стоїть
+    this.items = this.items.filter((i) => !this.zones.some((q) => i.z > q.z0 - (q.kind === "gap" ? 2.4 : 1) && i.z < q.z1 + 1));
     // Перед самим шефом — миска рису для тих, від кого мало лишилось
     put("rice", (r() < 0.5 ? -1 : 1) * 2.2, KNIFE.len - KNIFE.ring + 0.5);
+  }
+
+  /** Викласти стіл: що далі подача, то більше сюрпризів */
+  private pave() {
+    const r = this.rnd;
+    const n = 3 + this.level;
+    const [from, to] = [19, KNIFE.len - KNIFE.ring - 6];
+    const bag: KnifeZone[] = [];
+    for (let i = 0; i < n; i++) {
+      if (!bag.length) bag.push(...(["belt", "gap", "grill"] as KnifeZone[]).sort(() => r() - 0.5));
+      const kind = bag.pop()!;
+      const z0 = from + ((to - from) / n) * (i + 0.1 + r() * 0.35);
+      this.zones.push({ kind, z0, z1: z0 + { belt: 8, grill: 4.4, gap: 1.3 }[kind], dir: r() < 0.5 ? -1 : 1 });
+    }
+  }
+  zone(z: number, kind?: KnifeZone) {
+    return this.zones.find((q) => z > q.z0 && z < q.z1 && (!kind || q.kind === kind));
   }
 
   press(id: string) {
@@ -184,7 +239,7 @@ export class KnifeWorld {
     f.cool = KNIFE.fly.cool;
     this.say(E.fly, f, 1, f.i);
     for (const r of this.alive) {
-      if (r.butt || r.y > 1.2) continue;
+      if (r.butt || r.fell || r.y > 1.2) continue;
       const dx = r.x - f.x;
       const dz = r.z - f.z;
       if (Math.hypot(dx, dz) > KNIFE.fly.r) continue;
@@ -208,11 +263,13 @@ export class KnifeWorld {
     this.jostle(out);
     this.touch(dt, out);
     this.fly(dt, out);
+    this.walk(dt);
+    this.slap(dt, out);
     if (!this.ring) {
       const first = this.alive.find((r) => r.z > KNIFE.len - KNIFE.ring);
       if (first) {
         this.ring = true;
-        this.hp0 = this.hp = 0.7 + 1.75 * this.alive.length;
+        this.hp0 = this.hp = 1.1 + 2.75 * this.alive.length;
         out.push({ t: "ring", who: first.id });
       }
     } else this.ringFor += dt;
@@ -228,6 +285,7 @@ export class KnifeWorld {
     r.safe = Math.max(0, r.safe - dt);
     r.want = Math.max(0, r.want - dt);
     if (r.butt) return this.ram(r, dt, out);
+    if (r.fell > 0) return this.climb(r, dt, out);
     const edge = KNIFE.len - 1;
     // Уперед біжать самі; хто відстав, того трохи підтягує
     const k = clamp(r.z / KNIFE.len, 0, 1);
@@ -235,13 +293,26 @@ export class KnifeWorld {
     v *= 1 + clamp((lead - r.z - 2) * 0.09, 0, 0.7);
     if (r.fast > 0) v *= 1.9;
     if (r.stun > 0) v *= 0.3;
-    r.z = Math.min(edge, r.z + v * dt);
+    r.z = Math.min(edge, r.z + (v - r.kick) * dt);
+    r.kick *= Math.exp(-3.2 * dt);
+    if (r.kick < 0.3) r.kick = 0;
     r.far = Math.max(r.far, r.z);
     // Убік: у соусі ноги роз'їжджаються
     const grip = r.stun > 0 ? 0.25 : r.slip > 0 ? 0.12 : r.air ? 0.55 : 1;
     const want = clamp(r.joy.x, -1, 1) * KNIFE.side * (r.fast > 0 ? 0.75 : 1);
     r.vx += clamp(want - r.vx, -KNIFE.accel * grip * dt, KNIFE.accel * grip * dt);
     r.x += r.vx * dt;
+    const under = r.air ? undefined : this.zone(r.z);
+    // Конвеєр везе вбік усіх, хто на ньому стоїть
+    if (under?.kind === "belt") r.x += under.dir * 2.5 * dt;
+    if (under?.kind === "gap" && r.z > under.z0 + 0.25 && r.z < under.z1 - 0.2) {
+      r.fell = 1.5;
+      r.vy = 0;
+      r.hits++;
+      this.say(E.fall, r, 1, r.i);
+      out.push({ t: "fall", who: r.id });
+      return;
+    }
     const lim = HALF - (r.box.x1 - r.box.x0) / 2;
     if (Math.abs(r.x) > lim) {
       if (Math.abs(r.vx) > 4.5) this.say(E.bump, r, 0.6, r.i);
@@ -250,11 +321,18 @@ export class KnifeWorld {
     }
     // Стрибок
     if (r.want > 0 && !r.air) {
-      if (r.z >= edge - 2.4) return this.launch(r);
+      // Шеф уже лежить — далі це просто стрибки радості
+      if (r.z >= edge - 2.4 && this.ko === null) return this.launch(r);
       r.vy = KNIFE.jump;
       r.air = true;
       r.want = 0;
       this.say(E.jump, r, 1, r.i);
+    }
+    // Гаряче! Плита підкидає сама
+    if (!r.air && under?.kind === "grill") {
+      r.vy = 5;
+      r.air = true;
+      this.say(E.sizzle, r, 1, r.i);
     }
     if (r.air) {
       r.vy -= KNIFE.gravity * dt;
@@ -267,20 +345,51 @@ export class KnifeWorld {
     }
     // Хто застряг біля краю, той колись таки наважиться
     r.waits = r.z >= edge - 0.05 ? r.waits + dt : 0;
-    if (r.waits > 3) this.launch(r);
+    if (r.waits > 3 && this.ko === null) this.launch(r);
   }
 
-  private launch(r: Runner) {
-    r.butt = { k: 0, from: { x: r.x, y: r.y, z: r.z }, back: { x: (this.rnd() * 2 - 1) * (HALF - 1), z: KNIFE.len - KNIFE.ring + 0.6 + this.rnd() * 2.4 }, hit: false };
-    r.waits = r.want = 0;
+  /** Летить туди, де шеф зараз, але довертає лише трохи: треба стати навпроти */
+  private launch(r: Runner, strong = false) {
+    const to = strong ? this.cx : r.x + clamp(this.cx - r.x, -0.6, 0.6);
+    r.butt = { k: 0, from: { x: r.x, y: r.y, z: r.z }, to, strong, back: { x: (this.rnd() * 2 - 1) * (HALF - 1), z: KNIFE.len - KNIFE.ring + 0.6 + this.rnd() * 2.4 }, hit: false };
+    r.waits = r.want = r.kick = 0;
     r.air = true;
     this.say(E.jump, r, 1.6, r.i);
+  }
+
+  /** Летить під стіл, а за мить кухня закидає назад — уже надкушеним */
+  private climb(r: Runner, dt: number, out: Happening[]) {
+    r.fell -= dt;
+    if (r.fell > 0) {
+      r.vy -= KNIFE.gravity * dt;
+      r.y = Math.max(-8, r.y + r.vy * dt);
+      return;
+    }
+    const gap = this.zones.find((q) => q.kind === "gap" && r.z > q.z0 - 1 && r.z < q.z1 + 1);
+    r.fell = 0;
+    r.z = (gap?.z1 ?? r.z) + 0.9;
+    r.y = 3;
+    r.vy = r.vx = 0;
+    r.air = true;
+    r.safe = 0.9;
+    // Надкусили навскіс приблизно дев'яту частину
+    const s = this.rnd() < 0.5 ? -1 : 1;
+    const n: [number, number, number] = [s * 0.62, 0.74, 0.26];
+    let [lo, hi] = [-1, 1];
+    for (let i = 0; i < 14; i++) {
+      const d = (lo + hi) / 2;
+      if (knifeVolume(knifeClip(r.faces, [...n, d])) < r.vol * 0.89) lo = d;
+      else hi = d;
+    }
+    r.cuts.push([...n, hi].map((v) => Math.round(v * 1000) / 1000) as KnifePlane);
+    this.rebuild(r);
+    if (r.vol < KNIFE.crumble) this.crumble(r, null, out);
   }
 
   private ram(r: Runner, dt: number, out: Happening[]) {
     const b = r.butt!;
     b.k += dt / (b.hit ? 0.95 : 0.42);
-    const goal = { x: 0, y: KNIFE.head.y, z: KNIFE.len + KNIFE.head.z - 1.3 };
+    const goal = { x: b.to, y: KNIFE.head.y, z: KNIFE.len + KNIFE.head.z - 1.3 };
     const k = Math.min(1, b.k);
     if (!b.hit) {
       r.x = b.from.x + (goal.x - b.from.x) * k;
@@ -289,8 +398,12 @@ export class KnifeWorld {
       if (k < 1) return;
       b.hit = true;
       b.k = 0;
-      if (this.ko === null) {
-        const hit = 0.45 + r.vol;
+      if (this.ko === null && Math.abs(b.to - this.cx) > KNIFE.chef.reach) {
+        r.hits++;
+        this.say(E.miss, r, 1, r.i);
+        out.push({ t: "miss", who: r.id });
+      } else if (this.ko === null) {
+        const hit = (0.45 + r.vol) * (b.strong ? 1.4 : 1);
         this.hp = Math.max(0, this.hp - hit);
         this.say(E.butt, r, hit, r.i);
         out.push({ t: "butt", who: r.id });
@@ -298,6 +411,7 @@ export class KnifeWorld {
           this.ko = r.id;
           this.waves = [];
           this.queue = [];
+          this.palm = null;
           this.say(E.ko, r, 1, r.i);
           out.push({ t: "ko", who: r.id });
         }
@@ -327,7 +441,7 @@ export class KnifeWorld {
   // ---------- Штовханина ----------
 
   private jostle(out: Happening[]) {
-    const list = this.alive.filter((r) => !r.butt);
+    const list = this.alive.filter((r) => !r.butt && !r.fell);
     for (let i = 0; i < list.length; i++)
       for (let j = i + 1; j < list.length; j++) {
         const a = list[i];
@@ -385,7 +499,7 @@ export class KnifeWorld {
 
   private touch(dt: number, out: Happening[]) {
     for (const r of this.alive) {
-      if (r.butt) continue;
+      if (r.butt || r.fell) continue;
       const hx = (r.box.x1 - r.box.x0) / 2;
       const hz = (r.box.z1 - r.box.z0) / 2;
       for (const it of this.items) {
@@ -441,6 +555,20 @@ export class KnifeWorld {
         }
       }
     }
+    // Відтяті шматки: хто перший, того й добавка
+    for (const c of this.chunks) {
+      c.age += dt;
+      if (c.age < KNIFE.chunk.fly) continue;
+      const eater = this.alive.find((r) => !r.butt && !r.fell && r.cuts.length && r.y < 1 && Math.hypot(r.x - c.x, r.z - c.z) < KNIFE.chunk.r);
+      if (!eater) continue;
+      c.age = 99;
+      const own = eater.id === c.who ? eater.cuts.indexOf(c.plane) : -1;
+      eater.cuts.splice(own < 0 ? eater.cuts.length - 1 : own, 1);
+      this.rebuild(eater);
+      this.say(E.pick, eater, eater.id === c.who ? 3 : 4, eater.i);
+      out.push({ t: "regrow", who: eater.id, from: c.who });
+    }
+    this.chunks = this.chunks.filter((c) => c.age < KNIFE.chunk.fly + KNIFE.chunk.left);
     // Роли котяться від шефа
     if (this.twist === "rolls" && !this.ring && this.lead > 4) {
       this.nextRoll -= dt;
@@ -452,7 +580,7 @@ export class KnifeWorld {
     for (const o of this.rolls) {
       o.z -= o.v * dt;
       for (const r of this.alive) {
-        if (r.butt || o.hit.has(r.id) || r.y > 0.75 || Math.abs(r.x - o.x) > 0.95 + (r.box.x1 - r.box.x0) / 2 || Math.abs(r.z - o.z) > 0.9) continue;
+        if (r.butt || r.fell || o.hit.has(r.id) || r.y > 0.75 || Math.abs(r.x - o.x) > 0.95 + (r.box.x1 - r.box.x0) / 2 || Math.abs(r.z - o.z) > 0.9) continue;
         o.hit.add(r.id);
         r.stun = 0.8;
         r.vx += (r.x >= o.x ? 1 : -1) * 6;
@@ -467,18 +595,27 @@ export class KnifeWorld {
 
   private think(dt: number) {
     if (this.ko !== null || !this.alive.length) return;
-    const live = this.alive.filter((r) => !r.butt);
+    const live = this.alive.filter((r) => !r.butt && !r.fell);
     // Найбільше шеф не любить тих, хто ще цілий
     const total = live.reduce((s, r) => s + r.vol + 0.15, 0);
     let pick = this.rnd() * total;
     const target = live.find((r) => (pick -= r.vol + 0.15) <= 0) ?? live[0];
-    this.next -= dt;
+    // Поки рука на столі, махати ножем незручно
+    this.next -= this.palm && this.palm.warn <= 0 ? dt * 0.25 : dt;
+    if (target && !this.palm) this.cgoal = this.ring ? this.cgoal : clamp(target.x * 0.3, -KNIFE.chef.home, KNIFE.chef.home);
+    if (this.ring && !this.palm && target && (this.nextPalm -= dt) <= 0) {
+      this.nextPalm = 3.4 + this.rnd() * 2 - this.level * 0.35 - (this.wild ? 1 : 0);
+      this.palm = { x: clamp(target.x, -HALF + 1, HALF - 1), z: clamp(target.z + 1.2, KNIFE.len - 7, KNIFE.len - 2.8), warn: KNIFE.palm.warn, down: KNIFE.palm.stay };
+    }
     if (this.next <= 0 && target) {
       const rage = this.anger;
       // Перші хвилі прості, далі додаються нові форми
       const kinds: KnifeWave[] = ["chop", "chop", "slant"];
       if (this.time > 6 || this.level) kinds.push("low", "low");
       if (this.time > 11 || this.level) kinds.push("high", "slant");
+      // Де доведеться стрибати, там над головою не свистимо
+      const hop = live.some((r) => this.zones.some((q) => q.kind !== "belt" && r.z + 9 > q.z0 && r.z + 3 < q.z1));
+      if (hop) for (let i = kinds.length - 1; i >= 0; i--) if (kinds[i] === "high") kinds.splice(i, 1);
       let kind = kinds[Math.floor(this.rnd() * kinds.length)];
       if (kind === this.lastKind) kind = kinds[Math.floor(this.rnd() * kinds.length)];
       this.lastKind = kind;
@@ -487,12 +624,58 @@ export class KnifeWorld {
       const fan = 0.1 + this.level * 0.09 + rage * 0.2;
       if (kind === "chop" && r < fan + 0.2) this.queue.push({ at: 0, kind, x: target.x + (target.x > 0 ? -1 : 1) * (2.3 + this.rnd() * 0.9) });
       if (this.twist === "double" || r < fan * 0.7) this.queue.push({ at: 0.75, kind: kind === "low" ? "chop" : kind === "chop" ? "low" : "chop", x: (live[Math.floor(this.rnd() * live.length)] ?? target).x });
-      const pace = (this.ring ? 2 : 2.7) - rage * 0.8 - this.level * 0.16 - (this.wild ? 0.8 : 0) - Math.min(1.1, this.ringFor / 22);
-      this.next = Math.max(0.7, pace) * (0.85 + this.rnd() * 0.3);
+      const pace = (this.ring ? 2 : 2.3) - rage * 0.8 - this.level * 0.16 - (this.wild ? 0.8 : 0) - Math.min(1.1, this.ringFor / 22);
+      this.next = Math.max(0.65, pace) * (0.85 + this.rnd() * 0.3);
     }
     for (const q of this.queue) q.at -= dt;
     for (const q of this.queue.filter((x) => x.at <= 0)) this.swing(q.kind, q.x);
     this.queue = this.queue.filter((x) => x.at > 0);
+  }
+
+  /** Шеф ходить уздовж краю столу */
+  private walk(dt: number) {
+    if (this.ko !== null || this.palm) return;
+    if (this.ring) {
+      this.cwait -= dt;
+      if (this.cwait <= 0) {
+        this.cwait = 1.4 + this.rnd() * 1.8;
+        this.cgoal = (this.rnd() * 2 - 1) * KNIFE.chef.x;
+      }
+    }
+    const v = KNIFE.chef.v * (this.ring ? 1 + this.level * 0.12 : 0.6) * dt;
+    this.cx += clamp(this.cgoal - this.cx, -v, v);
+  }
+
+  /** Ляпас долонею. Хто під нею — млинець; хто встиг відбігти, може вискочити на руку */
+  private slap(dt: number, out: Happening[]) {
+    const p = this.palm;
+    if (!p) return;
+    const near = (r: Runner, d: number) => !r.butt && !r.fell && Math.hypot(r.x - p.x, r.z - p.z) < d;
+    if (p.warn > 0) {
+      p.warn -= dt;
+      if (p.warn > 0) return;
+      this.say(E.slam, { x: p.x, y: 0.4, z: p.z }, 1, 0);
+      for (const r of this.alive) {
+        if (!near(r, KNIFE.palm.r + 0.2) || r.safe > 0.05) continue;
+        r.hits++;
+        if (r.shield) {
+          r.shield = false;
+          r.safe = 0.3;
+          this.say(E.shield, r, 1, r.i);
+          continue;
+        }
+        r.stun = 1.2;
+        r.kick = 11;
+        r.vx += (r.x >= p.x ? 1 : -1) * 4;
+        this.say(E.stomp, r, 1, r.i);
+        out.push({ t: "slam", who: r.id });
+      }
+      return;
+    }
+    p.down -= dt;
+    // Рука — це ще й місток до лоба
+    for (const r of this.alive) if (near(r, 1.35) && r.stun <= 0 && r.safe <= 0) this.launch(r, true);
+    if (p.down <= 0) this.palm = null;
   }
 
   swing(kind: KnifeWave, x: number, force: Partial<Wave> = {}) {
@@ -525,7 +708,7 @@ export class KnifeWorld {
       for (const r of this.alive) {
         if (w.done.has(r.id) || w.z > r.z) continue;
         w.done.add(r.id);
-        if (r.butt || r.safe > 0.05) continue;
+        if (r.butt || r.fell || r.safe > 0.05) continue;
         this.strike(r, w, out);
       }
     }
@@ -597,15 +780,26 @@ export class KnifeWorld {
     const by = r.pushed && this.time - r.pushed.at < 1.3 ? r.pushed.by : null;
     this.say(E.cut, { x: r.x, y: r.y + 0.5, z: r.z }, was - r.vol, r.i);
     out.push({ t: "cut", who: r.id, lost: was - r.vol, by });
-    if (r.vol < KNIFE.crumble) {
-      r.alive = false;
-      r.vol = 0;
-      r.y = Math.max(r.y, 0.6);
-      r.cool = 1;
-      r.vx = 0;
-      this.say(E.crumble, r, 1, r.i);
-      out.push({ t: "crumble", who: r.id, by });
-    }
+    if (r.vol < KNIFE.crumble) return this.crumble(r, by, out);
+    if (was - r.vol < 0.1) return;
+    // Відтяте падає трохи попереду: встигни підібрати, поки не вкрали
+    const side = Math.abs(keep[0]) > 0.3 ? Math.sign(keep[0]) : this.rnd() < 0.5 ? -1 : 1;
+    let z = r.z + 3.4 + this.rnd() * 1.4;
+    if (this.ring) z = Math.min(z, KNIFE.len - 4);
+    const gap = this.zones.find((q) => q.kind === "gap" && z > q.z0 - 0.8 && z < q.z1 + 0.8);
+    if (gap) z = gap.z1 + 1;
+    this.chunks.push({ id: ++this.ids, who: r.id, plane: r.cuts.at(-1)!, x: clamp(r.x + side * (1.3 + this.rnd() * 1.6), -HALF + 0.6, HALF - 0.6), z, age: 0 });
+    if (this.chunks.length > 6) this.chunks.shift();
+  }
+
+  private crumble(r: Runner, by: string | null, out: Happening[]) {
+    r.alive = false;
+    r.vol = 0;
+    r.y = Math.max(r.y, 0.6);
+    r.cool = 1;
+    r.vx = 0;
+    this.say(E.crumble, r, 1, r.i);
+    out.push({ t: "crumble", who: r.id, by });
   }
 
   rebuild(r: Runner) {
@@ -622,21 +816,32 @@ export class KnifeWorld {
       Math.round(r.x * 100),
       Math.round(r.y * 100),
       Math.round(r.z * 100),
-      (r.alive ? 0 : F.fly) | (r.air ? F.air : 0) | (r.shield ? F.shield : 0) | (r.stun > 0.15 ? F.stun : 0) | (r.fast > 0 ? F.fast : 0) | (r.butt ? F.butt : 0) | (r.safe > 0.1 ? F.fresh : 0) | (this.atEdge(r) ? F.edge : 0),
+      (r.alive ? 0 : F.fly) | (r.air ? F.air : 0) | (r.shield ? F.shield : 0) | (r.stun > 0.15 ? F.stun : 0) | (r.fast > 0 ? F.fast : 0) | (r.butt ? F.butt : 0) | (r.safe > 0.1 ? F.fresh : 0) | (this.atEdge(r) ? F.edge : 0) | (r.fell > 0 ? F.fell : 0),
       Math.round(r.vol * 100),
     ]);
   }
   atEdge(r: Runner) {
-    return r.alive && !r.butt && r.z >= KNIFE.len - 3.4;
+    return this.ko === null && r.alive && !r.butt && !r.fell && r.z >= KNIFE.len - 3.4;
   }
   frameWaves() {
     return this.waves.map((w) => [w.id, KNIFE_WAVES.indexOf(w.kind), Math.round(w.x * 100), Math.round(w.y * 100), Math.round(w.a * 1000), Math.round(w.hl * 100), Math.round(w.z * 100), w.warn > 0 ? Math.min(99, Math.round((1 - w.warn / w.warn0) * 100)) : 100]);
+  }
+  frameChunks() {
+    const all = KNIFE.chunk.fly + KNIFE.chunk.left;
+    return this.chunks.map((c) => [c.id, this.get(c.who)!.i, Math.round(c.x * 100), Math.round(c.z * 100), Math.round((1 - c.age / all) * 100)]);
+  }
+  framePalm() {
+    const p = this.palm;
+    return p ? [Math.round(p.x * 100), Math.round(p.z * 100), p.warn > 0 ? Math.round((1 - p.warn / KNIFE.palm.warn) * 100) : 101] : [];
   }
   frameItems() {
     return this.items.map((i) => (i.taken ? "1" : "0")).join("");
   }
   layout() {
     return this.items.map((i) => [KNIFE_ITEMS.indexOf(i.kind), Math.round(i.x * 100), Math.round(i.z * 100)]);
+  }
+  paving() {
+    return this.zones.map((q) => [KNIFE_ZONES.indexOf(q.kind), Math.round(q.z0 * 100), Math.round(q.z1 * 100), q.dir]);
   }
   readEvents() {
     return this.events.splice(0);

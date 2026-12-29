@@ -7,13 +7,14 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { KNIFE, KNIFE_EVENT as E, KNIFE_FLAG as F, KNIFE_FOODS, KNIFE_ITEMS, knifeBounds, knifeClip, knifeUnpack, type KnifeFrame, type KnifeTwist } from "@vechirka/shared";
 import { Bits, Puffs, Rings } from "../robots/fx";
 import { anchor, flip, softBody } from "./body";
-import { bodyGeometry, buildFly, buildItem, buildKitchen, buildRoll, Chef, dome, edgeGeometry, rnd } from "./models";
+import { bodyGeometry, buildFly, buildItem, buildKitchen, buildRoll, buildTable, Chef, dome, edgeGeometry, rnd } from "./models";
 import { faced, skin, type Mood } from "./skin";
 
 export interface StageSetup {
   key: string;
   foods: number[];
   items: number[][];
+  zones: number[][];
   twist: KnifeTwist | null;
 }
 /** Огляд кухні, біг або підсумок */
@@ -61,6 +62,9 @@ interface Piece {
   w: THREE.Vector3;
   low: number;
   left: number;
+  /** Чий шматок і чи можна його підібрати: номер, куди впаде */
+  who: number;
+  chunk: { id: number; x: number; z: number; left: number } | null;
 }
 interface WaveArt {
   g: THREE.Group;
@@ -96,6 +100,16 @@ export class Stage {
   private rolls: THREE.Group[] = [];
   private pieces: Piece[] = [];
   private table = new THREE.Group();
+  private belts: { map: THREE.Texture; dir: number }[] = [];
+  private grills: number[][] = [];
+  private gaps: number[][] = [];
+  private bits = new Map<number, { ring: THREE.Mesh; p: Piece | null }>();
+  /** Тінь долоні й світла смуга навпроти шефа */
+  private shade = decal(new THREE.CircleGeometry(KNIFE.palm.r, 40), "#1b0a08", 0.6);
+  private rim = decal(new THREE.RingGeometry(KNIFE.palm.r - 0.14, KNIFE.palm.r, 44), "#ff3b2a", 0.95);
+  private lane = decal(new THREE.PlaneGeometry(4.1, 3.4), "#ffd23f", 0.4, laneArt());
+  private cx = 0;
+  private real = 0;
   private chef = new Chef();
   private key = new THREE.DirectionalLight("#ffe2b8", 2.2);
   private hemi = new THREE.HemisphereLight("#a8c8e8", "#7a4a28", 0.75);
@@ -140,6 +154,7 @@ export class Stage {
     const s = this.scene;
     s.background = new THREE.Color("#0d1a22");
     s.fog = new THREE.Fog("#0d1a22", 40, 175);
+    s.add(this.shade, this.rim, this.lane);
     s.add(this.kitchen.group, this.table, this.chef.root, this.hemi, this.key, this.key.target, this.spot, this.flash, this.chunks.mesh, this.sparks.mesh, this.puffs.points, this.rings.group);
     this.key.castShadow = true;
     this.key.shadow.mapSize.set(2048, 2048);
@@ -229,12 +244,19 @@ export class Stage {
     this.pieces = [];
     for (const w of this.waves.values()) this.scene.remove(w.g, w.aim);
     this.waves.clear();
+    this.table.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
     this.table.clear();
+    const t = buildTable(s.zones);
+    this.table.add(t.group);
+    this.belts = t.belts;
+    this.grills = s.zones.filter((z) => z[0] === 1);
+    this.gaps = s.zones.filter((z) => z[0] === 2);
+    for (const b of this.bits.values()) this.scene.remove(b.ring);
+    this.bits.clear();
     this.rolls = [];
     this.chef.reset();
     // Поки сервер мовчить (пояснення), шеф уже стоїть за дальнім краєм столу
-    this.chef.root.position.set(0, KNIFE.head.y - 7.4, -(KNIFE.len + 4.6));
-    this.chef.root.scale.setScalar(2.05);
+    this.standChef(2.05);
     this.chef.knives(s.twist === "double");
     this.items = s.items.map(([k, x, z], i) => {
       const g = buildItem(KNIFE_ITEMS[k], i);
@@ -251,6 +273,17 @@ export class Stage {
   }
   setView(v: StageView) {
     this.view = v;
+  }
+  /** Здалеку шеф більший, та завжди стоїть за краєм столу: росте від рівня стільниці й відступає назад */
+  private standChef(s: number) {
+    this.chef.root.position.set(this.cx, (KNIFE.head.y - 7.4) * s, -(KNIFE.len + 2 + 2.6 * s));
+    this.chef.root.scale.setScalar(s);
+  }
+  /** Де на екрані шефова голова: для його реплік */
+  headAt() {
+    const c = this.chef.root;
+    const side = this.project(c.position.x + 1.9 * c.scale.x, c.position.y + 8 * c.scale.x, -c.position.z);
+    return { ...side, ko: this.chef.ko };
   }
 
   private doll(food: number): Doll {
@@ -318,6 +351,8 @@ export class Stage {
       w: new THREE.Vector3(rnd(-3, 3), rnd(-2, 2), -(p[0] / k) * rnd(3, 6)),
       low: Math.min(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0) / 2,
       left: 14,
+      who: this.dolls.indexOf(d),
+      chunk: null,
     });
     if (this.pieces.length > 40) this.drop(this.pieces.shift()!);
   }
@@ -351,6 +386,8 @@ export class Stage {
     const ms = this.last ? now - this.last : 16;
     this.last = now;
     const dt = Math.min(0.05, ms / 1000);
+    // Падіння шефа йде за справжнім часом: на слабкому комп'ютері підсумок не застане його на ногах
+    this.real = Math.min(0.4, ms / 1000);
     this.time += dt;
     this.tune(ms);
     if (this.buf.length && this.offset !== null) {
@@ -401,7 +438,7 @@ export class Stage {
         this.shake = Math.max(this.shake, 0.12 + v * 0.5);
         crumbs(8 + v * 26, 4);
         this.flash.position.set(x, y + 1, -z);
-        this.flash.intensity = 16;
+        this.flash.intensity = 7;
         break;
       case E.crumble:
         crumbs(60, 6.5);
@@ -425,8 +462,37 @@ export class Stage {
         d.squash = -0.5;
         break;
       case E.pick:
-        this.rings.emit(x, -z, 1.5, v === 0 ? "#b8ff5c" : v === 1 ? "#7dffb0" : "#8fd8ff");
+        this.rings.emit(x, -z, 1.5, v === 0 ? "#b8ff5c" : v === 2 ? "#8fd8ff" : v === 4 ? "#ff8a5c" : "#7dffb0");
         if (v) d.hurt = 0;
+        if (v > 2) {
+          // Шматок на місці: з підлоги зникає, тіло здригається
+          d.squash = 0.8;
+          let best: [number, number] | null = null;
+          for (const [id, b] of this.bits) {
+            const far = Math.hypot(b.ring.position.x - x, b.ring.position.z + z);
+            if (!best || far < best[1]) best = [id, far];
+          }
+          const b = best && this.bits.get(best[0]);
+          if (b?.p) this.pieces.splice(this.pieces.indexOf(b.p), 1), this.drop(b.p), (b.p = null);
+          this.sparks.emit({ ...at, y: y + 0.6 }, Math.round(18 * calm), { v: 4, up: 5, life: 0.5, size: 0.7, color: SPARK });
+        }
+        break;
+      case E.miss:
+        this.sparks.emit(at, Math.round(14 * calm), { v: 5, up: 4, life: 0.4, size: 0.7, color: GLASS });
+        this.shake = Math.max(this.shake, 0.2);
+        break;
+      case E.slam:
+        this.shake = 0.6;
+        this.rings.emit(x, -z, 3.4, "#ffe08a");
+        this.poof({ x, y: 0.2, z }, 1);
+        break;
+      case E.fall:
+        d.hurt = 1.4;
+        break;
+      case E.sizzle:
+        d.squash = -0.6;
+        d.hurt = Math.max(d.hurt, 0.25);
+        this.poof({ x, y: 0.1, z }, 0.7);
         break;
       case E.shield:
         this.sparks.emit({ ...at, y: y + 0.8 }, Math.round(26 * calm), { v: 6, up: 5, life: 0.7, size: 0.9, color: GLASS });
@@ -548,19 +614,70 @@ export class Stage {
       }
     });
 
+    this.snacks(a, dt);
+    for (const b of this.belts) b.map.offset.x -= b.dir * dt * 1.64;
+    for (const [, z0, z1] of this.grills)
+      if (Math.abs(z0 / 100 - this.leadZ) < 40 && Math.random() < (this.calm ? 0.06 : 0.22)) this.puffs.emit(rnd(-HALF, HALF), 0.1, -rnd(z0, z1) / 100, 0, rnd(0.8, 1.6), 0, 0.7, 1.4, 0.3, STEAM);
+
     // Шеф: здалеку трохи більший, ніж насправді, щоб його злість було видно з першого метра
     this.anger = damp(this.anger, a.h[1] / 100, 3, dt);
+    this.cx = lerp(a.h[3], b.h[3], k) / 100;
     const dist = KNIFE.len + 4.6 + this.eye.z;
     const s = 1 + 1.05 * smooth((dist - 24) / 80);
-    this.chef.root.position.set(0, KNIFE.head.y - 7.4, -(KNIFE.len + 4.6));
-    this.chef.root.scale.setScalar(s);
-    this.chef.step(dt, this.anger, a.h[2] / 100, this.calm);
+    this.standChef(s);
+    const c = this.chef.root.position;
+    const [px, pz, on] = a.p;
+    this.chef.slap(a.p.length ? on > 100 ? new THREE.Vector3((px / 100 - c.x) / s, (0.42 - c.y) / s, (-pz / 100 - c.z) / s) : new THREE.Vector3(-4.6, 7.6, 2.6) : null, on > 100);
+    this.chef.nerves(a.h[0] / 100);
+    this.chef.glee = this.view === "end" && !this.chef.ko;
+    this.chef.step(dt, this.anger, a.h[2] / 100 - this.cx, this.calm, this.real);
+    this.shade.visible = this.rim.visible = a.p.length > 0 && on <= 100;
+    if (this.shade.visible) {
+      this.shade.position.set(px / 100, 0.02, -pz / 100);
+      this.rim.position.set(px / 100, 0.025, -pz / 100);
+      this.shade.scale.setScalar(0.25 + (on / 100) * 0.75);
+    }
+    const near = this.leadZ > KNIFE.len - KNIFE.ring && this.view === "run" && !this.chef.ko;
+    this.lane.visible = near;
+    this.lane.position.set(this.cx, 0.018, -(KNIFE.len - 1.6));
+    (this.lane.material as THREE.MeshBasicMaterial).opacity = this.calm ? 0.45 : 0.4 + Math.sin(this.time * 6) * 0.12;
     this.spot.position.set(4, 9 * s, -(KNIFE.len - 5));
     this.spot.distance = 40 * s;
-    this.spot.intensity = 40 * s * s;
+    this.spot.intensity = 18 * s * s;
     if (this.anger > 0.45 && !this.chef.ko && Math.random() < this.anger * (this.calm ? 0.15 : 0.5))
-      for (const q of [-1, 1]) this.puffs.emit(q * 2.1 * s, 5.9 * s, -(KNIFE.len + 4.6), q * 3.4, 1.4, 0, 0.7 * s, 1.6, 0.7, STEAM);
+      for (const q of [-1, 1]) this.puffs.emit(c.x + q * 2.1 * s, c.y + 7.6 * s, c.z, q * 3.4, 1.4, 0, 0.7 * s, 1.6, 0.7, STEAM);
     if (this.nerves) this.nerves.style.width = `${a.h[0]}%`;
+  }
+
+  /** Відтяті шматки, які ще можна підібрати: кільце кольору власника, а сам шмат підстрибує */
+  private snacks(f: Snap, dt: number) {
+    for (const [id, who, x, z, left] of f.c) {
+      let b = this.bits.get(id);
+      if (!b) {
+        const ring = decal(new THREE.RingGeometry(0.62, 0.78, 36), KNIFE_FOODS[this.foodOf(who)].inside, 0.95);
+        ring.position.set(x / 100, 0.03, -z / 100);
+        this.scene.add(ring);
+        const p = [...this.pieces].reverse().find((q) => q.who === who && !q.chunk && q.left > 13) ?? null;
+        if (p) {
+          // Рівно стільки сили, щоб упасти туди, де його чекає сервер
+          const t = KNIFE.chunk.fly;
+          p.chunk = { id, x: x / 100, z: -z / 100, left };
+          p.v.set((x / 100 - p.m.position.x) / t, (p.low + 0.1 - p.m.position.y) / t + 7.5 * t, (-z / 100 - p.m.position.z) / t);
+        }
+        this.bits.set(id, (b = { ring, p }));
+      }
+      if (b.p?.chunk) b.p.chunk.left = left;
+      const blink = left < 30 && !this.calm ? 0.35 + 0.6 * Math.abs(Math.sin(this.time * 9)) : 0.95;
+      (b.ring.material as THREE.MeshBasicMaterial).opacity = blink;
+      b.ring.scale.setScalar(damp(b.ring.scale.x, 1 + (this.calm ? 0 : Math.sin(this.time * 7) * 0.08), 12, dt));
+    }
+    for (const [id, b] of this.bits) {
+      if (f.c.some((c) => c[0] === id)) continue;
+      this.scene.remove(b.ring);
+      b.ring.geometry.dispose();
+      if (b.p) b.p.chunk = null;
+      this.bits.delete(id);
+    }
   }
 
   private wave(p: number[], q: number[], k: number, dt: number) {
@@ -623,7 +740,17 @@ export class Stage {
     this.pieces = this.pieces.filter((p) => {
       p.left -= dt;
       if (p.left < 0) return this.drop(p), false;
-      const on = Math.abs(p.m.position.x) < HALF + 0.3 && p.m.position.y > -0.6;
+      const c = p.chunk;
+      if (c && p.m.position.y <= p.low + 0.12 && p.v.y < 0) {
+        // Лежить і чекає на господаря: трохи висить у повітрі, щоб було видно
+        p.m.position.set(c.x, p.low + 0.12 + (this.calm ? 0.1 : 0.14 + Math.sin(this.time * 6) * 0.1), c.z);
+        p.v.set(0, -0.01, 0);
+        p.w.set(0, 0, 0);
+        p.m.rotation.y += dt * 2.4;
+        return true;
+      }
+      const hole = this.gaps.some((q) => -p.m.position.z > q[1] / 100 && -p.m.position.z < q[2] / 100);
+      const on = !hole && Math.abs(p.m.position.x) < HALF + 0.3 && p.m.position.y > -0.6;
       p.v.y -= 15 * dt;
       p.m.position.addScaledVector(p.v, dt);
       if (on && p.m.position.y < p.low + 0.02 && p.v.y < 0) {
@@ -670,6 +797,8 @@ export class Stage {
       if (this.view === "end") {
         eye.set(4.4, 3.4, -(this.from - 6.5));
         at.set(0, 3, -(this.to + 6));
+        // Шеф лежить підборіддям на столі: дивимось на нього поверх таблички
+        if (this.chef.ko) eye.set(this.cx + 2.6, 4.2, -(KNIFE.len - 8.5)), at.set(this.cx, -1.6, -(KNIFE.len + 3));
       }
     }
     const jump = this.eye.distanceTo(eye) > 40;
@@ -702,8 +831,8 @@ export class Stage {
       const d = this.dolls[i];
       const fly = !!(d.flags & F.fly);
       const p = this.project(fly ? d.root.position.x : d.x + centre(d), fly ? d.root.position.y + 0.45 : d.y + anchorY(d) + d.top + 0.22, d.z);
-      // Летить лобом — підпис лише заважає
-      if (d.flags & F.butt) continue;
+      // Летить лобом чи під стіл — підпис лише заважає
+      if (d.flags & (F.butt | F.fell)) continue;
       const w = this.wide[i] / 2;
       const x = Math.max(w + 4, Math.min(this.size.w - w - 4, p.x));
       let y = Math.min(this.size.h - this.size.bottom - 4, p.y);
@@ -758,6 +887,27 @@ function crescent(h: number) {
   }
   return new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
 }
+function decal(geo: THREE.BufferGeometry, color: string, opacity: number, map?: THREE.Texture) {
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, map: map ?? null }));
+  m.rotation.x = -Math.PI / 2;
+  m.renderOrder = 1;
+  m.visible = true;
+  return m;
+}
+/** Смуга, з якої дістають до шефа: стрілки до краю столу */
+const laneArt = () => {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#ffffff66";
+  g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = "#fff";
+  g.lineWidth = 10;
+  g.strokeRect(5, 5, 246, 246);
+  g.lineWidth = 20;
+  for (const y of [70, 130, 190]) g.beginPath(), g.moveTo(78, y + 26), g.lineTo(128, y - 16), g.lineTo(178, y + 26), g.stroke();
+  return new THREE.CanvasTexture(c);
+};
 const hdr = (r: number, g: number, b: number) => new THREE.Color(r, g, b);
 const SPARK = [hdr(2.2, 1.6, 0.6), hdr(2.2, 1, 0.3), hdr(2.2, 2, 1.6)];
 const GLASS = [hdr(1.2, 1.9, 2.4), hdr(2, 2.2, 2.4)];

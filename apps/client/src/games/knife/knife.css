@@ -34,6 +34,25 @@
 .kf-nerves > div { flex: 1; height: 24px; overflow: hidden; border: 3px solid #1b1420; border-radius: 7px; background: #3a1a18; }
 .kf-nerves i { display: block; width: 100%; height: 100%; background: linear-gradient(#ff7a5c, #d8342a); }
 
+.kf-talk {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: 15em;
+  padding: 0.3em 0.75em;
+  border: 3px solid #1b1420;
+  border-radius: 1em 1em 1em 0.15em;
+  background: #fff6e0;
+  color: #1b1420;
+  font-weight: 900;
+  font-size: calc(21px * var(--tvz, 1));
+  line-height: 1.15;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+.kf-talk[data-on] { opacity: 1; }
+
 .kf-shout {
   position: absolute;
   color: #fff6e0;

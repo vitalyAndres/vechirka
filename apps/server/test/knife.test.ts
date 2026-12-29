@@ -11,7 +11,8 @@ const seeded = (s: number) => () => ((s = (s * 16807) % 2147483647), s / 2147483
 function table(n = 1, seed = 5) {
   const w = new KnifeWorld(Array.from({ length: n }, (_, i) => `p${i}`), null, 0, seeded(seed));
   w.items = [];
-  (w as unknown as { next: number }).next = 1e9;
+  w.zones = [];
+  Object.assign(w, { next: 1e9, nextPalm: 1e9 });
   return w;
 }
 const run = (w: KnifeWorld, s: number) => {
@@ -157,6 +158,105 @@ test("біля краю стрибок летить шефові в лоб, до
   assert.ok(w.ko);
   assert.equal(h.filter((x) => x.t === "ring").length, 1);
   assert.ok(h.filter((x) => x.t === "butt").length >= 3);
+  // Лежачого не б'ють: хто ще не вилетів, лише підстрибує на радощах
+  run(w, 1.6);
+  for (const r of w.runners) r.z = KNIFE.len - 1.5;
+  w.press("p0");
+  run(w, 0.1);
+  assert.ok(!w.runners[0].butt && w.runners[0].air);
+});
+
+test("шеф ходить: стрибок не навпроти — повз, навпроти — в лоб", () => {
+  for (const [cx, sort] of [[2.3, "miss"], [-2.3, "butt"]] as const) {
+    const w = table();
+    const r = w.get("p0")!;
+    Object.assign(w, { ring: true, hp: 9, hp0: 9, cx, cgoal: cx, cwait: 99 });
+    r.x = -2.2;
+    r.z = KNIFE.len - 1.5;
+    w.press("p0");
+    const h = run(w, 2);
+    assert.deepEqual(h.map((x) => x.t), [sort]);
+    assert.equal(w.hp < 9, sort === "butt");
+    assert.ok(!r.butt && r.z < KNIFE.len, "повертається на стіл");
+  }
+});
+
+test("долоня: під нею — млинець, а рукою можна забігти до лоба", () => {
+  const w = table(2);
+  const [a, b] = w.runners;
+  Object.assign(w, { ring: true, hp: 9, hp0: 9, cgoal: 0, cwait: 99 });
+  a.x = 0;
+  a.z = KNIFE.len - 6;
+  b.x = 3;
+  b.z = KNIFE.len - 12;
+  w.palm = { x: 0, z: KNIFE.len - 5.4, warn: 0.1, down: 1.5 };
+  const h = run(w, 0.2);
+  assert.deepEqual(h.map((x) => `${x.t} ${x.who}`), ["slam p0"]);
+  assert.ok(a.stun > 0.8 && a.kick > 5);
+  a.z = KNIFE.len - 20;
+  b.x = 0;
+  b.z = KNIFE.len - 7;
+  const hit = run(w, 0.9);
+  assert.ok(hit.some((x) => x.t === "butt" && x.who === "p1"));
+  assert.ok(w.hp < 9 - 1.9, "з руки б'ють сильніше");
+});
+
+test("відтятий шматок: своєму приростає, чужий латає останній зріз", () => {
+  const slice = (w: KnifeWorld, i: number) => {
+    const r = w.runners[i];
+    w.swing("chop", 0, { x: r.x + 0.25, a: Math.PI / 2, tilt: 0, warn: 0.01, z: r.z + 3, v: 30 });
+    run(w, 0.2);
+    near(r.vol, 0.75, 0.03);
+    return w.chunks.at(-1)!;
+  };
+  const w = table();
+  const c = slice(w, 0);
+  assert.ok(c.z > w.runners[0].z + 1, "падає попереду");
+  w.runners[0].x = c.x;
+  assert.ok(run(w, 2).some((h) => h.t === "regrow" && h.from === "p0"));
+  near(w.runners[0].vol, 1);
+  const d = table(2);
+  const [a, b] = d.runners;
+  a.x = -3;
+  b.x = 2;
+  const bit = slice(d, 0);
+  // Цілому добавка не потрібна
+  Object.assign(b, { x: bit.x, z: bit.z });
+  bit.age = 1;
+  assert.ok(!run(d, 0.05).length);
+  b.cuts = [[0, 1, 0, 0]];
+  d.rebuild(b);
+  assert.deepEqual(run(d, 0.05), [{ t: "regrow", who: "p1", from: "p0" }]);
+  near(b.vol, 1);
+  assert.ok(a.vol < 0.8);
+  assert.equal(d.chunks.length, 0);
+});
+
+test("стіл: конвеєр зносить, плита підкидає, у щілину падають, а перестрибнути її можна", () => {
+  const on = (kind: "belt" | "grill" | "gap", len: number) => {
+    const w = table();
+    w.zones = [{ kind, z0: 4, z1: 4 + len, dir: 1 }];
+    return w;
+  };
+  const belt = on("belt", 8);
+  belt.runners[0].x = -2;
+  run(belt, 2);
+  assert.ok(belt.runners[0].x > -0.5);
+  const grill = on("grill", 5);
+  let top = 0;
+  for (let i = 0; i < 120; i++) (grill.step(1 / 60), (top = Math.max(top, grill.runners[0].y)));
+  assert.ok(top > 0.6);
+  const gap = on("gap", 1.3);
+  const h = run(gap, 4);
+  assert.equal(h.filter((x) => x.t === "fall").length, 1);
+  assert.ok(gap.runners[0].z > 5.3 && gap.runners[0].y >= 0);
+  near(gap.runners[0].vol, 0.89, 0.02);
+  const jump = on("gap", 1.3);
+  for (let i = 0; i < 240; i++) {
+    if (jump.runners[0].z > 3.6 && jump.runners[0].z < 4) jump.press("p0");
+    jump.step(1 / 60);
+  }
+  near(jump.runners[0].vol, 1);
 });
 
 test("ніхто не застрягає: стоять стовпом і все одно добігають до шефа", () => {
@@ -206,6 +306,7 @@ test("бали: за вціліле тіло, удар і фінт; останн
   const w = g.world;
   (w as unknown as { next: number }).next = 1e9;
   w.items = [];
+  w.zones = [];
   w.runners[1].cuts = [[1, 0, 0, 0]];
   w.rebuild(w.runners[1]);
   w.ring = true;

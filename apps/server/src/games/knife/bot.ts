@@ -39,6 +39,7 @@ export class KnifeBrain {
       if (d < 1 && r.cool <= 0 && this.rnd() < 0.03) w.press(this.id);
       return;
     }
+    if (r.fell) return;
     let goal = this.wander;
     let hot = false;
     for (const v of w.waves) {
@@ -56,7 +57,8 @@ export class KnifeBrain {
     }
     if (!hot) {
       const ahead = w.items.filter((i) => !i.taken && i.z > r.z && i.z < r.z + 5);
-      const treat = ahead.find((i) => (i.kind === "rice" && r.cuts.length) || (i.kind === "lid" && !r.shield));
+      const bit = r.cuts.length ? w.chunks.find((c) => c.z > r.z - 0.3 && c.z < r.z + 5.5 && Math.abs(c.x - r.x) < 3.4) : undefined;
+      const treat = bit ?? ahead.find((i) => (i.kind === "rice" && r.cuts.length) || (i.kind === "lid" && !r.shield));
       if (treat) goal = treat.x;
       const wall = ahead.find((i) => (i.kind === "bottle" || i.kind === "bowl") && Math.abs(i.x - r.x) < 1.25);
       if (wall) goal = wall.x + (wall.x > 0 ? -1.7 : 1.7);
@@ -64,7 +66,15 @@ export class KnifeBrain {
       const roll = w.rolls.find((o) => Math.abs(o.x - r.x) < 1.5 && o.z > r.z && o.z - r.z < 3.4);
       if ((log || roll) && !r.air && this.rnd() < 0.05 + this.skill * 0.2) w.press(this.id);
     }
-    if (w.atEdge(r) && r.z > KNIFE.len - 2.5) {
+    // Щілина: стрибок перед самим краєм, часом запізно
+    const gap = w.zones.find((q) => q.kind === "gap" && q.z0 > r.z - 0.1 && q.z0 < r.z + 0.75);
+    if (gap && !r.air && this.rnd() < 0.05 + this.skill * 0.2) w.press(this.id);
+    // Тінь долоні: геть звідти. Рука вже лежить — бігом на неї
+    const p = w.palm;
+    if (p && p.warn > 0 && p.warn < 0.9 - (1 - this.skill) * 0.4 && Math.hypot(p.x - r.x, p.z - r.z) < 2.2) goal = p.x + (p.x > 0 ? -2.4 : 2.4);
+    else if (p && p.warn <= 0 && r.z < p.z + 0.5) goal = p.x;
+    else if (w.ring && !hot && r.z > KNIFE.len - 7) goal = w.cx;
+    if (w.atEdge(r) && r.z > KNIFE.len - 2.5 && Math.abs(r.x - w.cx) < 2.3 - this.skill * 0.6) {
       this.late += 1 / 60;
       if (this.late > 0.35 + (1 - this.skill) * 0.5) {
         w.press(this.id);

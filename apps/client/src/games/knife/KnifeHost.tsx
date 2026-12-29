@@ -77,6 +77,8 @@ function Arena({ room, g, byId, track }: { room: Room; g: KnifePublic; byId: ByI
   const words = useRef<HTMLDivElement>(null);
   const labels = useRef<(HTMLElement | null)[]>([]);
   const bars = useRef<(HTMLElement | null)[]>([]);
+  const bubble = useRef<HTMLDivElement>(null);
+  const talk = useRef(chefTalk(bubble));
   const [stage, setStage] = useState<Stage | FlatStage | null>(null);
   const [flat, setFlat] = useState(false);
 
@@ -119,6 +121,7 @@ function Arena({ room, g, byId, track }: { room: Room; g: KnifePublic; byId: ByI
       s.bars = bars.current;
       s.onEvent = (e) => {
         play(e);
+        talk.current?.(e);
         if (words.current && s) shout(words.current, e, s.project(e[1], e[2] + 1.4, e[3]));
       };
       (window as unknown as { __stage?: unknown }).__stage = s;
@@ -128,6 +131,12 @@ function Arena({ room, g, byId, track }: { room: Room; g: KnifePublic; byId: ByI
       const loop = (now: number) => {
         raf = requestAnimationFrame(loop);
         s!.render(now);
+        const b = bubble.current;
+        if (b?.dataset.on && s) {
+          const p = s.headAt();
+          if (p.ko) delete b.dataset.on;
+          b.style.transform = `translate(${Math.max(20, Math.min(b.parentElement!.clientWidth - b.offsetWidth - 110, p.x)).toFixed(1)}px, ${Math.max(120, p.y).toFixed(1)}px)`;
+        }
       };
       raf = requestAnimationFrame(loop);
     })();
@@ -144,7 +153,7 @@ function Arena({ room, g, byId, track }: { room: Room; g: KnifePublic; byId: ByI
   useEffect(() => {
     if (!stage) return;
     stage.setFoods(g.foods);
-    stage.setup({ key: String(g.round), foods: g.foods, items: g.items, twist: g.twist });
+    stage.setup({ key: String(g.round), foods: g.foods, items: g.items, zones: g.zones, twist: g.twist });
   }, [stage, g.round]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!stage) return;
@@ -165,9 +174,37 @@ function Arena({ room, g, byId, track }: { room: Room; g: KnifePublic; byId: ByI
           </div>
         ))}
       </div>
+      <div ref={bubble} className={`kf-talk ${g.phase === "round" ? "" : "invisible"}`} data-testid="knife-talk" />
       <div ref={words} className="pointer-events-none absolute inset-0" />
     </div>
   );
+}
+
+/** Шеф не мовчить: коротка репліка біля голови, не частіше ніж раз на кілька секунд */
+const TALK: Partial<Record<number, string[]>> = {
+  [E.swing]: ["Куди, гарніре?", "Стояти, нарізко!", "Меню не втікає!", "Тонше, ще тонше!", "Хто випустив їжу?", "Я вас на пару!", "Не крутіться під ножем!", "Соус уже закипає!"],
+  [E.butt]: ["Ай! Мій лоб!", "Їжа б'ється?!", "Та я вас у фарш!", "Де мій шолом?", "Скаржитимусь постачальнику!"],
+  [E.miss]: ["Ха, повз!", "Окуляри вдягніть!", "Там каструля, йой!"],
+  [E.slam]: ["Млинець!", "Мухобійка!", "Лежати, відбивна!"],
+  [E.fall]: ["Зі столу впало — моє!", "Правило п'яти секунд!"],
+  [E.crumble]: ["На панірування!", "Цього в сухарі!"],
+};
+function chefTalk(box: { current: HTMLDivElement | null }) {
+  let next = 0;
+  let last = "";
+  let off = 0;
+  return ([type]: StageEvent) => {
+    const list = TALK[type];
+    const now = performance.now();
+    if (!list || !box.current || now < next || (type === E.swing && Math.random() < 0.5)) return;
+    const free = list.filter((t) => t !== last);
+    last = free[Math.floor(Math.random() * free.length)];
+    next = now + 5200;
+    box.current.textContent = last;
+    box.current.dataset.on = "1";
+    clearTimeout(off);
+    off = window.setTimeout(() => delete box.current?.dataset.on, 2200);
+  };
 }
 
 let shoutAt = 0;
@@ -186,7 +223,17 @@ function shout(root: HTMLElement, [type, , , , v]: StageEvent, at: { x: number; 
               ? ["ПЛЮСЬ!"]
               : type === E.shield
                 ? ["ДЗИНЬ!"]
-                : null;
+                : type === E.miss
+                  ? ["МИМО!", "ПОВЗ КАСУ!"]
+                  : type === E.slam
+                    ? ["ЛЯСЬ!"]
+                    : type === E.fall
+                      ? ["ОЙ!", "А ДЕ СТІЛ?"]
+                      : type === E.pick && v === 3
+                        ? ["ПРИРОСЛО!"]
+                        : type === E.pick && v === 4
+                          ? ["ТЕПЕР МОЄ!", "ДОБАВКА!"]
+                          : null;
   if (!list || (type !== E.ko && type !== E.crumble && now - shoutAt < 260) || root.childElementCount > 5) return;
   shoutAt = now;
   const el = document.createElement("div");
@@ -208,7 +255,11 @@ function play([type, , , , v]: StageEvent) {
   else if (type === E.crumble) sfx.crack();
   else if (type === E.stomp) sfx.squeaky();
   else if (type === E.bump && v > 0.5) sfx.thud();
-  else if (type === E.pick) (v ? sfx.pickup : sfx.jet)();
+  else if (type === E.pick) v > 2 ? (sfx.squeak(), sfx.pop()) : (v ? sfx.pickup : sfx.jet)();
+  else if (type === E.miss) sfx.pan();
+  else if (type === E.slam) sfx.thud(), sfx.slap();
+  else if (type === E.fall) sfx.tumble();
+  else if (type === E.sizzle) sfx.hiss();
   else if (type === E.shield) sfx.clank();
   else if (type === E.butt) sfx.pan(), sfx.growl();
   else if (type === E.ko) sfx.boom();
@@ -309,7 +360,7 @@ function Intro() {
       </div>
       <div className="flex items-center justify-center gap-4 border-t-2 border-dashed border-cream/25 pt-3 text-lg font-bold">
         <ChefMark size={52} className="shrink-0" />
-        <span className="max-w-[62ch] leading-snug">Добігли до шефа — стрибайте йому в лоб, доки не впаде. Що більше від вас лишилося, то сильніший удар і то більше балів. Рис повертає відрізане, кришка ловить одну хвилю.</span>
+        <span className="max-w-[62ch] leading-snug">Відрізало шматок — підберіть його, поки не підібрав хтось інший. Біля шефа станьте навпроти й стрибайте йому в лоб. Що більше від вас лишилося, то сильніший удар і то більше балів. Рис повертає відрізане, кришка ловить одну хвилю.</span>
       </div>
     </div>
   );

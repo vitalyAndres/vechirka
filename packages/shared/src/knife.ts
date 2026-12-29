@@ -24,6 +24,14 @@ export const KNIFE = {
   ring: 11,
   /** Де стоїть голова шефа */
   head: { y: 5.6, z: 4.6 },
+  /** Де закінчується стіл: шеф стоїть за ним */
+  end: 1.4,
+  /** Шеф ходить уздовж краю; влучить той, хто стрибнув майже навпроти */
+  chef: { x: 2.3, v: 1.7, home: 0.9, reach: 1.45 },
+  /** Долоня: радіус ляпаса, замах, скільки лежить на столі */
+  palm: { r: 1.5, warn: 1.05, stay: 1.5 },
+  /** Відтятий шматок: скільки летить і скільки лежить, с */
+  chunk: { fly: 0.6, left: 2.6, r: 0.9 },
   /** Муха: швидкість, радіус штурхана, перезарядка */
   fly: { v: 7.5, r: 1.5, cool: 2.4 },
 } as const;
@@ -69,6 +77,10 @@ export type KnifeWave = (typeof KNIFE_WAVES)[number];
 /** Що стоїть і лежить на столі */
 export const KNIFE_ITEMS = ["bottle", "bowl", "cucumber", "soy", "wasabi", "rice", "lid"] as const;
 export type KnifeItem = (typeof KNIFE_ITEMS)[number];
+
+/** З чого складено стіл: конвеєр зносить убік, плита підкидає, щілину треба перестрибнути */
+export const KNIFE_ZONES = ["belt", "grill", "gap"] as const;
+export type KnifeZone = (typeof KNIFE_ZONES)[number];
 
 export const KNIFE_POINTS = {
   /** За ціле тіло; за частину — частка */
@@ -129,6 +141,8 @@ export interface KnifePublic {
   bots: KnifeBot[];
   /** Посуд і соуси: [вид, x·100, z·100] */
   items: number[][];
+  /** Ділянки столу: [вид, від z·100, до z·100, куди несе: −1 або 1] */
+  zones: number[][];
   alive: string[];
   news: KnifeNews | null;
   result: KnifeResult | null;
@@ -152,8 +166,8 @@ export interface KnifePrivate {
 
 export type KnifeAction = { t: "joy"; x: number; y: number } | { t: "jump" };
 
-export const KNIFE_FLAG = { fly: 1, air: 2, shield: 4, stun: 8, fast: 16, butt: 32, fresh: 64, edge: 128 } as const;
-export const KNIFE_EVENT = { cut: 1, crumble: 2, wave: 3, swing: 4, jump: 5, stomp: 6, bump: 7, pick: 8, shield: 9, butt: 10, ko: 11, near: 12, fly: 13, land: 14 } as const;
+export const KNIFE_FLAG = { fly: 1, air: 2, shield: 4, stun: 8, fast: 16, butt: 32, fresh: 64, edge: 128, fell: 256 } as const;
+export const KNIFE_EVENT = { cut: 1, crumble: 2, wave: 3, swing: 4, jump: 5, stomp: 6, bump: 7, pick: 8, shield: 9, butt: 10, ko: 11, near: 12, fly: 13, land: 14, miss: 15, slam: 16, fall: 17, sizzle: 18 } as const;
 
 /**
  * Кадр для ТВ (30 разів на секунду):
@@ -162,7 +176,9 @@ export const KNIFE_EVENT = { cut: 1, crumble: 2, wave: 3, swing: 4, jump: 5, sto
  * w — хвилі: [номер, форма, x·100, y·100, кут·1000, півдовжина·100, z·100, готовність 0…100 (100 — летить)];
  * o — роли, що котяться: [x·100, z·100];
  * i — підібране зі столу: по символу на предмет;
- * h — шеф: [нерви 0…100, лють 0…100, x·100 — куди дивиться];
+ * h — шеф: [нерви 0…100, лють 0…100, x·100 — куди дивиться, x·100 — де стоїть];
+ * c — відтяті шматки, які ще можна підібрати: [номер, чий, x·100, z·100, скільки лишилось лежати 0…100];
+ * p — долоня: [x·100, z·100, замах 0…100; 101 — лежить на столі] або порожньо;
  * b — зрізи всіх фігур, лише коли змінились (і раз на пів секунди): по чотири числа ·1000 на зріз;
  * e — події: [тип, x·100, y·100, z·100, сила, фігура].
  */
@@ -173,7 +189,9 @@ export interface KnifeFrame {
   w: number[][];
   o: number[][];
   i: string;
-  h: [number, number, number];
+  h: [number, number, number, number];
+  c: number[][];
+  p: number[];
   b?: number[][];
   e: number[][];
 }
