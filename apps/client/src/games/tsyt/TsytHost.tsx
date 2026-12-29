@@ -75,16 +75,20 @@ function Hud({ g }: { g: TsytPublic }) {
             </span>
           </Chip>
         )}
-        {night && g.twist && <Chip className="bg-grape text-cream">{TSYT_TWISTS[g.twist].title}</Chip>}
       </div>
       {night && (
-        <div className="ml-auto flex items-start gap-2">
+        <div className="ml-auto grid grid-cols-[auto_auto] items-start justify-end justify-items-end gap-x-2 gap-y-1">
           <span className="sticker-sm flex items-center gap-1.5 bg-night-2 px-3 py-1.5" title="Скільки разів прокидався" data-testid="tsyt-wakes">
             {[0, 1, 2].map((i) => (
               <Eye key={i} open={i < g.wakes} />
             ))}
           </span>
           <Timer timer={g.timer} serverNow={g.serverNow} size={64} />
+          {g.twist && (
+            <div className="col-span-2">
+              <Chip className="bg-grape text-cream">{TSYT_TWISTS[g.twist].title}</Chip>
+            </div>
+          )}
         </div>
       )}
     </div>
