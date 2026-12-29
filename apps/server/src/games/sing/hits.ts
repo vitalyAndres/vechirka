@@ -309,7 +309,7 @@ export const SING_HITS: SingSong[] = [
   ua("rana", "Рана", "CHEEV", undefined, ["rana"], ["чіїв", "чів", "чеєв"],
     undefined,
     doc("Довідка з травмпункту", "Скарга: болить і не гоїться.", "Пластир не тримається, зеленка не допомагає.", "Діагноз: чотири літери, жіночий рід.")),
-  ua("nepiana", "Не п'яна\u00a0— закохана", "Alena Omargalieva", 2025, ["не п'яна закохана", "я не п'яна я просто закохана", "ne piana zakokhana"], ["омаргалієва", "альона омаргалієва", "кралиця"],
+  ua("nepiana", "Не п'яна — закохана", "Alena Omargalieva", 2025, ["не п'яна закохана", "я не п'яна я просто закохана", "ne piana zakokhana"], ["омаргалієва", "альона омаргалієва", "кралиця"],
     ["I walk crooked and smile at lamp posts, please do not call anyone", "I was sure that good men had run out", "Zero alcohol, officer. This is just love"],
     doc("Протокол огляду", "Хода хитка, погляд щасливий, сміється без причини.", "Прилад показав нуль.", "Висновок: спиртного не було, винне серце.")),
   ua("fanat", "Фанат", "Alena Omargalieva", undefined, ["fanat"], ["омаргалієва", "альона омаргалієва"],

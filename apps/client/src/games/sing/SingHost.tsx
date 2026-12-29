@@ -217,7 +217,7 @@ function Reveal({ g, who }: Props) {
         <div className="min-w-0 flex-1">
           <p className="text-2xl font-bold text-[#c9d3ee]">{g.hits.length ? "Так, це воно" : "Ніхто не впізнав, а це ж"}</p>
           <h2 className={`font-display leading-[1.12] font-black text-balance text-[#ffcf5c] ${a.title.length > 24 ? "text-4xl" : "text-5xl"}`} data-testid="sing-title">
-            {a.title}
+            {a.title.replace(/ ([—–-]) /g, "\u00a0$1 ")}
           </h2>
           <p className="mt-3 text-3xl leading-tight font-bold">
             {a.by || "народна"}
