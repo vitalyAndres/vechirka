@@ -243,6 +243,7 @@ test("зала: важить настрій кожного, а не кількі
   assert.equal(t.pub.boost, true);
   all(5000);
   assert.ok(t.pub.meter > PP_METER_MAX && t.pub.meter <= PP_BOOST_MAX, String(t.pub.meter));
+  t.advance(PP_TIMING.pressGap);
   t.game.onAction(crowd[0], { type: "react", up: false });
   t.advance(PP_TIMING.tick);
   assert.equal(t.pub.boost, false);

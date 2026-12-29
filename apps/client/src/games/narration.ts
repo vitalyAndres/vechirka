@@ -931,30 +931,66 @@ export function seaLine(g: SeaPublic, byId: Names): Line | null {
 // ---------- «Паверпоінтер» ----------
 
 export function powerpointerLine(g: PPPublic, byId: Names): Line | null {
+  const n = (id: string | null | undefined) => name(byId, id);
   switch (g.phase) {
     case "intro":
       return {
         key: "intro",
-        text: "Паверпоінтер! Кожен виступить з доповіддю на чужу тему, а слайди підкидатиме асистент. Текст — читайте вголос, картинку — пояснюйте. Зал оцінює кнопками вгору і вниз.",
+        text:
+          "Паверпоінтер! Спікер захищає чужу тему й бачить слайди вперше, разом із вами. Асистент підсовує ці слайди, малює на них маркером і тисне на звуки. " +
+          "А зала плескає, позіхає і ловить доповідача на слові. Хто втримає вашу увагу, забере бали. Хто не втримає, забере досвід.",
       };
+    case "snap":
+      return { key: "snap", text: "Здайте по кілька фото з телефона. Чим важче пояснити, що це, тим краще." };
     case "titles":
-      return { key: "titles", text: "Спершу заповніть пропуски в заголовках доповідей." };
+      return { key: "titles", text: pick(["Допишіть теми доповідей і один сумнівний факт. Розумне не пишіть, тут цього не цінують.", "Допишіть дві теми й один факт. Захищати це буде хтось інший, тож не стримуйтесь."]) };
     case "pick":
-      return g.speaker ? { key: `pick-${g.talk}`, text: `Виступ ${g.talk}. Спікер — ${name(byId, g.speaker)}, асистент — ${name(byId, g.assistant)}.` } : null;
+      return g.speaker
+        ? {
+            key: `pick-${g.talk}`,
+            text: pick([
+              `На сцені ${n(g.speaker)}. Слайди довірено асистенту, це ${n(g.assistant)}. Довіряти, звісно, не варто було.`,
+              `Наступна доповідь! За трибуною ${n(g.speaker)}, за ноутбуком ${n(g.assistant)}. Підготовки не було, і це буде видно.`,
+              `До слова запрошується ${n(g.speaker)}. Асистує ${n(g.assistant)}. Вихід із зали, на жаль, зачинено.`,
+            ]),
+          }
+        : null;
     case "ready":
-      return g.title ? { key: `ready-${g.talk}`, text: `Тема доповіді: ${g.title}` } : null;
+      return g.title && g.genre ? { key: `ready-${g.talk}`, text: `${g.genre.title}. Тема: ${g.title}` } : null;
     case "present":
-      return g.boost ? { key: `boost-${g.talk}`, text: "Ажіотаж! Зал у захваті!" } : null;
+    case "relay":
+      // Поки говорить людина, ведучий мовчить; за ботів читає він
+      if (g.spot) return g.spot.say ? { key: `spot-${g.talk}`, text: g.spot.say, style: { pitch: 1.2, rate: 1 } } : null;
+      return g.say ? { key: `say-${g.phase}-${g.talk}-${g.slideIndex}`, text: g.say, style: { pitch: 0.85, rate: 1.05 } } : null;
     case "comments":
-      return { key: `comments-${g.talk}`, text: pick(["Оплески! А тепер — відгуки.", "Дякуємо доповідачу! Глядачі, пишіть відгуки."]) };
-    case "review":
-      return g.result ? { key: `review-${g.talk}`, text: `${name(byId, g.result.speaker)} отримує ${g.result.total} балів, асистент — ${g.result.assistantPoints}.` } : null;
+      return {
+        key: `comments-${g.talk}`,
+        text: pick(["Оплески! Доповідь закінчено, а питань стало більше. Пишіть відгуки.", "Дякуємо, досить. Зала, пишіть, що це було.", "Ось і все, можна видихати. Лишіть відгук, доки не забули, про що йшлося."]),
+      };
+    case "review": {
+      const r = g.result;
+      if (!r) return null;
+      if (r.favourite) return { key: `fav-${g.talk}`, text: pick([`Найкращий відгук, автор: ${n(r.favourite)}. Двісті балів за правду.`, `Спікер обирає відгук, його підписано: ${n(r.favourite)}. Образа теж оплачується.`]) };
+      const tail =
+        r.avg >= 85
+          ? pick(["Зала готова піти за цією людиною. Куди, ніхто не спитав.", "Це була або геніальна доповідь, або масовий психоз."])
+          : r.avg >= 58
+            ? pick(["Пристойно. Декого навіть не довелося будити.", "Зала вдала, що зрозуміла. Це вже успіх."])
+            : r.avg >= 40
+              ? pick(["Зала чемно дивилась на годинник.", "Рівно настільки цікаво, як інструкція до табуретки."])
+              : pick(["Під цю доповідь можна лікувати безсоння.", "Проєктор хотів вимкнутись сам, з поваги до глядачів.", "Навіть фікус відвернувся."]);
+      return { key: `review-${g.talk}`, text: `${n(r.speaker)}: ${r.total} балів. ${tail}` };
+    }
+    case "relayIntro":
+      return { key: "relay-intro", text: `А тепер спільна доповідь: ${g.title}. Кожному по одному чужому слайду. Починайте зі слова «отже».` };
+    case "relayEnd":
+      return { key: "relay-end", text: pick(["Разом вийшло ще незрозуміліше. Командна робота!", "Наукова спільнота просить більше так не робити."]) };
     case "awardsWrite":
-      return { key: "awards", text: "Час нагород! Вигадайте нагороду і вручіть її комусь із гравців." };
+      return { key: "awards", text: "Час нагород! Вигадайте диплом і вручіть його тому, хто заслужив. Або тому, кого шкода." };
     case "awardsShow":
-      return { key: "awards-show", text: "Церемонія нагородження!" };
+      return g.best ? { key: "awards-show", text: `Слайд вечора! Його показує ${n(g.best.speaker)}. Повторно, на жаль.` } : { key: "awards-show", text: "Церемонія нагородження!" };
     case "final":
-      return { key: "final", text: "Конференцію завершено! Дякуємо всім доповідачам." };
+      return { key: "final", text: "Конференцію завершено. Сертифікати учасників надішлемо ніколи." };
     default:
       return null;
   }

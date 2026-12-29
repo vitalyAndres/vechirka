@@ -1,193 +1,183 @@
-// «Паверпоінтер»: ТВ + телефони (PLAYERS, типово 4). Боти пишуть заголовки, спікер гортає слайди,
-// асистент обирає наступні, зал тисне «вгору» (у другому виступі — дружно, щоб почався ажіотаж) і «вниз».
-// Сервер краще запускати з GAME_SPEED=2.
+// «Паверпоінтер»: ТВ + телефони. Телефони пишуть теми й факти, виступають, підсовують слайди, малюють маркером, плескають,
+// ловлять спікера на слові, пишуть відгуки й дипломи. Перевіряє верстку на кожному слайді.
+// PLAYERS=2..6, BOTS=0..6 (разом 3–8), MODE=main|photos|short, ADULT=1, THEME=paper|graphite|…, CALM=1, W=1920 H=1080, SHOTS=1.
+// Сервер: GAME_SPEED=2.5 INTRO_HOLD=off — швидка підготовка, самі доповіді не пришвидшуються.
 const { chromium, devices } = require('playwright');
 const { mockVoice } = require('./voiceMock.cjs');
 const S = process.argv[2] ?? require('os').tmpdir();
 const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
-const N = Number(process.env.PLAYERS ?? 4);
-const rnd = (n) => Math.floor(Math.random() * n);
+const PLAYERS = Number(process.env.PLAYERS) || 3;
+const BOTS = Number(process.env.BOTS ?? 1);
+const TAG = process.env.TAG ?? 'pp';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const T = { timeout: 700 };
 
-const FILLS = ['купити лебедя', 'вареники з полуницею', 'мій сусід Петро', 'квантовий борщ', 'тиха паніка', 'дві шкарпетки', 'кіт у костюмі', 'сила думки', 'бабусин рецепт', 'гараж мрії', 'танці на роботі', 'сто гривень', 'холодець', 'нічна маршрутка', 'тренажер для вух', 'старий тостер', 'капуста', 'сон до обіду', 'смішний гусак', 'ремонт без кінця', 'пиріжки', 'сміливий їжак', 'горщик з кактусом', 'кава з сіллю'];
-const COMMENTS = ['Графік змінив моє життя', 'Хочу ще!', 'Нічого не зрозуміла, але дуже цікаво', 'Де купити квиток на наступну лекцію?', 'Слайд з качкою — шедевр', 'Сильно, глибоко, незрозуміло'];
-const AWARDS = ['Голос року', 'Король графіків', 'Найсміливіший спікер', 'Майстер пауз', 'Асистент мрії', 'Оплески стоячи', 'Золотий слайд', 'Філософ вечора'];
+const spill = (p) => p.evaluate(() => {
+  const out = [];
+  const { innerWidth: W, innerHeight: H } = window;
+  if (document.documentElement.scrollHeight > H + 1) out.push(`сторінка вища на ${document.documentElement.scrollHeight - H}px`);
+  for (const e of document.querySelectorAll('main *, [data-testid]')) {
+    const r = e.getBoundingClientRect();
+    if (!r.width || !r.height || getComputedStyle(e).position === 'fixed') continue;
+    if (e.children.length || !e.textContent.trim()) { if (e.tagName !== 'BUTTON') continue; }
+    if (r.right > W + 2 || r.left < -2 || r.bottom > H + 2) out.push(`«${e.textContent.trim().slice(0, 30)}» ${Math.round(r.left)},${Math.round(r.top)}–${Math.round(r.right)},${Math.round(r.bottom)}`);
+  }
+  return [...new Set(out)].slice(0, 4);
+}).catch(() => []);
+
+const has = (p, id) => p.locator(`[data-testid=${id}]`).count().catch(() => 0);
+const any = (list) => list[Math.floor(Math.random() * list.length)];
+const FILLS = ['купити лебедя', 'холодна гречка', 'сором', 'дуже довгий подовжувач для дачі у селі', 'мій колишній кіт', 'нічого не чіпати', 'тітка Люба', 'мокрий светр'];
+const COMMENTS = ['Дуже переконливо, продаю квартиру', 'Нічого не зрозуміло, але красиво. Прошу надіслати презентацію моїй бабусі', 'Спікер зник, а сором лишився', 'Дайте ще той слайд з діаграмою'];
+const photo = `${__dirname}/../apps/server/assets/pp-images/`;
+const PHOTOS = require('fs').readdirSync(photo).filter((f) => /\.jpe?g$/.test(f)).slice(0, 9).map((f) => photo + f);
+
+/** Один крок телефона: що на екрані, те й тиснемо */
+async function drive(p, log, i) {
+  const tap = (id, n = 0) => p.locator(`[data-testid=${id}]:enabled`).nth(n).click(T).then(() => (log[id] = (log[id] ?? 0) + 1));
+  if (await has(p, 'pp-photo-send')) {
+    if (i === 2) return tap('pp-photo-done');
+    await p.setInputFiles('[data-testid=where-file]', any(PHOTOS));
+    await p.locator('[data-testid=pp-photo-send]:enabled').click({ timeout: 3000 }).then(() => (log['pp-photo-send'] = (log['pp-photo-send'] ?? 0) + 1));
+    return sleep(600);
+  }
+  if (await has(p, 'pp-fill')) {
+    await sleep(500);
+    await p.fill('[data-testid=pp-fill]', any(FILLS), T);
+    await p.click('text=Записати', T);
+    return sleep(300);
+  }
+  if (await has(p, 'pp-topic')) return sleep(1500).then(() => tap('pp-topic', any([0, 1, 2])));
+  if (await has(p, 'pp-next')) {
+    // Спікер говорить кілька секунд, бере підказку й раз на виступ користується хитрощами
+    await sleep(2600);
+    if (Math.random() < 0.3) await tap('pp-cue').catch(() => {});
+    if (Math.random() < 0.35) await tap(any(['pp-toss', 'pp-break'])).catch(() => {});
+    await sleep(900);
+    return tap('pp-next');
+  }
+  if (await has(p, 'pp-option')) return sleep(900).then(() => tap('pp-option', any([0, 1, 2])));
+  if (await has(p, 'pp-marker')) {
+    if (Math.random() < 0.5) await tap('pp-sound', any([0, 1, 2, 3, 4, 5])).catch(() => {});
+    const b = await p.locator('[data-testid=pp-marker]').boundingBox(T);
+    const [x, y, r] = [b.x + b.width * (0.3 + Math.random() * 0.4), b.y + b.height * 0.5, 22];
+    await p.mouse.move(x + r, y);
+    await p.mouse.down();
+    for (let k = 1; k <= 14; k++) await p.mouse.move(x + r * Math.cos(k / 2.2), y + r * Math.sin(k / 2.2)), await sleep(25);
+    await p.mouse.up();
+    log.ink = (log.ink ?? 0) + 1;
+    return sleep(900);
+  }
+  if (await has(p, 'pp-ask-input')) {
+    await p.fill('[data-testid=pp-ask-input]', 'А хто за все це заплатить і чи можна вийти?', T);
+    return tap('pp-ask-send');
+  }
+  if (await has(p, 'pp-up')) {
+    const r = Math.random();
+    if (r < 0.04) return tap('pp-ask').catch(() => {});
+    if (r < 0.08) return tap('pp-heard-btn', any([0, 1, 2])).catch(() => {});
+    if (r < 0.1) return tap('pp-stand').catch(() => {});
+    await tap(Math.random() < 0.85 ? 'pp-up' : 'pp-down');
+    return sleep(260);
+  }
+  if (await has(p, 'pp-hunch')) {
+    if ((await p.locator('[data-testid=pp-hunch][aria-pressed=true]').count()) >= 3) return sleep(300);
+    return tap('pp-hunch', Math.floor(Math.random() * 6));
+  }
+  if (await has(p, 'pp-protest')) return sleep(900).then(() => tap('pp-protest'));
+  if (await has(p, 'pp-comment')) {
+    await sleep(900);
+    await p.fill('[data-testid=pp-comment]', any(COMMENTS), T);
+    return p.click('text=Здати відгук', T).then(() => (log.comment = (log.comment ?? 0) + 1));
+  }
+  if (await has(p, 'pp-favourite')) return sleep(1800).then(() => tap('pp-favourite'));
+  if (await has(p, 'pp-award-name')) {
+    await sleep(900);
+    await p.fill('[data-testid=pp-award-name]', any(['За впевненість без підстав', 'Найдовша пауза', 'Гран-прі за лебедя і його друзів у залі']), T);
+    await p.locator('[data-testid=pp-award-to]').first().click(T);
+    return tap('pp-award-send');
+  }
+  return sleep(150);
+}
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   const errors = [];
-  const hostCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: Number(process.env.DSF ?? 1) });
+  const init = (t) => localStorage.setItem('vk.theme', t);
+  const calm = process.env.CALM ? { reducedMotion: 'reduce' } : {};
+  const hostCtx = await browser.newContext({ viewport: { width: Number(process.env.W ?? 1280), height: Number(process.env.H ?? 720) }, deviceScaleFactor: 1, ...calm });
+  if (process.env.THEME) await hostCtx.addInitScript(init, process.env.THEME);
   await mockVoice(hostCtx);
   const host = await hostCtx.newPage();
   host.on('pageerror', (e) => errors.push('host: ' + e.message));
   await host.goto(`${BASE}/host`);
   await host.waitForSelector('text=Заходьте з телефонів');
+  await host.mouse.click(5, 5);
   const code = await host.locator('[data-testid=room-code]').getAttribute('data-code');
-  const names = ['Оля', 'Петро', 'Марта', 'Тарас', 'Іра', 'Богдан', 'Леся', 'Назар'].slice(0, N);
-  const phones = [];
-  for (const n of names) {
-    const p = await (await browser.newContext({ ...devices['iPhone 13'] })).newPage();
+  const join = async (n, i) => {
+    const small = i % 2 ? devices['iPhone 13'] : { viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+    const ctx = await browser.newContext({ ...small, ...calm });
+    if (process.env.THEME) await ctx.addInitScript(init, process.env.THEME);
+    const p = await ctx.newPage();
     p.on('pageerror', (e) => errors.push(n + ': ' + e.message));
-    p.setDefaultTimeout(2500);
     await p.goto(`${BASE}/?code=${code}`);
     await p.fill('input[autocomplete=nickname]', n);
     await p.click('text=Погнали!');
     await p.waitForSelector('text=Ти в грі!');
-    phones.push(p);
-  }
-  await phones[0].click('text=Паверпоінтер');
+    return p;
+  };
+  const names = ['Оля', 'Бабуся Галя', 'Довгоіменний Ко', 'Ярема', 'Марта', 'Зорян'].slice(0, PLAYERS);
+  const phones = [];
+  for (const [i, n] of names.entries()) phones.push(await join(n, i));
+  for (let i = 0; i < BOTS; i++) await host.click('[data-testid=add-bot]').then(() => sleep(200));
+  if (process.env.SHOTS) await host.screenshot({ path: `${S}/${TAG}-00-лобі.png` });
+  if (process.env.ADULT) await phones[0].locator('text=/Режим 18/').first().click().catch(() => errors.push('немає перемикача 18+'));
+  await phones[0].locator('text=Паверпоінтер').first().click();
+  await phones[0].click(`[data-testid=mode-${process.env.MODE ?? 'main'}]`);
   await phones[0].click('text=Всі в зборі');
-  await host.waitForSelector('text=Паверпоінтер', { timeout: 10000 });
-  await host.waitForTimeout(3000);
-  await host.screenshot({ path: `${S}/pp-01-intro.png` });
 
-  const shots = new Set();
-  async function shot(name, page = host, delay = 0) {
-    if (shots.has(name)) return;
-    shots.add(name);
-    if (delay) await page.waitForTimeout(delay).catch(() => {});
-    await page.screenshot({ path: `${S}/pp-${name}.png` }).catch(() => {});
-  }
-  const stats = { talks: 0, slides: 0, ups: 0, downs: 0, boosts: 0, comments: 0, awards: 0, kinds: {}, photos: [], photosLoaded: 0 };
-  let f = 0;
-
-  async function play(p, i, g) {
-    const has = async (sel) => (await p.locator(sel).count()) > 0;
-    if (g.phase === 'titles' && (await has('[data-testid=fill-input]'))) {
-      await sleep(200 + rnd(800));
-      if (i === 0 && !shots.has('phone-fill')) await shot('phone-fill', p);
-      await p.fill('[data-testid=fill-input]', FILLS[f++ % FILLS.length]).catch(() => {});
-      await p.click('[data-testid=fill-ok]').catch(() => {});
-      return;
-    }
-    if (g.phase === 'pick' && (await has('[data-testid=title-option]'))) {
-      await shot('phone-pick', p, 300);
-      await sleep(500 + rnd(1000));
-      const o = p.locator('[data-testid=title-option]');
-      await o.nth(rnd(await o.count())).click().catch(() => {});
-      return;
-    }
-    if (g.phase === 'present') {
-      if (await has('[data-testid=slide-option]')) {
-        const o = p.locator('[data-testid=slide-option]');
-        if (g.slideIndex === 3) await shot('phone-assistant', p, 1500);
-        if (!g.nextReady) {
-          await sleep(300 + rnd(900));
-          await o.nth(rnd(await o.count())).click().catch(() => {});
-        }
-        return;
-      }
-      if (await has('[data-testid=next-slide]:not([disabled])')) {
-        if (g.slide?.kind === 'text') await shot('phone-speaker', p, 100);
-        await sleep(800 + rnd(1500));
-        await p.click('[data-testid=next-slide]').catch(() => {});
-        stats.slides++;
-        return;
-      }
-      if (await has('[data-testid=react-up]')) {
-        if (!shots.has('phone-audience')) await shot('phone-audience', p, 100);
-        // Другий виступ — зал дружно в захваті; інакше — як вийде
-        const hype = g.talk === 2;
-        const presses = hype ? 6 : 1 + rnd(3);
-        for (let k = 0; k < presses; k++) {
-          const up = hype || Math.random() < 0.75;
-          await p.locator(up ? '[data-testid=react-up]' : '[data-testid=react-down]').dispatchEvent('pointerdown').catch(() => {});
-          up ? stats.ups++ : stats.downs++;
-          await sleep(hype ? 230 : 400 + rnd(800));
-        }
-        return;
-      }
-    }
-    if (g.phase === 'comments' && (await has('[data-testid=comment-input]'))) {
-      await sleep(400 + rnd(1500));
-      if (!shots.has('phone-comment')) await shot('phone-comment', p);
-      await p.fill('[data-testid=comment-input]', COMMENTS[rnd(COMMENTS.length)]).catch(() => {});
-      await p.click('[data-testid=comment-ok]').catch(() => {});
-      stats.comments++;
-      return;
-    }
-    if (g.phase === 'awardsWrite' && (await has('[data-testid=award-input]'))) {
-      await sleep(300 + rnd(1500));
-      await p.fill('[data-testid=award-input]', AWARDS[(i + rnd(3)) % AWARDS.length]).catch(() => {});
-      const t = p.locator('[data-testid=award-to]');
-      await t.nth(rnd(await t.count())).click().catch(() => {});
-      if (i === 0) await shot('phone-award', p, 100);
-      await p.click('[data-testid=award-ok]').catch(() => {});
-      stats.awards++;
-    }
-  }
-
-  const busy = new Set();
-  const deadline = Date.now() + 900_000;
-  let last = '';
-  let lastSlide = '';
+  const pub = () => host.evaluate(() => window.__gamePublic).catch(() => null);
+  while (!(await pub())?.order) await sleep(100);
+  let done = false;
+  const log = {};
+  const drivers = phones.map(async (p, i) => {
+    while (!done) await drive(p, log, i).catch(() => sleep(150));
+  });
+  const seen = new Set();
+  const deadline = Date.now() + (Number(process.env.LIMIT) || 400) * 1000;
   while (Date.now() < deadline) {
-    if (await host.locator('text=Ще раз!').count()) break;
-    const g = await host.evaluate(() => window.__gamePublic).catch(() => null);
-    if (g) {
-      const key = `${g.phase}-${g.talk}`;
-      if (key !== last) {
-        last = key;
-        console.log(`${g.phase} виступ ${g.talk}/${g.totalTalks}${g.title ? ' «' + g.title + '»' : ''}`);
-        if (g.phase === 'titles') shot('02-titles', host, 1200);
-        if (g.phase === 'pick') shot('03-pick', host, 1200);
-        if (g.phase === 'ready') shot('04-ready', host, 1500);
-        if (g.phase === 'present') stats.talks++;
-        if (g.phase === 'comments') shot('08-comments', host, 1500);
-        if (g.phase === 'review') shot(`09-review-${g.talk}`, host, 4500);
-        if (g.phase === 'awardsWrite') shot('10-awards-write', host, 1200);
-        if (g.phase === 'awardsShow') shot('11-awards-show', host, 4000);
-        if (g.phase === 'final') shot('12-final', host, 3500);
+    const g = await pub();
+    if (!g) { await sleep(200); continue; }
+    const live = g.phase === 'present' || g.phase === 'relay';
+    const key = `${g.talk}-${g.phase}${live ? `-${g.slideIndex}-${g.slide?.kind}-${g.look}` : ''}${g.glitch ? '-glitch' : g.spot ? '-spot' : ''}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      await sleep(live ? 1500 : g.phase === 'final' ? 4300 : g.phase === 'awardsShow' ? 800 : 1500);
+      const n = String(seen.size).padStart(3, '0');
+      if (process.env.SHOTS) {
+        await host.screenshot({ path: `${S}/${TAG}-${n}-${key}.png` });
+        await Promise.all(phones.slice(0, 3).map((p, i) => p.screenshot({ path: `${S}/${TAG}-${n}-${key}-p${i}.png` })));
       }
-      if (g.phase === 'present') {
-        const sk = `${g.talk}-${g.slideIndex}`;
-        if (sk !== lastSlide) {
-          lastSlide = sk;
-          stats.kinds[g.slide?.kind] = (stats.kinds[g.slide?.kind] ?? 0) + 1;
-          if (g.slide?.kind === 'picture') {
-            const pic = g.slide.picture;
-            stats.photos.push(pic?.id);
-            if (pic?.type !== 'photo' || !pic.credit) errors.push(`слайд-картинка без фото: ${JSON.stringify(pic)}`);
-            // Фото справді завантажилося на ТВ?
-            host
-              .waitForFunction((id) => [...document.images].some((im) => im.src.includes(id) && im.complete && im.naturalWidth > 0), pic.id, { timeout: 8000 })
-              .then(() => stats.photosLoaded++)
-              .catch(() => errors.push(`фото ${pic.id} не завантажилося на ТВ`));
-            if (stats.photos.length <= 4) shot(`05-picture-${stats.photos.length}`, host, 1500);
-          }
-          if (g.slide?.kind === 'text') shot('06-text', host, 900);
-        }
-        if (g.boost) {
-          if (!shots.has('07-boost')) stats.boosts++;
-          shot('07-boost', host, 300);
-        }
+      if (g.phase === 'awardsShow' && process.env.SHOTS) {
+        await sleep(((g.best ? 5500 : 0) + g.awards.length * 3500) / (Number(process.env.SPEED) || 1));
+        await host.screenshot({ path: `${S}/${TAG}-${n}-${key}-all.png` });
       }
-      phones.forEach((p, i) => {
-        if (busy.has(i)) return;
-        busy.add(i);
-        play(p, i, g)
-          .catch((e) => errors.push(`бот ${i}: ${e.message}`))
-          .finally(() => busy.delete(i));
-      });
+      // Звіряємо лише те, що стоїть: фаза могла змінитися, поки знімали
+      for (const [who, page] of [['ТВ', host], ...(g.phase === 'final' ? [] : phones).slice(0, 4).map((p, i) => [`телефон ${i + 1}`, p])])
+        for (const s of await spill(page)) if ((await pub())?.phase === g.phase) errors.push(`${who}, ${key}: ${s}`);
     }
-    await sleep(250);
+    if (g.phase === 'final') break;
+    await sleep(60);
   }
-  await sleep(1500);
-  const finished = await host.locator('text=Ще раз!').count();
-  const spoken = await host.evaluate(() => window.__spoken.length);
-  const cut = await host.evaluate(() => window.__cut.length);
-  const scores = await host.evaluate(() => window.__gamePublic?.results?.map((r) => `${r.total}/${r.assistantPoints} пік ${r.peak}`));
-  stats.uniquePhotos = new Set(stats.photos).size;
-  stats.photos = stats.photos.length;
-  console.log('STATS', JSON.stringify(stats));
-  console.log('RESULTS', JSON.stringify(scores));
-  console.log('SPOKEN', spoken, 'CUT', cut);
-  console.log('FINISHED', finished > 0);
-  console.log('ERRORS', errors.length);
-  for (const e of errors.slice(0, 15)) console.log(' ', e);
+  done = true;
+  await Promise.all(drivers);
+  const last = await pub();
+  if (last?.phase !== 'final') errors.push(`гра не дійшла до фіналу: ${last?.phase}`);
+  console.log(TAG, last?.results?.map((r) => `${r.avg}/${r.peak}: ${r.total}`).join('; '), '|', JSON.stringify(log), '| нагороди:', last?.awards?.length);
+  for (const k of ['pp-next', 'pp-option', 'ink', 'pp-up', 'comment', 'pp-award-send']) if (!log[k]) errors.push(`телефони жодного разу: ${k}`);
+  console.log('Помилки:', errors.length ? [...new Set(errors)] : 'немає');
   await browser.close();
-  console.log('EXIT', finished && !errors.length ? 0 : 1);
-  process.exit(finished && !errors.length ? 0 : 1);
+  process.exit(errors.length ? 1 : 0);
 })().catch((e) => {
   console.error(e);
   process.exit(1);

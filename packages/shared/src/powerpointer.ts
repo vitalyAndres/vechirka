@@ -331,8 +331,8 @@ export const PP_BOOST_MAX = 150;
 /** Скільки фото здає кожен і скільки припущень робить чуйка */
 export const PP_PHOTOS = 3;
 export const PP_HUNCHES = 3;
-/** Маркер: точок у штриху й штрихів на слайд */
-export const PP_INK = { points: 60, strokes: 60 };
+/** Маркер: точок у шматку штриха й шматків на слайд */
+export const PP_INK = { points: 60, strokes: 160 };
 
 export const PP_POINTS = {
   /** Середній рівень залу × це число */

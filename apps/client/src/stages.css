@@ -575,3 +575,24 @@
   --st-code-num: #b3261e;
 }
 :root[data-stage="knife"] .tv-tools > div.tv-code.sticker-sm { border: 2.5px solid #1b1420; border-radius: 0.2em 0.2em 0 0; border-bottom: 5px dashed #b3261e; }
+
+/* Паверпоінтер: конференц-зала готелю, дерев'яні панелі, бейдж учасника */
+:root[data-stage="powerpointer"] {
+  --st-fg: #fffaf0;
+  --st-hot: #ffd65a;
+  --st-shade: #33261a;
+  --st-cover: 72%;
+  --st-dim: 0.75;
+  --st-pen: #1c1a17;
+  --st-ink: #3b2a1c;
+  --st-ink-2: #52392a;
+  --st-ink-3: #70503a;
+  --st-edge: #e8b84a;
+  --st-line: #9a7550;
+  --st-acc: #1f5a5c;
+  --st-radius: 8px;
+  --st-code: #fffdf5;
+  --st-code-fg: #1c1a17;
+  --st-code-num: #1f5a5c;
+}
+:root[data-stage="powerpointer"] .tv-tools > div.tv-code.sticker-sm { border: 2.5px solid #1c1a17; border-radius: 0.4em; background: linear-gradient(#1f5a5c, #1f5a5c) top / 100% 0.35em no-repeat, #fffdf5; }

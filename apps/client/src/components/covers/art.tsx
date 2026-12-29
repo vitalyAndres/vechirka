@@ -583,32 +583,43 @@ export const COVERS: Record<string, CoverArt> = {
     ),
   },
 
-  // Паверпоінтер — графік, що пробив екран
+  // Паверпоінтер — слайд з діаграмою, доповідач за трибуною, стрілка вилетіла за екран
   powerpointer: {
-    bg: "#e8eefc",
-    bg2: "#d7e1fa",
-    deep: "#2b1c6b",
-    pattern: "grid",
+    bg: "#e3c48f",
+    bg2: "#d9b67b",
+    deep: "#4a1c20",
+    pattern: "stripes",
     art: (
       <O>
-        <path d="M200 270v40M200 268l-56 48M200 268l56 48" strokeWidth={13} />
-        <rect x="46" y="50" width="308" height="18" rx="9" fill="#7a3fd0" />
-        <rect x="62" y="68" width="276" height="196" fill="#fff" />
-        <path d="M92 236v-44h36v44zM144 236v-78h36v78z" fill="#43c8ff" />
-        <path d="M196 236V122h36v114z" fill="#ffc83d" />
-        <path d="M80 238h240" />
-        <path d="M94 168l52-32 46 6 54-54 50-54" fill="none" stroke="#ff4d5e" strokeWidth={13} />
+        <path d="M-20 262H420V420H-20Z" fill="#7d2f35" />
+        <path d="M-20 262H420" />
+        <rect x="112" y="40" width="262" height="182" fill="#1f55c4" />
+        <path d="M112 176q70-34 140 0t122-10v56H112z" fill="#5a8ff0" strokeWidth={5} />
+        <rect x="98" y="26" width="290" height="20" rx="8" fill="#a56f3e" />
+        <path d="M168 196v-38h34v38zM216 196v-70h34v70z" fill="#ffd23f" />
+        <path d="M264 196V96h34v100z" fill="#ff5a4e" />
+        <path d="M150 198h166" />
         <g className="cv-launch">
-          <g transform="rotate(42 306 32)">
-            <path d="M284 60V22q22-44 44 0v38z" fill="#fff" />
-            <path d="M284 60V22q22-44 44 0z" fill="#ff4d5e" />
-            <circle cx="306" cy="34" r="8" fill="#43c8ff" />
-            <path d="M284 44l-14 24h14zM328 44l14 24h-14z" fill="#7a3fd0" />
-            <path d="M294 64l12 34 12-34z" fill="#ffc83d" />
-          </g>
+          <path d="M152 144l56-34 44 12 60-60" fill="none" stroke="#fff" strokeWidth={22} />
+          <path d="M152 144l56-34 44 12 60-60" fill="none" stroke="#d8262c" strokeWidth={11} />
+          <path d="M296 44l46-12-10 46z" fill="#d8262c" />
         </g>
-        <circle cx="274" cy="196" r="28" fill="#ffd23f" />
-        <path d="M264 190v5M284 190v5M262 206q12-10 24 0" fill="none" strokeWidth={5} />
+        <path d="M36 300C28 214 50 196 88 192s66 20 58 108z" fill="#34508c" />
+        <path d="M74 196l16 38 16-38z" fill={CREAM} strokeWidth={5} />
+        <path d="M90 206l-8 12 6 34h6l5-34z" fill="#d8443a" strokeWidth={5} />
+        <path d="M140 222q26-4 34-34" fill="none" strokeWidth={34} />
+        <path d="M140 222q26-4 34-34" fill="none" stroke="#34508c" strokeWidth={20} />
+        <circle cx="178" cy="176" r="13" fill="#f3d2ac" />
+        <circle cx="90" cy="144" r="50" fill="#ffd23f" />
+        <circle cx="74" cy="138" r="11" fill="#fff" strokeWidth={5} />
+        <circle cx="108" cy="138" r="11" fill="#fff" strokeWidth={5} />
+        <circle cx="77" cy="140" r="4" fill={INK} stroke="none" />
+        <circle cx="105" cy="140" r="4" fill={INK} stroke="none" />
+        <path d="M72 170q9-9 18 0t18 0" fill="none" strokeWidth={6} />
+        <path d="M134 108q12 14 2 22-12-4-2-22z" fill="#8fd0f0" strokeWidth={5} />
+        <path d="M14 262H166V292H14Z" fill="#b57e49" />
+        <path d="M26 292H154L144 420H36Z" fill="#8a5a33" />
+        <path d="M90 314l9 19 21 3-15 14 4 21-19-10-19 10 4-21-15-14 21-3z" fill="#ffd23f" strokeWidth={5} />
       </O>
     ),
   },

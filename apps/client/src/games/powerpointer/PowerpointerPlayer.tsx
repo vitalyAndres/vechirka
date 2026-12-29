@@ -1,458 +1,702 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from "react";
 import {
   GameMsg,
   PP_AWARD_MAX,
   PP_COMMENT_MAX,
   PP_FILL_MAX,
+  PP_HUNCHES,
+  PP_INK,
+  PP_INKS,
+  PP_PHOTOS,
+  PP_POINTS,
   PP_QUESTION_MAX,
-  PP_QUESTION_POINTS,
-  PP_SLIDES,
+  PP_SOUNDS,
+  type PPAction,
   type PPPrivate,
   type PPPublic,
-  type PPTitleSlot,
+  type PPSlide,
+  type PPSound,
 } from "@vechirka/shared";
-import { useGamePublic } from "../../lib/useGame";
-import { Timer } from "../../components/Timer";
-import { Avatar } from "../../components/Avatar";
+import { useCountdown, useGamePublic } from "../../lib/useGame";
+import { useWakeLock } from "../../lib/useWakeLock";
 import { buzz } from "../../lib/sfx";
-import { FinalPlayer } from "../Final";
-import { MiniScores, Watch } from "../common";
-import type { PlayerGameProps } from "../types";
+import { TimerBar } from "../../components/Timer";
+import { Avatar } from "../../components/Avatar";
 import type { PlayerView } from "../../lib/types";
-import { Meter, Photo, SLIDE_NAMES, Slide } from "./Slide";
+import { FinalPlayer } from "../Final";
+import { FitColumn, MiniScores, Watch } from "../common";
+import type { PlayerGameProps } from "../types";
+import { PickPhoto } from "../where/PhotoPin";
+import { KIND_NAMES, Photo, Slide } from "./Slide";
+import { Gauge } from "./hall";
 
-type Send = (action: object) => void;
+interface Props {
+  g: PPPublic;
+  p: PPPrivate;
+  me: string;
+  send: (a: PPAction) => void;
+  who: (id: string | null | undefined) => PlayerView | undefined;
+  players: PlayerView[];
+}
 
 export function PowerpointerPlayer({ room, state, players, me, priv }: PlayerGameProps<PPPrivate>) {
   const g = useGamePublic<PPPublic>(state);
+  useWakeLock();
   if (!g) return null;
-  const send: Send = (action) => room.send(GameMsg.Action, action);
-  const name = (id: string | null) => players.find((p) => p.id === id)?.name ?? "";
-  const role = priv?.role ?? null;
-
+  if (g.phase === "final") return <FinalPlayer players={players} me={me} room={room} awards={g.awards} />;
+  if (!priv) return <Watch room={room} emoji="📽️" title="Сідай, де вільно" text="Конференція вже йде. До наступної встигнеш!" />;
+  const who = (id: string | null | undefined) => players.find((x) => x.id === id);
+  const props: Props = { g, p: priv, me: me.id, players, who, send: (a) => room.send(GameMsg.Action, a) };
+  const speaker = who(g.speaker)?.name ?? "";
   switch (g.phase) {
+    case "snap":
+      return <Snap {...props} />;
     case "titles":
-      if (!priv?.slots.length) return <Watch room={room} emoji="⏳" title="Зачекай" text="Інші пишуть заголовки" />;
-      return <Titles g={g} priv={priv} send={send} />;
+      return priv.slots.length ? <Titles {...props} /> : <Msg title="Зачекай" text="Інші вигадують теми" />;
     case "pick":
-      if (role === "speaker" && priv) return <Pick g={g} priv={priv} send={send} />;
-      return (
-        <Watch
-          room={room}
-          emoji={role === "assistant" ? "🧑‍💻" : "🍿"}
-          title={role === "assistant" ? "Ти — асистент!" : `Виступає ${name(g.speaker)}`}
-          text={role === "assistant" ? `Підкидатимеш слайди, а виступає ${name(g.speaker)}` : `Асистент — ${name(g.assistant)}`}
-        />
-      );
+      if (priv.role === "speaker") return <Pick {...props} />;
+      if (priv.role === "audience") return <Hunches {...props} />;
+      return <Msg title="Ти асистент" text={`Підсовуватимеш слайди. На сцені ${speaker}, і вороття немає`} />;
     case "ready":
-      return (
-        <Watch
-          room={room}
-          emoji={role === "speaker" ? "🎤" : role === "assistant" ? "🧑‍💻" : "👍"}
-          title={role === "speaker" ? "Твій вихід!" : role === "assistant" ? "Готуй слайди!" : "Готуй пальці!"}
-          text={g.title ?? undefined}
-        />
-      );
+      if (priv.role === "speaker" && g.genre)
+        return (
+          <Msg title="Твій вихід">
+            <p className="card px-4 py-3 text-xl leading-snug font-black">{g.title}</p>
+            <p className="text-lg leading-snug font-bold">
+              Ти {g.genre.role}. {g.genre.brief}
+            </p>
+          </Msg>
+        );
+      if (priv.role === "audience") return <Hunches {...props} />;
+      return <Msg title="Готуй слайди" text={g.title ?? ""} />;
     case "present":
-      if (role === "speaker" && priv) return <Speaker g={g} priv={priv} send={send} />;
-      if (role === "assistant" && priv) return <Assistant g={g} priv={priv} send={send} />;
-      return <Audience priv={priv} g={g} send={send} speaker={name(g.speaker)} />;
-    case "comments":
-      if (!g.actors.includes(me.id)) return <Watch room={room} emoji="👏" title="Оплески!" text="Глядачі пишуть відгуки" />;
-      return <Comment g={g} priv={priv} send={send} speaker={name(g.speaker)} />;
-    case "review": {
-      const r = g.result;
-      const pts = r ? (r.speaker === me.id ? r.total : r.assistant === me.id ? r.assistantPoints : 0) : 0;
-      return (
-        <Watch room={room} emoji={pts ? "🎉" : "📈"} title={pts ? `+${pts.toLocaleString("uk")}` : "Підсумки виступу"} text={r && pts === 0 ? `Спікеру — +${r.total}` : undefined}>
-          <MiniScores players={players} />
-        </Watch>
-      );
+      if (priv.role === "speaker") return <OnStage {...props} />;
+      if (priv.role === "assistant") return <Console key={g.talk} {...props} />;
+      return <Hall key={g.talk} {...props} />;
+    case "relayIntro":
+      return <Msg title="Спільна доповідь" text="Коли твій вихід, поясни чужий слайд. Перше слово — «Отже»" />;
+    case "relay":
+      if (priv.role === "speaker") return <OnStage {...props} />;
+      return <Hall key={`relay-${g.slideIndex}`} {...props} />;
+    case "relayEnd": {
+      const t = g.relay?.turns.find((x) => x.id === me.id);
+      return <Msg title={t ? `+${t.points}` : "Оплески"} text="За спільну доповідь" />;
     }
+    case "comments":
+      return g.speaker === me.id ? <Protest {...props} /> : <Comment {...props} />;
+    case "review":
+      return <Review {...props} />;
     case "awardsWrite":
-      if (!priv) return null;
-      return <AwardWrite g={g} priv={priv} send={send} players={players} />;
+      return <AwardWrite {...props} />;
     case "awardsShow": {
       const mine = g.awards.filter((a) => a.playerId === me.id);
-      return <Watch room={room} emoji={mine.length ? "🏅" : "👏"} title={mine.length ? `Тобі ${mine.length > 1 ? `${mine.length} нагороди` : "нагорода"}!` : "Церемонія"} text={mine.map((a) => `«${a.title}»`).join(", ") || undefined} />;
+      return (
+        <Msg title={mine.length ? `Нагород: ${mine.length}` : "Церемонія"} text={mine.length ? undefined : "Плескай і вдавай, що радієш за інших"}>
+          {mine.map((a) => (
+            <p key={a.id} className="card px-4 py-2 text-xl leading-snug font-black">
+              {a.title}
+            </p>
+          ))}
+        </Msg>
+      );
     }
-    case "final":
-      return <FinalPlayer players={players} me={me} room={room} awards={g.awards} />;
     default:
-      return <Watch room={room} emoji="📺" title="Дивись на екран" text="Зараз пояснимо правила — і почнемо!" />;
+      return <Msg title="Займай місце" text="Правила на екрані. Кава після доповідей, якщо лишиться" />;
   }
 }
 
-function TitleCard({ slot }: { slot: PPTitleSlot }) {
-  const [a, b] = slot.template.split("____");
+/** Екран без дій: заголовок, рядок і, може, щось іще */
+function Msg({ title, text, children }: { title: string; text?: string; children?: ReactNode }) {
   return (
-    <div className="sticker relative -rotate-1 bg-cream px-4 pt-5 pb-3 text-ink">
-      <span className="sticker-sm font-display absolute -top-3 left-3 bg-grape px-2 text-xs font-black text-cream">Заголовок {slot.index + 1} з 3</span>
-      <div className="font-display text-xl font-black">
-        {a}
-        <span className="rounded bg-sun px-1">____</span>
-        {b}
-      </div>
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+      <svg viewBox="0 0 120 90" className="w-40" aria-hidden>
+        <g stroke="#1c1a17" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round">
+          <path d="M60 66V84M60 74L42 87M60 74L78 87" fill="none" stroke="currentColor" />
+          <path d="M8 10H112V66H8Z" fill="#fbf7ea" />
+          <path d="M4 6H116V14H4Z" fill="#a56f3e" />
+          <path d="M20 54V40H32V54M40 54V30H52V54M60 54V44H72V54" fill="#ffd65a" strokeWidth="3" />
+          <path d="M78 50L88 32 96 40 105 22" fill="none" stroke="#d8362a" />
+        </g>
+      </svg>
+      <h2 className="font-display text-4xl leading-tight font-black text-balance">{title}</h2>
+      {text && <p className="max-w-[28ch] text-lg leading-snug font-bold text-balance text-cream/80">{text}</p>}
+      {children}
     </div>
   );
 }
 
-function Titles({ g, priv, send }: { g: PPPublic; priv: PPPrivate; send: Send }) {
-  const [editIdx, setEditIdx] = useState<number | null>(null);
-  const [text, setText] = useState("");
-  const open = priv.slots.find((s) => s.index === editIdx) ?? priv.slots.find((s) => !s.fill) ?? null;
-  useEffect(() => {
-    setText(open?.index === editIdx ? (open?.fill ?? "") : "");
-  }, [open?.index]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (priv.error) buzz([60, 40, 60]);
-  }, [priv.error]);
+const Err = ({ p }: { p: PPPrivate }) => (p.error ? <p className="text-center font-bold text-buoy">{p.error}</p> : null);
 
-  function submit(e: FormEvent) {
+// ---------- Підготовка ----------
+
+function Snap({ g, p, me, send }: Props) {
+  const n = g.photos[me] ?? 0;
+  const [photo, setPhoto] = useState<{ base64: string; url: string } | null>(null);
+  const [waiting, setWaiting] = useState(false);
+  useEffect(() => {
+    setPhoto(null);
+    setWaiting(false);
+  }, [n]);
+  useEffect(() => {
+    if (p.error) setWaiting(false);
+  }, [p.error]);
+  // Сервер міг не взяти фото (обрив зв'язку): за кілька секунд кнопка оживає
+  useEffect(() => {
+    if (!waiting) return;
+    const id = setTimeout(() => setWaiting(false), 9000);
+    return () => clearTimeout(id);
+  }, [waiting]);
+  if (g.done.includes(me)) return <Msg title={n ? `Здано фото: ${n}` : "Без фото так без фото"} text="Чекаємо решту. Свої знімки нікому не показуй" />;
+  return (
+    <FitColumn>
+      <TimerBar timer={g.timer} serverNow={g.serverNow} />
+      <p className="text-lg leading-snug font-bold">
+        Фото {n + 1} з {PP_PHOTOS}. Щось, що важко пояснити. Пояснюватиме хтось інший
+      </p>
+      <PickPhoto url={photo?.url ?? null} onPick={setPhoto} className="min-h-0 flex-1" />
+      <Err p={p} />
+      <button
+        className="btn-primary py-3 text-xl disabled:opacity-60"
+        disabled={!photo || waiting}
+        onClick={() => {
+          send({ type: "photo", img: photo!.base64 });
+          setWaiting(true);
+        }}
+        data-testid="pp-photo-send"
+      >
+        {waiting ? "Надсилаю…" : "Здати це фото"}
+      </button>
+      <button className="btn-sm bg-night-2 py-2.5 text-base" onClick={() => send({ type: "noPhoto" })} data-testid="pp-photo-done">
+        {n ? "Досить фото" : "Без моїх фото"}
+      </button>
+    </FitColumn>
+  );
+}
+
+function Titles({ g, p, send }: Props) {
+  const [edit, setEdit] = useState<number | null>(null);
+  const [text, setText] = useState("");
+  const open = p.slots.find((s) => s.index === edit) ?? p.slots.find((s) => !s.fill) ?? null;
+  useEffect(() => {
+    setText(open?.fill ?? "");
+  }, [open?.index]); // eslint-disable-line react-hooks/exhaustive-deps
+  const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!open || !text.trim()) return;
     send({ type: "fill", index: open.index, text });
-    setEditIdx(null);
+    setEdit(null);
     buzz([20, 40, 20]);
-  }
-
+  };
+  const line = (t: string, fill: string | null) => {
+    const [a, b] = t.split("____");
+    return (
+      <>
+        {a}
+        <span className="rounded bg-[#ffd65a] px-1 text-[#1c1a17]">{fill || "______"}</span>
+        {b}
+      </>
+    );
+  };
   return (
     <div className="flex flex-1 flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
-        <div className="font-display text-xl font-black">Заповни пропуск ✍️</div>
-        <Timer timer={g.timer} serverNow={g.serverNow} size={56} />
-      </div>
-      <AnimatePresence mode="wait">
-        {open ? (
-          <motion.form key={open.index} onSubmit={submit} initial={{ x: 60, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: -60, opacity: 0 }} className="flex flex-col gap-3">
-            <TitleCard slot={open} />
-            <input
-              data-alb="text"
-              className="input text-xl"
-              autoFocus
-              maxLength={PP_FILL_MAX}
-              placeholder="Що замість ____?"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              data-testid="fill-input"
-            />
-            {priv.error && <div className="text-center font-bold text-buoy">{priv.error}</div>}
-            <button className="btn-primary py-3 text-2xl" disabled={!text.trim()} data-testid="fill-ok">
-              Готово ✍️
+      <TimerBar timer={g.timer} serverNow={g.serverNow} />
+      {open ? (
+        <form onSubmit={submit} className="flex flex-col gap-3">
+          <p className="text-base font-bold">{open.kind === "title" ? `Тема ${open.index + 1} з 2. Захищати її буде хтось інший` : `Факт для чужого слайда. Покажуть — тобі +${PP_POINTS.fact}`}</p>
+          <p className="card px-4 py-4 text-xl leading-snug font-black">{line(open.template, text.trim())}</p>
+          <input data-alb="text" data-testid="pp-fill" className="input w-full text-xl" autoComplete="off" maxLength={PP_FILL_MAX} placeholder="Що в пропуску?" value={text} onChange={(e) => setText(e.target.value)} />
+          <Err p={p} />
+          <button className="btn-primary py-3 text-xl disabled:opacity-60" disabled={!text.trim()}>
+            Записати
+          </button>
+        </form>
+      ) : (
+        <h2 className="font-display text-center text-2xl font-black">Готово. Чекаємо решту</h2>
+      )}
+      <div className="mt-1 flex flex-col gap-2">
+        {p.slots
+          .filter((s) => s.fill && s !== open)
+          .map((s) => (
+            <button key={s.index} className="btn-sm justify-start bg-night-2 px-3 py-2 text-left text-base leading-snug" onClick={() => setEdit(s.index)}>
+              <span>{line(s.template, s.fill)}</span>
             </button>
-          </motion.form>
-        ) : (
-          <motion.div key="done" initial={{ scale: 0.8 }} animate={{ scale: 1 }} className="flex flex-col gap-2">
-            <div className="text-center text-6xl">📊</div>
-            <div className="font-display text-center text-2xl font-black">Готово! Чекаємо інших</div>
-            {priv.slots.map((s) => (
-              <button key={s.index} className="sticker-sm bg-night-2 px-3 py-2 text-left" onClick={() => setEditIdx(s.index)}>
-                <div className="text-xs font-black text-cream/60">Заголовок {s.index + 1} · ✏️ змінити</div>
-                <div className="font-bold">{s.template.replace("____", s.fill ?? "____")}</div>
-              </button>
-            ))}
-          </motion.div>
-        )}
-      </AnimatePresence>
+          ))}
+      </div>
     </div>
   );
 }
 
-function Pick({ g, priv, send }: { g: PPPublic; priv: PPPrivate; send: Send }) {
+function Pick({ g, p, send }: Props) {
   return (
-    <div className="flex flex-1 flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <div className="font-display text-2xl font-black">🎤 Ти виступаєш!</div>
-          <div className="text-sm font-bold text-cream/60">Обери тему доповіді</div>
-        </div>
-        <Timer timer={g.timer} serverNow={g.serverNow} size={56} />
+    <FitColumn>
+      <TimerBar timer={g.timer} serverNow={g.serverNow} />
+      <h2 className="font-display text-2xl font-black">Обери свою ганьбу</h2>
+      {p.titleOptions.map((o) => (
+        <button key={o.id} className="btn-sm flex min-h-0 flex-1 flex-col items-start justify-center gap-1.5 overflow-hidden bg-night-2 px-4 py-2 text-left" onClick={() => send({ type: "pickTitle", id: o.id })} data-testid="pp-topic">
+          <span className="text-lg leading-tight font-black">{o.text}</span>
+          <span className="text-base leading-tight font-bold text-cream/80">
+            {o.genre.title}: ти {o.genre.role}
+          </span>
+        </button>
+      ))}
+    </FitColumn>
+  );
+}
+
+function Hunches({ g, p, send, who }: Props) {
+  const mine = p.hunches.filter((h) => h.mine).length;
+  return (
+    <FitColumn>
+      <TimerBar timer={g.timer} serverNow={g.serverNow} />
+      <p className="text-lg leading-snug font-bold">
+        На сцені {who(g.speaker)?.name}. Що точно прозвучить? Обери {PP_HUNCHES}, обрано {mine}
+      </p>
+      {p.hunches.map((h) => (
+        <button
+          key={h.id}
+          className={`btn-sm min-h-0 flex-1 px-4 py-1.5 text-left text-lg leading-tight font-bold ${h.mine ? "bg-mint text-ink" : "bg-night-2"} ${!h.mine && mine >= PP_HUNCHES ? "opacity-50" : ""}`}
+          aria-pressed={h.mine}
+          onClick={() => send({ type: "hunch", id: h.id })}
+          data-testid="pp-hunch"
+        >
+          {h.text}
+        </button>
+      ))}
+    </FitColumn>
+  );
+}
+
+// ---------- На сцені ----------
+
+/** Скільки ще чекати до часу сервера at */
+function useWait(at: number | null, serverNow: number) {
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    const left = (at ?? 0) - serverNow;
+    if (left <= 0) return setOn(false);
+    setOn(true);
+    const id = setTimeout(() => setOn(false), Math.min(left, 8000));
+    return () => clearTimeout(id);
+  }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
+  return on;
+}
+
+function OnStage({ g, p, send, who }: Props) {
+  const wait = useWait(p.nextAt, g.serverNow);
+  const relay = g.phase === "relay";
+  const last = relay || g.slideIndex + 1 >= g.kinds.length;
+  const key = `${g.phase}-${g.talk}-${g.slideIndex}`;
+  const { seconds } = useCountdown(g.slideEndsAt ? { endsAt: g.slideEndsAt, duration: 1 } : null, g.serverNow);
+  useEffect(() => buzz(60), [key]);
+  if (!g.slide) return null;
+  return (
+    <FitColumn>
+      <div className="flex items-baseline justify-between gap-3 text-base font-black">
+        <span className="line-clamp-2 min-w-0 leading-tight">{relay ? g.title : `${g.genre?.title}: ти ${g.genre?.role}`}</span>
+        <span className={`shrink-0 tabular-nums ${seconds <= 5 ? "text-buoy" : ""}`}>{seconds} с</span>
       </div>
-      {priv.titleOptions.map((t, i) => (
-        <motion.button
-          key={t.id}
-          initial={{ y: 30, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ delay: i * 0.1 }}
-          className="sticker-sm bg-cream px-4 py-4 text-left text-lg font-black text-ink"
-          data-testid="title-option"
+      <Slide key={key} slide={g.slide} look={g.look} speaker={who(g.speaker)?.name} byName={who(g.slide.by)?.name} genre={g.genre?.title} className="shrink-0 rounded-lg" />
+      <button className="card flex min-h-0 flex-1 flex-col justify-center gap-1 px-4 py-2 text-left" onClick={() => send({ type: "cue" })} data-testid="pp-cue">
+        <span className="text-sm font-bold text-cream/75">{g.spot ? `Відповідає ${who(g.spot.id)?.name}, видихай` : "Суфлер. Торкнись, і скаже інше"}</span>
+        <span className="text-xl leading-snug font-black">{p.cue}</span>
+      </button>
+      {!relay && (
+        <div className="grid grid-cols-2 gap-2.5">
+          <button className="btn-sm bg-night-2 px-2 py-2.5 text-base leading-tight disabled:opacity-40" disabled={!p.tools.toss || !!g.glitch} onClick={() => send({ type: "toss" })} data-testid="pp-toss">
+            Перекинути питання в залу
+          </button>
+          <button className="btn-sm bg-night-2 px-2 py-2.5 text-base leading-tight disabled:opacity-40" disabled={!p.tools.glitch || !!g.spot} onClick={() => send({ type: "glitch" })} data-testid="pp-break">
+            Зламати проєктор на 7 секунд
+          </button>
+        </div>
+      )}
+      <button className="btn-primary py-4 text-2xl disabled:opacity-60" disabled={wait || !!g.glitch} onClick={() => send({ type: "next" })} data-testid="pp-next">
+        {g.glitch ? "Проєктор думає…" : last ? "Уклонитись і втекти" : "Далі"}
+      </button>
+    </FitColumn>
+  );
+}
+
+const SOUND_NAMES: Record<PPSound, string> = { claps: "Оплески", drum: "Дріб", tada: "Та-дам", fail: "Провал", bell: "Дзень", gasp: "Ох!" };
+
+function Console({ g, p, send, who }: Props) {
+  const [open, setOpen] = useState(true);
+  const quiet = useWait(p.soundAt, g.serverNow);
+  useEffect(() => {
+    setOpen(true);
+    if (p.optionsFor !== null) buzz([30, 30, 30]);
+  }, [p.optionsFor]);
+  useEffect(() => {
+    if (p.chosen !== null) setOpen(false);
+  }, [p.chosen]);
+  const kind = p.optionsFor !== null ? g.kinds[p.optionsFor] : null;
+  if (!g.slide) return null;
+  if (kind && open)
+    return (
+      <FitColumn>
+        <p className="text-lg leading-tight font-black">
+          Що підсунути далі? <span className="font-bold text-cream/80">{KIND_NAMES[kind]}</span>
+        </p>
+        <div className={`min-h-0 flex-1 gap-2.5 ${kind === "picture" ? "grid grid-cols-2 grid-rows-[1.25fr_1fr]" : "flex flex-col"}`}>
+          {p.options.map((o, i) => (
+            <button
+              key={i}
+              className={`btn-sm min-h-0 min-w-0 flex-1 overflow-hidden ${kind === "picture" ? `p-0 ${i ? "" : p.options.length === 3 ? "col-span-2" : ""}` : "bg-night-2 px-3 py-1.5"} ${p.chosen === i ? "outline-4 outline-[#54b368]" : ""}`}
+              onClick={() => {
+                send({ type: "choose", index: i });
+                setOpen(false);
+                buzz(30);
+              }}
+              data-testid="pp-option"
+            >
+              <Option o={o} g={g} by={who(o.by)?.name} />
+            </button>
+          ))}
+        </div>
+        {p.chosen !== null && (
+          <button className="btn-sm bg-night-2 py-2 text-base" onClick={() => setOpen(false)}>
+            Назад до маркера
+          </button>
+        )}
+      </FitColumn>
+    );
+  return (
+    <FitColumn>
+      <div className="flex items-center justify-between gap-2">
+        <p className="min-w-0 text-lg leading-tight font-black">Малюй пальцем по слайду</p>
+        {kind && (
+          <button className="btn-sm shrink-0 bg-night-2 px-3 py-1.5 text-base" onClick={() => setOpen(true)} data-testid="pp-reopen">
+            Змінити наступний
+          </button>
+        )}
+      </div>
+      <Marker key={`${g.talk}-${g.slideIndex}`} g={g} send={send} who={who} />
+      <div className="grid min-h-0 flex-1 grid-cols-3 gap-2.5" style={{ maxHeight: 190 }}>
+        {PP_SOUNDS.map((id) => (
+          <button
+            key={id}
+            className="btn-sm bg-night-2 px-1 text-lg font-black disabled:opacity-45"
+            disabled={quiet}
+            onClick={() => {
+              send({ type: "sound", id });
+              buzz(25);
+            }}
+            data-testid="pp-sound"
+          >
+            {SOUND_NAMES[id]}
+          </button>
+        ))}
+      </div>
+      <p className="text-center text-base font-bold text-cream/80">{kind ? "Наступний слайд обрано" : "Далі обирати нема чого, шуми досхочу"}</p>
+    </FitColumn>
+  );
+}
+
+function Option({ o, g, by }: { o: PPSlide; g: PPPublic; by?: string }) {
+  if (o.picture) return <Photo picture={o.picture} credit={false} contain={false} />;
+  if (o.chart)
+    return (
+      <span className="flex h-full items-center gap-3 text-left">
+        <Slide slide={o} look={g.look} className="w-[150px] shrink-0 rounded" />
+        <span className="min-w-0 text-base leading-tight font-black">{o.chart.title}</span>
+      </span>
+    );
+  return (
+    <span className="flex h-full flex-col items-center justify-center gap-1 text-center text-xl leading-tight font-black text-balance">
+      {o.text}
+      {by && <span className="text-sm font-bold text-cream/80">від: {by}</span>}
+    </span>
+  );
+}
+
+/** Маркер: пальцем по слайду, шматками летить на ТВ */
+function Marker({ g, send, who }: Pick<Props, "g" | "send" | "who">) {
+  const [c, setC] = useState(0);
+  const [lines, setLines] = useState<{ c: number; p: number[] }[]>([]);
+  const box = useRef<HTMLDivElement>(null);
+  const cur = useRef<number[] | null>(null);
+  const sentAt = useRef(0);
+  const at = (e: PointerEvent) => {
+    const r = box.current!.getBoundingClientRect();
+    return [Math.round(((e.clientX - r.left) / r.width) * 1000), Math.round(((e.clientY - r.top) / r.height) * 1000)];
+  };
+  const flush = (end: boolean) => {
+    const p = cur.current;
+    if (!p) return;
+    if (p.length >= 4 || (end && p.length === 2)) send({ type: "ink", c, p: p.length === 2 ? [...p, p[0] + 1, p[1]] : p });
+    sentAt.current = Date.now();
+    // Наступний шматок починається з останньої точки: без щілин
+    cur.current = end ? null : p.slice(-2);
+  };
+  return (
+    <>
+      <div
+        ref={box}
+        className="relative shrink-0 touch-none overflow-hidden rounded-lg select-none"
+        data-testid="pp-marker"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          cur.current = at(e);
+          sentAt.current = Date.now();
+          setLines((l) => [...l, { c, p: cur.current!.slice() }]);
+        }}
+        onPointerMove={(e) => {
+          if (!cur.current) return;
+          const [x, y] = at(e);
+          const [px, py] = cur.current.slice(-2);
+          if (Math.abs(x - px) + Math.abs(y - py) < 8) return;
+          cur.current.push(x, y);
+          setLines((l) => [...l.slice(0, -1), { c, p: [...l[l.length - 1].p, x, y] }]);
+          if (Date.now() - sentAt.current > 220 || cur.current.length >= PP_INK.points * 2) flush(false);
+        }}
+        onPointerUp={() => flush(true)}
+        onPointerCancel={() => flush(true)}
+      >
+        <Slide slide={g.slide!} look={g.look} byName={who(g.slide!.by)?.name} speaker={who(g.speaker)?.name} genre={g.genre?.title} />
+        <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden>
+          {lines.map((l, i) => (
+            <polyline key={i} points={l.p.join(" ")} fill="none" stroke={PP_INKS[l.c]} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          ))}
+        </svg>
+      </div>
+      <div className="flex items-center gap-2.5">
+        {PP_INKS.map((x, i) => (
+          <button key={x} className={`h-10 flex-1 rounded-lg border-3 ${c === i ? "border-cream" : "border-ink opacity-70"}`} style={{ background: x }} onClick={() => setC(i)} aria-label={["червоний", "синій", "чорний", "жовтий"][i]} aria-pressed={c === i} />
+        ))}
+        <button
+          className="btn-sm h-10 bg-night-2 px-4 text-base"
           onClick={() => {
-            buzz(30);
-            send({ type: "pickTitle", id: t.id });
+            setLines([]);
+            send({ type: "wipe" });
           }}
         >
-          {t.text}
-        </motion.button>
-      ))}
-    </div>
+          Стерти
+        </button>
+      </div>
+    </>
   );
 }
 
-/** Скільки мс лишилося до часу сервера at */
-function useServerWait(at: number | null, serverNow: number) {
-  const offset = useRef(0);
-  useEffect(() => {
-    offset.current = serverNow - Date.now();
-  }, [serverNow]);
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => tick((n) => n + 1), 150);
-    return () => clearInterval(id);
-  }, []);
-  return at === null ? 0 : Math.max(0, at - (Date.now() + offset.current));
-}
+// ---------- Зала ----------
 
-function Speaker({ g, priv, send }: { g: PPPublic; priv: PPPrivate; send: Send }) {
-  const wait = useServerWait(priv.nextAt, g.serverNow);
-  const last = g.slideIndex >= PP_SLIDES.length - 1;
-  const nextKind = PP_SLIDES[g.slideIndex + 1];
-  return (
-    <div className="flex flex-1 flex-col gap-3">
-      <div className="font-display text-center text-xl font-black">🎤 Ти на сцені!</div>
-      {g.slide && <Slide slide={g.slide} title={g.title} size="sm" number={g.slideIndex + 1} total={PP_SLIDES.length} />}
-      <p className="text-center text-sm font-bold text-cream/70">
-        {g.slide?.kind === "text" ? "Прочитай уголос і поясни 📝" : g.slide?.kind === "picture" ? "Поясни, що на картинці 🖼️" : g.slide?.kind === "question" ? "Зал чекає на відповідь. Викручуйся! 🙋" : "Говори впевнено 😎"}
-      </p>
-      <Meter meter={g.meter} boost={g.boost} vertical={false} />
-      <button
-        className="btn-primary mt-auto py-6 text-3xl"
-        disabled={wait > 0}
-        data-testid="next-slide"
-        onClick={() => {
-          buzz(30);
-          send({ type: "next" });
+const Thumb = ({ up }: { up: boolean }) =>
+  up ? (
+    <svg viewBox="0 0 60 44" className="w-20" aria-hidden>
+      <g fill="#f3d2ac" stroke="#1c1a17" strokeWidth="3.5" strokeLinejoin="round">
+        <path d="M27 40C10 40 4 26 10 10q3-5 6 0l2 9 2-10q3-4 6 0l1 12z" />
+        <path d="M33 40C50 40 56 26 50 10q-3-5-6 0l-2 9-2-10q-3-4-6 0l-1 12z" />
+        <path d="M30 2v6M20 2l2 4M40 2l-2 4" fill="none" stroke="#1c1a17" strokeLinecap="round" />
+      </g>
+    </svg>
+  ) : (
+    <svg viewBox="0 0 60 44" className="w-20" aria-hidden>
+      <g stroke="#1c1a17" strokeWidth="3.5" strokeLinecap="round" fill="none">
+        <circle cx="30" cy="23" r="18" fill="#ffd65a" />
+        <path d="M18 19q4 3 8 0M34 19q4 3 8 0" />
+        <ellipse cx="30" cy="31" rx="5" ry="6" fill="#a8281c" />
+      </g>
+    </svg>
+  );
+
+function Hall({ g, p, me, send, who }: Props) {
+  const [ask, setAsk] = useState(false);
+  const [text, setText] = useState("");
+  const relay = g.phase === "relay";
+  const mine = g.spot?.id === me;
+  useEffect(() => {
+    if (mine) buzz([80, 60, 80, 60, 200]);
+  }, [mine]);
+  const react = (up: boolean) => {
+    send({ type: "react", up });
+    buzz(up ? 25 : 60);
+  };
+  if (ask && p.canAsk)
+    return (
+      <form
+        className="flex flex-1 flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!text.trim()) return;
+          send({ type: "ask", text });
+          setAsk(false);
         }}
       >
-        {last ? "Завершити 🙏" : wait > 0 ? `Ще ${Math.ceil(wait / 1000)}…` : "Далі ▶"}
-      </button>
-      {!last && nextKind && (
-        <div className="text-center text-sm font-bold text-cream/60">
-          Далі: {SLIDE_NAMES[nextKind]}
-          {(nextKind === "picture" || nextKind === "text" || nextKind === "question") && (g.nextReady ? " · асистент обрав ✅" : " · асистент обирає…")}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Assistant({ g, priv, send }: { g: PPPublic; priv: PPPrivate; send: Send }) {
-  const nextKind = priv.optionsFor !== null ? PP_SLIDES[priv.optionsFor] : null;
+        <h2 className="font-display text-2xl leading-tight font-black">Незручне питання: {who(g.speaker)?.name}</h2>
+        <p className="text-base leading-snug font-bold text-cream/80">Якщо асистент поставить його на слайд, тобі +{PP_POINTS.question}</p>
+        <input data-alb="text" data-testid="pp-ask-input" autoFocus className="input w-full text-xl" autoComplete="off" maxLength={PP_QUESTION_MAX} placeholder="А правда, що…" value={text} onChange={(e) => setText(e.target.value)} />
+        <button className="btn-primary py-3 text-xl disabled:opacity-60" disabled={!text.trim()} data-testid="pp-ask-send">
+          Підняти руку
+        </button>
+        <button type="button" className="btn-sm bg-night-2 py-2.5 text-base" onClick={() => setAsk(false)}>
+          Передумати
+        </button>
+      </form>
+    );
   return (
-    <div className="flex flex-1 flex-col gap-2">
-      <div className="font-display text-center text-xl font-black">🧑‍💻 Ти — асистент</div>
+    <FitColumn>
       <div className="flex items-center gap-3">
-        <div className="w-2/5 shrink-0">{g.slide && <Slide slide={g.slide} title={g.title} size="xs" />}</div>
-        <div className="text-sm font-black text-cream/60">← зараз на екрані</div>
+        <Gauge meter={g.meter} boost={g.boost} className="w-24 shrink-0" />
+        <p className={`min-w-0 text-lg leading-tight font-black ${mine ? "text-buoy" : ""}`} data-testid="pp-hall-note">
+          {mine ? "Питання тобі! Відповідай уголос, уся зала чекає" : relay ? `${who(g.speaker)?.name} рятує спільну доповідь` : g.boost ? "Ажіотаж! Не зупиняйся" : `Говорить ${who(g.speaker)?.name}`}
+        </p>
       </div>
-      {nextKind ? (
+      <div className="grid min-h-0 flex-1 grid-cols-2 gap-3">
+        <button className="btn-sm flex min-h-0 flex-col items-center justify-center gap-1 bg-mint text-xl font-black text-ink active:scale-95" onPointerDown={() => react(true)} data-testid="pp-up">
+          <Thumb up />
+          Плескати
+        </button>
+        <button className="btn-sm flex min-h-0 flex-col items-center justify-center gap-1 bg-night-2 text-xl font-black active:scale-95" onPointerDown={() => react(false)} data-testid="pp-down">
+          <Thumb up={false} />
+          Позіхати
+        </button>
+      </div>
+      {!relay && (
         <>
-          <div className="font-display text-lg leading-tight font-black">Наступний слайд — {SLIDE_NAMES[nextKind]}. Обирай:</div>
-          <div className="grid grid-cols-1 gap-2">
-            {priv.options.map((o, i) => (
-              <button
-                key={`${g.slideIndex}-${i}`}
-                data-testid="slide-option"
-                onClick={() => {
-                  buzz(20);
-                  send({ type: "choose", index: i });
-                }}
-                className={`sticker-sm flex items-center justify-center overflow-hidden bg-cream text-ink ${
-                  o.kind === "picture" ? "h-[17vh] p-1" : "px-3 py-3 text-left"
-                } ${priv.chosen === i ? "ring-4 ring-sun brightness-110" : priv.chosen !== null ? "opacity-60" : ""}`}
-              >
-                {o.picture && <Photo picture={o.picture} credit={false} className="rounded-xl" />}
-                {(o.kind === "text" || o.kind === "question") && (
-                  <span className="font-display w-full text-lg leading-tight font-black">
-                    {o.kind === "text" ? "▸" : o.by ? "🙋" : "🤖"} {o.text}
-                  </span>
-                )}
-              </button>
-            ))}
+          {p.hunches.length > 0 && <p className="text-base leading-none font-bold text-cream/80">Почуєш — тисни, +{PP_POINTS.hunch}:</p>}
+          {p.hunches.map((h) => (
+            <button
+              key={h.id}
+              className={`btn-sm shrink-0 px-3 py-2 text-left text-base leading-tight font-bold ${h.hit ? "bg-mint text-ink line-through" : "bg-night-2"}`}
+              disabled={h.hit}
+              onClick={() => {
+                send({ type: "heard", id: h.id });
+                buzz([20, 30, 60]);
+              }}
+              data-testid="pp-heard-btn"
+            >
+              {h.text}
+            </button>
+          ))}
+          <div className="grid grid-cols-2 gap-2.5">
+            <button className="btn-sm bg-night-2 px-2 py-2.5 text-base leading-tight disabled:opacity-40" disabled={!p.canStand} onClick={() => send({ type: "stand" })} data-testid="pp-stand">
+              {p.canStand ? "Встати й плескати" : "Овацію віддано"}
+            </button>
+            <button className="btn-sm bg-night-2 px-2 py-2.5 text-base leading-tight disabled:opacity-40" disabled={!p.canAsk} onClick={() => setAsk(true)} data-testid="pp-ask">
+              {p.question ? "Питання подано" : "Поставити питання"}
+            </button>
           </div>
-          {priv.chosen !== null && <div className="text-center text-sm font-black text-mint">✅ Обрано! Можна передумати, доки спікер не горне</div>}
         </>
-      ) : (
-        <div className="mt-6 text-center text-lg font-bold text-cream/70">
-          {g.slideIndex >= PP_SLIDES.length - 1 ? "Фінал виступу! 👏" : `Далі — ${SLIDE_NAMES[PP_SLIDES[g.slideIndex + 1]]}. Обирати нічого, відпочинь 😌`}
-        </div>
       )}
-    </div>
+    </FitColumn>
   );
 }
 
-/** Питання спікеру: найкраще асистент покаже передостаннім слайдом */
-function Ask({ priv, send }: { priv: PPPrivate | null; send: Send }) {
+// ---------- Після доповіді ----------
+
+function Protest({ g, p, send, who }: Props) {
+  return (
+    <FitColumn>
+      <TimerBar timer={g.timer} serverNow={g.serverNow} />
+      <h2 className="font-display text-3xl font-black">Можна видихнути</h2>
+      <p className="text-lg leading-snug font-bold">{g.heard.length ? (p.tools.protest ? "Зала каже, що чула ось це. Одне можна заперечити:" : "Протест прийнято. Решту доведеться визнати") : "Зала пише відгуки. На слові тебе не спіймали"}</p>
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+        {g.heard.map((h, i) => (
+          <button key={i} className={`btn-sm shrink-0 bg-night-2 px-3 py-2 text-left text-base leading-snug font-bold ${h.struck ? "line-through opacity-50" : ""}`} disabled={!p.tools.protest} onClick={() => send({ type: "protest", index: i })} data-testid="pp-protest">
+            {who(h.by)?.name}: {h.text}
+          </button>
+        ))}
+      </div>
+    </FitColumn>
+  );
+}
+
+function Comment({ g, p, send, who }: Props) {
   const [text, setText] = useState("");
-  if (priv?.question) return <div className="sticker-sm bg-night-2 px-3 py-2 text-center text-sm font-bold text-cream/70">🙋 Питання надіслано: «{priv.question}»</div>;
-  if (!priv?.canAsk) return null;
+  const [again, setAgain] = useState(false);
+  if (p.comment && !again)
+    return (
+      <Msg title="Відгук здано">
+        <p className="card px-4 py-3 text-xl leading-snug font-black">{p.comment}</p>
+        <button className="btn-sm bg-night-2 px-4 py-2 text-base" onClick={() => (setText(p.comment!), setAgain(true))}>
+          Дописати жорсткіше
+        </button>
+      </Msg>
+    );
   return (
     <form
-      className="flex gap-2"
+      className="flex flex-1 flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
         if (!text.trim()) return;
+        send({ type: "comment", text });
+        setAgain(false);
         buzz([20, 40, 20]);
-        send({ type: "ask", text });
       }}
     >
-      <input
-        className="input min-w-0 flex-1 !py-2 text-base"
-        maxLength={PP_QUESTION_MAX}
-        placeholder={`🙋 Підступне питання (+${PP_QUESTION_POINTS})`}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        autoComplete="off"
-        enterKeyHint="send"
-        data-testid="pp-ask"
-      />
-      <button className="btn-secondary shrink-0 px-4 text-xl" disabled={!text.trim()} aria-label="Надіслати питання">
-        ➤
+      <TimerBar timer={g.timer} serverNow={g.serverNow} />
+      <h2 className="font-display text-2xl leading-tight font-black">Твій відгук. На сцені: {who(g.speaker)?.name}</h2>
+      <p className="text-base leading-snug font-bold text-cream/80">{g.title}</p>
+      <textarea data-alb="text" data-testid="pp-comment" className="input h-28 w-full resize-none text-xl leading-snug" maxLength={PP_COMMENT_MAX} placeholder="Що це взагалі було?" value={text} onChange={(e) => setText(e.target.value)} />
+      <button className="btn-primary py-3 text-xl disabled:opacity-60" disabled={!text.trim()}>
+        Здати відгук
       </button>
+      <p className="text-center text-base font-bold text-cream/80">Найкращий обере спікер, автору +{PP_POINTS.favourite}</p>
     </form>
   );
 }
 
-function Audience({ g, send, speaker, priv }: { g: PPPublic; send: Send; speaker: string; priv: PPPrivate | null }) {
-  const [flash, setFlash] = useState<"up" | "down" | null>(null);
-  const press = (up: boolean) => {
-    buzz(up ? 15 : [30, 20, 30]);
-    setFlash(up ? "up" : "down");
-    setTimeout(() => setFlash(null), 150);
-    send({ type: "react", up });
-  };
-  return (
-    <div className="flex flex-1 flex-col gap-3">
-      <div className="text-center">
-        <div className="text-sm font-bold text-cream/60">Виступає {speaker}</div>
-        <div className="font-display text-lg font-black">Як тобі доповідь?</div>
-      </div>
-      <Meter meter={g.meter} boost={g.boost} vertical={false} />
-      <Ask key={g.talk} priv={priv} send={send} />
-      <div className="grid flex-1 grid-rows-2 gap-3">
-        <button
-          data-testid="react-up"
-          onPointerDown={() => press(true)}
-          className={`sticker flex items-center justify-center bg-mint text-8xl transition-transform active:scale-95 ${flash === "up" ? "scale-95 brightness-125" : ""}`}
-        >
-          👍
-        </button>
-        <button
-          data-testid="react-down"
-          onPointerDown={() => press(false)}
-          className={`sticker flex items-center justify-center bg-buoy text-8xl transition-transform active:scale-95 ${flash === "down" ? "scale-95 brightness-125" : ""}`}
-        >
-          👎
-        </button>
-      </div>
-      <div className="text-center text-xs font-bold text-cream/60">Усі тиснуть «вгору» — шкала росте понад норму 🔥</div>
-    </div>
-  );
-}
-
-function Comment({ g, priv, send, speaker }: { g: PPPublic; priv: PPPrivate | null; send: Send; speaker: string }) {
-  const [text, setText] = useState(priv?.comment ?? "");
-  const [editing, setEditing] = useState(!priv?.comment);
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!text.trim()) return;
-    send({ type: "comment", text });
-    setEditing(false);
-    buzz([20, 40, 20]);
-  }
-  return (
-    <div className="flex flex-1 flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <div className="font-display text-xl font-black">Відгук про виступ 💬</div>
-          <div className="text-sm font-bold text-cream/60">Спікер — {speaker}</div>
-        </div>
-        <Timer timer={g.timer} serverNow={g.serverNow} size={56} />
-      </div>
-      {editing || !priv?.comment ? (
-        <form onSubmit={submit} className="flex flex-col gap-3">
-          <textarea
-            data-alb="text"
-            className="input min-h-24 resize-none text-xl"
-            autoFocus
-            maxLength={PP_COMMENT_MAX}
-            placeholder="Наприклад: «Графік на третьому слайді змінив моє життя»"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            data-testid="comment-input"
-          />
-          <button className="btn-primary py-3 text-2xl" disabled={!text.trim()} data-testid="comment-ok">
-            Надіслати 💬
-          </button>
-        </form>
-      ) : (
-        <button className="sticker-sm bg-night-2 px-3 py-3 text-left" onClick={() => setEditing(true)}>
-          <div className="text-xs font-black text-cream/60">Твій відгук · ✏️ змінити</div>
-          <div className="font-bold">«{priv.comment}»</div>
-        </button>
-      )}
-    </div>
-  );
-}
-
-function AwardWrite({ g, priv, send, players }: { g: PPPublic; priv: PPPrivate; send: Send; players: PlayerView[] }) {
-  const [name, setName] = useState(priv.award?.name ?? "");
-  const [to, setTo] = useState<string | null>(priv.award?.to ?? null);
-  const [editing, setEditing] = useState(!priv.award);
-  const targets = players.filter((p) => priv.awardTargets.includes(p.id));
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!name.trim() || !to) return;
-    send({ type: "award", name, to });
-    setEditing(false);
-    buzz([20, 40, 20]);
-  }
-  if (!editing && priv.award) {
-    const p = players.find((x) => x.id === priv.award!.to);
+function Review({ g, me, send, who, players }: Props) {
+  const r = g.result;
+  if (!r) return null;
+  if (r.speaker === me && !r.favourite && r.comments.length)
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
-        <div className="text-8xl">🏅</div>
-        <div className="font-display text-2xl font-black">«{priv.award.name}»</div>
-        <div className="font-bold text-cream/70">отримує {p?.name}</div>
-        <button className="btn-secondary" onClick={() => setEditing(true)}>
-          ✏️ Змінити
-        </button>
-      </div>
+      <FitColumn>
+        <h2 className="font-display text-3xl font-black">+{r.total.toLocaleString("uk")}</h2>
+        <p className="text-lg leading-snug font-bold">Який відгук найкращий? Автору +{PP_POINTS.favourite}</p>
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+          {r.comments.map((c) => (
+            <button key={c.by} className="btn-sm flex shrink-0 items-center gap-3 bg-night-2 px-3 py-2.5 text-left text-lg leading-snug font-bold" onClick={() => send({ type: "favourite", by: c.by })} data-testid="pp-favourite">
+              <Avatar avatar={who(c.by)?.avatar ?? 0} size={34} />
+              {c.text}
+            </button>
+          ))}
+        </div>
+      </FitColumn>
     );
-  }
+  const heard = r.heard.filter((h) => h.by === me && !h.struck).length;
+  const got = (r.speaker === me ? r.total : r.assistant === me ? r.assistantPoints : 0) + (heard ? heard * PP_POINTS.hunch + (heard >= PP_HUNCHES ? PP_POINTS.bingo : 0) : 0) + (r.favourite === me ? PP_POINTS.favourite : 0);
   return (
-    <form onSubmit={submit} className="flex flex-1 flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
-        <div className="font-display text-xl font-black">🏅 Вигадай нагороду</div>
-        <Timer timer={g.timer} serverNow={g.serverNow} size={56} />
-      </div>
-      <input
-        data-alb="text"
-        className="input text-xl"
-        maxLength={PP_AWARD_MAX}
-        placeholder="Наприклад: «Голос року»"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        data-testid="award-input"
-      />
-      <div className="text-sm font-black text-cream/60">Кому вручаєш?</div>
+    <Msg title={got ? `+${got.toLocaleString("uk")}` : "Звіт на екрані"} text={r.favourite === me ? "Твій відгук визнано найкращим" : heard ? `Почуто фраз: ${heard}` : r.assistant === me ? "Половина слави спікера" : undefined}>
+      <MiniScores players={players} />
+    </Msg>
+  );
+}
+
+function AwardWrite({ g, p, send, who }: Props) {
+  const [name, setName] = useState("");
+  const [to, setTo] = useState<string | null>(null);
+  if (p.award)
+    return (
+      <Msg title="Диплом надруковано">
+        <p className="card px-4 py-3 text-xl leading-snug font-black">
+          {p.award.name}
+          <span className="mt-1 block text-base font-bold">отримує {who(p.award.to)?.name}</span>
+        </p>
+      </Msg>
+    );
+  return (
+    <form
+      className="flex flex-1 flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (name.trim() && to) send({ type: "award", name, to });
+      }}
+    >
+      <TimerBar timer={g.timer} serverNow={g.serverNow} />
+      <h2 className="font-display text-2xl font-black">За що диплом?</h2>
+      <input data-alb="text" data-testid="pp-award-name" className="input w-full text-xl" autoComplete="off" maxLength={PP_AWARD_MAX} placeholder="Найдовша пауза" value={name} onChange={(e) => setName(e.target.value)} />
+      <p className="text-lg font-bold">Кому?</p>
       <div className="grid grid-cols-2 gap-2">
-        {targets.map((p) => (
-          <button
-            type="button"
-            key={p.id}
-            data-testid="award-to"
-            onClick={() => setTo(p.id)}
-            className={`sticker-sm flex items-center gap-2 px-2 py-2 font-black ${to === p.id ? "bg-sun text-ink ring-4 ring-cream" : "bg-night-2"}`}
-          >
-            <Avatar avatar={p.avatar} size={32} />
-            <span className="truncate">{p.name}</span>
+        {p.awardTargets.map((id) => (
+          <button key={id} type="button" className={`btn-sm flex min-w-0 items-center gap-2 px-2 py-1.5 text-base font-bold ${to === id ? "bg-mint text-ink" : "bg-night-2"}`} aria-pressed={to === id} onClick={() => setTo(id)} data-testid="pp-award-to">
+            <Avatar avatar={who(id)?.avatar ?? 0} size={32} />
+            <span className="truncate">{who(id)?.name}</span>
           </button>
         ))}
       </div>
-      {priv.error && <div className="text-center font-bold text-buoy">{priv.error}</div>}
-      <button className="btn-primary mt-auto py-3 text-2xl" disabled={!name.trim() || !to} data-testid="award-ok">
-        Вручити 🏅
+      <Err p={p} />
+      <button className="btn-primary py-3 text-xl disabled:opacity-60" disabled={!name.trim() || !to} data-testid="pp-award-send">
+        Вручити, +{PP_POINTS.award}
       </button>
     </form>
   );
