@@ -22,6 +22,19 @@ const spill = (p) => p.evaluate(() => {
     if (e.children.length || !e.textContent.trim()) { if (e.tagName !== 'BUTTON') continue; }
     if (r.right > W + 2 || r.left < -2 || r.bottom > H + 2) out.push(`«${e.textContent.trim().slice(0, 30)}» ${Math.round(r.left)},${Math.round(r.top)}–${Math.round(r.right)},${Math.round(r.bottom)}`);
   }
+  // Вікно на полотні й сам слайд: текст не має вилазити за рамку
+  for (const [box, inner] of [['.pw-win', '.pw-win > :last-child *'], ['.pw-paper', '.pw-center *, .pw-chart text']]) {
+    for (const w of document.querySelectorAll(box)) {
+      const b = w.getBoundingClientRect();
+      const top = b.top + (w.querySelector('.pw-winbar')?.getBoundingClientRect().height ?? 0);
+      if (getComputedStyle(w.closest('.pw-screen') ?? w).display === 'none' || b.width < 200) continue;
+      for (const e of document.querySelectorAll(inner)) {
+        if (!w.contains(e) || !e.textContent.trim() || (e.children.length && e.tagName !== 'text')) continue;
+        const r = e.getBoundingClientRect();
+        if (r.top < top - 2 || r.bottom > b.bottom + 2 || r.left < b.left - 2 || r.right > b.right + 2) out.push(`за рамкою: «${e.textContent.trim().slice(0, 40)}»`);
+      }
+    }
+  }
   return [...new Set(out)].slice(0, 4);
 }).catch(() => []);
 

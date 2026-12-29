@@ -201,7 +201,7 @@ export class PowerpointerGame implements GameInstance {
   /** Картинки з адмінки (схвалені, з увімкнених наборів); колода без повторів у межах гри */
   private images: { key: string; picture: PPPicture }[] = [];
   /** Фото гравців (режим «Свої фото») */
-  private photos: { by: string; picture: PPPicture; used: number }[] = [];
+  private photos: { by: string; picture: PPPicture; used: number; shown?: boolean }[] = [];
   private noPhoto = new Set<string>();
 
   private mood = new Map<string, number>();
@@ -568,8 +568,8 @@ export class PowerpointerGame implements GameInstance {
     }
     if (kind === "chart") return Array.from({ length: PP_OPTIONS }, () => ({ kind, chart: this.fillChart(this.draw(this.charts, (c) => `chart:${c.title}`)) }));
     if (kind === "chant") return Array.from({ length: PP_OPTIONS }, () => ({ kind, text: this.draw(this.chants, (t) => `chant:${t}`) }));
-    // Картинки: чужі фото з телефонів, решта — відібране в адмінці; з початку колоди й у кінець
-    const out: PPSlide[] = shuffle(this.photos.filter((p) => p.by !== speaker), this.rnd)
+    // Картинки: чужі фото з телефонів, яких ще не показували, решта — відібране в адмінці; з початку колоди й у кінець
+    const out: PPSlide[] = shuffle(this.photos.filter((p) => p.by !== speaker && !p.shown), this.rnd)
       .sort((a, b) => a.used - b.used)
       .slice(0, PP_OPTIONS - 1)
       .map((p) => {
@@ -593,6 +593,8 @@ export class PowerpointerGame implements GameInstance {
     const live = this.options.flatMap((o, k) => (o.by ? [k] : []));
     const slide = this.options[this.chosen ?? (live.length ? this.any(live) : Math.floor(this.rnd() * this.options.length))] ?? this.makeOptions(kind)[0];
     if (slide.by && slide.kind !== "picture") this.ctx.addScore(slide.by, slide.kind === "question" ? PP_POINTS.question : PP_POINTS.fact);
+    const photo = this.photos.find((p) => p.picture === slide.picture);
+    if (photo) photo.shown = true;
     this.showSlide(i, slide);
   }
 

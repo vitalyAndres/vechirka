@@ -380,7 +380,7 @@ function Heard({ g, who }: Props) {
   return (
     <div className="absolute inset-x-0 top-[492px] z-4 flex justify-center">
       <p key={n} className="pw-plate pw-pop max-w-[800px] px-5 py-1 text-center text-xl leading-tight font-black text-balance" data-testid="pp-heard">
-        {who(show.by)?.name}: ставка «{show.text}» зіграла!
+        {who(show.by)?.name}: ставка «{show.text.replace(/«(.+?)»/g, "„$1“")}» зіграла!
       </p>
     </div>
   );
@@ -391,12 +391,12 @@ function Comments({ g, who }: Props) {
     <Win title="Зворотний зв'язок" g={g}>
       <div className="flex h-full flex-col justify-center gap-4 px-14" data-testid="pp-comments">
         <Head className="max-w-[900px] text-[42px]">Пишіть відгуки. Чесні або добрі, оберіть одне</Head>
-        <MoodGraph history={g.history} marks={[]} className="h-[136px] self-start" />
+        <MoodGraph history={g.history} marks={[]} className={`self-start ${g.heard.length > 4 ? "h-[96px]" : "h-[136px]"}`} />
         {g.heard.length > 0 ? (
           <div>
             <p className="text-xl font-bold">Почуто за доповідь. {who(g.speaker)?.name} може заперечити щось одне:</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              {g.heard.slice(0, 8).map((h, i) => (
+              {g.heard.slice(0, 7).map((h, i) => (
                 <span key={i} className={`pw-plate max-w-[480px] truncate px-3 py-1 text-lg font-bold ${h.struck ? "line-through opacity-50" : ""}`}>
                   {who(h.by)?.name}: {h.text}
                 </span>
@@ -415,9 +415,10 @@ function Review({ g, who }: Props) {
   const r = g.result;
   if (!r) return null;
   const many = r.comments.length > 4;
+  const crowd = r.comments.length > 5;
   return (
     <Win title={`Звіт: ${r.title}`} g={g} timer={false}>
-      <div className="grid h-full grid-cols-[430px_1fr] gap-7 px-8 py-5" data-testid="pp-review">
+      <div className={`grid h-full px-8 py-4 ${crowd ? "grid-cols-[340px_1fr] gap-6" : "grid-cols-[430px_1fr] gap-7"}`} data-testid="pp-review">
         <div className="flex min-h-0 flex-col justify-center gap-3">
           <div className="flex items-center gap-4">
             <Avatar avatar={who(r.speaker)?.avatar ?? 0} size={72} />
@@ -429,7 +430,7 @@ function Review({ g, who }: Props) {
             </div>
           </div>
           <MoodGraph history={g.history} marks={r.marks} className="w-full" />
-          <p className="text-lg leading-snug font-bold">
+          <p className="text-lg leading-snug font-bold text-balance">
             Середній рівень {r.avg}, пік {r.peak}
             {r.ovations.length > 0 && `, стоячи аплодували: ${r.ovations.length}`}
           </p>
@@ -439,7 +440,7 @@ function Review({ g, who }: Props) {
             <span className="text-[#2c8a45]">+{r.assistantPoints.toLocaleString("uk")}</span>
           </p>
         </div>
-        <div className="flex min-h-0 flex-col justify-center gap-2.5">
+        <div className={`flex min-h-0 flex-col justify-center ${crowd ? "gap-1.5" : "gap-2.5"}`}>
           {r.comments.length === 0 && <p className="text-center text-3xl font-black text-balance">Жодного відгуку. Мовчання теж рецензія</p>}
           {r.comments.map((c, i) => (
             <motion.div
@@ -447,12 +448,12 @@ function Review({ g, who }: Props) {
               initial={{ opacity: 0, x: 40 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: 0.3 + i * 0.35 }}
-              className={`pw-plate relative flex items-center gap-3 px-4 ${many ? "py-1.5" : "py-3"}`}
+              className={`pw-plate relative flex items-center gap-3 px-4 ${crowd ? "py-0.5" : many ? "py-1.5" : "py-3"}`}
               style={r.favourite === c.by ? { background: "#ffd65a" } : undefined}
               data-testid="pp-review-comment"
             >
               <Avatar avatar={who(c.by)?.avatar ?? 0} size={many ? 36 : 48} />
-              <span className={`min-w-0 flex-1 leading-tight font-bold text-balance ${many ? "text-xl" : "text-[26px]"}`}>{c.text}</span>
+              <span className={`min-w-0 flex-1 font-bold ${crowd ? "text-[17px] leading-[1.15]" : many ? "text-xl leading-tight" : "text-[26px] leading-tight text-balance"}`}>{c.text}</span>
               {r.favourite === c.by && <span className="pw-stamp font-display shrink-0 px-2 text-xl font-black">+{PP_POINTS.favourite}</span>}
             </motion.div>
           ))}

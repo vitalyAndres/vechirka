@@ -38,7 +38,7 @@ export const LOOKS: Record<PPLook, Look> = {
     weight: 900,
     pal: ["#ffe14a", "#ff5a4e", "#43d17a", "#5ad1ff", "#ff9ad5"],
     pen: "#0a1a6b",
-    small: "#cfe0ff",
+    small: "#eef4ff",
     art: (
       <>
         <path d="M-5 78Q40 60 85 76T170 66V95H-5Z" fill="#ffffff" opacity="0.13" />
@@ -80,8 +80,10 @@ export const LOOKS: Record<PPLook, Look> = {
         <path d="M-5 80C30 70 60 86 90 80S140 72 170 80V95H-5Z" fill="#a9d186" />
         {leaf(-6, 14, -14, 1, "#7cbf5e")}
         {leaf(-6, 20, 24, 0.8, "#4f9d4a")}
-        {leaf(168, 80, 192, 0.8, "#7cbf5e")}
-        {leaf(168, 86, 208, 0.7, "#4f9d4a")}
+        <g className="pw-gem">
+          {leaf(166, 60, 190, 0.9, "#7cbf5e")}
+          {leaf(166, 66, 208, 0.75, "#4f9d4a")}
+        </g>
         {leaf(150, -2, 100, 0.7, "#a9d186")}
       </>
     ),
@@ -106,9 +108,9 @@ export const LOOKS: Record<PPLook, Look> = {
             <circle cx={x} cy={y} r="1.7" fill="#7c1f3d" />
           </g>
         ))}
-        <g fill="none" stroke="#d3a64c" strokeWidth="1.5">
-          <circle cx="77" cy="80" r="4.4" />
-          <circle cx="83" cy="80" r="4.4" />
+        <g className="pw-gem" fill="none" stroke="#d3a64c" strokeWidth="1.5">
+          <circle cx="77" cy="11" r="4.4" />
+          <circle cx="83" cy="11" r="4.4" />
         </g>
         {heart(16, 74, 3, "#d9728a")}
         {heart(144, 18, 3, "#d9728a")}
@@ -144,7 +146,7 @@ export const LOOKS: Record<PPLook, Look> = {
         {Array.from({ length: 21 }, (_, i) => (
           <path key={i} d={`M${i * 8 - 4} 4l4-4h4l-4 4z`} fill="#e3a72c" />
         ))}
-        <g transform="translate(157 84) scale(0.9)" fill="#c8ad7c" stroke="#a98e62" strokeWidth="1">
+        <g className="pw-low" transform="translate(157 84) scale(0.9)" fill="#c8ad7c" stroke="#a98e62" strokeWidth="1">
           {Array.from({ length: 10 }, (_, i) => (
             <rect key={i} x="-2.6" y="-21" width="5.2" height="8" transform={`rotate(${i * 36})`} />
           ))}
@@ -172,7 +174,7 @@ export const LOOKS: Record<PPLook, Look> = {
     small: "#3a5d86",
     art: (
       <>
-        <g fill="none" strokeWidth="3" opacity="0.8">
+        <g className="pw-low" fill="none" strokeWidth="3" opacity="0.8">
           {["#ff6b5e", "#ffc52e", "#4fc06a", "#4aa8ff"].map((c, i) => (
             <circle key={c} cx="152" cy="92" r={34 - i * 3} stroke={c} />
           ))}
@@ -214,7 +216,7 @@ export const LOOKS: Record<PPLook, Look> = {
         {Array.from({ length: 34 }, (_, i) => (
           <circle key={i} cx={(i * 47) % 160} cy={(i * 29) % 90} r={i % 5 ? 0.35 : 0.7} fill="#f2f7ff" />
         ))}
-        <g transform="translate(142 74) rotate(-18)">
+        <g className="pw-low" transform="translate(142 74) rotate(-18)">
           <circle r="15" fill="#d9804a" />
           <path d="M-14.4-4Q0 2 14.4-4M-13 7Q0 12 13 7" stroke="#b3602f" strokeWidth="2.4" fill="none" />
           <ellipse rx="25" ry="5" fill="none" stroke="#f0cf9a" strokeWidth="1.8" />
@@ -247,7 +249,7 @@ export const LOOKS: Record<PPLook, Look> = {
             <rect x={i * 4} y={i % 2 ? 3 : 0} width="4" height="3" fill="#fbf6e6" />
           </g>
         ))}
-        <g fill="none" stroke="#fbf6e6" strokeWidth="0.9" strokeLinecap="round" opacity="0.85">
+        <g className="pw-low" fill="none" stroke="#fbf6e6" strokeWidth="0.9" strokeLinecap="round" opacity="0.85">
           <path d="M130 72h22q-1 10-11 10t-11-10zM126 84h30M136 67q-2-3 0-5t0-5M142 67q-2-3 0-5t0-5M148 67q-2-3 0-5" />
           <path d="M9 66v6q0 3 2.5 3T14 72v-6M11.5 66v18M22 66q-3 6 0 10v8" />
         </g>
@@ -309,7 +311,8 @@ function wrap(t: string, max: number, lines = 3): string[] {
   return out.length <= lines ? out : [...out.slice(0, lines - 1), out.slice(lines - 1).join(" ").slice(0, max - 1) + "…"];
 }
 
-function Label({ x, y, t, max, size, fill, anchor = "middle", lines }: { x: number; y: number; t: string; max: number; size: number; fill: string; anchor?: "start" | "middle" | "end"; lines?: number }) {
+function Label({ x, y, t, max, size: base, k, fill, anchor = "middle", lines }: { x: number; y: number; t: string; max: number; size: number; k: number; fill: string; anchor?: "start" | "middle" | "end"; lines?: number }) {
+  const size = base * k;
   const l = wrap(t, max, lines);
   const long = Math.max(...l.map((s) => s.length));
   const s = long > max ? (size * max) / long : size;
@@ -324,10 +327,14 @@ function Label({ x, y, t, max, size, fill, anchor = "middle", lines }: { x: numb
   );
 }
 
+/** Рукописний шрифт дрібніший за решту, «космічний» — ширший */
+const FONT_K = (font: string) => (font.startsWith("'Caveat") ? 1.28 : font.startsWith("'Unbounded") ? 0.8 : 1);
+
 /** Діаграма: полотно 150×62 */
 export function Chart({ chart, look }: { chart: PPChart; look: PPLook }) {
   const L = LOOKS[look];
   const { parts, type } = chart;
+  const k = FONT_K(L.font) * (look === "space" ? 0.88 : 1);
   const s = { stroke: L.pen === L.bg ? L.fg : L.pen, strokeWidth: 0.7, strokeLinejoin: "round" as const };
   let art: ReactNode = null;
   if (type === "pie") {
@@ -346,7 +353,7 @@ export function Chart({ chart, look }: { chart: PPChart; look: PPLook }) {
         {parts.map((p, i) => (
           <g key={i} transform={`translate(84 ${31 + (i - (parts.length - 1) / 2) * 13})`}>
             <rect x="0" y="-4" width="8" height="8" rx="1" fill={L.pal[i]} {...s} />
-            <Label x={12} y={0} t={`${p.t} · ${p.v}%`} max={26} size={5.4} fill={L.fg} anchor="start" lines={2} />
+            <Label k={k} x={12} y={0} t={`${p.t} · ${p.v}%`} max={look === "space" ? 20 : 25} size={5.4} fill={L.fg} anchor="start" lines={2} />
           </g>
         ))}
       </>
@@ -365,7 +372,7 @@ export function Chart({ chart, look }: { chart: PPChart; look: PPLook }) {
               <text x={10 + i * w + w * 0.45} y={46 - h - 1.6} textAnchor="middle" fontSize="5" fill={L.fg}>
                 {p.v}
               </text>
-              <Label x={10 + i * w + w * 0.45} y={54} t={p.t} max={Math.floor(w / 2.5)} size={4.6} fill={L.fg} lines={3} />
+              <Label k={k} x={10 + i * w + w * 0.45} y={54} t={p.t} max={Math.floor(w / 2.5)} size={4.6} fill={L.fg} lines={3} />
             </g>
           );
         })}
@@ -385,7 +392,7 @@ export function Chart({ chart, look }: { chart: PPChart; look: PPLook }) {
         {at.map(([x, y], i) => (
           <g key={i}>
             <circle cx={x} cy={y} r="2.5" fill={L.pal[1]} {...s} />
-            <Label x={x} y={54} t={parts[i].t} max={Math.floor(w / 3)} size={4.6} fill={L.fg} lines={3} />
+            <Label k={k} x={x} y={54} t={parts[i].t} max={Math.floor(w / 3)} size={4.6} fill={L.fg} lines={3} />
           </g>
         ))}
       </>
@@ -397,9 +404,9 @@ export function Chart({ chart, look }: { chart: PPChart; look: PPLook }) {
         {c.map(([x, y], i) => (
           <circle key={i} className="pw-grow" style={{ animationDelay: `${0.15 + i * 0.15}s` }} cx={x} cy={y} r="21" fill={L.pal[i]} fillOpacity="0.62" {...s} />
         ))}
-        <Label x={30} y={12} t={parts[0].t} max={13} size={5.4} fill={L.fg} anchor="end" />
-        <Label x={120} y={12} t={parts[1].t} max={13} size={5.4} fill={L.fg} anchor="start" />
-        <Label x={100} y={56} t={parts[2].t} max={18} size={5.4} fill={L.fg} anchor="start" lines={2} />
+        <Label k={k} x={30} y={12} t={parts[0].t} max={13} size={5.4} fill={L.fg} anchor="end" />
+        <Label k={k} x={120} y={12} t={parts[1].t} max={13} size={5.4} fill={L.fg} anchor="start" />
+        <Label k={k} x={100} y={56} t={parts[2].t} max={18} size={5.4} fill={L.fg} anchor="start" lines={2} />
         <path d="M31 13L39 16M119 13L111 16M99 55L91 52" stroke={L.fg} strokeWidth="0.6" />
         <g transform="translate(75 28)">
           <path d="M0-3.5V1.5M0 4v0.3" stroke={L.pen === "#0d1b2e" || L.pen === "#141216" || L.pen === "#23433a" ? L.pen : "#fff"} strokeWidth="1.8" strokeLinecap="round" />
@@ -414,7 +421,7 @@ export function Chart({ chart, look }: { chart: PPChart; look: PPLook }) {
         {parts.map((p, i) => (
           <g key={i} className="pw-grow" style={{ animationDelay: `${0.12 + i * 0.22}s` }}>
             <path d={i === n - 1 ? `M${2 + i * w} 14h${w - 2}v32h-${w - 2}l5-16z` : `M${2 + i * w} 14h${w - 6}l6 16-6 16h-${w - 6}${i ? "l5-16" : ""}z`} fill={L.pal[i]} {...s} />
-            <Label x={2 + i * w + w / 2} y={30} t={p.t} max={Math.max(8, Math.floor(w / 3.4))} size={5.2} fill={inkOn(L.pal[i])} lines={3} />
+            <Label k={k} x={2 + i * w + w / 2} y={30} t={p.t} max={Math.max(8, Math.floor(w / 3.9))} size={5.2} fill={inkOn(L.pal[i])} lines={3} />
           </g>
         ))}
       </>
@@ -431,7 +438,7 @@ export function Chart({ chart, look }: { chart: PPChart; look: PPLook }) {
             <g key={i}>
               <path className="pw-grow" style={{ animationDelay: `${0.15 + (n - i) * 0.12}s` }} d={`M${46 - x(i * h)} ${y}H${46 + x(i * h)}L${46 + x((i + 1) * h)} ${y + h - 0.8}H${46 - x((i + 1) * h)}Z`} fill={L.pal[i]} {...s} />
               <path d={`M${46 + x((i + 0.5) * h)} ${y + h / 2}H88`} stroke={L.fg} strokeWidth="0.5" />
-              <Label x={91} y={y + h / 2} t={p.t} max={22} size={5.6} fill={L.fg} anchor="start" lines={2} />
+              <Label k={k} x={91} y={y + h / 2} t={p.t} max={22} size={5.6} fill={L.fg} anchor="start" lines={2} />
             </g>
           );
         })}
@@ -472,7 +479,7 @@ interface SlideProps {
 
 export function Slide({ slide, look, title, genre, speaker, byName, number, total, className = "" }: SlideProps) {
   const L = LOOKS[look];
-  const caveat = L.font.startsWith("'Caveat") ? 1.28 : L.font.startsWith("'Unbounded") ? 0.8 : 1;
+  const caveat = FONT_K(L.font);
   const size = (t: string, big: number): CSSProperties => ({ fontSize: `${fit(t, big) * caveat}cqw` });
   const text = slide.text ?? "";
   let body: ReactNode;

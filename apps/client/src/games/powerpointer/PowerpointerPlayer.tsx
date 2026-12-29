@@ -254,7 +254,7 @@ function Hunches({ g, p, send, who }: Props) {
       {p.hunches.map((h) => (
         <button
           key={h.id}
-          className={`btn-sm min-h-0 flex-1 px-4 py-1.5 text-left text-lg leading-tight font-bold ${h.mine ? "bg-mint text-ink" : "bg-night-2"} ${!h.mine && mine >= PP_HUNCHES ? "opacity-50" : ""}`}
+          className={`btn-sm min-h-0 flex-1 justify-start px-4 py-1.5 text-left text-lg leading-tight font-bold ${h.mine ? "bg-mint text-ink" : "bg-night-2"} ${!h.mine && mine >= PP_HUNCHES ? "opacity-50" : ""}`}
           aria-pressed={h.mine}
           onClick={() => send({ type: "hunch", id: h.id })}
           data-testid="pp-hunch"
@@ -296,17 +296,17 @@ function OnStage({ g, p, send, who }: Props) {
         <span className={`shrink-0 tabular-nums ${seconds <= 5 ? "text-buoy" : ""}`}>{seconds} с</span>
       </div>
       <Slide key={key} slide={g.slide} look={g.look} speaker={who(g.speaker)?.name} byName={who(g.slide.by)?.name} genre={g.genre?.title} className="shrink-0 rounded-lg" />
-      <button className="card flex min-h-0 flex-1 flex-col justify-center gap-1 px-4 py-2 text-left" onClick={() => send({ type: "cue" })} data-testid="pp-cue">
-        <span className="text-sm font-bold text-cream/75">{g.spot ? `Відповідає ${who(g.spot.id)?.name}, видихай` : "Суфлер. Торкнись, і скаже інше"}</span>
-        <span className="text-xl leading-snug font-black">{p.cue}</span>
+      <button className="card flex min-h-0 flex-1 flex-col justify-center gap-0.5 overflow-hidden px-4 py-1 text-left" onClick={() => send({ type: "cue" })} data-testid="pp-cue">
+        <span className="text-sm leading-tight font-bold text-cream/75">{g.spot ? `Відповідає ${who(g.spot.id)?.name}, видихай` : "Суфлер. Торкнись, і скаже інше"}</span>
+        <span className={`leading-tight font-black ${(p.cue ?? "").length > 34 ? "text-lg" : "text-xl"}`}>{p.cue}</span>
       </button>
       {!relay && (
         <div className="grid grid-cols-2 gap-2.5">
           <button className="btn-sm bg-night-2 px-2 py-2.5 text-base leading-tight disabled:opacity-40" disabled={!p.tools.toss || !!g.glitch} onClick={() => send({ type: "toss" })} data-testid="pp-toss">
-            Перекинути питання в залу
+            Питання в залу
           </button>
           <button className="btn-sm bg-night-2 px-2 py-2.5 text-base leading-tight disabled:opacity-40" disabled={!p.tools.glitch || !!g.spot} onClick={() => send({ type: "glitch" })} data-testid="pp-break">
-            Зламати проєктор на 7 секунд
+            Зламати проєктор
           </button>
         </div>
       )}
@@ -556,7 +556,7 @@ function Hall({ g, p, me, send, who }: Props) {
           {p.hunches.map((h) => (
             <button
               key={h.id}
-              className={`btn-sm shrink-0 px-3 py-2 text-left text-base leading-tight font-bold ${h.hit ? "bg-mint text-ink line-through" : "bg-night-2"}`}
+              className={`btn-sm shrink-0 justify-start px-3 py-2 text-left text-base leading-tight font-bold ${h.hit ? "bg-mint text-ink line-through" : "bg-night-2"}`}
               disabled={h.hit}
               onClick={() => {
                 send({ type: "heard", id: h.id });
@@ -591,7 +591,7 @@ function Protest({ g, p, send, who }: Props) {
       <p className="text-lg leading-snug font-bold">{g.heard.length ? (p.tools.protest ? "Зала каже, що чула ось це. Одне можна заперечити:" : "Протест прийнято. Решту доведеться визнати") : "Зала пише відгуки. На слові тебе не спіймали"}</p>
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
         {g.heard.map((h, i) => (
-          <button key={i} className={`btn-sm shrink-0 bg-night-2 px-3 py-2 text-left text-base leading-snug font-bold ${h.struck ? "line-through opacity-50" : ""}`} disabled={!p.tools.protest} onClick={() => send({ type: "protest", index: i })} data-testid="pp-protest">
+          <button key={i} className={`btn-sm shrink-0 bg-night-2 justify-start px-3 py-2 text-left text-base leading-snug font-bold ${h.struck ? "line-through opacity-50" : ""}`} disabled={!p.tools.protest} onClick={() => send({ type: "protest", index: i })} data-testid="pp-protest">
             {who(h.by)?.name}: {h.text}
           </button>
         ))}
@@ -643,11 +643,11 @@ function Review({ g, me, send, who, players }: Props) {
       <FitColumn>
         <h2 className="font-display text-3xl font-black">+{r.total.toLocaleString("uk")}</h2>
         <p className="text-lg leading-snug font-bold">Який відгук найкращий? Автору +{PP_POINTS.favourite}</p>
-        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+        <div className="flex min-h-0 flex-1 flex-col gap-2">
           {r.comments.map((c) => (
-            <button key={c.by} className="btn-sm flex shrink-0 items-center gap-3 bg-night-2 px-3 py-2.5 text-left text-lg leading-snug font-bold" onClick={() => send({ type: "favourite", by: c.by })} data-testid="pp-favourite">
+            <button key={c.by} className={`btn-sm flex min-h-0 items-center justify-start gap-3 bg-night-2 px-3 text-left font-bold ${r.comments.length > 5 ? "flex-1 py-0 text-[14px] leading-[1.15]" : r.comments.length > 3 ? "flex-1 py-1 text-base leading-tight" : "shrink-0 py-2.5 text-lg leading-snug"}`} style={{ maxHeight: 96 }} onClick={() => send({ type: "favourite", by: c.by })} data-testid="pp-favourite">
               <Avatar avatar={who(c.by)?.avatar ?? 0} size={34} />
-              {c.text}
+              <span className="min-w-0">{c.text}</span>
             </button>
           ))}
         </div>

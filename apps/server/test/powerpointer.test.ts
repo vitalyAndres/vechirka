@@ -444,6 +444,7 @@ test("свої фото: по три від кожного, ботів не че
   assert.equal(t.pub.phase as string, "titles");
   fillAll(t);
   let own = 0;
+  const shown: string[] = [];
   for (let i = 0; i < 4; i++) {
     t.until("present");
     while ((t.pub.phase as string) === "present") {
@@ -453,11 +454,13 @@ test("свої фото: по три від кожного, ботів не че
         assert.match(o.picture!.url!, /^\/where\/img\//);
         own++;
       }
+      if (t.pub.slide!.kind === "picture" && t.pub.slide!.by) shown.push(t.pub.slide!.picture!.id);
       t.advance(PP_TIMING.slideMin);
       t.game.onAction(t.pub.speaker!, { type: "next" });
     }
   }
   assert.ok(own >= 4);
+  assert.equal(new Set(shown).size, shown.length, "те саме фото двічі не показують");
   t.game.dispose();
 });
 

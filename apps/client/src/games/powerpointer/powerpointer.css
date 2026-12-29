@@ -22,10 +22,11 @@
 .pw-credit { position: absolute; right: 0; bottom: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: rgb(12 14 20 / 0.72); color: #fff; padding: 0.2cqw 1cqw; font: 600 max(1.5cqw, 7px) / 1.4 "Rubik Variable", sans-serif; }
 .pw-sticker { position: absolute; left: -2cqw; top: -1.4cqw; background: #ffe14a; color: #14222b; padding: 0.6cqw 1.8cqw; font: 700 2.4cqw / 1.2 "Rubik Variable", sans-serif; transform: rotate(-4deg); }
 .pw-foot { position: absolute; inset: auto 2cqw 0.9cqw; display: flex; justify-content: space-between; gap: 3cqw; color: var(--pw-small); font: 600 1.9cqw / 1.3 "Rubik Variable", sans-serif; }
+.pw-foot > :last-child { white-space: nowrap; }
 .pw-slide[data-look="lux"] .pw-foot, .pw-slide[data-look="wedding"] .pw-foot { inset: auto 11cqw 3.4cqw; }
 .pw-slide[data-look="lux"] .pw-chart, .pw-slide[data-look="wedding"] .pw-chart { inset: 5cqw 9cqw 7cqw; }
 .pw-slide[data-look="lux"] .pw-photo, .pw-slide[data-look="wedding"] .pw-photo { inset: 4cqw 13cqw 7cqw; }
-.pw-slide[data-kind="chart"] .pw-gem, .pw-slide[data-kind="picture"] .pw-gem { display: none; }
+.pw-slide[data-kind="chart"] .pw-low, .pw-slide[data-kind="chart"] .pw-gem, .pw-slide[data-kind="picture"] .pw-gem { display: none; }
 
 .pw-grow { transform-box: fill-box; transform-origin: center; animation: pw-grow 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
 .pw-bar { transform-box: fill-box; transform-origin: bottom; animation: pw-bar 0.6s cubic-bezier(0.3, 1.3, 0.5, 1) both; }

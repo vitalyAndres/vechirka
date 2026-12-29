@@ -347,3 +347,15 @@ test("сховище: нові вбудовані питання «Ближче 
   assert.ok(!new Set(again.listItems(again.listPacks("closer").find((p) => !p.adult)!.id).map((i) => i.id)).has("cl060"));
   for (const f of [file, file + "-wal", file + "-shm"]) fs.rmSync(f, { force: true });
 });
+
+test("«Паверпоінтер»: нові вбудовані фото дописуються в стару базу", () => {
+  const file = path.join(os.tmpdir(), `vk-ppnew-${process.pid}-${Date.now()}.db`);
+  const first = new ContentStore(file);
+  const full = first.approvedContent("powerpointer", false).length;
+  const db = (first as unknown as { db: { exec(sql: string): void } }).db;
+  db.exec(`DELETE FROM items WHERE id LIKE 'ppimg-%' AND json_extract(data, '$.license') = 'by';
+    DELETE FROM meta WHERE key = 'seedrev:powerpointer';`);
+  assert.ok(full - first.approvedContent("powerpointer", false).length >= 100);
+  assert.equal(new ContentStore(file).approvedContent("powerpointer", false).length, full);
+  for (const f of [file, file + "-wal", file + "-shm"]) fs.rmSync(f, { force: true });
+});
