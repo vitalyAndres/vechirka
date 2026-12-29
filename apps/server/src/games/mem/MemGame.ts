@@ -225,7 +225,9 @@ export class MemGame implements GameInstance {
     const key = (t: string[]) => `${pot.tpl}:${t.join("|")}`;
     const free = list.filter((t) => !this.botUsed.has(key(t)));
     const mine = free.filter((t) => grown.includes(t));
-    const pick = this.one(mine.length && this.rnd() < 0.75 ? mine : free.length ? free : list);
+    let pick = this.one(mine.length && this.rnd() < 0.75 ? mine : free.length ? free : list);
+    // Готові жарти скінчилися (спільна картинка, багато ботів) — верх від одного, низ від іншого
+    for (let n = 0; n < 20 && this.botUsed.has(key(pick)); n++) pick = pick.map((_, i) => this.one(list)[i]);
     this.botUsed.add(key(pick));
     const texts = [...pick];
     if (this.ingredient && this.rnd() < 0.5) {

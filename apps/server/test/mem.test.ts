@@ -279,6 +279,14 @@ for (const [mode, adult] of [["full", false], ["short", true], ["photos", false]
     assert.ok(scores.length === 6 && scores.every((s) => s > 0 && s < 4000), scores.join());
   });
 
+test("на спільній картинці боти не повторюють одне одного", () => {
+  const { c } = setup(8, "full", 8);
+  while (!(c.pub.phase === "round" && c.pub.kind === "same")) c.advance(500);
+  const texts = c.pub.results.map((m) => m.texts.join("|"));
+  assert.equal(texts.length, 8);
+  assert.equal(new Set(texts).size, 8);
+});
+
 test("що лічиться новим у лобі", () => {
   const { c, brew } = setup(3);
   brew();

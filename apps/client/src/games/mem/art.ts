@@ -1,5 +1,6 @@
 /** Шаблони «Мемарні»: кожна сцена намальована для цієї гри. Полотно 800×600, верх і низ лишаємо спокійними — там написи */
 import { INK, kit, SKIN, SKIN2, type G, type Kit } from "./kit";
+import { MORE_SCENES } from "./art2";
 
 type Scene = (k: Kit) => void;
 const SCENES: Record<string, Scene> = {
@@ -686,9 +687,9 @@ export function paintTemplate(g: G, id: string) {
   g.rect(0, 0, 800, 600);
   g.clip();
   const k = kit(g);
-  const s = SCENES[id];
+  const s = SCENES[id] ?? MORE_SCENES[id];
   if (s) s(k);
   else k.fill("#6d7278");
   g.restore();
 }
-export const hasScene = (id: string) => id in SCENES;
+export const hasScene = (id: string) => id in SCENES || id in MORE_SCENES;
