@@ -187,7 +187,7 @@ export const LOOKS: Record<PPLook, Look> = {
           <circle cx="12" cy="11" r="8" fill="#ffd95a" stroke="#e59a12" strokeWidth="0.7" />
           <path d="M9 9.4v1.4M15 9.4v1.4M8.4 13q3.6 3.4 7.2 0" stroke="#7a4a00" fill="none" strokeWidth="0.9" strokeLinecap="round" />
         </g>
-        <path d="M128 15q-1-6 5-6 2-5 7-3 5-3 7 3 6 0 4 6z" fill="#fff" stroke="#8cc4e6" strokeWidth="0.6" />
+        <path className="pw-low" d="M128 15q-1-6 5-6 2-5 7-3 5-3 7 3 6 0 4 6z" fill="#fff" stroke="#8cc4e6" strokeWidth="0.6" />
         <g>
           {[18, 30, 60].map((x, i) => (
             <g key={x} transform={`translate(${x} ${82 + (i % 2) * 2})`}>
@@ -353,7 +353,7 @@ export function Chart({ chart, look }: { chart: PPChart; look: PPLook }) {
         {parts.map((p, i) => (
           <g key={i} transform={`translate(84 ${31 + (i - (parts.length - 1) / 2) * 13})`}>
             <rect x="0" y="-4" width="8" height="8" rx="1" fill={L.pal[i]} {...s} />
-            <Label k={k} x={12} y={0} t={`${p.t} · ${p.v}%`} max={look === "space" ? 20 : 25} size={5.4} fill={L.fg} anchor="start" lines={2} />
+            <Label k={k} x={12} y={0} t={`${p.v}%\u00a0·\u00a0${p.t}`} max={18} size={k > 1 ? 4.7 : 5.4} fill={L.fg} anchor="start" lines={2} />
           </g>
         ))}
       </>
@@ -406,7 +406,7 @@ export function Chart({ chart, look }: { chart: PPChart; look: PPLook }) {
         ))}
         <Label k={k} x={30} y={12} t={parts[0].t} max={13} size={5.4} fill={L.fg} anchor="end" />
         <Label k={k} x={120} y={12} t={parts[1].t} max={13} size={5.4} fill={L.fg} anchor="start" />
-        <Label k={k} x={100} y={56} t={parts[2].t} max={18} size={5.4} fill={L.fg} anchor="start" lines={2} />
+        <Label k={k} x={100} y={56} t={parts[2].t} max={18} size={k > 1 ? 4.7 : 5.4} fill={L.fg} anchor="start" lines={2} />
         <path d="M31 13L39 16M119 13L111 16M99 55L91 52" stroke={L.fg} strokeWidth="0.6" />
         <g transform="translate(75 28)">
           <path d="M0-3.5V1.5M0 4v0.3" stroke={L.pen === "#0d1b2e" || L.pen === "#141216" || L.pen === "#23433a" ? L.pen : "#fff"} strokeWidth="1.8" strokeLinecap="round" />

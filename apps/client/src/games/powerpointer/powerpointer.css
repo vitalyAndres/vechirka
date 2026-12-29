@@ -2,7 +2,7 @@
 .pw-slide { container-type: inline-size; position: relative; aspect-ratio: 16 / 9; width: 100%; overflow: hidden; }
 .pw-paper { position: absolute; inset: 0; overflow: hidden; line-height: 1.12; }
 .pw-center { position: absolute; inset: 7cqw 11cqw 7cqw; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.2cqw; text-align: center; }
-.pw-slide[data-look="school"] .pw-center { left: 16cqw; right: 8cqw; }
+.pw-slide[data-look="school"] .pw-center { left: 16cqw; right: 15cqw; }
 .pw-big { text-wrap: balance; overflow-wrap: anywhere; max-width: 100%; }
 .pw-slide[data-look="kids"] .pw-big { -webkit-text-stroke: 1.1cqw #fff; paint-order: stroke fill; }
 .pw-slide[data-look="wedding"] .pw-big { font-style: italic; }
@@ -12,10 +12,11 @@
 .pw-shout { animation: pw-shout 0.5s ease-in-out infinite alternate; }
 .pw-tag { padding: 0.5cqw 2.2cqw; background: var(--pw-hot); color: var(--pw-hot-ink); font-size: 2.7cqw; font-family: "Rubik Variable", sans-serif; font-weight: 700; }
 .pw-sub { color: var(--pw-small); font-size: 3.1cqw; font-family: "Rubik Variable", sans-serif; font-weight: 600; text-wrap: balance; }
-.pw-head { text-align: center; color: var(--pw-hot); text-wrap: balance; }
+.pw-head { padding: 0 6cqw; text-align: center; color: var(--pw-hot); text-wrap: balance; }
 .pw-chart { position: absolute; inset: 4cqw 6cqw 5cqw; display: flex; flex-direction: column; gap: 1cqw; }
 .pw-slide[data-look="canteen"] .pw-chart { top: 5.4cqw; }
 .pw-slide[data-look="school"] .pw-chart { left: 15cqw; right: 3cqw; }
+.pw-slide[data-look="school"] .pw-head { padding: 0 12cqw 0 9cqw; }
 .pw-photo { position: absolute; inset: 3.4cqw 12cqw 5.4cqw; border: 0.7cqw solid #fff; box-shadow: 0.6cqw 0.8cqw 0 rgb(0 0 0 / 0.35); transform: rotate(-0.7deg); }
 .pw-slide[data-look="canteen"] .pw-photo { top: 5cqw; }
 .pw-slide[data-look="lux"] .pw-photo { border-color: #d9aa4b; }
@@ -26,7 +27,7 @@
 .pw-slide[data-look="lux"] .pw-foot, .pw-slide[data-look="wedding"] .pw-foot { inset: auto 11cqw 3.4cqw; }
 .pw-slide[data-look="lux"] .pw-chart, .pw-slide[data-look="wedding"] .pw-chart { inset: 5cqw 9cqw 7cqw; }
 .pw-slide[data-look="lux"] .pw-photo, .pw-slide[data-look="wedding"] .pw-photo { inset: 4cqw 13cqw 7cqw; }
-.pw-slide[data-kind="chart"] .pw-low, .pw-slide[data-kind="chart"] .pw-gem, .pw-slide[data-kind="picture"] .pw-gem { display: none; }
+.pw-slide[data-look="eco"][data-kind="text"] .pw-gem, .pw-slide[data-kind="chart"] .pw-low, .pw-slide[data-kind="chart"] .pw-gem, .pw-slide[data-kind="picture"] .pw-gem { display: none; }
 
 .pw-grow { transform-box: fill-box; transform-origin: center; animation: pw-grow 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
 .pw-bar { transform-box: fill-box; transform-origin: bottom; animation: pw-bar 0.6s cubic-bezier(0.3, 1.3, 0.5, 1) both; }

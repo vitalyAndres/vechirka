@@ -797,7 +797,7 @@ export const BRAINS: Record<string, Brain> = {
       case "relay":
         return pub.speaker === v.me ? talking() : watching();
       case "comments":
-        return pub.actors.includes(v.me) && !priv.comment && ready(v, 0.15, 0.45) ? { type: "comment", text: pick(v, BOT_COMMENTS) } : null;
+        return pub.actors.includes(v.me) && !priv.comment && ready(v, 0.15, 0.45) ? { type: "comment", text: BOT_COMMENTS[(pub.talk * pub.actors.length + pub.actors.indexOf(v.me)) % BOT_COMMENTS.length] } : null; // за порядком, щоб двоє ботів не написали те саме
       case "review": {
         const by = pub.speaker === v.me && !pub.result?.favourite && ready(v, 0.4, 0.6) ? pick(v, (pub.result?.comments ?? []) as { by: string }[])?.by : null;
         return by ? { type: "favourite", by } : null;
