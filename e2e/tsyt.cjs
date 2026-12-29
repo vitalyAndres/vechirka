@@ -1,8 +1,6 @@
-// «Цить!»: ТВ + телефони. Мікрофон екрана підставний: тихий шум кімнати, а «кімната» гукає «СИР!» й час від часу регоче.
-// Миші тягнуть сир, завмирають під поглядом, шепочуть за завданням. Перевіряє, що велетень чує регіт і не чує тиші.
-// PLAYERS=2..8, BOTS=0..6, MODE=short|full|light, MIC=off — без мікрофона, MIC=phone — слухає телефон (через localhost),
-// ECHO=0.3 — мікрофон чує й самі колонки ТВ, LAUGH=8 — реготати щостільки секунд (0 — ніколи), THEME=paper|graphite|…, CALM=1, W=1920 H=1080, SHOTS=1.
-// Сервер: GAME_SPEED=1, TSYT_TWISTS=none|cat,dark,dishes,cold — які напасті, TSYT_PRANKS=goose,talk,phones,whisper,… — які витівки.
+// «Цить!»: ТВ + телефони. Миші біжать до сиру, стрибають, кидають здобич і завмирають під поглядом. Перевіряє керування, фази й краї екрана.
+// PLAYERS=2..8, BOTS=0..6, MODE=short|full|light, THEME=paper|graphite|…, CALM=1, W=1920 H=1080, SHOTS=1.
+// Сервер: GAME_SPEED=1, INTRO_HOLD=off, TSYT_MAPS=0|1|2, TSYT_TWISTS=none|cat,dark,dishes,cold,soap,traps, TSYT_PRANKS=goose,…, TSYT_TROUBLES=fly,alarm,hiccup.
 const { chromium, devices } = require('playwright');
 const { mockVoice } = require('./voiceMock.cjs');
 const S = process.argv[2] ?? require('os').tmpdir();
@@ -10,91 +8,44 @@ const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
 const PLAYERS = Number(process.env.PLAYERS) || 3;
 const BOTS = Number(process.env.BOTS ?? 0);
 const TAG = process.env.TAG ?? 'tsyt';
-const MIC = process.env.MIC ?? 'tv';
-const LAUGH = Number(process.env.LAUGH ?? 8);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Кімната: шум + «голос», гучність якого крутить __room(0…1) */
-const fakeRoom = (echo) => {
-  // Відлуння: усе, що грає сама гра, повертається в мікрофон із запізненням, як із колонок ТВ
-  const heard = [];
-  const connect = AudioNode.prototype.connect;
-  if (echo)
-    AudioNode.prototype.connect = function (to, ...rest) {
-      if (to === this.context.destination && this.context instanceof AudioContext) {
-        const tap = (this.context.__tap ??= this.context.createMediaStreamDestination());
-        connect.call(this, tap);
-        if (!heard.includes(tap.stream)) heard.push(tap.stream);
-      }
-      return connect.call(this, to, ...rest);
-    };
-  navigator.mediaDevices.getUserMedia = async () => {
-    const ac = new AudioContext();
-    const out = ac.createMediaStreamDestination();
-    const buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const hiss = new AudioBufferSourceNode(ac, { buffer: buf, loop: true });
-    hiss.connect(new GainNode(ac, { gain: 0.003 })).connect(out);
-    hiss.start();
-    const voice = new OscillatorNode(ac, { type: 'sawtooth', frequency: 290 });
-    const gain = new GainNode(ac, { gain: 0 });
-    voice.connect(gain).connect(out);
-    voice.start();
-    const wired = new Set();
-    if (echo)
-      setInterval(() => {
-        for (const s of heard) if (!wired.has(s)) {
-          wired.add(s);
-          ac.createMediaStreamSource(s).connect(new DelayNode(ac, { delayTime: 0.09 })).connect(new GainNode(ac, { gain: echo })).connect(out);
-        }
-      }, 300);
-    window.__room = (v) => gain.gain.setTargetAtTime(v, ac.currentTime, 0.03);
-    return out.stream;
-  };
-};
-const noMic = () => (navigator.mediaDevices.getUserMedia = () => Promise.reject(new Error('нема')));
-
-const has = (p, id) => p.locator(`[data-testid=${id}]`).count().catch(() => 0);
-async function tilt(p, x, y, ms) {
+const press = (p, id, type) => p.locator(`[data-testid=${id}]`).dispatchEvent(type, { pointerId: 7, bubbles: true }, { timeout: 300 }).then(() => true, () => false);
+/** Джойстик на ms; jump — у цей час ще й тримати стрибок */
+async function tilt(p, x, y, ms, jump, log) {
   const j = await p.locator('[data-testid=joystick]').boundingBox({ timeout: 300 }).catch(() => null);
   if (!j) return sleep(120);
   const [cx, cy, r] = [j.x + j.width / 2, j.y + j.height / 2, j.width * 0.4];
   await p.mouse.move(cx, cy);
   await p.mouse.down();
   await p.mouse.move(cx + x * r, cy + y * r, { steps: 2 });
+  if (jump && (await press(p, 'tsyt-jump', 'pointerdown'))) log.jumps++;
   await sleep(ms);
+  if (jump) await press(p, 'tsyt-jump', 'pointerup');
   await p.mouse.up();
 }
 
 async function drive(p, i, host, log) {
   const g = await host.evaluate(() => ({ g: window.__gamePublic, f: window.__tsyt })).catch(() => null);
   if (g?.g?.phase !== 'night' || !g.f || g.g.mood === 'wake' || g.g.mood === 'look' || g.g.mood === 'up') return sleep(120);
-  if (await has(p, 'tsyt-task')) {
-    const b = await p.locator('[data-testid=tsyt-hold]').boundingBox({ timeout: 300 }).catch(() => null);
-    if (b) {
-      await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-      await p.mouse.down();
-      for (let k = 0; k < 16 && (await has(p, 'tsyt-task')); k++) await sleep(200);
-      await p.mouse.up();
-      if (!(await has(p, 'tsyt-task'))) log.whispers++;
-    }
-    return;
-  }
   const m = g.f.m.find((q) => q[0] === i);
   if (!m || m[3] & 4) return sleep(150);
-  let to = [70, 220];
-  if (m[4] < 0) {
-    const free = g.f.c.filter((c) => !c[4] && c[1] !== 2).sort((a, b) => Math.hypot(a[2] - m[1], a[3] - m[2]) - Math.hypot(b[2] - m[1], b[3] - m[2]))[i % 2];
-    if (!free) return sleep(200);
-    to = [free[2], free[3]];
-  } else log.carries++;
-  const [dx, dy] = [to[0] - m[1], to[1] - m[2]];
-  const d = Math.max(1, Math.hypot(dx, dy));
-  const pan = g.f.p.some((q) => Math.hypot(q[1] - m[1], q[2] - m[2]) < 110);
-  if (m[4] < 0 && Math.random() < 0.04) await p.locator('[data-testid=tsyt-press]').dispatchEvent('pointerdown', { pointerId: 7, bubbles: true }, { timeout: 200 }).then(() => log.dashes++, () => {});
+  if (m[3] & 32) log.air++;
+  log.top = Math.min(log.top, m[2]);
+  // Хропе — бігом, слухає — навшпиньки
+  const v = g.f.h <= 25 ? 1 : 0.5;
+  if (m[4] >= 0) {
+    log.carries++;
+    if (m[2] < 900) return tilt(p, -0.5, 1, 320, false, log);
+    if (Math.random() < 0.06 && (await press(p, 'tsyt-throw', 'pointerdown'))) log.throws++;
+    return tilt(p, -v, 0, 450, Math.random() < 0.2, log);
+  }
+  const free = g.f.c.filter((c) => !c[5] && c[1] !== 2).sort((a, b) => Math.abs(a[2] - m[1]) + Math.abs(a[3] - m[2]) * 1.5 - Math.abs(b[2] - m[1]) - Math.abs(b[3] - m[2]) * 1.5)[i % 2];
+  if (!free) return sleep(200);
+  const dx = free[2] - m[1];
   log.walks++;
-  await tilt(p, (dx / d) * (pan ? 0.5 : 1), (dy / d) * (pan ? 0.5 : 1), Math.min(500, d * 3));
+  const side = Math.abs(dx) < 30 && free[3] < m[2] - 40 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(dx);
+  await tilt(p, side * v, free[3] > m[2] + 40 && Math.abs(dx) < 120 ? 1 : 0, Math.min(550, 160 + Math.abs(dx) * 2), free[3] < m[2] - 30 || Math.random() < 0.15, log);
 }
 
 const spill = (p) => p.evaluate(() => {
@@ -117,7 +68,6 @@ const spill = (p) => p.evaluate(() => {
   const calm = process.env.CALM ? { reducedMotion: 'reduce' } : {};
   const hostCtx = await browser.newContext({ viewport: { width: Number(process.env.W ?? 1280), height: Number(process.env.H ?? 720) }, deviceScaleFactor: 1, ...calm });
   if (process.env.THEME) await hostCtx.addInitScript(init, process.env.THEME);
-  await hostCtx.addInitScript(MIC === 'tv' ? fakeRoom : noMic, Number(process.env.ECHO ?? 0));
   await mockVoice(hostCtx);
   const host = await hostCtx.newPage();
   host.on('pageerror', (e) => errors.push('host: ' + e.message));
@@ -129,7 +79,6 @@ const spill = (p) => p.evaluate(() => {
     const small = i % 2 ? devices['iPhone 13'] : { viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
     const ctx = await browser.newContext({ ...small, ...calm });
     if (process.env.THEME) await ctx.addInitScript(init, process.env.THEME);
-    await ctx.addInitScript(MIC === 'phone' ? fakeRoom : noMic, 0);
     const p = await ctx.newPage();
     p.on('pageerror', (e) => errors.push(n + ': ' + e.message));
     await p.goto(`${BASE}/?code=${code}`);
@@ -149,42 +98,12 @@ const spill = (p) => p.evaluate(() => {
   await phones[0].click('text=Всі в зборі');
 
   const pub = () => host.evaluate(() => window.__gamePublic).catch(() => null);
-  const ear = MIC === 'phone' ? phones[1] : host;
-  const room = (v) => ear.evaluate((x) => window.__room?.(x), v).catch(() => {});
   while (!(await pub())?.order) await sleep(100);
   let done = false;
-  const log = { walks: 0, carries: 0, dashes: 0, whispers: 0, laughs: 0, heard: 0, quietMax: 0, wakes: 0 };
+  const log = { walks: 0, jumps: 0, air: 0, top: 940, carries: 0, throws: 0, wakes: 0 };
   const drivers = phones.map(async (p, i) => {
     while (!done) await drive(p, i, host, log).catch(() => sleep(200));
   });
-  const crowd = (async () => {
-    let next = 0;
-    while (!done) {
-      const g = await pub();
-      if (g?.phase === 'shout') { await room(0.5); await sleep(300); continue; }
-      if (g?.phase === 'night' && MIC !== 'off') {
-        if (!next) next = Date.now() + 5000;
-        const quiet = await host.evaluate(() => window.__tsyt?.n ?? 0).catch(() => 0);
-        log.quietMax = Math.max(log.quietMax, quiet);
-        if (LAUGH && Date.now() > next) {
-          log.laughs++;
-          let top = 0;
-          for (let k = 0; k < 6; k++) {
-            await room(k % 2 ? 0.05 : 0.35);
-            await sleep(170);
-            top = Math.max(top, await host.evaluate(() => window.__tsyt?.n ?? 0).catch(() => 0));
-          }
-          if (top > 100) log.heard++;
-          await room(0);
-          await sleep(900);
-          next = Date.now() + LAUGH * 1000;
-        }
-      } else next = 0;
-      await room(0);
-      await sleep(80);
-    }
-  })();
-  if (MIC === 'phone') await phones[1].click('[data-testid=tsyt-mic]', { timeout: 60000 });
 
   const seen = new Set();
   const results = [];
@@ -192,7 +111,7 @@ const spill = (p) => p.evaluate(() => {
   while (Date.now() < deadline) {
     const g = await pub();
     if (!g) { await sleep(200); continue; }
-    const key = `${g.night}-${g.phase}-${g.phase === 'night' ? `${g.mood}-${g.prank?.kind ?? ''}${g.whisper ? '-w' : ''}` : g.phase === 'ears' ? `${g.tv}${g.phones.length}` : ''}`;
+    const key = `${g.night}-${g.phase}-${g.phase === 'night' ? `${g.mood}-${g.prank?.kind ?? ''}-${g.trouble?.kind ?? ''}` : ''}`;
     if (!seen.has(key) && !(g.phase === 'night' && seen.size > 60)) {
       seen.add(key);
       await sleep(g.phase === 'intro' ? 5200 : g.phase === 'night' ? 650 : 900);
@@ -211,15 +130,11 @@ const spill = (p) => p.evaluate(() => {
     await sleep(100);
   }
   done = true;
-  await Promise.all([...drivers, crowd]);
+  await Promise.all(drivers);
   const last = await pub();
-  const tuned = await ear.evaluate(() => window.__ear?.()).catch(() => null);
-  console.log(TAG, results.join('; '), '|', JSON.stringify(log), '| вухо:', JSON.stringify(tuned), '| нагороди:', last?.awards?.map((a) => a.title).join(', '));
+  console.log(TAG, results.join('; '), '|', JSON.stringify(log), '| нагороди:', last?.awards?.map((a) => a.title).join(', '));
   if (last?.phase !== 'final') errors.push('гра не дійшла до фіналу');
-  if (!log.walks || !log.carries) errors.push('телефони не керували');
-  if (MIC === 'off' ? !last?.deaf : last?.deaf) errors.push(`глухий режим: ${last?.deaf}`);
-  if (log.quietMax > 100) errors.push(`велетень почув тишу: ${log.quietMax}`);
-  if (LAUGH && MIC !== 'off' && log.heard < log.laughs / 2) errors.push(`велетень чув лише ${log.heard} з ${log.laughs} реготів`);
+  if (!log.walks || !log.air) errors.push('телефони не керували');
   console.log('Помилки:', errors.length ? errors : 'немає');
   await browser.close();
   process.exit(errors.length ? 1 : 0);

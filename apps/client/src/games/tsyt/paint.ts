@@ -2,9 +2,9 @@
  * Малюнки «Цить!»: хата вночі, велетень під клаптиковою ковдрою, миші, кіт, гусак, посуд.
  * Туш і пласкі фарби. Хто стоїть на підлозі — стоїть у точці (0, 0), y вниз.
  */
-import { TSYT } from "@vechirka/shared";
 import { el, path } from "../claw/paint";
 import { INK, tone, type G } from "../ice/paint";
+import { paintBraid } from "./room";
 
 export const HUT = {
   wall: "#46587a",
@@ -23,8 +23,8 @@ export const HUT = {
   moon: "#cfe0f2",
 };
 const TAU = Math.PI * 2;
-/** Що видно на екрані 16:9: 1920×1080, підлога — нижні 560 */
-export const VIEW = { x: -60, y: -440, w: 1920, h: 1080 };
+/** Що видно на екрані 16:9 */
+export const VIEW = { x: 0, y: 0, w: 1920, h: 1080 };
 
 const line = (g: G, d: string, color: string, w: number) => path(g, d, null, w, color);
 function box(g: G, x: number, y: number, w: number, h: number, fill: string, lw = 4) {
@@ -45,119 +45,11 @@ export function at(g: G, x: number, y: number, fn: () => void, k = 1, flip = fal
   g.restore();
 }
 
-/** Межа бокової стіни з підлогою */
-export const sideX = (y: number) => 104 - y * 0.235;
-
-/** Нерухоме: стіни, підлога, сходи, килим, вікно, ліжко. Малюється раз */
-export function paintHut(g: G, x0: number, x1: number, y0: number, y1: number, dark: boolean) {
-  g.lineJoin = g.lineCap = "round";
-  // Стіна: побілка поверх зрубу
-  g.fillStyle = HUT.wall;
-  g.fillRect(x0, y0, x1 - x0, -y0 + 4);
-  for (let y = -30, i = 0; y > y0; y -= 74, i++) {
-    line(g, `M${x0} ${y}Q${(x0 + x1) / 2} ${y - 7 + (i % 2) * 12} ${x1} ${y}`, HUT.wall2, 7);
-    for (let k = 0; k < 5; k++) line(g, `M${180 + k * 390 + (i % 3) * 90} ${y - 34}q34-6 70 0`, HUT.wall2, 4);
-  }
-  // Підлога: дошки сходяться вдалину
-  g.fillStyle = HUT.floor;
-  g.fillRect(x0, 0, x1 - x0, y1);
-  const seam = (i: number, y: number) => 900 + i * (118 + y * 0.09);
-  for (let i = -12; i <= 12; i++) {
-    if (i % 2) {
-      g.fillStyle = HUT.floor2;
-      g.beginPath();
-      g.moveTo(seam(i, 0), 0);
-      g.lineTo(seam(i + 1, 0), 0);
-      g.lineTo(seam(i + 1, y1), y1);
-      g.lineTo(seam(i, y1), y1);
-      g.fill();
-    }
-    line(g, `M${seam(i, 0)} 0L${seam(i, y1)} ${y1}`, "#59412f", 4);
-    for (let k = 0; k < 3; k++) {
-      const y = 70 + ((i * 97 + k * 211 + 1300) % 520);
-      line(g, `M${seam(i, y) + 30} ${y}q18 10 46 2`, "#64493a", 3);
-    }
-  }
-  // Місячна пляма з вікна
-  g.fillStyle = dark ? "rgba(207,224,242,.34)" : "rgba(207,224,242,.17)";
-  for (const [a, b] of [[0, 62], [78, 140]]) {
-    g.beginPath();
-    g.moveTo(560 + a, 40);
-    g.lineTo(560 + b, 40);
-    g.lineTo(420 + b * 1.7, 360);
-    g.lineTo(420 + a * 1.7, 360);
-    g.fill();
-  }
-  // Круглий плетений килимок
-  for (const [k, c] of [[1, "#8c3f3c"], [0.82, "#d8b06a"], [0.68, "#3f6f73"], [0.48, "#d8b06a"], [0.32, "#8c3f3c"]] as const) el(g, 900, 372, 250 * k, 118 * k, c, k === 1 ? 4 : 0);
-  // Плінтус
-  box(g, x0, -22, x1 - x0, 26, HUT.wood2, 4);
-
-  // Вікно з місяцем
-  box(g, 654, -330, 180, 196, HUT.wood, 6);
-  box(g, 670, -314, 148, 164, "#1d2c4d", 4);
-  el(g, 772, -262, 30, 30, "#f4efd9", 0);
-  el(g, 784, -270, 26, 26, "#1d2c4d", 0);
-  for (const [x, y] of [[690, -296], [708, -230], [736, -186], [798, -186], [692, -172]]) el(g, x, y, 3, 3, "#f4efd9", 0);
-  line(g, "M744-314V-150M670-236H818", INK, 13);
-  line(g, "M744-314V-150M670-236H818", HUT.wood, 6);
-  path(g, "M642-344H846V-330C826-300 838-250 806-214C812-260 792-300 770-322H718C696-300 676-260 682-214C650-250 662-300 642-330Z", "#b8443c", 5);
-  for (let i = 0; i < 9; i++) el(g, 658 + i * 22, -334, 4, 4, HUT.linen, 0);
-
-  // Килим на стіні над ліжком
-  box(g, 1130, -400, 620, 330, "#7d2f35", 6);
-  box(g, 1152, -380, 576, 290, "#7d2f35", 0);
-  g.save();
-  g.strokeStyle = "#d8b06a";
-  g.lineWidth = 7;
-  g.strokeRect(1156, -376, 568, 282);
-  g.restore();
-  for (let i = 0; i < 4; i++) {
-    const x = 1230 + i * 140;
-    path(g, `M${x}-330l46 58-46 58-46-58Z`, i % 2 ? "#3f6f73" : "#d8b06a", 0);
-    path(g, `M${x}-302l24 30-24 30-24-30Z`, i % 2 ? "#d8b06a" : "#7d2f35", 0);
-  }
-  for (let i = 0; i < 26; i++) line(g, `M${1138 + i * 24}-70v14`, "#d8b06a", 4);
-
-  // Сходи на горище
-  path(g, "M112-440H262L504-22H398L112-404Z", HUT.wood2, 5);
-  for (let i = 0; i < 9; i++) {
-    const x = 150 + i * 36;
-    const y = -404 + i * 47;
-    box(g, x, y, 92, 14, HUT.wood, 4);
-    box(g, x + 8, y + 14, 78, 33, tone(HUT.wood2, -0.25), 0);
-  }
-  line(g, "M262-440L526-26", INK, 15);
-  line(g, "M262-440L526-26", HUT.wood, 7);
-  for (const i of [1, 4, 7]) line(g, `M${262 + i * 32}-${440 - i * 50}v70`, INK, 8);
-
-  // Бокова стіна з норою
-  g.beginPath();
-  g.moveTo(x0, y0);
-  g.lineTo(104, y0);
-  g.lineTo(104, 0);
-  g.lineTo(sideX(y1), y1);
-  g.lineTo(x0, y1);
-  g.closePath();
-  g.fillStyle = HUT.side;
-  g.fill();
-  line(g, `M104 ${y0}V0L${sideX(y1)} ${y1}`, INK, 5);
-  const { y0: h0, y1: h1 } = TSYT.hole;
-  const [ax, bx] = [sideX(h0 + 24), sideX(h1 - 24)];
-  path(g, `M${ax} ${h0 + 24}C${ax + 4} ${h0 - 70} ${ax - 60} ${h0 - 66} ${ax - 70} ${h0 + 10}L${bx - 80} ${h1 + 20}L${bx} ${h1 - 24}Z`, "#1a1420", 6);
-  path(g, `M${ax - 14} ${h0 + 22}C${ax - 12} ${h0 - 30} ${ax - 50} ${h0 - 28} ${ax - 58} ${h0 + 30}L${bx - 60} ${h1 - 10}L${bx - 12} ${h1 - 34}Z`, "#6b4226", 0);
-
-  // Ліжко: спинки й рама
-  path(g, `M${TSYT.bed.x0 - 26} 96V-150C${TSYT.bed.x0 - 26}-206 ${TSYT.bed.x0 + 40}-206 ${TSYT.bed.x0 + 40}-150V96Z`, HUT.wood2, 6);
-  el(g, TSYT.bed.x0 + 7, -176, 24, 24, HUT.wood, 6);
-  path(g, "M900-64H1812V44H900Z", HUT.linen, 5);
-}
-
 /** Передня дошка ліжка — поверх ковдри */
 export function paintBedFront(g: G) {
-  path(g, `M${TSYT.bed.x0} 18H1830V88H${TSYT.bed.x0}Z`, HUT.wood, 6);
+  path(g, "M860 18H1830V88H860Z", HUT.wood, 6);
   for (let i = 0; i < 6; i++) path(g, `M${950 + i * 152} 53l26-18 26 18-26 18Z`, i % 2 ? "#b8443c" : "#d8b06a", 4);
-  box(g, TSYT.bed.x0 + 6, 88, 34, 16, HUT.wood2, 5);
+  box(g, 866, 88, 34, 16, HUT.wood2, 5);
   box(g, 1770, 88, 34, 16, HUT.wood2, 5);
 }
 
@@ -335,7 +227,11 @@ export interface MouseLook {
   freeze: boolean;
   turbo: boolean;
   t: number;
-  nest?: boolean;
+  /** У повітрі, на хустці-парашуті, на мотузці, навшпиньки */
+  air?: boolean;
+  glide?: boolean;
+  climb?: boolean;
+  tiptoe?: boolean;
 }
 
 /** Миша на задніх лапах, заввишки близько 84, у хустці кольору гравця */
@@ -347,19 +243,37 @@ export function paintMouse(g: G, m: MouseLook) {
   const fur = "#b9b3ae";
   const dark = "#8f8985";
   if (m.freeze) g.translate(Math.sin(m.t / 18) * 1.6, 0);
+  if (m.glide) {
+    // Хустка стає парашутом; з сиром — над сиром
+    const h = m.carry < 0 ? 0 : -34;
+    const s = Math.sin(m.t / 130) * 3;
+    line(g, `M-14-40L-46 ${-140 + h}M16-40L52 ${-140 + h}M2-44L3 ${-150 + h}`, INK, 2.5);
+    path(g, `M-56 ${-134 + h}C-52 ${-186 + h + s} 56 ${-186 + h + s} 62 ${-134 + h}Q44 ${-148 + h} 24 ${-138 + h}Q4 ${-150 + h}-16 ${-138 + h}Q-38 ${-148 + h}-56 ${-134 + h}Z`, m.color, 4.5);
+    path(g, `M-16 ${-138 + h}C-14 ${-160 + h}-6 ${-172 + h + s} 2 ${-173 + h + s}C14 ${-172 + h + s} 22 ${-160 + h} 24 ${-138 + h}`, null, 3);
+  }
   // Хвіст
   const tail = `M-20-12C-44-6-52-${22 + w * 6}-66-${20 + Math.sin(m.t / 240) * 8}C-74-18-76-32-68-36`;
   path(g, tail, null, 9);
   path(g, tail, null, 4, "#d99a93");
   g.translate(0, -Math.abs(w) * 5);
-  g.rotate((m.walk ? 0.12 : 0) + w * 0.05 + (m.stun ? Math.sin(m.t / 130) * 0.12 : 0));
+  g.rotate((m.air ? 0.16 : m.tiptoe ? 0.2 : m.walk ? 0.12 : 0) + w * 0.05 + (m.stun ? Math.sin(m.t / 130) * 0.12 : 0));
   // Лапи
-  el(g, -9 - w * 9, -4 + Math.abs(w) * 3, 11, 6, "#d99a93", 3.5);
-  el(g, 9 + w * 9, -4 + Math.abs(w) * 3, 11, 6, "#d99a93", 3.5);
+  if (m.air) {
+    el(g, -14, -8, 10, 6, "#d99a93", 3.5, 0.7);
+    el(g, 15, -9, 10, 6, "#d99a93", 3.5, -0.5);
+  } else if (m.tiptoe) {
+    // На самих пальчиках
+    el(g, -8 - w * 7, -6, 6, 9, "#d99a93", 3.5);
+    el(g, 9 + w * 7, -6, 6, 9, "#d99a93", 3.5);
+  } else {
+    el(g, -9 - w * 9, -4 + Math.abs(w) * 3, 11, 6, "#d99a93", 3.5);
+    el(g, 9 + w * 9, -4 + Math.abs(w) * 3, 11, 6, "#d99a93", 3.5);
+  }
   // Тіло
   path(g, "M-23-10C-28-34-16-52 2-52C20-50 26-30 22-8C10-1-14-1-23-10Z", fur, 4);
   path(g, "M4-34C16-32 20-18 17-8C8-3-2-4-4-8C-4-20-2-30 4-34Z", "#e4dfd7", 0);
-  const up = m.carry === 0 || m.carry === 2;
+  const cheese = m.carry >= 0;
+  const up = cheese || m.climb || m.glide;
   if (up) {
     // Лапи вгору — позаду голови, щоб не затуляли мордочку
     line(g, "M-12-38C-40-52-40-90-20-108M16-40C46-52 46-90 28-108", INK, 13);
@@ -387,9 +301,9 @@ export function paintMouse(g: G, m: MouseLook) {
   path(g, "M-19-52C-8-42 14-40 26-46L24-36C10-30-12-32-22-42Z", m.color, 4);
   path(g, `M-19-46l-${18 + (m.walk ? 8 : 0)} ${-4 + w * 4}l6 12 14-2Z`, m.color, 4);
   // Руки: тримає сир над головою або складені
-  if (up) {
-    at(g, 6, -106, () => (m.carry === 2 ? paintGold(g, m.t) : paintWedge(g)), 0.94);
-  } else {
+  if (cheese) {
+    at(g, 6, -106, () => (m.carry === 2 ? paintGold(g, m.t) : m.carry === 3 ? at(g, 0, -14, () => paintBraid(g, 0), 1, false, 1.5) : paintWedge(g)), 0.94);
+  } else if (!up) {
     el(g, 10, -30 + w * 2, 7, 6, "#d99a93", 3.5);
   }
   if (m.turbo) for (let i = 0; i < 3; i++) line(g, `M-${40 + i * 6} ${-18 - i * 20}h-${20 + ((m.t / 6 + i * 13) % 18)}`, "#fff", 4);

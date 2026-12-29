@@ -95,8 +95,6 @@ export const JOIN_ERROR_TEXT: Record<string, string> = {
 export const GameMsg = {
   /** клієнт → сервер: дія в грі */
   Action: "gameAction",
-  /** екран ведучого → сервер: дані для гри (рівень мікрофона) */
-  Host: "gameHost",
   /** клієнт → сервер: зіграти ще раз (VIP/ведучий) */
   PlayAgain: "playAgain",
   /** клієнт → сервер: повернутися в лобі (VIP/ведучий) */

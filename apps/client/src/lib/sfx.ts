@@ -632,7 +632,21 @@ const SOUNDS = {
 
   /* ── «Цить!» ── */
 
-  /** Хропіння: вдих із бульканням (out — видих зі свистом). Саме низи: мікрофон їх не чує */
+  /** Гик! */
+  hic: () => {
+    tone({ freq: vary(520, 0.08), to: 980, dur: 0.07, type: "square", vol: 0.12, lp: 2600 });
+    tone({ freq: 300, to: 170, dur: 0.09, vol: 0.2, delay: 0.07 });
+  },
+  /** Муха: коротке дзижчання */
+  flyBuzz: (vol = 0.6) => {
+    tone({ freq: vary(210, 0.06), to: 235, dur: 0.75, type: "sawtooth", vol: 0.09 * vol, lp: 1500, vib: 35, attack: 0.12, hold: 0.4, pan: (Math.random() - 0.5) * 0.8 });
+    tone({ freq: vary(425, 0.05), to: 400, dur: 0.7, type: "sawtooth", vol: 0.04 * vol, lp: 2400, vib: 50, attack: 0.1, hold: 0.4 });
+  },
+  /** Будильник таки задзвонив */
+  alarmClock: () => {
+    for (let i = 0; i < 26; i++) bell(i % 2 ? 1650 : 1980, 0.12, 0.2, i * 0.045, { ratio: 2.4, bright: 2.2, pan: i % 2 ? 0.2 : -0.2 });
+  },
+  /** Хропіння: вдих із бульканням (out — видих зі свистом) */
   snore: (out = false, vol = 0.12) => {
     if (out) {
       noise(1.3, vol * 0.5, 0, 420, { to: 180, attack: 0.3, type: "lowpass" });
