@@ -86,7 +86,7 @@ import {
   type HockeyPublic,
   type QuizPublic,
 } from "@vechirka/shared";
-import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPublic, type HkPublic, type IcePublic, ROB_TEAMS, ROB_TWISTS, type RobPublic, TSYT_TWISTS, type TsytPublic, KR_DUDS, type KrPublic, trExhibit, type TrPublic } from "@vechirka/shared";
+import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPublic, type HkPublic, type IcePublic, ROB_TEAMS, ROB_TWISTS, type RobPublic, TSYT_TWISTS, type TsytPublic, KR_DUDS, type KrPublic, trExhibit, type TrPublic, type MemPublic } from "@vechirka/shared";
 import { CURSE_NPC, CURSE_NPC_NAME, type CurseFx, type CursePublic, type NoisePublic, type ReviewPublic, type SmsPublic } from "@vechirka/shared";
 import { LT_EVENTS, LT_PARTS, type LtPublic } from "@vechirka/shared";
 import { GM_HIT, GM_MISS, type GmPublic } from "@vechirka/shared";
@@ -3068,6 +3068,54 @@ export function tourLine(g: TrPublic, byId: Names): Line | null {
       const r = g.result;
       return r ? { key: `score-${g.tour}`, text: fresh(!r.said ? TR_SILENT : r.hidden === r.total ? TR_ALL_HID : r.hidden ? TR_SOME : TR_NONE) } : null;
     }
+    default:
+      return null;
+  }
+}
+
+// ---------- Перша приватна мемарня ----------
+
+const MEM_RULES =
+  "Кожному в чан падає картинка, а ви за обмежений час придумуєте до неї підписи. Потім меми виходять сюди без імені, і всі, крім автора, ставлять міцність на телефонах: від води до вибуху. Що міцніше, то більше балів. В останній варці бали подвійні, і в підпис треба сховати таємний інгредієнт.";
+const MEM_RULES_PHOTOS =
+  "Спершу здайте по два фото: вони дістануться іншим, а вам прийде чужий знімок. Придумуйте підписи, поки йде час. Потім меми виходять сюди без імені, і всі, крім автора, ставлять міцність на телефонах: від води до вибуху. В останній варці бали подвійні, і треба сховати в підпис таємний інгредієнт.";
+const MEM_OWN = ["Чани повні, голови порожні. Почали!", "Кожному своя картинка й своя ганьба. Варимо!", "Картинки роздано. Пишіть так, наче це побачить ваша бабуся. І таки пишіть.", "Поїхали. Якщо підпис смішить лише вас, це теж діагноз."];
+const MEM_SAME = ["Тепер картинка одна на всіх. Зараз стане видно, хто тут смішний, а хто просто поруч стояв.", "Один чан на всю компанію. Відмовка «мені погана картинка трапилась» більше не працює.", "Спільна картинка. Якщо вийде однаково, значить, ви забагато часу проводите разом."];
+const MEM_STRONG = ["Остання варка, бали подвійні. Таємний інгредієнт: {t}. Сховайте його так, щоб було смішно, а не як завжди.", "Міцна! Усе вдвічі дорожче, як у житті. У підписі має бути {t}.", "Фінальна варка. Інгредієнт дня: {t}. Не питайте навіщо, я тут лише бурчу."];
+const MEM_SNAP = ["Дві фотографії з кожного. Кіт, капець, холодильник: що довкола, те й сировина.", "Здавайте знімки. Обличчя друзів теж годяться, якщо дружба вже нічого не варта."];
+const MEM_WATER = ["Вода. Чиста, джерельна вода. Нею можна поливати фікус.", "Тиша в залі. Навіть холодильник засоромився гудіти.", "Це не мем, це крик про допомогу. І той невиразний.", "Нуль градусів. Такий підпис і дітям можна. І рибкам."];
+const MEM_WEAK = ["Слабеньке. Хтось видихнув носом, і на тому дякуємо.", "Пінка є, а під пінкою, як завжди, порожньо.", "На трійку. Нагадує шкільні роки декого з присутніх.", "Не соромно. Але й розказувати не варто."];
+const MEM_GOOD = ["Оце вже гріє! Хтось тут часом буває смішним.", "Міцне. Сусіди за стіною теж хочуть знати, з чого регіт.", "Дуже добре. Підозріло добре як на цю компанію.", "Є смак, є піна, є за що соромитись завтра."];
+const MEM_BOOM = ["Вибух! Стелю білитимете самі.", "Корок у люстрі, зала під столом. Оце варка!", "Нарешті талант! Шкода, що грошей за таке не платять.", "Міцніше просто нема куди. Пожежну вже викликано."];
+const MEM_USED = [" І {t} на місці, рецепт дотримано.", " Ще й інгредієнт усередині. Кухар року."];
+const MEM_ROUND = ["Мем варки: {n}! Решта теж старалася, кажуть.", "Найміцніше цього разу варить {n}. Решті радимо менше закусювати."];
+const MEM_ROUND_TIE = ["Найміцніших одразу кілька: {n}. Чокніться й розійдіться.", "Нічия! {n} ділять полицю. Без бійки, скло дороге."];
+const MEM_FLAT = ["Уся варка пішла в каналізацію. Там, до речі, теж не сміялись.", "Жодного градуса. Ви це пили зранку чи писали?"];
+const MEM_EMPTY = ["Чани порожні. Дивовижна єдність: нічого не вигадав ніхто.", "Жодного мему. Записую вас у тверезі дегустатори."];
+const MEM_CELLAR = ["Найвитриманіше за вечір. Решту знайдете в телефонах: зберігайте, показуйте, заперечуйте авторство.", "Ось що лишиться після вас нащадкам. Меми можна забрати на телефон, совість — ні."];
+
+export function memLine(g: MemPublic, byId: Names): Line | null {
+  const m = g.meme;
+  switch (g.phase) {
+    case "intro":
+      return { key: "intro", text: pick(["Вітаємо в першій приватній мемарні! ", "Перша приватна мемарня відчиняє чани! "]) + (g.mode === "photos" ? MEM_RULES_PHOTOS : MEM_RULES) };
+    case "snap":
+      return { key: "snap", text: fresh(MEM_SNAP) };
+    case "brew":
+      return { key: `brew-${g.round}`, text: fill(fresh(g.kind === "own" ? MEM_OWN : g.kind === "same" ? MEM_SAME : MEM_STRONG), "", g.ingredient ?? "") };
+    case "taste":
+      return m ? { key: `say:${m.n}`, text: m.texts.filter(Boolean).map((t) => (/[.!?…:]$/.test(t) ? t : `${t}.`)).join(" ") } : null;
+    case "pour": {
+      if (!m) return null;
+      const used = m.used ? fill(fresh(MEM_USED), "", g.ingredient ?? "") : "";
+      return { key: `pour-${m.n}`, text: fresh(m.avg < 0.6 ? MEM_WATER : m.avg < 1.4 ? MEM_WEAK : m.avg < 2.4 ? MEM_GOOD : MEM_BOOM) + used };
+    }
+    case "round": {
+      const best = g.results.filter((x) => x.best).map((x) => x.author!);
+      return { key: `round-${g.round}`, text: fill(fresh(!g.results.length ? MEM_EMPTY : !best.length ? MEM_FLAT : best.length > 1 ? MEM_ROUND_TIE : MEM_ROUND), list(byId, best)) };
+    }
+    case "cellar":
+      return { key: "cellar", text: fresh(MEM_CELLAR) };
     default:
       return null;
   }

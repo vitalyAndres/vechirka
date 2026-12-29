@@ -1,0 +1,21 @@
+/* Перша приватна мемарня */
+.mm-plate { border: 3px solid #1c1a26; border-radius: 0.45em; background: #f3d38a; color: #1c1a26; padding-top: 0.12em; padding-bottom: 0.12em; box-shadow: inset 0 0 0 2px #fbeec4; }
+.mm-frame { position: relative; padding: 12px; outline: 4px solid #1c1a26; border-radius: 8px; background: #8f5a34; box-shadow: 0 10px 0 rgb(20 16 30 / 0.35); }
+.mm-frame > canvas { border-radius: 2px; box-shadow: 0 0 0 3px #1c1a26; }
+.mm-thin { padding: 7px; }
+.mm-tag { display: block; width: fit-content; max-width: 100%; margin: 9px auto -3px; }
+.mm-thin .mm-tag { margin: 6px auto -2px; }
+/* Мем займає рівно стільки, скільки лишилося: клавіатура його лише стискає */
+.mm-fit { container-type: size; min-height: 110px; max-height: 75vw; flex: 1 1 0; display: grid; place-items: center; }
+.mm-fit > canvas { width: min(100cqw, 133.33cqh); }
+.mm-bub { animation: mm-bub 1.6s linear infinite; }
+.mm-steam { animation: mm-steam 1.8s ease-in-out infinite; }
+.mm-cork { animation: mm-cork 0.35s cubic-bezier(0.3, 1.6, 0.6, 1); transform-origin: 100px 40px; }
+.mm-over { animation: mm-over 0.5s ease-out 1.5s both; transform-origin: 120px 90px; }
+@keyframes mm-bub { from { transform: translateY(0); opacity: 0; } 20% { opacity: 1; } to { transform: translateY(-46px); opacity: 0; } }
+@keyframes mm-steam { from { transform: translateY(8px); opacity: 0; } 45% { opacity: 0.85; } to { transform: translateY(-6px); opacity: 0; } }
+@keyframes mm-cork { from { transform: translateY(-34px); } }
+@keyframes mm-over { from { transform: scaleY(0.2); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .mm-bub, .mm-steam, .mm-cork, .mm-over { animation: none; }
+}

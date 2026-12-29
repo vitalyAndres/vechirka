@@ -640,6 +640,46 @@ export const COVERS: Record<string, CoverArt> = {
     ),
   },
 
+  // Перша приватна мемарня — гусак-мемовар з кухлем, у якому більше піни, ніж совісті
+  mem: {
+    bg: "#2f6b68",
+    bg2: "#3a7a76",
+    deep: "#132e30",
+    pattern: "checks",
+    art: (
+      <O>
+        <path d="M-20 318H420V420H-20Z" fill="#8f5a34" />
+        <path d="M-20 360H420" stroke="#744526" strokeWidth={5} />
+        <path d="M36 330C30 210 50 130 130 124V96H166V124C246 130 262 210 258 330Z" fill="#c9743a" />
+        <path d="M58 214C62 180 80 158 108 152" fill="none" stroke="#eaa066" strokeWidth={13} />
+        <path d="M34 256H258M44 188H250" fill="none" stroke="#8f4a24" strokeWidth={6} />
+        <path d="M148 96V60H-20" fill="none" strokeWidth={30} />
+        <path d="M148 96V60H-20" fill="none" stroke="#eaa066" strokeWidth={16} />
+        <g className="cv-sway" style={{ transformOrigin: "120px 330px" }}>
+          <path d="M66 330C58 262 84 236 100 214C108 196 98 166 100 146C104 96 164 90 172 130C176 152 160 170 160 190C162 214 190 250 188 330Z" fill="#fbf6ea" />
+          <path d="M92 116C72 104 76 72 100 76C104 50 146 46 150 72C176 66 184 96 164 112Z" fill="#fff" />
+          <path d="M90 116L166 110L168 126L92 132Z" fill="#fff" />
+          <path d="M168 142L222 134L176 158L214 170L166 170Z" fill="#f0903a" />
+          <circle cx="140" cy="146" r="13" fill="#fff" strokeWidth={5} />
+          <circle cx="144" cy="148" r="5.5" fill={INK} stroke="none" />
+          <path d="M122 130L156 136" strokeWidth={8} />
+          <path d="M84 262C110 246 150 250 170 274V330H76Z" fill="#c23a2f" />
+        </g>
+        <g className="cv-float">
+          <path d="M338 214H356C388 214 388 318 356 318H338" fill="none" strokeWidth={36} />
+          <path d="M338 214H356C388 214 388 318 356 318H338" fill="none" stroke="#dcebf0" strokeWidth={20} />
+          <path d="M206 168H346V336C346 366 206 366 206 336Z" fill="#f0a43a" />
+          <path d="M194 176C176 144 200 122 222 132C226 98 270 92 284 118C304 94 346 104 344 136C374 132 380 168 358 184V226C358 244 336 244 336 226V200H222V250C222 272 200 272 200 250V194Z" fill="#fff8e6" />
+          <path d="M226 236H326V318H226Z" fill="#fff" />
+          <path d="M236 246H316V262H236Z" fill={INK} stroke="none" />
+          <path d="M236 294H316V308H236Z" fill={INK} stroke="none" />
+          <path d="M252 288V268L262 276H290L300 268V288Z" fill="#8d99a8" strokeWidth={5} />
+        </g>
+        <path className="cv-spin" style={{ transformOrigin: "300px 52px" }} d="M282 38L318 32L322 68L288 74Z" fill="#d9b07a" />
+        <path d="M262 84L248 66M330 92L346 74" fill="none" stroke="#ffd15c" strokeWidth={8} />
+      </O>
+    ),
+  },
   // Екскурсія з підставою — гід показує на праску з крилами, а з рота вилітає зайве слово
   tour: {
     bg: "#2f6d5f",
