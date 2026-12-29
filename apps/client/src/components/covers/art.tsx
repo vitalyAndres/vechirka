@@ -641,6 +641,56 @@ export const COVERS: Record<string, CoverArt> = {
   },
 
   // Перша приватна мемарня — гусак-мемовар з кухлем, у якому більше піни, ніж совісті
+  knife: {
+    bg: "#a5271f",
+    bg2: "#b5362b",
+    deep: "#3a0f10",
+    pattern: "waves",
+    art: (
+      <O>
+        <path d="M-20 300H420V420H-20Z" fill="#c98e52" />
+        <path d="M-20 336H420M-20 376H420M90 300V336M260 336V376M150 376V420" stroke="#8a4f28" strokeWidth={5} />
+        <path d="M150 300C150 250 190 226 250 226S352 250 352 300Z" fill="#1f5fa8" />
+        <path d="M226 232L252 300L278 232Z" fill="#f4e6c4" />
+        <g className="cv-sway" style={{ transformOrigin: "250px 240px" }}>
+          <circle cx="250" cy="46" r="22" fill="#9c4420" />
+          <circle cx="250" cy="150" r="84" fill="#e07a52" />
+          <path d="M168 128C176 40 324 40 332 128Z" fill="#9c4420" />
+          <path d="M162 112Q250 76 338 112L336 138Q250 102 164 138Z" fill="#f4e6c4" />
+          <circle cx="220" cy="156" r="20" fill="#fff" />
+          <circle cx="282" cy="156" r="20" fill="#fff" />
+          <circle cx="214" cy="162" r="7" fill={INK} stroke="none" />
+          <circle cx="274" cy="162" r="7" fill={INK} stroke="none" />
+          <path d="M190 128L240 144M312 128L262 144" strokeWidth={13} />
+          <path d="M250 196C226 178 194 190 178 216C208 226 238 220 250 206C262 220 292 226 322 216C306 190 274 178 250 196Z" fill="#9c4420" />
+          <circle cx="250" cy="182" r="17" fill="#c8452b" />
+        </g>
+        <g className="cv-bob">
+          <path d="M330 250L376 204L392 220L348 270Z" fill="#3a2118" />
+          <path d="M366 214C330 160 322 90 340 34C372 34 396 60 404 96L404 196Z" fill="#dfe8ee" />
+          <path d="M344 60C340 110 350 160 374 200" fill="none" stroke="#9fb0ba" strokeWidth={5} />
+        </g>
+        <path d="M-10 214L250 372L246 384L-10 236Z" fill="#dff8ff" />
+        <g className="cv-float">
+          <path d="M34 262L62 236L172 236L172 306L146 330Z" fill="#fffaf0" />
+          <path d="M34 262L146 330L34 330Z" fill="#fffaf0" />
+          <path d="M34 264V372H146V332Z" fill="#f6efdc" />
+          <path d="M146 332L172 306V346L146 372Z" fill="#d8caa4" />
+          <circle cx="62" cy="322" r="12" fill="#fff" />
+          <circle cx="102" cy="332" r="12" fill="#fff" />
+          <circle cx="64" cy="326" r="5" fill={INK} stroke="none" />
+          <circle cx="102" cy="337" r="5" fill={INK} stroke="none" />
+          <path d="M66 354Q84 344 104 358" fill="none" strokeWidth={6} />
+        </g>
+        <g className="cv-bob">
+          <path d="M58 196L84 172L190 172L190 226L164 238Z" fill="#fffaf0" />
+          <path d="M58 196L164 262L190 236V172L84 172Z" fill="none" strokeWidth={0} />
+          <path d="M58 196H166L166 262Z" fill="#f6efdc" />
+          <path d="M166 196L190 172V238L166 262Z" fill="#d8caa4" />
+        </g>
+      </O>
+    ),
+  },
   sing: {
     bg: "#27355c",
     bg2: "#31416d",

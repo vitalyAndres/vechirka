@@ -31,7 +31,8 @@ export function useGamePrivate<T>(room: Room | null): T | null {
  * Різницю годинників оцінюємо за serverNow з останнього оновлення.
  */
 export function useCountdown(timer: { endsAt: number; duration: number } | null, serverNow: number) {
-  const offset = useRef(0);
+  // Звіряємось одразу, а не після першого показу: інакше годинник на мить блимає чужим числом
+  const offset = useRef(serverNow - Date.now());
   useEffect(() => {
     offset.current = serverNow - Date.now();
   }, [serverNow]);

@@ -554,3 +554,24 @@
   --st-code-num: #b81f35;
 }
 :root[data-stage="pie"] .tv-tools > div.tv-code.sticker-sm { border-radius: 0.5em; outline: 2px dashed #b81f35; outline-offset: -4px; }
+
+/* Гострий прийом: нічна кухня, лаковане дерево, червона завіса, бирка замовлення */
+:root[data-stage="knife"] {
+  --st-fg: #fff6e0;
+  --st-hot: #ffd23f;
+  --st-shade: #0a141a;
+  --st-cover: 72%;
+  --st-dim: 0.7;
+  --st-pen: #1b1420;
+  --st-ink: #14303a;
+  --st-ink-2: #1c4250;
+  --st-ink-3: #2b5d6e;
+  --st-edge: #c98e52;
+  --st-line: #4f8496;
+  --st-acc: #b3261e;
+  --st-radius: 10px;
+  --st-code: #f4e6c4;
+  --st-code-fg: #1b1420;
+  --st-code-num: #b3261e;
+}
+:root[data-stage="knife"] .tv-tools > div.tv-code.sticker-sm { border: 2.5px solid #1b1420; border-radius: 0.2em 0.2em 0 0; border-bottom: 5px dashed #b3261e; }

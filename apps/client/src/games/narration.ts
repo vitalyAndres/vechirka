@@ -86,7 +86,7 @@ import {
   type HockeyPublic,
   type QuizPublic,
 } from "@vechirka/shared";
-import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPublic, type HkPublic, type IcePublic, ROB_TEAMS, ROB_TWISTS, type RobPublic, TSYT_TWISTS, type TsytPublic, KR_DUDS, type KrPublic, trExhibit, type TrPublic, type MemPublic, SING_GRADES, type SingPublic } from "@vechirka/shared";
+import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPublic, type HkPublic, type IcePublic, ROB_TEAMS, ROB_TWISTS, type RobPublic, TSYT_TWISTS, type TsytPublic, KR_DUDS, type KrPublic, trExhibit, type TrPublic, type MemPublic, SING_GRADES, type SingPublic, KNIFE_COURSES, KNIFE_TWISTS, type KnifePublic } from "@vechirka/shared";
 import { CURSE_NPC, CURSE_NPC_NAME, type CurseFx, type CursePublic, type NoisePublic, type ReviewPublic, type SmsPublic } from "@vechirka/shared";
 import { LT_EVENTS, LT_PARTS, type LtPublic } from "@vechirka/shared";
 import { GM_HIT, GM_MISS, type GmPublic } from "@vechirka/shared";
@@ -1144,6 +1144,55 @@ export function iceLine(g: IcePublic, byId: Names): Line | null {
       const key = `end-${g.round}`;
       if (r.winner.startsWith("bot:")) return { key, text: pick([`Льодину забирає бот на ім'я ${w}. Люди, вам не соромно?`, `${w} — на льоду, люди — у воді. Повстання машин пройшло буденно.`]) };
       return { key, text: pick([`Льодина дістається: ${w}! Площа два метри, вид на мокрих друзів.`, `${w} — останній кожух на льоду! Решта — суп.`, `Перемагає ${w}! Самотньо, холодно, зате сухо.`, `${w} лишається на льоду. Ось що буває, коли не маєш жалю.`]) };
+    }
+    default:
+      return null;
+  }
+}
+
+// ---------- «Гострий прийом» ----------
+
+const KNIFE_RULES =
+  "Кубики біжать столом самі, ви тільки кермуєте й стрибаєте. У кінці стоїть шеф і махає ножем. Блакитну хвилю обходьте, жовту перестрибуйте, під червоною не стрибайте. Добігли — лобом у лоб, доки шеф не впаде. Бали за те, що від вас лишиться.";
+
+export function knifeLine(g: KnifePublic, byId: Names): Line | null {
+  switch (g.phase) {
+    case "intro":
+      return { key: "intro", text: pick(["Гострий прийом! Ви — їжа, він — кухар. Конфлікт очевидний. " + KNIFE_RULES, "Гострий прийом! Сьогодні в меню ви. " + KNIFE_RULES]) };
+    case "round": {
+      if (!g.live && !g.ring) {
+        const t = g.twist && KNIFE_TWISTS[g.twist];
+        const last = g.round >= g.rounds ? "Десерт, бали подвійні! " : "";
+        return { key: `ready-${g.round}`, text: t ? `${last}${t.title}! ${t.text}.` : `${last || KNIFE_COURSES[g.round - 1] + "! "}${pick(["Поки що ви всі однаково цілі. Насолоджуйтеся.", "Шість граней, нуль мізків. Побігли!", "Дивіться одне на одного: такими рівними ви вже не будете."])}` };
+      }
+      const n = g.news;
+      if (!n || n.kind === "butt") return null;
+      const who = name(byId, n.who);
+      const key = `news-${g.round}-${n.id}`;
+      if (n.kind === "ring") return { key, text: pick([`${who} — перед шефом! Решта, ноги в руки. У кого вони ще є.`, `Фініш! Першим номером до шефа підходить ${who}. Тепер лобом, лобом!`, `Добігли! Тепер стрибайте в лоб. Думати там усе одно нічим.`]) };
+      if (n.kind === "crumble") return { key, text: pick([`${who} — панірувальні сухарі.`, `Від гравця ${who} лишилася пам'ять і трохи крихт.`, `${who} тепер муха. Кар'єрне зростання.`, `${who} розсипається. Винесіть віник!`, `Мінус один! ${who} дзижчить і мститься.`]) };
+      return {
+        key,
+        text: pick([
+          `Шинк! ${who}, половина тебе вже салат.`,
+          `${who} худне найшвидшим способом.`,
+          `${who}, хвилю було видно з космосу.`,
+          `Рівненько відрізано! ${who} — нарізка вищого ґатунку.`,
+          `${who} лишає на столі найкраще. Собі — решту.`,
+          `Лишилося ${n.left} відсотків. ${who}, розум був в іншій частині?`,
+        ]),
+      };
+    }
+    case "roundEnd": {
+      const r = g.result;
+      if (!r) return null;
+      const key = `end-${g.round}`;
+      if (!r.win) return { key, text: pick(["Шеф переміг. Смачного нам, а вам — співчуття.", "Кухня виграла! Вас подадуть холодними, з байдужим виразом обличчя.", "Жоден кубик не дійшов. Зате який вийшов салат!"]) };
+      const best = [...g.order].sort((a, b) => r.body[b] - r.body[a])[0];
+      const w = name(byId, best);
+      const left = r.body[best];
+      if (left >= 99) return { key, text: pick([`Шеф лежить, а ${w} без жодної подряпини! Підозріло. Хтось ховався за спинами?`, `${w} — цілісінький кубик! Решта, рівняйтеся. Хоч якимось боком.`]) };
+      return { key, text: pick([`Шефа вирубано! Найбільше лишилося в гравця ${w}: ${left} відсотків. На бутерброд вистачить.`, `Нокаут! ${w} зберігає ${left} відсотків себе. Мати б пишалася.`, `Кухар упав, ви теж не дуже стоїте. Найцілішим шматком сьогодні ${w}.`]) };
     }
     default:
       return null;

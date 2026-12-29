@@ -59,3 +59,4 @@ export * from "./krit";
 export * from "./tour";
 export * from "./mem";
 export * from "./sing";
+export * from "./knife";
