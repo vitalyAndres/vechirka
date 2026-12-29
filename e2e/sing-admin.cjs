@@ -7,7 +7,7 @@ const BASE = process.env.BASE_URL ?? 'http://localhost:2567';
 const PASS = process.env.ADMIN_PASSWORD ?? 'test-pass';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MINE = 'Пісня нашої дачі';
-const KEEP = ['Bohemian Rhapsody', 'Yesterday', 'Dancing Queen'];
+const KEEP = ['Shape of You', 'Believer', 'Skyfall'];
 
 (async () => {
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
@@ -22,8 +22,9 @@ const KEEP = ['Bohemian Rhapsody', 'Yesterday', 'Dancing Queen'];
   await page.fill('input[type=password]', PASS);
   await page.click('button:has-text("Увійти")');
   await page.click('nav button:has-text("Ду ю сінг інгліш?")');
-  await page.waitForSelector('text=Українські пісні');
-  await page.waitForSelector('text=Bohemian Rhapsody');
+  await page.waitForSelector('text=Українські хіти');
+  await page.waitForSelector('text=Українська класика й народні');
+  await page.waitForSelector('text=Despacito');
   await sleep(400);
   await shot('01-набір');
 
@@ -54,8 +55,8 @@ const KEEP = ['Bohemian Rhapsody', 'Yesterday', 'Dancing Queen'];
   await page.waitForSelector(`text=${MINE}`);
 
   // Другий набір вимикаємо цілком
-  await page.click('aside >> text=Українські пісні');
-  await page.waitForSelector('text=Наші пісні');
+  await page.click('aside >> text=Українські хіти');
+  await page.waitForSelector('text=Сучасні наші пісні');
   await page.locator('[role=switch]').first().click();
   await page.waitForSelector('text=⏸ вимкнено');
   await sleep(300);

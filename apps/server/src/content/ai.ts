@@ -249,7 +249,7 @@ function singPrompt(input: GenerateInput) {
 Game "Ду ю сінг інгліш?" (guess the song). A goat host reads three clumsy paraphrased lines of a world-famous song in the OTHER language, one by one; players type the original title on their phones.
 
 What makes a great item:
-- A real mega-hit that practically every Ukrainian adult knows by ear. Never invent songs, artists or years.
+- A real mega-hit that practically every Ukrainian adult knows by ear. Prefer modern songs (2010 or later) unless the pack is about older ones. Never invent songs, artists or years.
 - "lang": language of the original — "en" for English and other foreign songs, "uk" for Ukrainian songs. If the pack title or description names one language, use only that one.
 - "title": the exact original title (at most 60 characters). "by": the best-known performer, empty for folk songs. "year": four digits, or empty if you are not sure.
 - "ok": 1–4 other spellings players may type, including the title written in Ukrainian letters by ear. "who": the performer in Ukrainian letters by ear.

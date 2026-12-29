@@ -3,7 +3,7 @@ import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { unseen } from "../seen.ts";
 import { cleanText, shuffle } from "../util.ts";
 import { singArtistsShared, singBones, singIndex, singMatch, singSound, type SingIndex } from "./match.ts";
-import { SING_SONGS, singSongs, type SingSong } from "./songs.ts";
+import { SING_HITS, SING_SONGS, singSongs, type SingSong } from "./songs.ts";
 
 /** Тривалості, мс */
 export const SING_TIMING = {
@@ -192,7 +192,7 @@ export class SingGame implements GameInstance {
           if (this.phase !== "song" || this.no !== song || !this.auto(id) || this.hit(id)) return;
           const r = this.rnd();
           if (r < luck) this.score(id);
-          else if (r < luck + 0.16) this.miss(id, shuffle(SING_SONGS.filter((s) => s.title !== this.song!.title && s.lang === this.song!.lang), this.rnd)[0].title, "miss");
+          else if (r < luck + 0.16) this.miss(id, shuffle(SING_HITS.filter((s) => s.title !== this.song!.title && s.lang === this.song!.lang), this.rnd)[0].title, "miss");
           else this.next.add(id);
           this.publish();
           this.maybe();

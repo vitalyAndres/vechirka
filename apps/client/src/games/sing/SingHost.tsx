@@ -27,6 +27,9 @@ export const ACT: Record<SingAct, { title: string; text: string; hint: string }>
   english: { title: "Do you sing Ukrainian?", text: "Тепер навпаки: наші пісні читають англійською. Впізнайте рідне", hint: "Українська пісня, назва українською" },
   paper: { title: "Казенний дім", text: "Пісні переказано як протоколи, скарги й довідки. Бали подвійні", hint: "Пісня може бути і нашою, і англійською" },
 };
+
+/** У режимах з однією мовою папірці теж лише нею */
+export const actHint = (g: SingPublic) => (g.act !== "paper" ? ACT[g.act].hint : g.mode === "uk" ? "Пісня українська. Назвіть, про що папірець" : g.mode === "en" ? "Пісня закордонна. Назвіть, про що папірець" : ACT.paper.hint);
 /** Скільки зараз коштує назва */
 export const price = (g: SingPublic) => SING_POINTS.steps[Math.min(g.step, SING_POINTS.steps.length - 1)] * g.mult;
 
@@ -151,7 +154,7 @@ function Song({ g }: { g: SingPublic }) {
         <span className="ka-chip px-4 py-0.5 text-xl font-black">
           Пісня {g.song} з {g.songs}
         </span>
-        <span className="min-w-0 truncate text-xl font-bold text-[#c9d3ee]">{ACT[g.act].hint}</span>
+        <span className="min-w-0 truncate text-xl font-bold text-[#c9d3ee]">{actHint(g)}</span>
         <span className="ml-auto text-right text-lg leading-none font-bold whitespace-nowrap">
           зараз <b className="font-display text-4xl font-black text-[#ffcf5c] tabular-nums" data-testid="sing-price">{price(g)}</b>
         </span>

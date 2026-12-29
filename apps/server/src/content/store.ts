@@ -17,7 +17,7 @@ import { WG_QUESTIONS, WG_SEED_REVISION } from "../games/wagon/content.ts";
 import { ALIAS_WORDS } from "../games/alias/content.ts";
 import { CLOSER_QUESTIONS, CLOSER_SEED_ADDED, CLOSER_SEED_REVISION } from "../games/closer/content.ts";
 import { WISDOM_SAYINGS } from "../games/wisdom/content.ts";
-import { SING_SONGS, singSeed, type SingSong } from "../games/sing/songs.ts";
+import { SING_CLASSIC, SING_HITS, singSeed, type SingSong } from "../games/sing/songs.ts";
 import { bundledImages } from "../games/powerpointer/images.ts";
 import { Seen } from "../games/seen.ts";
 import { ADULT_SEEDS } from "./adult.ts";
@@ -31,6 +31,18 @@ export interface ContentItem<T = any> {
 type Row = Record<string, any>;
 
 const newId = () => randomBytes(6).toString("base64url");
+
+/** Вбудовані набори «Ду ю сінг інгліш?»: хіти грають одразу, класику вмикають в адмінці */
+const SING_PACKS = {
+  en: {
+    hits: { title: "Світові хіти", description: "Сучасні пісні з 2010 року: у грі звучать кострубатою українською." },
+    classic: { title: "Світова класика", description: "Queen, ABBA, The Beatles і решта до 2010 року. Увімкніть, якщо компанія пам'ятає касети." },
+  },
+  uk: {
+    hits: { title: "Українські хіти", description: "Сучасні наші пісні з 2010 року: у грі звучать кострубатою англійською." },
+    classic: { title: "Українська класика й народні", description: "Від «Червоної рути» до «Несе Галя воду». Увімкніть, якщо за столом є дядько з баяном." },
+  },
+} as const;
 
 /** Ключ для пошуку дублікатів у межах гри */
 function dedupeKey(game: string, data: Record<string, unknown>): string {
@@ -132,17 +144,20 @@ export class ContentStore {
     const done = (key: string) => !!this.db.prepare("SELECT value FROM meta WHERE key = ?").get(key);
     // Бази до появи покрокового заповнення мали один прапорець для перших двох ігор
     const legacy = done("seeded");
-    type SeedPack = { title?: string; description: string; fill: (packId: string, now: number) => void };
-    const songs = (lang: SingSong["lang"]) => (packId: string, now: number) => {
+    type SeedPack = { title?: string; description: string; enabled?: boolean; fill: (packId: string, now: number) => void };
+    const songs = (list: SingSong[], lang: SingSong["lang"]) => (packId: string, now: number) => {
       // Список в адмінці йде від найновіших: додаємо з кінця, щоб порядок був як у файлі
-      for (const s of [...SING_SONGS].reverse()) if (s.lang === lang) this.insertItem(packId, singSeed(s).data, "approved", "seed", singSeed(s).id, now);
+      for (const s of [...list].reverse()) if (s.lang === lang) this.insertItem(packId, singSeed(s).data, "approved", "seed", singSeed(s).id, now);
     };
     const seeds: Record<string, SeedPack & { more?: SeedPack[] }> = {
       sing: {
-        title: "Світові хіти",
-        description: "Пісні англійською та іншими мовами: у грі звучать кострубатою українською.",
-        fill: songs("en"),
-        more: [{ title: "Українські пісні", description: "Наші пісні: у грі звучать кострубатою англійською.", fill: songs("uk") }],
+        ...SING_PACKS.en.hits,
+        fill: songs(SING_HITS, "en"),
+        more: [
+          { ...SING_PACKS.uk.hits, fill: songs(SING_HITS, "uk") },
+          { ...SING_PACKS.en.classic, enabled: false, fill: songs(SING_CLASSIC, "en") },
+          { ...SING_PACKS.uk.classic, enabled: false, fill: songs(SING_CLASSIC, "uk") },
+        ],
       },
       bluff: {
         description: "Стартові питання. Факти варто перевірити перед грою.",
@@ -220,12 +235,50 @@ export class ContentStore {
         // Вбудовані елементи вже є (база без прапорця) — не дублюємо
         const seeded = this.db.prepare("SELECT 1 FROM items i JOIN packs p ON p.id = i.pack_id WHERE p.game = ? AND i.source = 'seed' AND p.adult = 0 LIMIT 1").get(game);
         if (seeded) return void this.db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)").run(key, String(now));
-        for (const { title = "Базовий набір", description, fill } of [seed, ...(seed.more ?? [])]) fill(this.insertPack({ game, title, description, adult: false, enabled: true }).id, now);
+        for (const { title = "Базовий набір", description, enabled = true, fill } of [seed, ...(seed.more ?? [])]) fill(this.insertPack({ game, title, description, adult: false, enabled }).id, now);
         this.db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)").run(key, String(now));
       });
     }
     this.seedAdult();
     this.reseed();
+    this.modernSongs();
+  }
+
+  /**
+   * Перший список пісень був здебільшого з класики й народних. У базі, заповненій ним, класика переїздить
+   * в окремі вимкнені набори, а на її місце стають сучасні хіти. Змінене редактором лишається, де було.
+   */
+  private modernSongs() {
+    const key = "seedrev:sing";
+    if (this.db.prepare("SELECT 1 FROM meta WHERE key = ?").get(key)) return;
+    this.tx(() => {
+      const now = Date.now();
+      const has = this.db.prepare("SELECT 1 FROM items WHERE id = ?");
+      // Набір одразу наповнено новим списком — переносити нічого
+      if (!SING_HITS.some((s) => s.id === "despacito" && has.get(singSeed(s).id))) {
+        const home = this.db.prepare(
+          "SELECT i.pack_id AS id, COUNT(*) AS n FROM items i JOIN packs p ON p.id = i.pack_id WHERE p.game = 'sing' AND p.adult = 0 AND i.source = 'seed' AND json_extract(i.data, '$.lang') = ? GROUP BY i.pack_id ORDER BY n DESC LIMIT 1",
+        );
+        const move = this.db.prepare("UPDATE items SET pack_id = ? WHERE id = ? AND source = 'seed' AND updated_at = created_at AND status = 'approved'");
+        const refresh = this.db.prepare("UPDATE items SET data = ? WHERE id = ? AND source = 'seed' AND updated_at = created_at");
+        for (const lang of ["en", "uk"] as const) {
+          const pack = home.get(lang) as Row | undefined;
+          // Набір видалили — отже, він не потрібен
+          if (!pack) continue;
+          const { title, description } = SING_PACKS[lang].hits;
+          this.db.prepare("UPDATE packs SET title = ?, description = ? WHERE id = ? AND title = ?").run(title, description, pack.id, lang === "en" ? "Світові хіти" : "Українські пісні");
+          const classic = this.insertPack({ game: "sing", ...SING_PACKS[lang].classic, adult: false, enabled: false });
+          for (const s of SING_CLASSIC) if (s.lang === lang) move.run(classic.id, singSeed(s).id);
+          for (const s of [...SING_HITS].reverse()) {
+            if (s.lang !== lang) continue;
+            const { id, data } = singSeed(s);
+            if (has.get(id)) refresh.run(JSON.stringify(data), id);
+            else if (!this.findDuplicate("sing", dedupeKey("sing", data as unknown as Record<string, unknown>))) this.insertItem(String(pack.id), data, "approved", "seed", id, now);
+          }
+        }
+      }
+      this.db.prepare("INSERT INTO meta (key, value) VALUES (?, '2')").run(key);
+    });
   }
 
   /** Вбудовані набори 18+ — окремо від базових, теж один раз для кожної гри (і для кожного з наборів 18+) */

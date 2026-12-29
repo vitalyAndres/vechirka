@@ -7,7 +7,7 @@ import { TimerBar } from "../../components/Timer";
 import { FinalPlayer } from "../Final";
 import { FitColumn, Watch } from "../common";
 import type { PlayerGameProps } from "../types";
-import { ACT, price } from "./SingHost";
+import { ACT, actHint, price } from "./SingHost";
 import { Goat, Mic, Note, Sleeve } from "./hall";
 
 type Send = (a: SingAction) => void;
@@ -45,7 +45,7 @@ export function SingPlayer({ room, state, players, me, priv }: PlayerGameProps<S
         <Center>
           <Goat className="h-72" />
           <h2 className="font-display text-3xl leading-tight font-black">{g.phase === "act" ? ACT[g.act].title : "Цап прокашлюється"}</h2>
-          <p className="max-w-[28ch] text-lg leading-snug font-bold text-cream/80">{g.phase === "act" ? ACT[g.act].hint : "Зараз почує вся кімната. З тебе — назва пісні"}</p>
+          <p className="max-w-[28ch] text-lg leading-snug font-bold text-cream/80">{g.phase === "act" ? actHint(g) : "Зараз почує вся кімната. З тебе — назва пісні"}</p>
         </Center>
       );
   }

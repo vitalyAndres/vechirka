@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { SING, SING_POINTS, singSpec, type SingPrivate, type SingPublic, type SingSongData } from "@vechirka/shared";
 import { ContentStore } from "../src/content/store.ts";
 import { singArtists, singBones, singMatch, singTitles } from "../src/games/sing/match.ts";
 import { SING_TIMING, SingGame, singGame } from "../src/games/sing/SingGame.ts";
-import { SING_SONGS, singSeed, singSongs, type SingSong } from "../src/games/sing/songs.ts";
+import { SING_CLASSIC, SING_HITS, SING_SONGS, singSeed, singSongs, type SingSong } from "../src/games/sing/songs.ts";
 import { fakeContext } from "./fakeContext.ts";
 
 const song = (id: string) => SING_SONGS.find((s) => s.id === id)!;
@@ -31,9 +35,25 @@ test("пісні: рядки є, короткі, без назви в перши
     if (s.say) assert.ok(s.say.every((l) => (s.lang === "en" ? /[а-яіїєґ]/i.test(l) && !/[a-z]{3}/i.test(l) : !/[а-яіїєґ]/i.test(l))), s.id);
     for (const l of [...(s.say ?? []), ...(s.doc?.lines ?? []).slice(0, 2)]) assert.notEqual(singMatch(l, s), "title", `${s.id}: «${l}» видає назву`);
   }
-  assert.ok(SING_SONGS.filter((s) => s.lang === "en" && s.say).length >= 60);
-  assert.ok(SING_SONGS.filter((s) => s.lang === "uk" && s.say).length >= 40);
-  assert.ok(SING_SONGS.filter((s) => s.doc).length >= 70);
+  // Те, що грає за замовчуванням, сучасне, і його вистачає на багато вечорів
+  assert.ok(SING_HITS.every((s) => !s.year || s.year >= 2010));
+  assert.ok(SING_CLASSIC.every((s) => !s.year || s.year < 2010));
+  assert.ok(SING_HITS.filter((s) => s.lang === "en" && s.say).length >= 80);
+  assert.ok(SING_HITS.filter((s) => s.lang === "uk" && s.say).length >= 24);
+  assert.ok(SING_HITS.filter((s) => s.lang === "uk" && s.doc).length >= 45);
+});
+
+test("без адмінки грають самі хіти, класика не трапляється", () => {
+  const old = new Set(SING_CLASSIC);
+  for (const mode of ["full", "en", "uk", "short"])
+    for (let k = 0; k < 6; k++) {
+      const { c, now } = setup(2, mode);
+      for (let i = 0; i < 20_000 && c.pub.phase !== "final"; i++) {
+        if (c.pub.phase === "song") assert.ok(!old.has(now()), now().title);
+        c.advance(1000);
+      }
+      assert.equal(c.pub.phase, "final");
+    }
 });
 
 test("жодна назва не зараховується за іншу пісню, а виконавець — за назву", () => {
@@ -201,7 +221,7 @@ for (const mode of ["full", "short", "en", "uk"])
     for (const k of c.ctx.usedContent) assert.ok(lib.includes(k), k);
   });
 
-const data = (o: Partial<SingSongData>): SingSongData => ({ ...singSeed(SING_SONGS[0]).data, ok: [], who: [], tr: "", ...o });
+const data = (o: Partial<SingSongData>): SingSongData => ({ ...singSeed(song("bohemian")).data, ok: [], who: [], tr: "", ...o });
 const lone = (id: string, o: Partial<SingSongData>) => ({ id, data: data({ title: `Пісня ${id}`, by: "", ...o }) });
 
 test("набори адмінки: вбудовані пісні проходять перевірку й повертаються без втрат", () => {
@@ -219,7 +239,7 @@ test("набори адмінки: вбудовані пісні проходя�
     assert.equal(flat(s).slice(0, 60), flat(SING_SONGS[i]).slice(0, 60));
     assert.deepEqual([s.say, s.doc], [SING_SONGS[i].say, SING_SONGS[i].doc]);
   });
-  assert.equal(singSongs([]), SING_SONGS);
+  assert.equal(singSongs([]), SING_HITS);
 });
 
 test("перевірка пісні: чого бракує, те й названо", () => {
@@ -282,24 +302,63 @@ test("власна пісня відомого гурту: виконавця в
   assert.ok(c.priv.p0.got);
 });
 
-test("сховище: два набори, вимкнений набір і чернетка в гру не йдуть", () => {
+test("сховище: хіти ввімкнено, класику вимкнено, чернетка в гру не йде", () => {
   const s = new ContentStore(":memory:");
-  const [world, ours] = s.listPacks("sing");
-  assert.deepEqual([world.title, ours.title], ["Світові хіти", "Українські пісні"]);
-  assert.equal(world.counts.approved + ours.counts.approved, SING_SONGS.length);
+  const packs = s.listPacks("sing");
+  assert.deepEqual(packs.map((p) => [p.title, p.enabled]), [["Світові хіти", true], ["Українські хіти", true], ["Світова класика", false], ["Українська класика й народні", false]]);
+  const [world, ours, old] = packs;
+  assert.equal(world.counts.approved + ours.counts.approved, SING_HITS.length);
+  const play = () => singSongs(s.gameContent<SingSongData>("sing", false));
+  assert.equal(play().length, SING_HITS.length);
   s.updatePack(ours.id, { enabled: false });
-  s.setStatus(["sg-bohemian"], "draft");
-  const live = singSongs(s.gameContent<SingSongData>("sing", false));
+  s.setStatus(["sg-flowers"], "draft");
+  const live = play();
   assert.equal(live.length, world.counts.approved - 1);
-  assert.ok(live.every((x) => x.lang === "en" && x.id !== "bohemian"));
-  const dup = s.createItem(world.id, data({ title: "bohemian  rhapsody!", by: "QUEEN" }) as unknown as Record<string, unknown>, "approved", "manual");
+  assert.ok(live.every((x) => x.lang === "en" && x.id !== "flowers"));
+  const dup = s.createItem(world.id, data({ title: "shape  of you!", by: "ED SHEERAN" }) as unknown as Record<string, unknown>, "approved", "manual");
   assert.deepEqual(dup, { ok: false, error: "Така пісня вже є" });
   // Маленький набір 18+ не витісняє решти
   const night = s.createPack({ game: "sing", title: "18+", adult: true });
   assert.ok(s.createItem(night.id, data({ title: "Своя", by: "Ми" }) as unknown as Record<string, unknown>, "approved", "manual").ok);
   assert.equal(s.gameContent("sing", true).length, live.length + 1);
   assert.equal(s.gameContent("sing", false).length, live.length);
+  // Класика — одним перемикачем
+  s.updatePack(old.id, { enabled: true });
+  assert.ok(play().some((x) => x.id === "bohemian"));
   s.close();
+});
+
+test("база зі старим списком: класика переїздить, хіти стають на її місце, правки редактора лишаються", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sing-"));
+  const file = path.join(dir, "content.db");
+  new ContentStore(file).close();
+  // Вертаємо базу до того, якою її заповнила попередня версія: два набори, усе разом, нових хітів нема
+  const was = new Set(["obiymy", "strilyai", "plakala", "stefania", "shum", "zukraiiny", "shapeyou", "someonelike", "rollingdeep", "hello", "happy", "uptown", "believer", "blinding", "badguy", "letitgo", "callme", "shallow", "flowers"]);
+  const db = new DatabaseSync(file);
+  const id = (t: string) => (db.prepare("SELECT id FROM packs WHERE title = ?").get(t) as { id: string }).id;
+  for (const s of SING_HITS) if (!was.has(s.id)) db.prepare("DELETE FROM items WHERE id = ?").run(`sg-${s.id}`);
+  for (const [from, to] of [["Світова класика", "Світові хіти"], ["Українська класика й народні", "Українські хіти"]]) {
+    db.prepare("UPDATE items SET pack_id = ? WHERE pack_id = ?").run(id(to), id(from));
+    db.prepare("DELETE FROM packs WHERE id = ?").run(id(from));
+  }
+  db.prepare("UPDATE packs SET title = 'Українські пісні' WHERE title = 'Українські хіти'").run();
+  db.prepare("DELETE FROM meta WHERE key = 'seedrev:sing'").run();
+  // Редактор: одну стару пісню змінив, одну прибрав у чернетки, одну видалив, додав свою
+  db.prepare("UPDATE items SET updated_at = created_at + 5 WHERE id = 'sg-yesterday'").run();
+  db.prepare("UPDATE items SET status = 'draft', updated_at = created_at + 5 WHERE id = 'sg-happy'").run();
+  db.prepare("DELETE FROM items WHERE id = 'sg-numb'").run();
+  db.close();
+  for (let run = 0; run < 2; run++) {
+    const s = new ContentStore(file);
+    const packs = s.listPacks("sing");
+    assert.deepEqual(packs.map((p) => [p.title, p.enabled]).sort(), [["Світова класика", false], ["Світові хіти", true], ["Українська класика й народні", false], ["Українські хіти", true]].sort());
+    const live = new Set(singSongs(s.gameContent<SingSongData>("sing", false)).map((x) => x.id));
+    assert.deepEqual([...live].sort(), [...SING_HITS.map((x) => x.id).filter((x) => x !== "happy"), "yesterday"].sort());
+    assert.equal(s.getItem("sg-numb"), null);
+    assert.equal(packs.reduce((n, p) => n + p.counts.total, 0), SING_SONGS.length - 1);
+    s.close();
+  }
+  fs.rmSync(dir, { recursive: true });
 });
 
 test("хто вийшов, того не чекаємо", () => {

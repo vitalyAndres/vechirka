@@ -27,9 +27,9 @@ const spill = (p) => p.evaluate(() => {
 
 const has = (p, id) => p.locator(`[data-testid=${id}]`).count().catch(() => 0);
 const any = (list) => list[Math.floor(Math.random() * list.length)];
-const WRONG = ['Пісня про мого сусіда', 'Despacito', 'Ой мороз мороз', 'Щось на літеру Ф', 'Та знаю я її, на весіллі грали тричі поспіль'];
+const WRONG = ['Пісня про мого сусіда', 'Макарена', 'Ой мороз мороз', 'Щось на літеру Ф', 'Та знаю я її, на весіллі грали тричі поспіль'];
 /** Відповіді беремо просто з файла пісень: рядок на екрані → назва */
-const SONGS = require('fs').readFileSync(`${__dirname}/../apps/server/src/games/sing/songs.ts`, 'utf8').split(/^  (?=(?:en|uk)\()/m).slice(1).map((t) => ({ t, title: t.match(/^\w+\("\w+", "([^"]+)"/)[1], by: t.match(/^\w+\("\w+", "[^"]+", "([^"]*)"/)[1] }));
+const SONGS = require('fs').readFileSync(`${__dirname}/../apps/server/src/games/sing/hits.ts`, 'utf8').split(/^  (?=(?:en|ua)\()/m).slice(1).map((t) => ({ t, title: t.match(/^\w+\("\w+", "([^"]+)"/)[1], by: t.match(/^\w+\("\w+", "[^"]+", "([^"]*)"/)[1] }));
 const find = (line) => SONGS.find((s) => s.t.includes(JSON.stringify(line)));
 
 /** Один крок телефона: що на екрані, те й тиснемо */
@@ -125,7 +125,7 @@ async function drive(p, log, i, pub) {
       for (const [who, page] of [['ТВ', host], ...(g.phase === 'final' ? [] : phones).slice(0, 4).map((p, i) => [`телефон ${i + 1}`, p])])
         for (const s of await spill(page)) if ((await pub())?.phase === g.phase) errors.push(`${who}, ${key}: ${s}`);
     }
-    if (g.phase === 'reveal' && results.length < g.song) results.push(`${g.answer.title}: ${g.hits.length}`);
+    if (g.phase === 'reveal') results[g.song - 1] = `${g.answer.title}: ${g.hits.length}`;
     if (g.phase === 'final') break;
     await sleep(60);
   }
