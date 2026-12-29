@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { trExhibit, type TrPublic } from "@vechirka/shared";
+import { TR_TEAMS, trExhibit, type TrPublic } from "@vechirka/shared";
 import { ExhibitArt, TR_INK } from "./exhibits";
 import { Guard, Guide, Visitor, type Mood } from "./people";
 import "./tour.css";
@@ -164,11 +164,11 @@ export function Scene({ g, name }: { g: TrPublic; name: (id: string) => string }
   const looks = (id: string) => g.order.indexOf(id);
   const gx = guideX(g.guides.length);
   const talking = g.phase === "talk";
-  const level = !talking && g.phase !== "pick" ? 0 : g.alarms.length > 5 ? 2 : g.alarms.length > 1 ? 1 : 0;
+  const level = !talking && g.phase !== "guess" ? 0 : g.alarms.length > 5 ? 2 : g.alarms.length > 1 ? 1 : 0;
   const win = g.result && g.result.hidden * 2 >= g.result.total;
   const guideMood = (id: string): Mood => {
     if (talking) return g.talker !== id ? "ok" : g.alarms.length && Object.values(alert).some(Boolean) ? "nervous" : "talk";
-    if (g.phase === "pick" || g.phase === "check") return "nervous";
+    if (g.phase === "guess" || g.phase === "check") return "nervous";
     if (g.phase === "score") return win ? "joy" : "sad";
     return "ok";
   };
@@ -222,6 +222,7 @@ export function Scene({ g, name }: { g: TrPublic; name: (id: string) => string }
       {g.visitors.map((id, i) => {
         const x = visitorX(i, n);
         const done = g.done.includes(id);
+        const team = g.teams?.members.findIndex((t) => t.includes(id)) ?? -1;
         const w = Math.min(170, 1280 / n - 8);
         return (
           <g key={id} transform={`translate(${x} 0)`}>
@@ -236,7 +237,7 @@ export function Scene({ g, name }: { g: TrPublic; name: (id: string) => string }
             )}
             <foreignObject x={-w / 2} y="680" width={w} height="34">
               <div className="flex h-full items-center justify-center">
-                <span className="max-w-full truncate rounded-lg border-[2.5px] border-[#1b1626] bg-[#fbf6ea] px-2 text-[17px] leading-6 font-black text-[#1b1626]">{clip(name(id), 16)}</span>
+                <span className="max-w-full truncate rounded-lg border-[2.5px] border-[#1b1626] px-2 text-[17px] leading-6 font-black text-[#1b1626]" style={{ background: team >= 0 ? TR_TEAMS[team].color : "#fbf6ea" }}>{clip(name(id), 16)}</span>
               </div>
             </foreignObject>
           </g>

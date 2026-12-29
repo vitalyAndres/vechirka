@@ -3,9 +3,13 @@
 export const TR = {
   minPlayers: 3,
   maxPlayers: 10,
-  /** Слів у списку, з якого відвідувачі обирають підставні */
-  list: 12,
-  /** Скільки разів відвідувач може гукнути «Підозріло!» за екскурсію */
+  /** Найдовша здогадка, літер */
+  guess: 24,
+  /** Рядок звільняється, якщо стільки мс у ньому не пишуть */
+  hold: 8000,
+  /** Командний режим: щонайбільше екскурсій на команду */
+  teamTours: 3,
+  /** Скільки разів відвідувач (а в командах — уся команда) може гукнути «Підозріло!» за екскурсію */
   alarms: 3,
   /** Скільки мс навколо сказаного слова тривога рахується спійманою на гарячому */
   hotBefore: 6000,
@@ -17,9 +21,9 @@ export const TR_POINTS = {
   said: 20,
   /** Гідові, якщо слова не впізнав ніхто (ділиться за часткою тих, хто проґавив) */
   hidden: 80,
-  /** Гідові за приманку, на яку клюнули всі (так само частками) */
+  /** Гідові за приманку, яку записали всі (так само частками) */
   bait: 40,
-  /** Найбільше за оплески */
+  /** Найбільше за оплески; у командах суперники не плескають */
   clap: 30,
   /** Відвідувачеві за впізнане слово */
   catch: 40,
@@ -29,7 +33,12 @@ export const TR_POINTS = {
   refund: 10,
 } as const;
 
-export type TrPhase = "intro" | "prep" | "talk" | "pick" | "check" | "score" | "final";
+export type TrPhase = "intro" | "prep" | "talk" | "guess" | "check" | "score" | "final";
+
+export const TR_TEAMS = [
+  { title: "Бахіли", color: "#6cb8e6" },
+  { title: "Номерки", color: "#f2b84b" },
+] as const;
 
 export interface TrAward {
   id: string;
@@ -40,7 +49,7 @@ export interface TrAward {
 }
 
 export interface TrReveal {
-  /** Номери слів у списку */
+  /** Номери слів у words: спершу таємні, далі приманки */
   secret: number[];
   bait: number[];
   /** Хто з гідів мав це слово */
@@ -48,7 +57,10 @@ export interface TrReveal {
   /** Сказані слова (без тих, що зала заперечила) */
   said: number[];
   denied: number[];
+  /** Хто які слова вписав; у командах — чиєю рукою */
   picks: Record<string, number[]>;
+  /** Здогадки, що не влучили ні в підставу, ні в приманку */
+  misses: { text: string; who: string[] }[];
   hot: Record<string, number[]>;
 }
 
@@ -56,6 +68,8 @@ export interface TrResult {
   gained: Record<string, number>;
   /** Оплески, 0–2 */
   clap: number;
+  /** У командному режимі — скільки взяла кожна команда */
+  teams: [number, number] | null;
   /** Скільки таємних слів прозвучало і скільки з них не впізнала більшість */
   said: number;
   total: number;
@@ -70,12 +84,17 @@ export interface TrPublic {
   tours: number;
   order: string[];
   guides: string[];
+  /** Усі в залі; у командах спершу свої для гіда, далі суперники */
   visitors: string[];
+  /** Командний режим: хто в якій команді й рахунок */
+  teams: { members: [string[], string[]]; score: [number, number] } | null;
+  /** Свої для гіда: слова знають, а вгадувати не мають */
+  mates: string[];
   /** Хто говорить просто зараз */
   talker: string | null;
   /** null — ще під простирадлом */
   exhibit: string | null;
-  /** Скільки слів шукати */
+  /** Скільки підставних слів — стільки й спроб */
   k: number;
   /** Останні тривоги: n росте */
   alarms: { n: number; who: string }[];
@@ -83,6 +102,7 @@ export interface TrPublic {
   /** Репліка гіда-бота: її читає ведучий */
   line: { n: number; text: string } | null;
   done: string[];
+  /** До викриття порожньо */
   words: string[];
   reveal: TrReveal | null;
   result: TrResult | null;
@@ -105,15 +125,28 @@ export interface TrVisitorView {
   questions: string[];
   asked: string | null;
   alarms: number;
-  picks: number[];
+  /** Здогадки: у командах аркуш спільний */
+  sheet: string[];
+  /** Хто останній писав у цьому рядку */
+  by: (string | null)[];
+  /** Командний аркуш: хто зараз пише в рядку */
+  hold: (string | null)[];
   locked: boolean;
   clap: number | null;
   denied: number[];
   fair: boolean;
 }
 
+/** Що бачить гравець команди гіда */
+export interface TrMateView {
+  secret: string[];
+  bait: string[];
+  said: string[];
+}
+
 export interface TrPrivate {
   guide: TrGuideView | null;
+  mate: TrMateView | null;
   visitor: TrVisitorView | null;
 }
 
@@ -122,10 +155,14 @@ export type TrAction =
   | { t: "swap"; w: string }
   | { t: "ready" }
   | { t: "ask"; i?: number; text?: string }
-  | { t: "said"; w: string }
+  | { t: "said"; w: string; on: boolean }
   | { t: "end" }
   | { t: "alarm" }
-  | { t: "pick"; words: number[] }
+  | { t: "write"; i: number; text: string }
+  /** Стати в рядок (або вийти: on = false), щоб двоє не писали в один */
+  | { t: "hold"; i: number; on: boolean }
+  | { t: "lock"; on: boolean }
+  | { t: "team" }
   | { t: "clap"; v: number }
   | { t: "deny"; w: number }
   | { t: "fair" };
@@ -138,6 +175,12 @@ export function trGroups(ids: string[], duo: boolean): string[][] {
   if (ids.length % 2) (out.push(ids.slice(0, 3)), (i = 3));
   for (; i < ids.length; i += 2) out.push(ids.slice(i, i + 2));
   return out;
+}
+
+/** Хто веде в командному режимі: по черзі від кожної команди, порівну екскурсій. У меншій комусь випаде двічі */
+export function trTeamGuides(teams: readonly string[][]): string[][] {
+  const each = Math.min(TR.teamTours, Math.max(...teams.map((t) => t.length)));
+  return Array.from({ length: each * 2 }, (_, i) => [teams[i % 2][(i >> 1) % teams[i % 2].length]]);
 }
 
 /** Скільки таємних слів має кожен гід у групі */

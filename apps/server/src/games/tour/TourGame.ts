@@ -5,6 +5,7 @@ import {
   TR_POINTS,
   trExhibit,
   trGroups,
+  trTeamGuides,
   trWords,
   type TrAward,
   type TrPhase,
@@ -15,7 +16,8 @@ import {
 } from "@vechirka/shared";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { unseen } from "../seen.ts";
-import { cleanText, shuffle, withAdult } from "../util.ts";
+import { cleanText, normalizeAnswer, shuffle, withAdult } from "../util.ts";
+import { trFind, trKnown, trMatch } from "./match.ts";
 import { TR_CLOSERS, TR_DODGES, TR_OPENERS, TR_QUESTIONS, TR_QUESTIONS_ADULT, TR_WORD_LINES, TR_WORDS, TR_WORDS_ADULT } from "./content.ts";
 
 /** Тривалості, мс */
@@ -27,7 +29,8 @@ export const TR_TIMING = {
   brisk: 45_000,
   /** Одне слово напарника */
   turn: 20_000,
-  pick: 28_000,
+  /** Написати все на клавіатурі */
+  guess: 50_000,
   check: 15_000,
   score: 9000,
   /** Скільки гід мусить протриматись, перш ніж утекти */
@@ -50,11 +53,22 @@ interface Guide {
   swap: boolean;
   ready: boolean;
 }
+/** Аркуш здогадок: у кожного свій, а в командному режимі один на всіх суперників гіда */
+interface Sheet {
+  ids: string[];
+  words: string[];
+  by: (string | null)[];
+  hold: ({ id: string; at: number } | null)[];
+  picks: number[];
+  /** Чиєю рукою вписано кожне з picks */
+  hand: string[];
+  alarms: { at: number; who: string }[];
+}
 interface Visitor {
   questions: string[];
   asked: string | null;
-  alarms: number[];
-  picks: number[];
+  /** null — свій для гіда: знає слова й не вгадує */
+  sheet: Sheet | null;
   locked: boolean;
   clap: number | null;
   denied: Set<number>;
@@ -82,6 +96,8 @@ interface Stats {
 const wordKey = (w: string) => `tour:w:${w}`;
 const exKey = (id: string) => `tour:e:${id}`;
 const qKey = (q: string) => `tour:q:${q}`;
+const ALL_WORDS = [...TR_WORDS, ...TR_WORDS_ADULT];
+const KNOWN = trKnown(ALL_WORDS);
 const five = (n: number) => Math.round(n / 5) * 5;
 
 export class TourGame implements GameInstance {
@@ -93,9 +109,15 @@ export class TourGame implements GameInstance {
 
   ids: string[] = [];
   private groups: string[][] = [];
+  private teams: [string[], string[]] | null = null;
+  private teamScore: [number, number] = [0, 0];
+  /** Хто проситься в іншу команду */
+  private want = new Set<string>();
   private tour = 0;
   private guides = new Map<string, Guide>();
   private visitors = new Map<string, Visitor>();
+  private sheets: Sheet[] = [];
+  private asks = 0;
   private options: string[] = [];
   private chosen = 0;
   private talker: string | null = null;
@@ -113,6 +135,8 @@ export class TourGame implements GameInstance {
   private awards: TrAward[] = [];
   private sent = new Map<string, string>();
   private dealt = new Set<string>();
+  /** Слова поточної екскурсії */
+  private hand: string[] = [];
   private shown = new Set<string>();
   private wasAsked = new Set<string>();
 
@@ -124,7 +148,9 @@ export class TourGame implements GameInstance {
   start() {
     this.ids = shuffle(this.ctx.players().slice(0, TR.maxPlayers).map((p) => p.id), this.rnd);
     for (const id of this.ids) this.stats.set(id, { hidden: 0, right: 0, hot: 0, bait: 0, clap: 0 });
-    this.groups = trGroups(this.ids, this.ctx.mode === "duo");
+    // Утрьох команд не поділиш — кожен веде сам
+    if (this.ctx.mode === "teams" && this.ids.length > 3) this.teams = [this.ids.filter((_, i) => i % 2 === 0), this.ids.filter((_, i) => i % 2 === 1)];
+    this.groups = this.teams ? trTeamGuides(this.teams) : trGroups(this.ids, this.ctx.mode === "duo");
     this.enter("intro", TR_TIMING.intro, () => this.prep());
   }
 
@@ -138,10 +164,33 @@ export class TourGame implements GameInstance {
 
   private draw(n: number): string[] {
     const free = (w: string) => !this.dealt.has(w);
-    const pool = withAdult(TR_WORDS.filter(free), TR_WORDS_ADULT.filter(free), this.ctx.adult, this.rnd, (w) => !this.ctx.usedContent.has(wordKey(w)));
-    const out = shuffle(unseen(this.ctx.usedContent, pool, n, this.rnd, wordKey), this.rnd).slice(0, n);
-    out.forEach((w) => this.dealt.add(w));
+    const out: string[] = [];
+    while (out.length < n) {
+      const pool = withAdult(TR_WORDS.filter(free), TR_WORDS_ADULT.filter(free), this.ctx.adult, this.rnd, (w) => !this.ctx.usedContent.has(wordKey(w)));
+      const w = shuffle(unseen(this.ctx.usedContent, pool, 1, this.rnd, wordKey), this.rnd)[0];
+      this.dealt.add(w);
+      // «Сусід» і «голий сусід» в одній екскурсії: хтозна, котрого вгадали
+      if (this.hand.some((x) => trMatch(w, x) || trMatch(x, w))) continue;
+      this.hand.push(w);
+      out.push(w);
+    }
     return out;
+  }
+
+  /** Гравець проситься в іншу команду: міняється з охочим звідти або з ботом, а в меншу переходить одразу */
+  private changeTeam(id: string) {
+    const t = this.teams!;
+    const mine = t[0].includes(id) ? 0 : 1;
+    const other = t[1 - mine];
+    if (this.want.delete(id)) return this.publish();
+    const mate = other.find((q) => this.want.has(q)) ?? other.find((q) => this.auto(q));
+    if (mate || other.length < t[mine].length) {
+      t[mine] = t[mine].filter((q) => q !== id);
+      t[1 - mine] = [...other.filter((q) => q !== mate), id];
+      if (mate) (t[mine].push(mate), this.want.delete(mate));
+      this.groups = trTeamGuides(t);
+    } else this.want.add(id);
+    this.publish();
   }
 
   private get k() {
@@ -151,10 +200,17 @@ export class TourGame implements GameInstance {
   private prep() {
     const group = this.groups[this.tour++];
     const each = trWords(group.length);
+    this.hand = [];
     this.guides = new Map(group.map((id) => [id, { secret: this.draw(each), bait: this.draw(each), said: new Map(), swap: true, ready: false }]));
     const asks = withAdult(TR_QUESTIONS, TR_QUESTIONS_ADULT, this.ctx.adult, this.rnd, (q) => !this.ctx.usedContent.has(qKey(q)));
     const three = () => shuffle(unseen(this.ctx.usedContent, asks.filter((q) => !this.wasAsked.has(q)), 3, this.rnd, qKey), this.rnd).slice(0, 3);
-    this.visitors = new Map(this.ids.filter((id) => !group.includes(id)).map((id) => [id, { questions: three(), asked: null, alarms: [], picks: [], locked: false, clap: null, denied: new Set(), fair: false }]));
+    const own = this.teams?.find((t) => t.includes(group[0])) ?? [];
+    const mates = own.filter((id) => !group.includes(id));
+    const rivals = this.ids.filter((id) => !group.includes(id) && !mates.includes(id));
+    const sheet = (ids: string[]): Sheet => ({ ids, words: Array.from({ length: this.k }, () => ""), by: Array.from({ length: this.k }, () => null), hold: Array.from({ length: this.k }, () => null), picks: [], hand: [], alarms: [] });
+    this.sheets = this.teams ? [sheet(rivals)] : rivals.map((id) => sheet([id]));
+    this.visitors = new Map([...mates, ...rivals].map((id) => [id, { questions: three(), asked: null, sheet: this.sheets.find((x) => x.ids.includes(id)) ?? null, locked: false, clap: null, denied: new Set(), fair: false }]));
+    this.asks = 0;
     const ex = TR_EXHIBITS.filter((e) => !this.shown.has(e.id));
     this.options = shuffle(unseen(this.ctx.usedContent, ex, 2, this.rnd, (e) => exKey(e.id)), this.rnd).slice(0, 2).map((e) => e.id);
     this.options.forEach((id) => this.shown.add(id));
@@ -238,7 +294,7 @@ export class TourGame implements GameInstance {
     const total = parts.reduce((s, p) => s + p.ms, 0);
     this.talker = parts[0].who;
     this.talkFrom = this.ctx.now();
-    this.enter("talk", total, () => this.pick());
+    this.enter("talk", total, () => this.guess());
     let at = 0;
     for (const p of parts) {
       const from = at;
@@ -250,7 +306,7 @@ export class TourGame implements GameInstance {
     if (parts.some((p) => !p.lines)) for (const f of parts.length === 1 && total < TR_TIMING.talk * 0.8 ? [0.45] : [0.32, 0.64]) this.later(total * f, () => (this.ask(), this.publish()));
     // Боти в залі часом гукають навмання
     for (const [id, v] of this.visitors)
-      if (this.auto(id) && this.rnd() < 0.5) this.later(total * (0.15 + this.rnd() * 0.75), () => this.alarm(id, v));
+      if (v.sheet && this.auto(id) && this.rnd() < 0.5) this.later(total * (0.15 + this.rnd() * 0.75), () => this.alarm(id, v));
   }
 
   private speech(p: Segment, from: number) {
@@ -271,9 +327,12 @@ export class TourGame implements GameInstance {
     }
   }
 
-  /** Чергове питання із зали: спершу від живих людей */
+  /** Чергове питання із зали: спершу від живих людей. У командах першими питають суперники, другими — свої */
   private ask() {
-    const left = [...this.visitors].filter(([, v]) => v.asked && !this.wasAsked.has(v.asked));
+    const fresh = [...this.visitors].filter(([, v]) => v.asked && !this.wasAsked.has(v.asked));
+    const turn = this.asks++ % 2 === 0;
+    const side = fresh.filter(([, v]) => !!v.sheet === turn);
+    const left = side.length ? side : fresh;
     const people = left.filter(([id]) => !this.auto(id));
     const from = this.one(people.length ? people : left);
     if (!from) return;
@@ -283,71 +342,120 @@ export class TourGame implements GameInstance {
     this.question = { n: ++this.questionNo, who: from[0], text };
   }
 
-  private say(id: string, w: string) {
+  /** Позначка «прозвучало»; on замість перемикання, бо в командах гід і свої тиснуть одночасно */
+  private say(id: string, w: string, on = true) {
     const g = this.guides.get(id)!;
-    if (!g.secret.includes(w) && !g.bait.includes(w)) return;
-    if (g.said.has(w)) {
-      // Торкнувся випадково — знімає позначку. Бот не помиляється
-      if (!this.auto(id)) g.said.delete(w);
-    } else {
+    if ((!g.secret.includes(w) && !g.bait.includes(w)) || g.said.has(w) === on) return;
+    if (!on) g.said.delete(w);
+    else {
       g.said.set(w, this.phase === "talk" ? this.ctx.now() : -1);
       if (this.phase === "talk")
-        for (const [q, v] of this.visitors) if (this.auto(q) && this.rnd() < 0.3) this.later(TR_TIMING.bot * (0.8 + this.rnd() * 2), () => this.alarm(q, v));
+        for (const [q, v] of this.visitors) if (v.sheet && this.auto(q) && this.rnd() < 0.3) this.later(TR_TIMING.bot * (0.8 + this.rnd() * 2), () => this.alarm(q, v));
     }
     this.publish();
   }
 
   private alarm(id: string, v: Visitor) {
     const now = this.ctx.now();
-    if (this.phase !== "talk" || v.alarms.length >= TR.alarms || now - (v.alarms.at(-1) ?? -1e9) < 1500 / speed) return;
-    v.alarms.push(now);
+    const s = v.sheet;
+    if (this.phase !== "talk" || !s || s.alarms.length >= TR.alarms || now - (s.alarms.at(-1)?.at ?? -1e9) < 1500 / speed) return;
+    s.alarms.push({ at: now, who: id });
     this.alarms = [...this.alarms.slice(-9), { n: ++this.alarmNo, who: id }];
     this.publish();
   }
 
   // ---------- Викриття ----------
 
-  private pick() {
-    const all = [...this.guides.values()].flatMap((g) => [...g.secret, ...g.bait]);
-    this.words = shuffle([...all, ...this.draw(TR.list - all.length)], this.rnd);
-    this.words.forEach((w) => this.ctx.usedContent.add(wordKey(w)));
+  private guess() {
     this.talker = null;
     this.line = null;
     this.question = null;
-    this.enter("pick", TR_TIMING.pick, () => this.check());
+    this.enter("guess", TR_TIMING.guess, () => this.check());
     for (const [id, v] of this.visitors)
-      if (this.auto(id))
+      if (v.sheet && this.auto(id))
         this.later(TR_TIMING.bot * (1.5 + this.rnd() * 4), () => {
-          if (this.phase !== "pick") return;
-          this.botPick(v);
-          v.clap = this.rnd() < 0.15 ? 0 : this.rnd() < 0.5 ? 1 : 2;
+          if (this.phase !== "guess") return;
+          // Поруч із людьми бот лише допише порожні рядки наприкінці
+          if (!v.sheet!.ids.some((q) => !this.auto(q))) this.botGuess(v.sheet!, id);
+          v.locked = true;
+          if (!this.teams) v.clap = this.rnd() < 0.15 ? 0 : this.rnd() < 0.5 ? 1 : 2;
           this.maybeCheck();
         });
   }
 
-  /** Бот чув сказані слова, але підставу від приманки відрізняє так собі */
-  private botPick(v: Visitor) {
-    const said = new Map([...this.guides.values()].flatMap((g) => [...g.said.keys()].map((w): [string, boolean] => [w, g.secret.includes(w)])));
-    const score = this.words.map((w, i): [number, number] => [i, (said.has(w) ? (said.get(w) ? 1.15 : 1) : 0.42) * (0.25 + this.rnd())]);
-    v.picks = score.sort((a, b) => b[1] - a[1]).slice(0, this.k).map(([i]) => i);
-    v.locked = true;
+  /** Чи пише в рядку хтось інший */
+  private held(s: Sheet, i: number, id: string) {
+    const h = s.hold[i];
+    return !!h && h.id !== id && this.online(h.id) && this.ctx.now() - h.at < TR.hold;
+  }
+  /** Задумався посеред рядка — рядок знову вільний для всіх */
+  private expire(s: Sheet, i: number) {
+    const h = s.hold[i];
+    if (!h) return;
+    this.later(Math.max(50, h.at + TR.hold - this.ctx.now()), () => {
+      const now = s.hold[i];
+      if (now?.id !== h.id) return;
+      if (now.at !== h.at) return this.expire(s, i);
+      s.hold[i] = null;
+      this.publish();
+    });
+  }
+
+  /** Бот чув сказані слова, але підставу від приманки відрізняє так собі, а часом чує те, чого не було */
+  private botGuess(s: Sheet, id: string) {
+    const heard = [...this.guides.values()].flatMap((g) => [...g.said.keys()].map((w): [string, number] => [w, g.secret.includes(w) ? 1.15 : 1]));
+    const wrong = shuffle(TR_WORDS.filter((w) => !this.hand.includes(w)), this.rnd).slice(0, 6).map((w): [string, number] => [w, 0.42]);
+    const list = [...heard, ...wrong]
+      .filter(([w]) => !s.words.some((x) => x && trMatch(x, w, KNOWN)))
+      .map(([w, k]): [string, number] => [w, k * (0.25 + this.rnd())])
+      .sort((a, b) => b[1] - a[1]);
+    s.words.forEach((w, i) => {
+      if (w || !list.length) return;
+      s.words[i] = list.shift()![0];
+      s.by[i] = id;
+    });
   }
 
   private maybeCheck() {
     this.publish();
-    if ([...this.visitors].every(([id, v]) => (v.locked && v.clap !== null) || !this.online(id))) this.retime(Math.min(1500, this.timeLeft()), () => this.check());
+    if ([...this.visitors].every(([id, v]) => !v.sheet || (v.locked && (this.teams || v.clap !== null)) || !this.online(id))) this.retime(Math.min(1500, this.timeLeft()), () => this.check());
   }
 
   private check() {
-    const num = (w: string) => this.words.indexOf(w);
     const secret: number[] = [];
     const bait: number[] = [];
     const by: Record<number, string> = {};
-    for (const [id, g] of this.guides) {
-      for (const w of g.secret) (secret.push(num(w)), (by[num(w)] = id));
-      for (const w of g.bait) (bait.push(num(w)), (by[num(w)] = id));
+    this.words = [];
+    for (const [kind, out] of [["secret", secret], ["bait", bait]] as const)
+      for (const [id, g] of this.guides)
+        for (const w of g[kind]) {
+          out.push(this.words.length);
+          by[this.words.length] = id;
+          this.words.push(w);
+        }
+    this.words.forEach((w) => this.ctx.usedContent.add(wordKey(w)));
+    const picks: Record<string, number[]> = Object.fromEntries([...this.visitors].filter(([, v]) => v.sheet).map(([id]) => [id, []]));
+    const misses = new Map<string, TrReveal["misses"][number]>();
+    for (const s of this.sheets) {
+      const bot = s.ids.find((q) => this.auto(q));
+      if (bot) this.botGuess(s, bot);
+      s.words.forEach((text, i) => {
+        if (!text) return;
+        const who = s.by[i] ?? s.ids[0];
+        const n = trFind(text, this.words, KNOWN);
+        if (n < 0) {
+          const key = normalizeAnswer(text);
+          const m = misses.get(key) ?? { text, who: [] };
+          if (!m.who.includes(who)) m.who.push(who);
+          misses.set(key, m);
+        } else if (!s.picks.includes(n)) {
+          s.picks.push(n);
+          s.hand.push(who);
+          picks[who].push(n);
+        }
+      });
     }
-    this.reveal = { secret, bait, by, said: [], denied: [], picks: Object.fromEntries([...this.visitors].map(([id, v]) => [id, v.picks])), hot: {} };
+    this.reveal = { secret, bait, by, said: [], denied: [], picks, misses: [...misses.values()], hot: {} };
     this.judge();
     this.enter("check", TR_TIMING.check, () => this.score());
   }
@@ -355,22 +463,21 @@ export class TourGame implements GameInstance {
   /** Що з позначеного гідом справді прозвучало: більшість живої зали може заперечити */
   private judge() {
     const r = this.reveal!;
-    const people = [...this.visitors].filter(([id]) => !this.auto(id));
+    const people = [...this.visitors].filter(([id, v]) => v.sheet && !this.auto(id));
     const claimed = [...this.guides.values()].flatMap((g) => [...g.said.keys()]).map((w) => this.words.indexOf(w));
     r.denied = claimed.filter((i) => people.filter(([, v]) => v.denied.has(i)).length > people.length / 2);
     r.said = claimed.filter((i) => !r.denied.includes(i));
     // Тривога поряд зі сказаним таємним словом, яке потім і назвали
     r.hot = {};
-    for (const [id, v] of this.visitors) {
-      const free = [...v.alarms];
-      const hot: number[] = [];
+    for (const s of this.sheets) {
+      const free = [...s.alarms];
+      for (const id of s.ids) r.hot[id] = [];
       for (const i of r.secret) {
         const at = this.guides.get(r.by[i])!.said.get(this.words[i]) ?? -1;
-        if (at < 0 || !r.said.includes(i) || !v.picks.includes(i)) continue;
-        const a = free.findIndex((t) => t >= at - TR.hotBefore / speed && t <= at + TR.hotAfter / speed);
-        if (a >= 0) (free.splice(a, 1), hot.push(i));
+        if (at < 0 || !r.said.includes(i) || !s.picks.includes(i)) continue;
+        const a = free.findIndex((t) => t.at >= at - TR.hotBefore / speed && t.at <= at + TR.hotAfter / speed);
+        if (a >= 0) r.hot[free.splice(a, 1)[0].who].push(i);
       }
-      r.hot[id] = hot;
     }
   }
 
@@ -378,19 +485,31 @@ export class TourGame implements GameInstance {
     this.judge();
     this.publish();
     const passed = (this.timer?.duration ?? 0) - this.timeLeft();
-    if ([...this.visitors].every(([id, v]) => v.fair || this.auto(id))) this.retime(Math.min(this.timeLeft(), Math.max(800, TR_TIMING.check * 0.6 - passed)), () => this.score());
+    if ([...this.visitors].every(([id, v]) => !v.sheet || v.fair || this.auto(id))) this.retime(Math.min(this.timeLeft(), Math.max(800, TR_TIMING.check * 0.6 - passed)), () => this.score());
   }
 
   private score() {
     const r = this.reveal!;
     const gained: Record<string, number> = {};
+    const sums: [number, number] = [0, 0];
+    // Команда бере бали гуртом: у кожного стільки ж, скільки в решти своїх
     const give = (id: string, pts: number) => {
       const p = five(pts);
+      const t = this.teams?.findIndex((x) => x.includes(id)) ?? -1;
+      if (t >= 0) {
+        sums[t] += p;
+        this.teamScore[t] += p;
+        for (const q of this.teams![t]) {
+          gained[q] = (gained[q] ?? 0) + p;
+          if (p) this.ctx.addScore(q, p);
+        }
+        return;
+      }
       gained[id] = (gained[id] ?? 0) + p;
       if (p) this.ctx.addScore(id, p);
     };
-    const crowd = Math.max(1, this.visitors.size);
-    const missed = (i: number) => [...this.visitors.values()].filter((v) => !v.picks.includes(i)).length / crowd;
+    const crowd = Math.max(1, this.sheets.length);
+    const missed = (i: number) => this.sheets.filter((s) => !s.picks.includes(i)).length / crowd;
     const claps = [...this.visitors.values()].map((v) => v.clap).filter((c): c is number => c !== null);
     const clap = claps.length ? claps.reduce((a, b) => a + b, 0) / claps.length : 0;
     for (const [id, g] of this.guides) {
@@ -412,15 +531,22 @@ export class TourGame implements GameInstance {
       give(id, pts);
     }
     const silent = r.secret.filter((i) => !r.said.includes(i)).length;
-    for (const [id, v] of this.visitors) {
-      const right = v.picks.filter((i) => r.secret.includes(i) && r.said.includes(i)).length;
-      const hot = r.hot[id]?.length ?? 0;
-      this.stats.get(id)!.right += right;
-      this.stats.get(id)!.hot += hot;
-      give(id, right * TR_POINTS.catch + hot * TR_POINTS.hot + silent * TR_POINTS.refund);
+    for (const s of this.sheets) {
+      let right = 0;
+      let hot = 0;
+      s.picks.forEach((i, n) => {
+        if (!r.secret.includes(i) || !r.said.includes(i)) return;
+        right++;
+        this.stats.get(s.hand[n])!.right++;
+      });
+      for (const id of s.ids) {
+        hot += r.hot[id].length;
+        this.stats.get(id)!.hot += r.hot[id].length;
+      }
+      give(s.ids[0], right * TR_POINTS.catch + hot * TR_POINTS.hot + silent * TR_POINTS.refund);
     }
     const said = r.secret.filter((i) => r.said.includes(i));
-    this.result = { gained, clap, said: said.length, total: r.secret.length, hidden: said.filter((i) => missed(i) > 0.5).length };
+    this.result = { gained, teams: this.teams && sums, clap, said: said.length, total: r.secret.length, hidden: said.filter((i) => missed(i) > 0.5).length };
     this.enter("score", TR_TIMING.score, () => {
       if (this.tour < this.groups.length) return this.prep();
       this.awards = this.computeAwards();
@@ -472,36 +598,60 @@ export class TourGame implements GameInstance {
         v.asked = text;
         return this.maybeTalk();
       }
-      case "said":
-        // Захопився й забув натиснути — можна й одразу після екскурсії
-        if ((this.phase === "talk" || this.phase === "pick") && g && typeof a.w === "string") this.say(id, a.w);
+      case "said": {
+        // Захопився й забув натиснути — можна й одразу після екскурсії. У командах позначають і свої
+        const who = g ? id : v && !v.sheet ? [...this.guides.keys()][0] : null;
+        if ((this.phase === "talk" || this.phase === "guess") && who && typeof a.w === "string") this.say(who, a.w, a.on !== false);
         return;
+      }
       case "end":
         if (this.phase !== "talk" || !g || this.guides.size > 1 || this.ctx.now() - this.talkFrom < TR_TIMING.least) return;
-        return this.pick();
+        return this.guess();
       case "alarm":
         if (v) this.alarm(id, v);
         return;
-      case "pick": {
-        if (this.phase !== "pick" || !v || v.locked || !Array.isArray(a.words)) return;
-        const list = [...new Set(a.words)].filter((i): i is number => Number.isInteger(i) && i >= 0 && i < this.words.length);
-        if (list.length !== this.k) return;
-        v.picks = list;
-        v.locked = true;
-        return this.maybeCheck();
+      case "write": {
+        const i = Number(a.i);
+        if (this.phase !== "guess" || !v?.sheet || (v.locked && !this.teams) || !Number.isInteger(i) || i < 0 || i >= this.k || typeof a.text !== "string") return;
+        if (this.held(v.sheet, i, id)) return;
+        if (v.sheet.hold[i]) v.sheet.hold[i] = { id, at: this.ctx.now() };
+        const text = cleanText(a.text, TR.guess);
+        if (text === v.sheet.words[i]) return;
+        v.sheet.words[i] = text;
+        v.sheet.by[i] = text ? id : null;
+        return this.publish();
       }
+      case "hold": {
+        const i = Number(a.i);
+        const s = v?.sheet;
+        if (this.phase !== "guess" || !this.teams || !s || !Number.isInteger(i) || i < 0 || i >= this.k || this.held(s, i, id)) return;
+        s.hold = s.hold.map((h) => (h?.id === id ? null : h));
+        if (a.on !== false) {
+          s.hold[i] = { id, at: this.ctx.now() };
+          this.expire(s, i);
+        }
+        return this.publish();
+      }
+      case "lock":
+        if (this.phase !== "guess" || !v?.sheet || (v.locked && !this.teams)) return;
+        v.locked = a.on !== false;
+        v.sheet.hold = v.sheet.hold.map((h) => (h?.id === id ? null : h));
+        return this.maybeCheck();
+      case "team":
+        if (this.phase === "intro" && this.teams && this.ids.includes(id)) this.changeTeam(id);
+        return;
       case "clap":
-        if (this.phase !== "pick" || !v || (a.v !== 0 && a.v !== 1 && a.v !== 2)) return;
+        if (this.phase !== "guess" || !v || this.teams || (a.v !== 0 && a.v !== 1 && a.v !== 2)) return;
         v.clap = a.v;
         return this.maybeCheck();
       case "deny": {
         const i = Number(a.w);
-        if (this.phase !== "check" || !v || !this.reveal?.by[i]) return;
+        if (this.phase !== "check" || !v?.sheet || !this.reveal?.by[i]) return;
         if (!v.denied.delete(i)) v.denied.add(i);
         return this.maybeScore();
       }
       case "fair":
-        if (this.phase !== "check" || !v) return;
+        if (this.phase !== "check" || !v?.sheet) return;
         v.fair = true;
         return this.maybeScore();
     }
@@ -512,9 +662,9 @@ export class TourGame implements GameInstance {
   onConnectionChange(id: string) {
     if (this.over || !this.ids.includes(id)) return;
     if (this.phase === "prep") return this.maybeTalk();
-    if (this.phase === "pick") return this.maybeCheck();
+    if (this.phase === "guess") return this.maybeCheck();
     // Гід зник посеред розповіді й не вертається
-    if (this.phase === "talk" && this.guides.size === 1 && this.guides.has(id) && !this.online(id)) this.later(8000 / speed, () => this.phase === "talk" && !this.online(id) && this.pick());
+    if (this.phase === "talk" && this.guides.size === 1 && this.guides.has(id) && !this.online(id)) this.later(8000 / speed, () => this.phase === "talk" && !this.online(id) && this.guess());
     this.publish();
   }
 
@@ -554,7 +704,7 @@ export class TourGame implements GameInstance {
   private done(): string[] {
     const v = [...this.visitors];
     if (this.phase === "prep") return [...[...this.guides].filter(([, g]) => g.ready).map(([id]) => id), ...v.filter(([, x]) => x.asked !== null).map(([id]) => id)];
-    if (this.phase === "pick") return v.filter(([, x]) => x.locked).map(([id]) => id);
+    if (this.phase === "guess") return v.filter(([, x]) => x.locked).map(([id]) => id);
     return [];
   }
 
@@ -569,6 +719,8 @@ export class TourGame implements GameInstance {
       order: this.ids,
       guides: [...this.guides.keys()],
       visitors: [...this.visitors.keys()],
+      teams: this.teams && { members: this.teams, score: this.teamScore },
+      mates: [...this.visitors].filter(([, v]) => !v.sheet).map(([id]) => id),
       talker: this.talker,
       exhibit: this.phase === "intro" || this.phase === "prep" || this.phase === "final" ? null : this.options[this.chosen],
       k: this.k,
@@ -587,9 +739,13 @@ export class TourGame implements GameInstance {
   private sendPrivate(id: string) {
     const g = this.guides.get(id);
     const v = this.visitors.get(id);
+    const first = [...this.guides.values()][0];
     const view: TrPrivate = {
       guide: g ? { options: this.options, chosen: this.chosen, lead: this.groups[this.tour - 1][0] === id, secret: g.secret, bait: g.bait, said: [...g.said.keys()], swap: g.swap, ready: g.ready } : null,
-      visitor: v ? { questions: v.questions, asked: v.asked, alarms: TR.alarms - v.alarms.length, picks: v.picks, locked: v.locked, clap: v.clap, denied: [...v.denied], fair: v.fair } : null,
+      mate: first && v && !v.sheet ? { secret: first.secret, bait: first.bait, said: [...first.said.keys()] } : null,
+      visitor: v
+        ? { questions: v.questions, asked: v.asked, alarms: TR.alarms - (v.sheet?.alarms.length ?? 0), sheet: v.sheet?.words ?? [], by: v.sheet?.by ?? [], hold: v.sheet?.hold.map((h) => h?.id ?? null) ?? [], locked: v.locked, clap: v.clap, denied: [...v.denied], fair: v.fair }
+        : null,
     };
     const key = JSON.stringify(view);
     if (this.sent.get(id) === key) return;

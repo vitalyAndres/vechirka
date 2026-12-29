@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { GameMsg, TR, TR_POINTS, trExhibit, type TrAction, type TrGuideView, type TrPrivate, type TrPublic, type TrVisitorView } from "@vechirka/shared";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { GameMsg, TR, TR_POINTS, TR_TEAMS, trExhibit, type TrAction, type TrGuideView, type TrMateView, type TrPrivate, type TrPublic, type TrVisitorView } from "@vechirka/shared";
 import { useCountdown, useGamePublic } from "../../lib/useGame";
 import { buzz } from "../../lib/sfx";
 import { useWakeLock } from "../../lib/useWakeLock";
@@ -9,7 +9,7 @@ import { Watch } from "../common";
 import type { PlayerGameProps } from "../types";
 import { Exhibit } from "./exhibits";
 import { Guide, Visitor, type Mood } from "./people";
-import { wordsText } from "./TourHost";
+import { finalTeams, wordsText } from "./TourHost";
 
 interface Props {
   g: TrPublic;
@@ -28,13 +28,15 @@ export function TourPlayer({ room, state, players, me, priv }: PlayerGameProps<T
     if (myTurn) buzz([60, 40, 120]);
   }, [myTurn]);
   if (!g) return null;
-  if (g.phase === "final") return <FinalPlayer players={players} me={me} room={room} awards={g.awards} />;
+  if (g.phase === "final") return <FinalPlayer players={players} me={me} room={room} awards={g.awards} teams={finalTeams(g)} />;
   const i = g.order.indexOf(me.id);
   if (i < 0 || !priv) return <Watch room={room} emoji="🏛️" title="Дивись на екран" text="Екскурсія вже йде. Слухай гіда: щось у цій історії зайве!" />;
   const p: Props = { g, me: me.id, name: (id) => players.find((q) => q.id === id)?.name ?? "Хтось", send: (a) => room.send(GameMsg.Action, a) };
   const gv = priv.guide;
   const v = priv.visitor;
+  const mate = priv.mate;
 
+  if (g.phase === "intro" && g.teams) return <TeamPick {...p} i={i} />;
   if (g.phase === "intro" || (!gv && !v))
     return (
       <Center>
@@ -45,23 +47,27 @@ export function TourPlayer({ room, state, players, me, priv }: PlayerGameProps<T
     );
   switch (g.phase) {
     case "prep":
-      return gv ? <Ready {...p} v={gv} /> : <Ask {...p} v={v!} />;
+      return gv ? <Ready {...p} v={gv} /> : <Ask {...p} v={v!} mate={mate} />;
     case "talk":
-      return gv ? <Speak {...p} v={gv} i={i} /> : <Listen {...p} v={v!} />;
-    case "pick":
-      return gv ? <Poker {...p} v={gv} /> : <Pick key={g.tour} {...p} v={v!} />;
+      return gv ? <Speak {...p} v={gv} i={i} /> : mate ? <Help {...p} v={mate} /> : <Listen {...p} v={v!} />;
+    case "guess":
+      return gv || mate ? <Poker {...p} v={(gv ?? mate)!} /> : <Guess key={g.tour} {...p} v={v!} />;
     case "check":
-      return <Check key={g.tour} {...p} v={v} i={i} />;
+      return <Check key={g.tour} {...p} v={mate ? null : v} i={i} />;
     case "score": {
       const gain = g.result?.gained[me.id] ?? 0;
+      const r = g.reveal;
+      // У командах аркуш спільний: рахуємо все, що вписали свої
+      const caught = r ? [...new Set(g.teams ? Object.values(r.picks).flat() : r.picks[me.id])].filter((w) => r.secret.includes(w) && r.said.includes(w)).length : 0;
       return (
         <Center>
           <Figure guide={!!gv} i={i} size={210} mood={gain >= 80 ? "joy" : "ok"} />
           <p className="font-display text-5xl font-black text-sun" data-testid="tour-gain">
             +{gain}
           </p>
+          {g.teams && <TeamTag t={teamOf(g, me.id)} />}
           <p className="max-w-[30ch] text-lg font-bold text-cream/80">
-            {gv ? `Непоміченими лишилися: ${g.result?.hidden} з ${g.result?.total}` : `Упізнано підстав: ${v!.picks.filter((w) => g.reveal?.secret.includes(w) && g.reveal.said.includes(w)).length} з ${g.k}`}
+            {gv || mate ? `Непоміченими лишилися: ${g.result?.hidden} з ${g.result?.total}` : `Упізнано підстав: ${caught} з ${g.k}`}
           </p>
         </Center>
       );
@@ -80,6 +86,39 @@ const Figure = ({ guide, i, size, mood }: { guide?: boolean; i: number; size: nu
 );
 
 const Title = ({ children }: { children: ReactNode }) => <h2 className="font-display text-xl leading-tight font-black">{children}</h2>;
+
+// ---------- Команди ----------
+
+const teamOf = (g: TrPublic, id: string) => Math.max(0, g.teams?.members.findIndex((t) => t.includes(id)) ?? 0);
+
+const TeamTag = ({ t }: { t: number }) => (
+  <span className="rounded-lg border-[3px] border-ink px-3 py-0.5 text-lg font-black text-[#1b1626]" style={{ background: TR_TEAMS[t].color }}>
+    {TR_TEAMS[t].title}
+  </span>
+);
+
+/** Перед початком можна перейти до інших */
+function TeamPick({ g, me, name, send, i }: Props & { i: number }) {
+  const [asked, setAsked] = useState(false);
+  const t = teamOf(g, me);
+  const from = useRef(t);
+  useEffect(() => {
+    if (from.current !== t) setAsked(false);
+    from.current = t;
+  }, [t]);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-center" data-testid="tour-team" data-team={t}>
+      <Figure guide i={i} size={150} />
+      <h2 className="font-display text-2xl leading-tight font-black">Твоя команда</h2>
+      <TeamTag t={t} />
+      <p className="max-w-[30ch] text-base leading-snug font-bold text-cream/80">{g.teams!.members[t].filter((q) => q !== me).map(name).join(", ")}</p>
+      <p className="max-w-[32ch] text-base leading-snug font-bold text-cream/75">Коли ведуть свої, допомагай ховати слова. Коли суперники, лови їхні підстави гуртом</p>
+      <button className="btn min-h-12 bg-night-2 px-4 text-lg" aria-pressed={asked} onClick={() => (buzz(14), setAsked(!asked), send({ t: "team" }))} data-testid="tour-team-swap">
+        {asked ? "Чекаємо, хто поміняється" : `Перейти в «${TR_TEAMS[1 - t].title}»`}
+      </button>
+    </div>
+  );
+}
 
 // ---------- Гід ----------
 
@@ -129,6 +168,7 @@ function Ready({ g, me, name, send, v }: Props & { v: TrGuideView }) {
       <Words list={v.secret} onPick={swap && v.swap ? (w) => (buzz(20), send({ t: "swap", w }), setSwap(false)) : undefined} />
       <p className="text-base leading-tight font-black text-cream/80">Приманки, кажи голосно:</p>
       <Words list={v.bait} bait />
+      {g.mates.length > 0 && <p className="text-sm font-bold text-cream/70">Свої в залі: {g.mates.map(name).join(", ")}. Вони бачать твої слова й позначатимуть сказане</p>}
       {mates && <p className="text-sm font-bold text-cream/70">Поруч: {g.guides.filter((q) => q !== me).map(name).join(", ")}. Слова в кожного свої, і це таємниця</p>}
       <button className="btn mt-auto min-h-13 py-1.5 bg-sun px-3 text-xl text-ink" onClick={() => (buzz([20, 30, 50]), send({ t: "ready" }))} data-testid="tour-go">
         Готово, відкривайте!
@@ -192,14 +232,27 @@ function Speak({ g, me, name, send, v, i }: Props & { v: TrGuideView; i: number 
   );
 }
 
-function SaidButtons({ v, send }: { v: TrGuideView; send: Props["send"] }) {
+/** Свій у залі: гід говорить, а позначає хто встиг */
+function Help({ g, name, send, v }: Props & { v: TrMateView }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-2.5" data-testid="tour-help">
+      <TimerBar timer={g.timer} serverNow={g.serverNow} />
+      <Title>{name(g.talker)} розповідає, а ти прикриваєш</Title>
+      <p className="text-base leading-tight font-bold text-cream/80">Слово прозвучало — торкни його</p>
+      <SaidButtons v={v} send={send} />
+      <p className="mt-auto text-base leading-snug font-bold text-cream/75">Кивай і дивуйся. На приманках можна й охнути, а на підставах краще не ворушитися</p>
+    </div>
+  );
+}
+
+function SaidButtons({ v, send }: { v: TrMateView; send: Props["send"] }) {
   const Btn = ({ w, bait }: { w: string; bait?: boolean }) => {
     const on = v.said.includes(w);
     return (
       <button
         aria-pressed={on}
         className={`btn relative flex min-h-11 w-full items-center justify-center py-1 gap-1.5 px-1.5 leading-tight ${bait ? (w.length > 9 ? "text-xs" : w.length > 7 ? "text-sm" : "text-base") : w.length > 16 ? "text-base" : "text-xl"} ${on ? "bg-lime text-ink" : bait ? "bg-night-2" : "bg-sun text-ink"}`}
-        onClick={() => (buzz(on ? 10 : 25), send({ t: "said", w }))}
+        onClick={() => (buzz(on ? 10 : 25), send({ t: "said", w, on: !on }))}
         data-testid={bait ? "tour-say-bait" : "tour-say"}
       >
         {on && (
@@ -228,10 +281,10 @@ function SaidButtons({ v, send }: { v: TrGuideView; send: Props["send"] }) {
   );
 }
 
-function Poker({ g, send, v }: Props & { v: TrGuideView }) {
+function Poker({ g, send, v }: Props & { v: TrMateView }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="tour-poker">
-      <Title>Зала шукає підстави. Тримай обличчя!</Title>
+      <Title>{g.teams ? "Суперники вписують здогадки" : "Зала вписує здогадки"}. Тримай обличчя!</Title>
       <TimerBar timer={g.timer} serverNow={g.serverNow} />
       <p className="text-lg leading-snug font-bold text-cream/80">Перевір, чи позначено все, що прозвучало:</p>
       <SaidButtons v={v} send={send} />
@@ -242,16 +295,23 @@ function Poker({ g, send, v }: Props & { v: TrGuideView }) {
 
 // ---------- Відвідувач ----------
 
-function Ask({ g, name, send, v }: Props & { v: TrVisitorView }) {
+function Ask({ g, name, send, v, mate }: Props & { v: TrVisitorView; mate: TrMateView | null }) {
   const [text, setText] = useState("");
   const own = text.trim().length > 2;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2.5" data-testid="tour-ask">
-      <Title>Питання для гіда наосліп</Title>
+      <Title>{mate ? "Допоможи своєму гідові" : "Питання для гіда наосліп"}</Title>
       <TimerBar timer={g.timer} serverNow={g.serverNow} />
+      {mate ? (
+        <div className="flex flex-col gap-1">
+          <Words list={mate.secret} />
+          <p className="text-base leading-snug font-bold text-cream/80">Це таємні слова твого гіда. Постав питання, яке до них підведе</p>
+        </div>
+      ) : (
       <p className="text-base leading-snug font-bold text-cream/80">Екскурсію {g.guides.length > 1 ? "ведуть" : "веде"} {g.guides.map(name).join(", ")}. Що під простирадлом, ніхто не знає, тож питай що завгодно</p>
+      )}
       {v.questions.map((q, i) => (
-        <button key={q} aria-pressed={v.asked === q} className={`btn min-h-14 px-3 py-2 text-lg leading-tight ${v.asked === q ? "bg-sun text-ink" : "bg-night-2"}`} onClick={() => (buzz(14), send({ t: "ask", i }))} data-testid="tour-question-option">
+        <button key={q} aria-pressed={v.asked === q} className={`btn px-3 leading-tight ${mate ? "min-h-12 py-1 text-base" : "min-h-14 py-2 text-lg"} ${v.asked === q ? "bg-sun text-ink" : "bg-night-2"}`} onClick={() => (buzz(14), send({ t: "ask", i }))} data-testid="tour-question-option">
           {q}
         </button>
       ))}
@@ -267,7 +327,7 @@ function Ask({ g, name, send, v }: Props & { v: TrVisitorView }) {
           Спитати
         </button>
       </form>
-      {v.asked && <p className="mt-auto text-center text-lg leading-tight font-black text-sun" data-testid="tour-asked-ok">{v.questions.includes(v.asked) ? "Питання записано" : `Записано: ${v.asked}`}</p>}
+      {v.asked && <p className={`mt-auto text-center leading-tight font-black text-sun ${mate ? "truncate text-base" : "text-lg"}`} data-testid="tour-asked-ok">{v.questions.includes(v.asked) ? "Питання записано" : `Записано: ${v.asked}`}</p>}
     </div>
   );
 }
@@ -305,20 +365,83 @@ function Listen({ g, name, send, v }: Props & { v: TrVisitorView }) {
           <span key={i} className={`h-5 w-5 rounded-full border-[3px] border-ink ${i < v.alarms ? "bg-buoy" : "bg-night-2"}`} />
         ))}
       </div>
-      <p className="max-w-[34ch] text-base leading-snug font-bold text-cream/75">Тисни, щойно почуєш дивне слово. Впізнаєш його потім — ще +{TR_POINTS.hot}</p>
+      <p className="max-w-[34ch] text-base leading-snug font-bold text-cream/75">Тисни, щойно почуєш дивне слово. Впишеш його потім — ще +{TR_POINTS.hot}{g.teams ? ". Тривоги спільні на команду" : ""}</p>
     </div>
   );
 }
 
 const CLAPS = ["Гроші назад", "Було непогано", "Ще раз на біс!"];
 
-function Pick({ g, send, v }: Props & { v: TrVisitorView }) {
-  const [list, setList] = useState<number[]>([]);
-  const toggle = (i: number) => {
-    buzz(14);
-    setList((l) => (l.includes(i) ? l.filter((q) => q !== i) : [...l, i].slice(-g.k)));
+/** Рядок для здогадки. Пише одразу на сервер, тож кінець часу нічого не з'їсть; чуже видно, доки сам тут не пишеш */
+function Slot({ n, value, by, busy, last, twin, onWrite, onNext, onHold }: { n: number; value: string; by?: string; /** Хто інший зараз тут пише */ busy?: string; last: boolean; twin: boolean; onWrite: (text: string) => void; onNext: () => void; onHold?: (on: boolean) => void }) {
+  const [text, setText] = useState(value);
+  const own = useRef({ focus: false, dirty: false, timer: 0 });
+  useEffect(() => {
+    if (!own.current.focus || busy) setText(value);
+  }, [value, busy]);
+  const flush = (t: string) => {
+    clearTimeout(own.current.timer);
+    if (own.current.dirty) onWrite(t);
+    own.current.dirty = false;
   };
-  if (v.locked)
+  return (
+    <label className="sticker-sm flex min-h-13 items-center gap-2 bg-cream pr-2.5 pl-3 text-ink" data-busy={!!busy}>
+      <span className="font-display text-xl font-black text-ink/45">{n}</span>
+      <input
+        value={text}
+        readOnly={!!busy}
+        maxLength={TR.guess}
+        placeholder={busy ? "" : "Підставне слово"}
+        autoComplete="off"
+        autoCapitalize="none"
+        enterKeyHint={last ? "done" : "next"}
+        className="min-w-0 flex-1 bg-transparent py-2 text-xl font-black outline-none placeholder:font-bold placeholder:text-ink/40"
+        onFocus={() => ((own.current.focus = true), onHold?.(true))}
+        onBlur={() => {
+          own.current.focus = false;
+          if (own.current.dirty) flush(text);
+          else setText(value);
+          onHold?.(false);
+        }}
+        onChange={(e) => {
+          const t = e.target.value;
+          // Рядок встиг звільнитися, доки думалося, — займаємо знову
+          if (!own.current.dirty) onHold?.(true);
+          setText(t);
+          own.current.dirty = true;
+          clearTimeout(own.current.timer);
+          own.current.timer = window.setTimeout(() => flush(t), 180);
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter") return;
+          e.preventDefault();
+          flush(text);
+          onNext();
+        }}
+        data-testid="tour-slot"
+      />
+      {busy ? <span className="shrink-0 truncate text-sm font-black text-ink/60">пише {busy}</span> : twin ? <span className="shrink-0 text-sm font-black text-[#b3261e]">уже є</span> : by && <span className="max-w-24 shrink-0 truncate text-sm font-black text-ink/60">{by}</span>}
+    </label>
+  );
+}
+
+function Guess({ g, me, name, send, v }: Props & { v: TrVisitorView }) {
+  const form = useRef<HTMLFormElement>(null);
+  const team = !!g.teams;
+  const key = (w: string) => w.trim().toLocaleLowerCase("uk");
+  const filled = v.sheet.filter(Boolean).length;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    (document.activeElement as HTMLElement | null)?.blur();
+    buzz([20, 30, 50]);
+    send({ t: "lock", on: !v.locked });
+  };
+  const next = (i: number) => {
+    const all = form.current?.querySelectorAll("input");
+    if (all?.[i + 1]) all[i + 1].focus();
+    else all?.[i]?.blur();
+  };
+  if (v.locked && !team)
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="tour-clap">
         <Title>Як тобі екскурсія?</Title>
@@ -332,21 +455,33 @@ function Pick({ g, send, v }: Props & { v: TrVisitorView }) {
         <p className="mt-auto text-center text-lg font-bold text-cream/75">{v.clap === null ? "Гід отримає бали за оплески" : "Чекаємо решту зали"}</p>
       </div>
     );
+  const wait = g.visitors.filter((q) => !g.mates.includes(q) && !g.done.includes(q) && q !== me);
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2.5" data-testid="tour-pick">
-      <Title>Знайди {wordsText(g.k)}</Title>
+    <form ref={form} onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-2.5" data-testid="tour-guess">
+      <Title>Впиши {wordsText(g.k)}</Title>
       <TimerBar timer={g.timer} serverNow={g.serverNow} />
-      <div className="grid grid-cols-2 gap-1.5">
-        {g.words.map((w, i) => (
-          <button key={w} aria-pressed={list.includes(i)} className={`btn min-h-12 px-1.5 py-1 leading-tight ${w.length > 12 ? "text-sm" : "text-lg"} ${list.includes(i) ? "bg-sun text-ink" : "bg-night-2"}`} onClick={() => toggle(i)} data-testid="tour-pick-word">
-            {w}
-          </button>
-        ))}
+      {v.sheet.map((w, i) => (
+        <Slot
+          key={i}
+          n={i + 1}
+          value={w}
+          by={team && v.by[i] && v.by[i] !== me ? name(v.by[i]) : undefined}
+          busy={v.hold[i] && v.hold[i] !== me ? name(v.hold[i]) : undefined}
+          onHold={team ? (on) => send({ t: "hold", i, on }) : undefined}
+          last={i === v.sheet.length - 1}
+          twin={!!w && v.sheet.findIndex((x) => key(x) === key(w)) < i}
+          onWrite={(text) => send({ t: "write", i, text })}
+          onNext={() => next(i)}
+        />
+      ))}
+      <p className="text-base leading-snug font-bold text-cream/75">{team ? "Аркуш один на всю команду, радьтеся пошепки. " : ""}Спроб рівно {g.k}. Відмінок не має значення</p>
+      <div className="mt-auto flex flex-col gap-2">
+        {v.locked && wait.length > 0 && <p className="text-center text-base leading-tight font-bold text-cream/75">Чекаємо: {wait.map(name).join(", ")}</p>}
+        <button className={`btn min-h-13 px-3 py-1.5 text-xl ${v.locked ? "bg-night-2" : "bg-sun text-ink"}`} data-testid="tour-lock" data-on={v.locked}>
+          {v.locked ? "Ще подумаю" : filled === g.k ? "Це підстави!" : filled ? `Здати ${filled} з ${g.k}` : "Не маю здогадок"}
+        </button>
       </div>
-      <button className="btn mt-auto min-h-13 py-1.5 bg-sun px-3 text-xl text-ink" disabled={list.length !== g.k} onClick={() => (buzz([20, 30, 50]), send({ t: "pick", words: list }))} data-testid="tour-pick-go">
-        {list.length === g.k ? "Це підстави!" : `Обрано ${list.length} з ${g.k}`}
-      </button>
-    </div>
+    </form>
   );
 }
 
@@ -385,7 +520,7 @@ function Check({ g, send, v, i }: Props & { v: TrVisitorView | null; i: number }
   const claimed = Object.keys(r.by).map(Number).filter((w) => r.said.includes(w) || r.denied.includes(w));
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="tour-check">
-      <Title>{v ? "Усе це справді прозвучало?" : "Зала перевіряє, чи все прозвучало"}</Title>
+      <Title>{v ? "Усе це справді прозвучало?" : g.teams ? "Суперники перевіряють, чи все прозвучало" : "Зала перевіряє, чи все прозвучало"}</Title>
       <TimerBar timer={g.timer} serverNow={g.serverNow} />
       <div className="flex flex-col gap-2">
         {claimed.map((w) => {
@@ -401,7 +536,7 @@ function Check({ g, send, v, i }: Props & { v: TrVisitorView | null; i: number }
             </div>
           );
         })}
-        {!claimed.length && <p className="text-lg font-bold text-cream/75">Гід не сказав жодного слова зі списку</p>}
+        {!claimed.length && <p className="text-lg font-bold text-cream/75">Жодного зі своїх слів гід так і не сказав</p>}
       </div>
       {v && (
         <button className="btn mt-auto min-h-13 py-1.5 bg-sun px-3 text-xl text-ink" disabled={v.fair} onClick={() => (buzz(20), send({ t: "fair" }))} data-testid="tour-fair">

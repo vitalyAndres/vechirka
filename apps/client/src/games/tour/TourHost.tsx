@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import { TR_POINTS, type TrPublic } from "@vechirka/shared";
+import { TR_POINTS, TR_TEAMS, type TrPublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
 import { useNarration } from "../../lib/speech";
 import { useMusicHold } from "../../lib/music";
@@ -23,6 +23,9 @@ const STEP = 1;
 
 export const wordsText = (n: number) => `${n} ${n === 1 ? "підставне слово" : n < 5 ? "підставні слова" : "підставних слів"}`;
 
+export const finalTeams = (g: TrPublic) => g.teams?.members.map((ids, t) => ({ ...TR_TEAMS[t], ids, score: g.teams!.score[t] }));
+const teamOf = (g: TrPublic, id: string) => g.teams?.members.findIndex((t) => t.includes(id)) ?? -1;
+
 export function TourHost({ room, state, players }: HostGameProps) {
   const g = useGamePublic<TrPublic>(state);
   const byId = new Map(players.map((p) => [p.id, p]));
@@ -31,7 +34,7 @@ export function TourHost({ room, state, players }: HostGameProps) {
   useMusicHold(g?.phase === "talk");
   useSounds(g);
   if (!g) return null;
-  if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
+  if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} teams={finalTeams(g)} />;
   const name: NameOf = (id) => (id && byId.get(id)?.name) || "Хтось";
   return (
     <TvStage name="tour" foot={40} scene={<Scene g={g} name={name} />}>
@@ -44,30 +47,38 @@ export function TourHost({ room, state, players }: HostGameProps) {
               ))}
             </span>
             <span className="min-w-0 leading-tight">
-              <span className="block text-sm font-bold text-cream/75">
+              <span className="block truncate text-sm font-bold text-cream/75">
                 Зала {g.tour} з {g.tours}
+                {g.teams && ` · «${TR_TEAMS[teamOf(g, g.guides[0])].title}»`}
               </span>
               <span className="block truncate text-lg font-black">{g.guides.map(name).join(", ")}</span>
             </span>
           </div>
-          {g.phase !== "score" && <Timer timer={g.timer} serverNow={g.serverNow} size={64} sound={g.phase === "talk" || g.phase === "pick"} />}
+          {g.phase !== "score" && <Timer timer={g.timer} serverNow={g.serverNow} size={64} sound={g.phase === "talk" || g.phase === "guess"} />}
         </div>
       )}
-      {g.phase === "intro" && <Intro />}
+      {g.phase === "intro" && <Intro g={g} name={name} />}
       {g.phase === "prep" && <Prep g={g} name={name} />}
       {g.phase === "talk" && <Talk g={g} name={name} />}
-      {(g.phase === "pick" || g.phase === "check") && <Board key={g.tour} g={g} />}
-      {g.phase === "score" && <Score g={g} name={name} />}
+      {(g.phase === "guess" || g.phase === "check") && <Board key={g.tour} g={g} name={name} />}
+      {g.phase === "score" && (g.teams ? <TeamScore g={g} name={name} /> : <Score g={g} name={name} />)}
     </TvStage>
   );
 }
 
-function Intro() {
+const TeamPlate = ({ t, className = "" }: { t: number; className?: string }) => (
+  <span className={`font-display rounded-lg border-[3px] border-ink px-3 py-0.5 font-black text-[#1b1626] ${className}`} style={{ background: TR_TEAMS[t].color }}>
+    {TR_TEAMS[t].title}
+  </span>
+);
+
+function Intro({ g, name }: { g: TrPublic; name: NameOf }) {
+  const team = !!g.teams;
   const steps: { title: string; text: string; art: ReactNode }[] = [
     { title: "Ведіть", text: "Гід бачить дивний експонат і вигадує про нього історію. Уголос", art: <Guide i={2} mood="talk" /> },
-    { title: "Підсовуйте", text: "У розповідь треба непомітно вставити три таємні слова. А приманки кажіть як завгодно помітно", art: <g transform="translate(0 -6) scale(.88)"><Bubble /></g> },
-    { title: "Підозрюйте", text: "Почули щось дивне — тисніть «Підозріло!». Ще зала ставить гідові незручні питання", art: <g transform="translate(-6 -40) scale(1.2)"><Visitor i={0} alert /></g> },
-    { title: "Викривайте", text: "Після екскурсії знайдіть три підставні слова серед дванадцяти", art: <Guard level={2} /> },
+    { title: "Підсовуйте", text: "У розповідь треба непомітно вставити три таємні слова. А приманки кажіть як завгодно помітно" + (team ? ". Свої в залі знають слова й допомагають" : ""), art: <g transform="translate(0 -6) scale(.88)"><Bubble /></g> },
+    { title: "Підозрюйте", text: "Почули щось дивне — тисніть «Підозріло!». Ще зала ставить гідові незручні питання" + (team ? ". Тривоги спільні на команду" : ""), art: <g transform="translate(-6 -40) scale(1.2)"><Visitor i={0} alert /></g> },
+    { title: "Викривайте", text: team ? "Після екскурсії суперники вписують підстави з телефона, один аркуш на команду. Спроб стільки ж, скільки слів" : "Після екскурсії впишіть підстави з телефона. Списку немає, а спроб стільки ж, скільки слів", art: <Guard level={2} /> },
   ];
   return (
     <motion.div {...phaseIn} className="absolute inset-0 grid place-items-center p-4 pb-8">
@@ -83,6 +94,16 @@ function Intro() {
             </div>
           ))}
         </div>
+        {g.teams && (
+          <div className="grid grid-cols-2 gap-6 border-t-2 border-dashed border-cream/25 pt-3" data-testid="tour-teams">
+            {g.teams.members.map((ids, t) => (
+              <div key={t} className="flex min-w-0 items-center gap-3">
+                <TeamPlate t={t} className="text-xl" />
+                <span className="min-w-0 text-lg leading-tight font-bold">{ids.map(name).join(", ")}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </motion.div>
   );
@@ -107,7 +128,7 @@ function Prep({ g, name }: { g: TrPublic; name: NameOf }) {
       <div className="card flex max-w-150 flex-col items-center px-7 py-3 text-center" data-testid="tour-prep">
         <h2 className="font-display text-2xl leading-tight font-black text-balance text-sun">{g.guides.length > 1 ? "Гіди вигадують" : `${name(g.guides[0])} вигадує`} історію</h2>
         <p className="text-lg font-bold">
-          А ви оберіть питання наосліп: {asked} з {g.visitors.length}
+          {g.teams ? "Зала обирає питання:" : "А ви оберіть питання наосліп:"} {asked} з {g.visitors.length}
         </p>
       </div>
     </motion.div>
@@ -167,58 +188,126 @@ const Tail = ({ x, fill = "#fbf6ea" }: { x: number | string; fill?: string }) =>
   </svg>
 );
 
-/** Дванадцять музейних табличок: спершу загадка, потім викриття */
-function Board({ g }: { g: TrPublic }) {
+/** Таблички під ковпаком: спершу загадка, потім викриття одна за одною */
+function Board({ g, name }: { g: TrPublic; name: NameOf }) {
   const r = g.reveal;
-  const order = r?.secret ?? [];
+  const plates = Array.from({ length: g.k }, (_, i) => i);
   return (
-    <motion.div {...phaseIn} className="absolute top-3 right-24 flex w-190 flex-col gap-2">
-      <div className="card px-5 py-3" data-testid="tour-board">
-        <h2 className="font-display text-center text-2xl leading-tight font-black text-sun">{r ? "Викриваємо!" : `Знайдіть ${wordsText(g.k)}`}</h2>
-        <div className="mt-2 grid grid-cols-3 gap-2">
-          {g.words.map((w, i) => {
-            const s = order.indexOf(i);
-            return <Label key={i} w={w} g={g} i={i} delay={r ? (s >= 0 ? FIRST + s * STEP : r.bait.includes(i) ? 0.4 : 0) : 0} />;
-          })}
+    <motion.div {...phaseIn} className="absolute top-3 right-24 w-190">
+      <div className="card flex flex-col gap-3 px-5 py-4" data-testid="tour-board">
+        <h2 className="font-display text-center text-2xl leading-tight font-black text-balance text-sun">{r ? "Викриваємо!" : `${g.teams ? `${TR_TEAMS[1 - teamOf(g, g.guides[0])].title}, впишіть` : "Впишіть"} ${wordsText(g.k)}`}</h2>
+        <div className="grid gap-2.5" style={{ gridTemplateColumns: `repeat(${g.k}, minmax(0, 1fr))` }}>
+          {plates.map((i) => (
+            <Plate key={i} g={g} i={i} delay={FIRST + i * STEP} />
+          ))}
         </div>
+        {r ? <Leftovers g={g} name={name} delay={FIRST + g.k * STEP} /> : <p className="text-center text-xl font-bold">Пишіть на телефонах, що почулося дивним. Спроб рівно {g.k}</p>}
       </div>
     </motion.div>
   );
 }
 
-function Label({ w, g, i, delay }: { w: string; g: TrPublic; i: number; delay: number }) {
-  const r = g.reveal;
-  const secret = !!r?.secret.includes(i);
-  const bait = !!r?.bait.includes(i);
+const useLater = (on: boolean, delay: number, then?: () => void) => {
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    if (!r) return;
-    const id = setTimeout(() => {
-      setOpen(true);
-      if (secret) sfx.stamp();
-    }, delay * 1000);
+    if (!on) return;
+    const id = setTimeout(() => (setOpen(true), then?.()), delay * 1000);
     return () => clearTimeout(id);
-  }, [!!r]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
+  return open;
+};
+
+const Heads = ({ g, who, joy }: { g: TrPublic; who: string[]; joy?: boolean }) => (
+  <span className="flex items-center justify-center">
+    {who.map((id, k) => (
+      <HeadIcon key={id} i={g.order.indexOf(id)} size={34} className={k && who.length > 3 ? "-ml-4" : ""} mood={joy ? "joy" : "ok"} />
+    ))}
+  </span>
+);
+
+const caughtBy = (g: TrPublic, i: number) => g.visitors.filter((id) => g.reveal?.picks[id]?.includes(i));
+
+function Plate({ g, i, delay }: { g: TrPublic; i: number; delay: number }) {
+  const r = g.reveal;
+  const open = useLater(!!r, delay, sfx.stamp);
+  const w = g.words[i] ?? "";
   const said = !!r?.said.includes(i);
-  const who = open && r ? g.visitors.filter((id) => r.picks[id]?.includes(i)) : [];
-  const note = !open ? "" : secret ? (said ? "підстава" : r!.denied.includes(i) ? "не було!" : "не сказано") : bait ? (said ? "приманка" : "приманка, не сказано") : "";
+  const who = open ? caughtBy(g, i) : [];
   return (
     <div
-      className="flex h-16 flex-col justify-center rounded-lg border-[3px] border-ink px-3 text-[#1b1626] transition-colors duration-200"
-      style={{ background: !open ? "#fbf6ea" : secret ? (said ? "#f7c93f" : "#d9cfb8") : bait ? "#f0a08a" : "#d9d3c4", opacity: open && !secret && !bait && !who.length ? 0.55 : 1 }}
+      className="flex h-32 flex-col items-center justify-center gap-1 rounded-lg border-[3px] border-ink px-2 text-center text-[#1b1626] transition-colors duration-200"
+      style={{ background: !open ? "#fbf6ea" : said ? "#f7c93f" : "#d9cfb8" }}
       data-testid="tour-word"
-      data-kind={open ? (secret ? "secret" : bait ? "bait" : "plain") : ""}
+      data-open={open}
     >
-      <span className={`font-display truncate leading-tight font-black ${w.length > 14 ? "text-sm" : "text-lg"}`}>{w}</span>
-      {open && (
-        <span className="flex h-6 items-center gap-0.5">
-          {note && <span className="mr-auto truncate text-sm font-black">{note}</span>}
-          {who.slice(0, 9).map((id, k) => (
-            <HeadIcon key={id} i={g.order.indexOf(id)} size={26} className={k || !note ? (who.length > 4 ? "-ml-2.5" : "") : ""} mood={secret && said ? "joy" : "ok"} />
-          ))}
-        </span>
+      {open ? (
+        <>
+          <span className={`font-display leading-tight font-black break-words ${w.length > 12 || (g.k > 3 && w.length > 9) ? "text-lg" : "text-2xl"}`}>{w}</span>
+          {!said ? <span className="text-lg leading-tight font-black">{r!.denied.includes(i) ? "не було!" : "так і не сказано"}</span> : who.length ? <Heads g={g} who={who} joy /> : <span className="text-lg leading-tight font-black">повз вуха</span>}
+        </>
+      ) : (
+        <span className="font-display text-5xl font-black text-[#c23b45]">?</span>
       )}
     </div>
+  );
+}
+
+/** Приманки й усе, що залі примарилося */
+function Leftovers({ g, name, delay }: { g: TrPublic; name: NameOf; delay: number }) {
+  const r = g.reveal!;
+  const open = useLater(true, Math.min(delay, 5));
+  const bait = r.bait.filter((i) => r.said.includes(i) || caughtBy(g, i).length);
+  const misses = [...r.misses].sort((a, b) => b.who.length - a.who.length).slice(0, 9);
+  return (
+    <div className="flex min-h-24 flex-col gap-2 transition-opacity duration-300" style={{ opacity: open ? 1 : 0 }} data-testid="tour-left">
+      {bait.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <b className="w-24 text-lg">Приманки</b>
+          {bait.map((i) => (
+            <span key={i} className="flex h-10 items-center gap-1 rounded-lg border-[3px] border-ink bg-[#f0a08a] px-2.5 text-lg font-black text-[#1b1626]">
+              {g.words[i]}
+              <Heads g={g} who={caughtBy(g, i)} />
+            </span>
+          ))}
+        </div>
+      )}
+      {misses.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2" data-testid="tour-misses">
+          <b className="w-24 text-lg">Почулося</b>
+          {misses.map((m) => (
+            <span key={m.text} title={m.who.map(name).join(", ")} className="flex h-10 max-w-60 items-center gap-1 rounded-lg border-[3px] border-ink bg-[#d9d3c4] px-2.5 text-lg font-bold text-[#1b1626]">
+              <span className="truncate">{m.text}</span>
+              <Heads g={g} who={m.who.slice(0, 3)} />
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const headline = (r: NonNullable<TrPublic["result"]>) => (r.said === 0 ? "Жодної підстави!" : r.hidden === r.total ? "Ніхто й не помітив!" : r.hidden ? `Повз вуха пройшло: ${r.hidden} з ${r.total}` : "Усе почули!");
+
+function TeamScore({ g, name }: { g: TrPublic; name: NameOf }) {
+  const r = g.result;
+  if (!r?.teams) return null;
+  const led = teamOf(g, g.guides[0]);
+  return (
+    <motion.div {...phaseIn} className="absolute top-3 right-6">
+      <div className="card flex w-170 flex-col gap-3 px-6 py-4" data-testid="tour-score">
+        <h2 className="font-display text-center text-2xl leading-tight font-black text-sun">{headline(r)}</h2>
+        {g.teams!.members.map((ids, t) => (
+          <div key={t} className="grid grid-cols-[1fr_auto_7rem] items-center gap-4 text-lg font-bold">
+            <div className="min-w-0">
+              <TeamPlate t={t} className="text-lg" />
+              <p className="mt-1 truncate text-base text-cream/75">{t === led ? `Веде ${name(g.guides[0])}` : ids.map(name).join(", ")}</p>
+            </div>
+            <span className="text-2xl font-black">+{r.teams![t]}</span>
+            <span className="font-display text-right text-4xl font-black text-sun tabular-nums">{g.teams!.score[t]}</span>
+          </div>
+        ))}
+      </div>
+    </motion.div>
   );
 }
 
@@ -239,7 +328,7 @@ function Score({ g, name }: { g: TrPublic; name: NameOf }) {
     <motion.div {...phaseIn} className="absolute top-3 right-6 flex justify-end">
       <div className="card flex items-center gap-5 px-5 py-4" data-testid="tour-score">
         <div className="w-68">
-          <h2 className="font-display text-2xl leading-tight font-black text-balance text-sun">{r.said === 0 ? "Жодної підстави!" : r.hidden === r.total ? "Ніхто й не помітив!" : r.hidden ? `Повз вуха пройшло: ${r.hidden} з ${r.total}` : "Усе почули!"}</h2>
+          <h2 className="font-display text-2xl leading-tight font-black text-balance text-sun">{headline(r)}</h2>
           <p className="mt-1 text-lg leading-snug font-bold">{CLAPS[Math.round(r.clap)]}</p>
           <div className="mt-2 flex flex-col gap-0.5">
             {g.guides.map((id) => (
@@ -275,9 +364,9 @@ function useSounds(g: TrPublic | null) {
     prev.current = key;
     if (g.phase === "prep") sfx.gong();
     if (g.phase === "talk") sfx.whoosh(), setTimeout(sfx.surprise, 500);
-    if (g.phase === "pick") sfx.sneaky();
+    if (g.phase === "guess") sfx.sneaky();
     if (g.phase === "score") {
-      if ((g.result?.clap ?? 0) >= 1) sfx.applause();
+      if (g.teams ? !!g.result?.hidden : (g.result?.clap ?? 0) >= 1) sfx.applause();
       else sfx.trombone();
       if (g.result && g.result.hidden === g.result.total) burst({ x: 0.25, y: 0.45, power: 1 });
     }

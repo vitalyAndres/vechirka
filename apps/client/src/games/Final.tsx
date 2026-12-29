@@ -19,6 +19,14 @@ export interface Award {
   text: string;
 }
 
+/** Командна гра: перемагає команда, тож і на подіумі стоять гуртом */
+export interface FinalTeam {
+  title: string;
+  color: string;
+  ids: string[];
+  score: number;
+}
+
 function ranked(players: PlayerView[]) {
   return [...players].sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt);
 }
@@ -85,13 +93,17 @@ const STEPS = [
 ];
 
 /** Фінальний екран на ТВ: подіум ліворуч, нагороди праворуч, салют усюди */
-export function FinalHost({ players, room, awards = [] }: { players: PlayerView[]; room: Room; awards?: Award[] }) {
+export function FinalHost({ players, room, awards = [], teams }: { players: PlayerView[]; room: Room; awards?: Award[]; teams?: FinalTeam[] }) {
   const strict = useStrict();
   const list = ranked(players);
   const podium = [list[1], list[0], list[2]];
-  const rest = list.slice(3);
+  const top = teams ? Math.max(...teams.map((t) => t.score)) : 0;
+  const best = teams?.filter((t) => t.score === top) ?? [];
+  const inTeam = (id: string) => !!teams?.some((t) => t.ids.includes(id));
+  const rest = teams ? list.filter((p) => !inTeam(p.id)) : list.slice(3);
   const winners = list.filter((p) => placeOf(players, p.id) === 1);
-  const title = winners.length > 2 && winners.length === list.length ? "усі" : joinNames(winners.map((w) => w.name));
+  const lead = teams ? (best.length > 1 ? "Нічия! Перемагають" : "Перемагає команда") : winners.length > 1 ? "Нічия! Перемагають" : "Перемагає";
+  const title = teams ? joinNames(best.map((t) => `«${t.title}»`)) : winners.length > 2 && winners.length === list.length ? "усі" : joinNames(winners.map((w) => w.name));
   const prizes = awards.flatMap((a) => {
     const p = players.find((x) => x.id === a.playerId);
     return p ? [{ ...a, p }] : [];
@@ -103,7 +115,7 @@ export function FinalHost({ players, room, awards = [] }: { players: PlayerView[
       sfx.victory();
       setTimeout(() => celebrate(3000), 1300);
       const said = prizes.map((a) => `Нагорода «${a.title}» — ${a.p.name}.`).join(" ");
-      setTimeout(() => speak(`${winners.length > 1 ? "Нічия! Перемагають" : "Перемагає"} ${title}! ${said}`), 1300);
+      setTimeout(() => speak(`${lead} ${title}! ${said}`), 1300);
     });
   }, [list]);
 
@@ -117,12 +129,29 @@ export function FinalHost({ players, room, awards = [] }: { players: PlayerView[
             transition={{ delay: 1.3, type: "spring", damping: 9 }}
             className={`font-display text-outline text-center font-black text-balance ${title.length > 48 ? "text-3xl" : title.length > 24 ? "text-4xl" : "text-5xl"}`}
           >
-            🏆 {winners.length > 1 ? "Нічия! Перемагають" : "Перемагає"} <span className="text-sun">{title}</span>!
+            🏆 {lead} <span className="text-sun">{title}</span>!
           </motion.h1>
 
           <div className={`my-auto flex w-full flex-col items-center justify-center gap-6 ${prizes.length ? "lg:flex-row lg:gap-10" : ""}`}>
             <div className="flex shrink-0 items-end gap-4">
-              {podium.map((p, i) => {
+              {teams?.map((t, i) => (
+                <motion.div key={t.title} initial={{ y: 120, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: t.score === top ? 1.1 : 0.4, type: "spring", damping: 12 }} className="flex w-64 flex-col items-center gap-2" data-testid="final-team">
+                  <div className="flex flex-wrap justify-center gap-1">
+                    {t.ids.map((id, k) => {
+                      const p = players.find((x) => x.id === id);
+                      return p && <Avatar key={id} avatar={p.avatar} size={t.ids.length > 3 ? 60 : 72} bob={t.score === top} seed={i * 5 + k} />;
+                    })}
+                  </div>
+                  <div className="line-clamp-2 text-center text-lg leading-tight font-bold">{t.ids.map((id) => players.find((x) => x.id === id)?.name).filter(Boolean).join(", ")}</div>
+                  <div className="sticker-sm font-display bg-night-2 px-3 text-xl font-black text-sun">
+                    <Odometer from={0} value={t.score} delay={1.4} />
+                  </div>
+                  <div className={`${STEPS[t.score === top ? 0 : 1].height} sticker font-display flex w-full items-start justify-center rounded-b-none pt-3 text-3xl font-black text-ink`} style={{ background: t.color }}>
+                    {t.title}
+                  </div>
+                </motion.div>
+              ))}
+              {!teams && podium.map((p, i) => {
                 if (!p) return null;
                 const place = placeOf(players, p.id);
                 const step = STEPS[place - 1];
@@ -215,10 +244,11 @@ export function FinalHost({ players, room, awards = [] }: { players: PlayerView[
 }
 
 /** Фінал на телефоні */
-export function FinalPlayer({ players, me, room, awards = [] }: { players: PlayerView[]; me: PlayerView; room: Room; awards?: Award[] }) {
-  const place = placeOf(players, me.id);
+export function FinalPlayer({ players, me, room, awards = [], teams }: { players: PlayerView[]; me: PlayerView; room: Room; awards?: Award[]; teams?: FinalTeam[] }) {
+  const team = teams?.find((t) => t.ids.includes(me.id));
+  const place = team ? teams!.filter((t) => t.score > team.score).length + 1 : placeOf(players, me.id);
   const emoji = place === 1 ? "🏆" : place === 2 ? "🥈" : place === 3 ? "🥉" : "🎈";
-  const line =
+  const line = team ? `Команда «${team.title}»` :
     place === 1 ? "Ти — легенда вечірки!" : place <= 3 ? "Майже! Ще трохи — і корона твоя" : "Головне — участь… ну і реванш 😏";
   const mine = awards.filter((a) => a.playerId === me.id);
 
