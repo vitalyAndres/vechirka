@@ -57,6 +57,7 @@ const GAME_MOOD: Record<string, Mood> = {
   krit: "intrigue",
   tour: "lounge",
   mem: "party",
+  sing: "party",
   where: "lounge",
   eye: "neon",
   blurry: "lounge",

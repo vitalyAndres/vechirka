@@ -64,6 +64,8 @@ import { ClawPlayer } from "./claw/ClawPlayer";
 import { TsytHost } from "./tsyt/TsytHost";
 import { TsytPlayer } from "./tsyt/TsytPlayer";
 import { KritHost } from "./krit/KritHost";
+import { SingHost } from "./sing/SingHost";
+import { SingPlayer } from "./sing/SingPlayer";
 import { MemHost } from "./mem/MemHost";
 import { MemPlayer } from "./mem/MemPlayer";
 import { TourHost } from "./tour/TourHost";
@@ -139,6 +141,7 @@ export const GAME_VIEWS: Record<string, GameViews> = {
   tsyt: { Host: TsytHost, Player: TsytPlayer },
   krit: { Host: KritHost, Player: KritPlayer },
   mem: { Host: MemHost, Player: MemPlayer },
+  sing: { Host: SingHost, Player: SingPlayer },
   tour: { Host: TourHost, Player: TourPlayer },
   where: { Host: WhereHost, Player: WherePlayer },
   blurry: { Host: BlurryHost, Player: BlurryPlayer },

@@ -31,10 +31,10 @@ export function googleChunks(text: string): string[] {
   return out;
 }
 
-export async function googleSpeak(text: string, timeoutMs = 10_000): Promise<Buffer> {
+export async function googleSpeak(text: string, lang: "uk" | "en" = "uk", timeoutMs = 10_000): Promise<Buffer> {
   const parts: Buffer[] = [];
   for (const chunk of googleChunks(text)) {
-    const url = `${URL_BASE}?client=gtx&ie=UTF-8&tl=uk&ttsspeed=1&q=${encodeURIComponent(chunk)}`;
+    const url = `${URL_BASE}?client=gtx&ie=UTF-8&tl=${lang}&ttsspeed=1&q=${encodeURIComponent(chunk)}`;
     const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), headers: { "User-Agent": "Mozilla/5.0" } });
     if (!res.ok) throw new Error(`google: HTTP ${res.status}`);
     parts.push(Buffer.from(await res.arrayBuffer()));

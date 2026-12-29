@@ -190,8 +190,14 @@ function genderOf(name: string): "m" | "f" | null {
   return MALE.test(name) ? "m" : FEMALE.test(name) ? "f" : null;
 }
 
+const isEnglish = (v: SpeechSynthesisVoice) => v.lang.toLowerCase().startsWith("en");
+
 function browserVoiceFor(style?: SpeechStyle) {
   const base = currentVoice();
+  if (style?.lang === "en") {
+    const list = (synth?.getVoices() ?? []).filter(isEnglish).sort((a, b) => quality(b) - quality(a));
+    return list.find((v) => base && genderOf(v.name) === genderOf(base.name)) ?? list[0] ?? base;
+  }
   if (!style?.gender || !base || genderOf(base.name) === style.gender) return base;
   // Шукаємо голос тієї ж якості потрібної статі; немає — лишаємо вибраний
   return voices.find((v) => genderOf(v.name) === style.gender && quality(v) >= quality(base) - 1) ?? base;
@@ -253,6 +259,8 @@ export interface SpeechStyle {
   pitch: number;
   rate: number;
   gender?: "m" | "f";
+  /** Рядок англійською: читає англійський голос тієї ж статі */
+  lang?: "en";
 }
 
 interface Pending {
@@ -335,7 +343,9 @@ function pumpQueue() {
   }
   queue = queue.filter((q) => q.expires > now);
   const next = queue.shift();
-  const engine = activeEngine();
+  let engine = activeEngine();
+  // Piper знає лише українську: англійський рядок читає браузер, якщо вміє
+  if (engine === "piper" && next?.style?.lang === "en" && synth?.getVoices().some(isEnglish)) engine = "browser";
   if (!next || !engine) {
     setSpeaking(false);
     if (keepAlive) clearInterval(keepAlive);
@@ -400,6 +410,11 @@ function ttsUrl(engine: ServerEngine, text: string, style?: SpeechStyle) {
     const info = engines.find((e) => e.id === engine);
     const cur = info?.voices.find((v) => v.id === voice);
     if (cur && genderOf(cur.name) !== style.gender) voice = info?.voices.find((v) => genderOf(v.name) === style.gender)?.id ?? voice;
+  }
+  if (style?.lang === "en") {
+    const cur = engines.find((e) => e.id === engine)?.voices.find((v) => v.id === voice);
+    if (engine === "edge") voice = genderOf(cur?.name ?? "") === "f" ? "en-GB-SoniaNeural" : "en-GB-RyanNeural";
+    else if (engine === "google") voice = "en";
   }
   const pitch = Math.min(1.5, Math.max(0.5, style?.pitch ?? persona.pitch));
   const q = new URLSearchParams({ engine, voice, rate: rate.toFixed(2), pitch: String(pitch), text });
@@ -622,13 +637,13 @@ export function useStopSpeechOnUnmount() {
 }
 
 /** Репліка ведучого: { key, text } або null. Звучить, коли змінюється key. Ведучий додає свій коментар. */
-export function useNarration(line: { key: string; text: string } | null) {
+export function useNarration(line: { key: string; text: string; style?: SpeechStyle } | null) {
   const last = useRef<string | null>(null);
   useEffect(() => {
     if (!line?.key || line.key === last.current) return;
     last.current = line.key;
     const f = flavorParts(currentPersona(), line.key, line.text);
-    speak(f.main, { before: f.before, after: f.after });
+    speak(f.main, { before: f.before, after: f.after, style: line.style });
   }, [line?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useStopSpeechOnUnmount();
 }

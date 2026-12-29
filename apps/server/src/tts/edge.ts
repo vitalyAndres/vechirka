@@ -21,6 +21,9 @@ export const EDGE_VOICES = [
   { id: "uk-UA-PolinaNeural", name: "Поліна" },
 ];
 
+/** Англійські голоси для рядків англійською («Ду ю сінг інгліш?»): у налаштуваннях їх не показуємо */
+export const EDGE_ENGLISH = ["en-GB-RyanNeural", "en-GB-SoniaNeural"];
+
 /** Рядок для токена: час у тіках Windows (з кроком 5 хв) і клієнтський токен */
 export function secMsGecInput(nowSec = Date.now() / 1000 + clockSkewSec) {
   let ticks = Math.floor(nowSec) + 11644473600;

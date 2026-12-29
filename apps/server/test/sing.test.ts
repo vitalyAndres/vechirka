@@ -1,0 +1,234 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { SING, SING_POINTS, type SingPrivate, type SingPublic } from "@vechirka/shared";
+import { singArtists, singBones, singMatch, singTitles } from "../src/games/sing/match.ts";
+import { SING_TIMING, SingGame, singGame } from "../src/games/sing/SingGame.ts";
+import { SING_SONGS } from "../src/games/sing/songs.ts";
+import { fakeContext } from "./fakeContext.ts";
+
+const song = (id: string) => SING_SONGS.find((s) => s.id === id)!;
+
+function setup(n: number, mode = "full", bots = 0) {
+  const c = fakeContext<SingPublic, SingPrivate>(Array.from({ length: n }, (_, i) => `Гравець ${i}`));
+  c.ctx.mode = mode;
+  c.players.slice(n - bots).forEach((p) => (p.bot = true));
+  const g = new SingGame(c.ctx);
+  g.start();
+  const act = (id: string, a: object) => g.onAction(id, a);
+  /** Яка пісня зараз: за рядком на екрані */
+  const now = () => SING_SONGS.find((s) => (c.pub.act === "paper" ? s.doc?.lines : s.say)?.[0] === c.pub.lines[0])!;
+  const guess = (id: string, v: string) => act(id, { t: "guess", n: c.pub.song, v });
+  return { c, g, act, now, guess };
+}
+
+test("пісні: рядки є, короткі, без назви в перших двох і без подвійних id", () => {
+  assert.equal(new Set(SING_SONGS.map((s) => s.id)).size, SING_SONGS.length);
+  for (const s of SING_SONGS) {
+    assert.ok(s.say || s.doc, s.id);
+    for (const l of [...(s.say ?? []), ...(s.doc?.lines ?? [])]) assert.ok(l.length >= 8 && l.length <= 118, `${s.id}: ${l.length} «${l}»`);
+    // Рядок мовою перекладу, а не оригіналу
+    if (s.say) assert.ok(s.say.every((l) => (s.lang === "en" ? /[а-яіїєґ]/i.test(l) && !/[a-z]{3}/i.test(l) : !/[а-яіїєґ]/i.test(l))), s.id);
+    for (const l of [...(s.say ?? []), ...(s.doc?.lines ?? []).slice(0, 2)]) assert.notEqual(singMatch(l, s), "title", `${s.id}: «${l}» видає назву`);
+  }
+  assert.ok(SING_SONGS.filter((s) => s.lang === "en" && s.say).length >= 60);
+  assert.ok(SING_SONGS.filter((s) => s.lang === "uk" && s.say).length >= 40);
+  assert.ok(SING_SONGS.filter((s) => s.doc).length >= 70);
+});
+
+test("жодна назва не зараховується за іншу пісню, а виконавець — за назву", () => {
+  for (const a of SING_SONGS) {
+    for (const t of singTitles(a)) assert.equal(singMatch(t, a), "title", `${a.id}: ${t}`);
+    for (const b of SING_SONGS) {
+      if (a === b) continue;
+      for (const t of singTitles(b)) assert.notEqual(singMatch(t, a), "title", `«${t}» (${b.id}) сходить за ${a.id}`);
+    }
+    for (const w of singArtists(a)) assert.equal(singMatch(w, a), "by", `${a.id}: ${w}`);
+  }
+});
+
+test("пишуть як чують", () => {
+  for (const [id, v] of [
+    ["bohemian", "bohemian rapsody"], ["bohemian", "богемська рапсодія"], ["bohemian", "queen bohemian rhapsody"], ["hotelcal", "Готель Каліфорнія"], ["hotelcal", "hotel kalifornia"], ["smooth", "смуз кримінал"],
+    ["wannabe", "ванна бі"], ["nevergonna", "never gonna give you up"], ["poker", "покерфейс"], ["ymca", "ymca"], ["blue", "блу"], ["chervonaruta", "chervona ruta"], ["pidmanula", "ти ж мене підманула"], ["stefania", "стефания"],
+    ["shchedryk", "Carol of the bells"], ["rozpriahaite", "розпрягайте хлопці коні"], ["dogs", "who let the dogs out"], ["gimme", "gimme gimme gimme"], ["zukraiiny", "Доброго вечора ми з України!"],
+  ] as const)
+    assert.equal(singMatch(v, song(id)), "title", `${v} ~ ${id}`);
+  assert.equal(singMatch("квін", song("bohemian")), "by");
+  assert.equal(singMatch("океан ельзи", song("obiymy")), "by");
+  assert.equal(singMatch("Парасолька", song("umbrella")), "translated");
+  assert.equal(singMatch("imagine dragons", song("imagine")), "miss");
+  assert.equal(singMatch("Рука й серце", song("umbrella")), "miss");
+  assert.equal(singMatch("червона калина", song("chervonaruta")) === "title", false);
+  assert.equal(singMatch("", song("hello")), "miss");
+  assert.equal(singBones("Livin' on a Prayer"), "L____' o_ a P_____");
+  assert.equal(singBones("Ти ж мене підманула"), "Т_ ж м___ п________");
+});
+
+test("рядки відкриваються по одному, назви до відповіді ніде нема, бали тануть", () => {
+  const { c, now, guess } = setup(4);
+  c.until("song");
+  assert.equal(c.pub.lines.length, 1);
+  assert.equal(c.pub.answer, null);
+  const s = now();
+  assert.ok(!JSON.stringify(c.pub).includes(s.title));
+  guess("p0", s.title);
+  assert.equal(c.priv.p0.got, SING_POINTS.steps[0] + SING_POINTS.first);
+  while (c.pub.step < 1) c.advance(500);
+  assert.equal(c.pub.lines.length, 2);
+  guess("p1", s.title);
+  assert.equal(c.scores.p1, SING_POINTS.steps[1]);
+  while (c.pub.step < SING.lines) c.advance(500);
+  assert.equal(c.pub.lines.length, SING.lines);
+  assert.equal(c.pub.bones, singBones(s.title));
+  guess("p2", s.title);
+  assert.equal(c.scores.p2, SING_POINTS.steps[3]);
+  c.until("reveal");
+  assert.equal(c.pub.answer!.title, s.title);
+  assert.equal(c.scores.p3 ?? 0, 0);
+});
+
+test("хиба коштує паузи, показується наприкінці, а виконавець дає додаткові бали раз", () => {
+  const { c, g, act, now, guess } = setup(3, "en");
+  c.until("song");
+  const s = now();
+  guess("p0", "Пісня про мого кота");
+  assert.equal(c.priv.p0.note!.kind, "miss");
+  guess("p0", s.title);
+  assert.equal(c.priv.p0.got, null);
+  c.advance(SING_TIMING.cool + 10);
+  guess("p0", s.title);
+  assert.ok(c.priv.p0.got);
+  assert.equal(c.pub.wrong.length, 0);
+  if (s.by) {
+    const before = c.scores.p0;
+    guess("p0", s.by);
+    guess("p0", s.by);
+    assert.equal(c.scores.p0, before + SING_POINTS.by);
+    assert.ok(c.pub.hits[0].by);
+  }
+  // Стара пісня й сміття нічого не роблять
+  const was = JSON.stringify(c.scores);
+  for (const a of [{ t: "guess", n: 0, v: s.title }, { t: "guess", n: c.pub.song, v: 5 }, { t: "guess" }, { t: "sing", n: c.pub.song }, { t: "grade", v: 3 }]) act("p1", a);
+  g.onAction("p1", null);
+  g.onAction("хтось", { t: "guess", n: c.pub.song, v: s.title });
+  assert.equal(JSON.stringify(c.scores), was);
+  c.until("reveal");
+  assert.deepEqual(c.pub.wrong.map((w) => w.text), ["Пісня про мого кота"]);
+});
+
+test("усі просять далі — підказка раніше; усі вгадали — одразу відповідь", () => {
+  const { c, act, now, guess } = setup(3);
+  c.until("song");
+  act("p0", { t: "next", n: 1 });
+  act("p1", { t: "next", n: 1 });
+  c.advance(SING_TIMING.soon + 50);
+  assert.equal(c.pub.step, 0);
+  act("p2", { t: "next", n: 1 });
+  c.advance(SING_TIMING.soon + 50);
+  assert.equal(c.pub.step, 1);
+  assert.deepEqual(c.pub.next, []);
+  const s = now();
+  for (const id of ["p0", "p1", "p2"]) guess(id, s.title);
+  // Виконавця ще можна дописати, але якщо всі відмовились, не чекаємо
+  for (const id of ["p0", "p1", "p2"]) act(id, { t: "next", n: 1 });
+  c.advance(SING_TIMING.soon + 50);
+  assert.equal(c.pub.phase, "reveal");
+});
+
+test("спів: лише хто вгадав, оцінюють решта, не більше двох разів", () => {
+  const { c, act, now, guess } = setup(3);
+  let sung = 0;
+  for (let n = 1; n <= 3; n++) {
+    while (!(c.pub.phase === "song" && c.pub.song === n)) c.advance(250);
+    guess("p0", now().title);
+    c.until("reveal");
+    act("p1", { t: "sing", n });
+    assert.equal(c.pub.phase, "reveal");
+    const may = c.priv.p0.canSing;
+    assert.equal(may, n <= SING.sings);
+    act("p0", { t: "sing", n });
+    if (!may) continue;
+    sung++;
+    assert.equal(c.pub.phase, "reveal");
+    assert.deepEqual(c.pub.volunteers, []);
+    c.advance(SING_TIMING.walk + 10);
+    assert.equal(c.pub.phase, "sing");
+    assert.equal(c.pub.singer, "p0");
+    act("p1", { t: "grade", v: 3 });
+    assert.deepEqual(c.pub.graded, []);
+    c.advance(SING_TIMING.ear + 10);
+    const was = c.scores.p0;
+    act("p0", { t: "grade", v: 3 });
+    act("p1", { t: "grade", v: 3 });
+    act("p2", { t: "grade", v: 9 });
+    act("p2", { t: "grade", v: 1 });
+    c.advance(SING_TIMING.soon + 20);
+    assert.equal(c.pub.phase, "clap");
+    assert.equal(c.pub.clap!.points, 100);
+    assert.equal(c.scores.p0, was + 100);
+  }
+  assert.equal(sung, 2);
+});
+
+test("остання дія подвійна, мови в ній чергуються, пісні за гру не повторюються", () => {
+  const { c, now, guess } = setup(2);
+  const seen: string[] = [];
+  const langs: string[] = [];
+  for (let n = 1; n <= 12; n++) {
+    while (!(c.pub.phase === "song" && c.pub.song === n)) c.advance(250);
+    const s = now();
+    seen.push(s.id);
+    if (c.pub.act === "paper") {
+      langs.push(s.lang);
+      assert.ok(c.pub.kind);
+      guess("p0", s.title);
+      assert.equal(c.priv.p0.got, (SING_POINTS.steps[0] + SING_POINTS.first) * 2);
+    } else assert.equal(s.lang, c.pub.act === "literal" ? "en" : "uk");
+  }
+  assert.equal(new Set(seen).size, 12);
+  assert.ok(langs.every((l, i) => !i || l !== langs[i - 1]));
+  c.until("final");
+  assert.ok(c.pub.awards.length);
+});
+
+for (const mode of ["full", "short", "en", "uk"])
+  test(`самі боти дограють «${mode}»`, () => {
+    const { c } = setup(5, mode, 5);
+    for (let i = 0; i < 8000 && c.pub.phase !== "final"; i++) c.advance(250);
+    assert.equal(c.pub.song, c.pub.songs);
+    const lib = singGame.library!({ mode, adult: false, stored: () => [] });
+    for (const k of c.ctx.usedContent) assert.ok(lib.includes(k), k);
+  });
+
+test("хто вийшов, того не чекаємо", () => {
+  const { c, g, now, guess, act } = setup(3);
+  c.until("song");
+  c.players[2].connected = false;
+  g.onConnectionChange("p2");
+  guess("p0", now().title);
+  guess("p1", now().title);
+  act("p0", { t: "next", n: 1 });
+  act("p1", { t: "next", n: 1 });
+  c.advance(SING_TIMING.soon + 50);
+  assert.equal(c.pub.phase, "reveal");
+});
+
+test("ботів не чекаємо: люди вгадали або здались — їдемо далі", () => {
+  const { c, act, now, guess } = setup(5, "full", 3);
+  c.until("song");
+  act("p0", { t: "next", n: 1 });
+  act("p1", { t: "next", n: 1 });
+  c.advance(SING_TIMING.soon + 50);
+  assert.equal(c.pub.step, 1);
+  guess("p0", now().title);
+  act("p0", { t: "next", n: 1 });
+  act("p1", { t: "next", n: 1 });
+  c.advance(SING_TIMING.soon + 50);
+  assert.equal(c.pub.step, 2);
+  // Хто вгадав і не знає виконавця, того вдруге не питаємо
+  assert.ok(c.priv.p0.next && !c.priv.p1.next);
+  guess("p1", now().title);
+  act("p1", { t: "next", n: 1 });
+  c.advance(SING_TIMING.soon + 50);
+  assert.equal(c.pub.phase, "reveal");
+});

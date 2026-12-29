@@ -641,6 +641,43 @@ export const COVERS: Record<string, CoverArt> = {
   },
 
   // Перша приватна мемарня — гусак-мемовар з кухлем, у якому більше піни, ніж совісті
+  sing: {
+    bg: "#27355c",
+    bg2: "#31416d",
+    deep: "#141b33",
+    pattern: "rays",
+    art: (
+      <O>
+        <path d="M-20 -20H70V330Q30 350 -20 330ZM330 -20H420V330Q370 350 330 330Z" fill="#b23a34" />
+        <path d="M14 -20V336M44 -20V340M362 -20V340M392 -20V336" stroke="#7d2624" strokeWidth={6} />
+        <path d="M-20 326H420V420H-20Z" fill="#b9743f" />
+        <g className="cv-sway" style={{ transformOrigin: "190px 340px" }}>
+          <path d="M152 118C136 66 98 46 62 60C92 70 110 96 122 142Z" fill="#d8c39a" />
+          <path d="M228 118C244 66 282 46 318 60C288 70 270 96 258 142Z" fill="#d8c39a" />
+          <path d="M70 344C68 276 120 254 190 254S312 276 310 344Z" fill="#e0a63c" />
+          <path d="M120 164C78 150 52 168 46 192C76 206 106 202 126 186ZM260 164C302 150 328 168 334 192C304 206 274 202 254 186Z" fill="#cfc7bd" />
+          <path d="M120 154C120 100 260 100 260 154C262 204 242 240 232 262C224 288 156 288 148 262C138 240 118 204 120 154Z" fill="#efe8dc" />
+          <path d="M160 262C166 312 178 334 192 342C204 332 216 312 220 262Z" fill="#fff" />
+          <path d="M158 244Q190 292 222 244Q190 252 158 244Z" fill="#7d2433" strokeWidth={5} />
+          <circle cx="158" cy="180" r="31" fill="#fff" />
+          <circle cx="222" cy="180" r="31" fill="#fff" />
+          <circle cx="164" cy="184" r="11" fill={INK} stroke="none" />
+          <circle cx="216" cy="184" r="11" fill={INK} stroke="none" />
+          <path d="M126 140L176 136M254 140L204 136" strokeWidth={9} />
+          <path d="M108 184C94 66 286 66 272 184" fill="none" strokeWidth={26} />
+          <path d="M108 184C94 66 286 66 272 184" fill="none" stroke="#c44a3d" strokeWidth={12} />
+          <rect x="84" y="156" width="38" height="66" rx="15" fill="#c44a3d" />
+          <rect x="258" y="156" width="38" height="66" rx="15" fill="#c44a3d" />
+        </g>
+        <g className="cv-float">
+          <path d="M262 300L330 392H292L240 322Z" fill="#4a4458" />
+          <circle cx="246" cy="292" r="36" fill="#c9d0d8" />
+          <path d="M216 278L272 312M224 262L280 296M216 306L262 260" stroke="#7c8794" strokeWidth={5} />
+          <circle cx="246" cy="292" r="36" fill="none" />
+        </g>
+      </O>
+    ),
+  },
   mem: {
     bg: "#2f6b68",
     bg2: "#3a7a76",

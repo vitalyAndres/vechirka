@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { EDGE_VOICES, edgeSpeak } from "./edge.ts";
+import { EDGE_ENGLISH, EDGE_VOICES, edgeSpeak } from "./edge.ts";
 import { GOOGLE_VOICES, googleSpeak } from "./google.ts";
 import { piperDir, piperSpeak, piperVoices } from "./piper.ts";
 
@@ -74,10 +74,10 @@ export function ttsRouter({ dataDir }: { dataDir: string }) {
 
 async function synth(engine: TtsEngineId, voice: string, text: string, rate: number, pitch: number, dir: string) {
   if (engine === "edge") {
-    if (!EDGE_VOICES.some((v) => v.id === voice)) throw new Error("Невідомий голос Edge");
+    if (!EDGE_VOICES.some((v) => v.id === voice) && !EDGE_ENGLISH.includes(voice)) throw new Error("Невідомий голос Edge");
     return { body: await edgeSpeak(text, voice, rate, pitch), type: "audio/mpeg" };
   }
-  if (engine === "google") return { body: await googleSpeak(text), type: "audio/mpeg" };
+  if (engine === "google") return { body: await googleSpeak(text, voice === "en" ? "en" : "uk"), type: "audio/mpeg" };
   if (engine === "piper") {
     const v = piperVoices(dir).find((x) => x.id === voice);
     if (!v) throw new Error("Голос Piper не встановлено (pnpm tts:piper)");

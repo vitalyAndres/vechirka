@@ -192,6 +192,10 @@ export function FitColumn({ children }: { children: ReactNode }) {
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
   }, []);
+  // Шапка могла підрости (бали перейшли на другий рядок) — тоді колонка коротша
+  useLayoutEffect(() => {
+    setH(Math.max(420, window.innerHeight - ref.current!.getBoundingClientRect().top - window.scrollY - BELOW));
+  });
   return (
     <div ref={ref} className="flex w-full flex-col gap-3" style={{ height: h }}>
       {children}

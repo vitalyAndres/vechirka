@@ -86,6 +86,27 @@
 }
 :root[data-stage="mem"] .tv-tools > div.tv-code.sticker-sm { border: 2.5px solid #1c1a26; border-radius: 0.5em; background: radial-gradient(circle at 0.4em 0.4em, #8f4a24 0 0.11em, #0000 0.13em), radial-gradient(circle at calc(100% - 0.4em) 0.4em, #8f4a24 0 0.11em, #0000 0.13em), radial-gradient(circle at 0.4em calc(100% - 0.4em), #8f4a24 0 0.11em, #0000 0.13em), radial-gradient(circle at calc(100% - 0.4em) calc(100% - 0.4em), #8f4a24 0 0.11em, #0000 0.13em), #eaa066; box-shadow: inset 0 0 0 2.5px #f6c79a; }
 
+/* Ду ю сінг інгліш?: лаштунки старого палацу культури, квиток на концерт */
+:root[data-stage="sing"] {
+  --st-fg: #fdf6e3;
+  --st-hot: #ffcf5c;
+  --st-shade: #1a1430;
+  --st-cover: 70%;
+  --st-dim: 0.7;
+  --st-pen: #1b1624;
+  --st-ink: #1f2a4d;
+  --st-ink-2: #2c3a66;
+  --st-ink-3: #42538a;
+  --st-edge: #e8b64c;
+  --st-line: #7185bd;
+  --st-acc: #c44a3d;
+  --st-radius: 12px;
+  --st-code: #f6e7bd;
+  --st-code-fg: #1b1624;
+  --st-code-num: #a92a24;
+}
+:root[data-stage="sing"] .tv-tools > div.tv-code.sticker-sm { border: 2.5px solid #1b1624; border-radius: 0.2em; background: radial-gradient(circle at 0 50%, #1b1624 0 0.3em, #0000 0.33em), radial-gradient(circle at 100% 50%, #1b1624 0 0.3em, #0000 0.33em), #f6e7bd; padding-inline: 0.75em; }
+
 /* Екскурсія з підставою: музейний оксамит, позолота, табличка з латуні */
 :root[data-stage="tour"] {
   --st-fg: #fdf6e4;

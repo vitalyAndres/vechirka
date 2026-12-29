@@ -1,0 +1,35 @@
+/* Ду ю сінг інгліш? */
+.ka-screen { border: 5px solid #1b1624; border-radius: 18px; background: #1f2a4d; color: #fdf6e3; box-shadow: 0 0 0 12px #e8b64c, 0 0 0 17px #1b1624, 0 26px 0 6px rgb(16 12 24 / 0.35); }
+.ka-lamps { position: absolute; inset: -13px; pointer-events: none; background: radial-gradient(circle, #fff8dc 0 3.5px, #1b1624 3.6px 5px, #0000 5.4px) 0 0 / 34px 14px repeat-x, radial-gradient(circle, #fff8dc 0 3.5px, #1b1624 3.6px 5px, #0000 5.4px) 0 100% / 34px 14px repeat-x; }
+.ka-word { color: #fdf6e3; transition: color 0.12s; }
+.ka-word[data-on="true"] { color: #ffcf5c; }
+.ka-ball { position: absolute; width: 20px; height: 20px; margin-left: -10px; transition: left 0.2s ease-out, top 0.2s ease-out; }
+.ka-ball > i { position: absolute; inset: 0; border: 4px solid #1b1624; border-radius: 50%; background: #ee6350; animation: ka-hop 0.34s ease-out infinite alternate; }
+.ka-paper { border: 4px solid #1b1624; border-radius: 4px; background: repeating-linear-gradient(#f8f0d8 0 38px, #e5d9b4 38px 40px); color: #1b1624; box-shadow: 7px 8px 0 rgb(12 9 20 / 0.45); }
+.ka-paper .ka-word { color: #1b1624; }
+.ka-paper .ka-word[data-on="true"] { color: #a92a24; }
+.ka-stamp { border: 4px solid #a92a24; border-radius: 6px; color: #a92a24; transform: rotate(-4deg); }
+.ka-cell { display: inline-block; min-width: 0.72em; border-bottom: 5px solid #ffcf5c; text-align: center; }
+.ka-seat { border: 3px solid #1b1624; border-radius: 10px; background: #f6e7bd; color: #1b1624; }
+.ka-seat[data-hit="true"] { background: #a9d79a; }
+.ka-chip { border: 3px solid #1b1624; border-radius: 999px; background: #f6e7bd; color: #1b1624; }
+.ka-talk { animation: ka-talk 0.24s ease-in-out infinite alternate; }
+.ka-nod { animation: ka-nod 0.9s ease-in-out infinite alternate; transform-origin: 130px 320px; }
+.ka-blink { animation: ka-blink 4.2s infinite; transform-origin: 130px 141px; }
+.ka-disc { animation: ka-disc 0.6s 0.2s cubic-bezier(0.2, 1.2, 0.5, 1) both; }
+.ka-spin { animation: ka-spin 3.4s linear infinite; }
+.ka-bar { width: 16px; border: 3px solid #1b1624; border-radius: 4px; background: #ee6350; transform-origin: bottom; animation: ka-bar 0.45s ease-in-out infinite alternate; }
+.ka-beam { animation: ka-beam 3s ease-in-out infinite alternate; transform-origin: 640px -20px; }
+.ka-shake { animation: ka-shake 0.35s; }
+@keyframes ka-hop { from { transform: none; } to { transform: translateY(-13px); } }
+@keyframes ka-talk { from { transform: scaleY(0.7); } to { transform: scaleY(2.1); } }
+@keyframes ka-nod { from { transform: rotate(-1.4deg); } to { transform: rotate(1.6deg) translateY(2px); } }
+@keyframes ka-blink { 0%, 94%, 100% { transform: none; } 97% { transform: scaleY(0.1); } }
+@keyframes ka-disc { from { transform: translateX(-130px); } }
+@keyframes ka-spin { to { transform: rotate(360deg); } }
+@keyframes ka-bar { from { transform: scaleY(0.25); } to { transform: none; } }
+@keyframes ka-beam { from { transform: rotate(-2.5deg); } to { transform: rotate(2.5deg); } }
+@keyframes ka-shake { 25% { transform: translateX(-7px); } 60% { transform: translateX(6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .ka-ball, .ka-ball > i, .ka-talk, .ka-nod, .ka-blink, .ka-disc, .ka-spin, .ka-bar, .ka-beam, .ka-shake { animation: none; transition: none; }
+}

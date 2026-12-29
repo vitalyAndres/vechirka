@@ -86,7 +86,7 @@ import {
   type HockeyPublic,
   type QuizPublic,
 } from "@vechirka/shared";
-import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPublic, type HkPublic, type IcePublic, ROB_TEAMS, ROB_TWISTS, type RobPublic, TSYT_TWISTS, type TsytPublic, KR_DUDS, type KrPublic, trExhibit, type TrPublic, type MemPublic } from "@vechirka/shared";
+import { CLAW_LOOKS, CLAW_TWISTS, HK_TWISTS, ICE_TWISTS, hkOrder, type ClawPublic, type HkPublic, type IcePublic, ROB_TEAMS, ROB_TWISTS, type RobPublic, TSYT_TWISTS, type TsytPublic, KR_DUDS, type KrPublic, trExhibit, type TrPublic, type MemPublic, SING_GRADES, type SingPublic } from "@vechirka/shared";
 import { CURSE_NPC, CURSE_NPC_NAME, type CurseFx, type CursePublic, type NoisePublic, type ReviewPublic, type SmsPublic } from "@vechirka/shared";
 import { LT_EVENTS, LT_PARTS, type LtPublic } from "@vechirka/shared";
 import { GM_HIT, GM_MISS, type GmPublic } from "@vechirka/shared";
@@ -95,10 +95,13 @@ import { WG_THINGS, WG_TRAIN, WG_TRIALS, type WgKind, type WgPublic } from "@vec
 import { MV_TWISTS, mvItem, type MvBill, type MvPublic, type MvThing } from "@vechirka/shared";
 import { TT_ARENAS, TT_BOTS, type TtPublic } from "@vechirka/shared";
 import type { PlayerView } from "../lib/types";
+import type { SpeechStyle } from "../lib/speech";
 
 export interface Line {
   key: string;
   text: string;
+  /** Голос не ведучого: наприклад, рядок англійською */
+  style?: SpeechStyle;
 }
 
 type Names = Map<string, PlayerView>;
@@ -3116,6 +3119,55 @@ export function memLine(g: MemPublic, byId: Names): Line | null {
     }
     case "cellar":
       return { key: "cellar", text: fresh(MEM_CELLAR) };
+    default:
+      return null;
+  }
+}
+
+// ---------- «Ду ю сінг інгліш?» ----------
+
+const SING_RULES =
+  "Я зачитую переклад дуже відомої пісні, а ви пишете з телефона, що це за хіт. Фраз три: кожна наступна простіша, але дешевша. Писати можна й кирилицею, як чуєте. Знаєте виконавця — буде ще трохи балів. А хто вгадав, може наспівати приспів, і зала поставить оцінку. Остання дія йде за подвійні бали.";
+const SING_ACT = {
+  literal: ["Дія «Дослівно». Перекладав цап зі словником. Словник згодом знайшли недоїденим.", "Світові хіти українською. Якщо вийде дурня, згадайте, що мільйони людей роками співали це, не вникаючи.", "Перекладаємо дослівно. Зараз ви дізнаєтесь, що саме горланили на шкільній дискотеці."],
+  english: ["А тепер навпаки: рідні пісні англійською. Бабуся б вас прокляла, але вона не чує.", "Do you sing Ukrainian? Наші пісні, їхня мова. Соромно буде не вгадати, тож готуйтесь соромитись.", "Українські хіти в експортному виконанні. Не впізнаєте — здайте вишиванку."],
+  paper: ["Казенний дім. Пісні переказано протоколами й довідками, бали подвійні. Нарешті жанр, у якому ви розумієтесь: скарги.", "Остання дія. Хіти в канцелярському стилі, усе вдвічі дорожче. Приготуйте паспорт і код."],
+};
+const SING_BONES = ["Ну гаразд. Ось вам перші літери. Далі я можу хіба що заспівати, а цього не хоче ніхто.", "Літери на екрані. Якщо й це не допоможе, допоможе лише сурдоперекладач.", "Показую скелет назви. Він, до речі, виглядає бадьоріше за вас."];
+const SING_ONE = ["Це {t}. Слух є в одної людини на всю кімнату: {n}.", "{t}! {n} рятує честь компанії, решта просто дихала поруч.", "Правильно, {t}. {n} знає, а інші, мабуть, прийшли по їжу."];
+const SING_MANY = ["{t}! Упізнало пів кімнати. Друга половина вдає, що просто не встигла.", "Так, це {t}. {n} — забирайте бали й не зазнавайтесь.", "{t}, хто б сумнівався. Гірше було б лише не впізнати."];
+const SING_ALL = ["{t}. Вгадали всі до одного. Це або ерудиція, або спільна травма дев'яностих.", "Уся кімната знає, що це {t}. Нарешті щось вас об'єднує, крім боргів."];
+const SING_NONE = ["Це була {t}. Мільярди людей знають її напам'ять. А тут, бачите, тиша.", "{t}! Її грали в кожній маршрутці, на кожному весіллі. Де ви були? Хоча не кажіть.", "Ніхто. Це ж {t}! Цап пише заяву на звільнення.", "Відповідь: {t}. Гадаю, автори зараз тихо плачуть. Або сміються з вас."];
+const SING_SOLO = ["До мікрофона виходить {n}. Сусіди, вибачте. Нам теж не подобається.", "Прошу тиші: співає {n}. Домашніх тварин радимо вивести.", "{n} на сцені. Хто за здоровий глузд, той ще може вийти."];
+const SING_CLAP = [
+  ["Сусіди вже набирають поліцію, а я їм диктую адресу.", "Це був злочин проти музики, і свідків повна кімната."],
+  ["Душевно. Приблизно як двері в під'їзді, але душевно.", "Не впали склянки, не заплакали діти. Зараховано."],
+  ["Зала підспівує! Щоправда, щоб заглушити.", "Оце було добре. Мені аж незручно це казати."],
+  ["Стадіон! Квитки, автографи, фен-клуб. Лише б не згадали оригінал.", "Овації! Тепер це не зупинити, пробачте всі."],
+];
+
+export function singLine(g: SingPublic, byId: Names): Line | null {
+  const t = g.answer ? `«${g.answer.title}»` : "";
+  switch (g.phase) {
+    case "intro":
+      return { key: "intro", text: `Ду ю сінг інгліш? ${SING_RULES}` };
+    case "act":
+      return { key: `act-${g.actNo}`, text: fresh(SING_ACT[g.act]) };
+    case "song": {
+      if (g.bones) return { key: `bones-${g.song}`, text: fresh(SING_BONES) };
+      const line = g.lines[g.step];
+      if (!line) return null;
+      const text = /[.!?…]$/.test(line) ? line : `${line}.`;
+      return { key: `say:${g.song}-${g.step}`, text: g.kind && !g.step ? `${g.kind}. ${text}` : text, style: g.say === "en" ? { lang: "en", pitch: 1, rate: 0.95 } : undefined };
+    }
+    case "reveal": {
+      const n = g.hits.length;
+      return { key: `reveal-${g.song}`, text: fill(fresh(!n ? SING_NONE : n === g.order.length && n > 1 ? SING_ALL : n === 1 ? SING_ONE : SING_MANY), list(byId, g.hits.map((h) => h.id)), t) };
+    }
+    case "sing":
+      return { key: `solo-${g.song}`, text: fill(fresh(SING_SOLO), name(byId, g.singer)) };
+    case "clap":
+      return { key: `clap-${g.song}`, text: fresh(SING_CLAP[Math.min(SING_GRADES.length - 1, Math.round(g.clap?.avg ?? 0))]) };
     default:
       return null;
   }
