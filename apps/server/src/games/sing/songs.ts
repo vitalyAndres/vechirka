@@ -1,5 +1,8 @@
+import type { SingSongData } from "@vechirka/shared";
+
 /**
- * Пісні «Ду ю сінг інгліш?». Текстів пісень тут немає: say — три короткі фрази у власному кострубатому перекладі
+ * Вбудовані пісні «Ду ю сінг інгліш?»: під час першого запуску йдуть у набори адмінки, а далі гра бере їх звідти.
+ * Текстів пісень тут немає: say — три короткі фрази у власному кострубатому перекладі
  * (від найтемнішої до приспіву), doc — та сама пісня, переказана як папірець з установи.
  * ok — як ще пишуть назву (зокрема кирилицею на слух), who — як ще пишуть виконавця.
  */
@@ -368,3 +371,42 @@ export const SING_SONGS: SingSong[] = [
     undefined,
     doc("Анкета на кордоні", "Привітання ввічливе, хоч уже й пізно.", "Після нього одразу вмикається дуже гучний бас.", "На питання «звідки ви?» відповідають хором. Країну ви знаєте.")),
 ];
+
+/** id у базі: спільний для всіх ігор, тож із префіксом */
+const SEED = "sg-";
+export const singSeed = (s: SingSong): { id: string; data: SingSongData } => ({
+  id: SEED + s.id,
+  data: {
+    lang: s.lang,
+    title: s.title,
+    by: s.by,
+    year: s.year ? String(s.year) : "",
+    ok: s.ok ?? [],
+    who: s.who ?? [],
+    tr: s.tr ?? "",
+    say1: s.say?.[0] ?? "",
+    say2: s.say?.[1] ?? "",
+    say3: s.say?.[2] ?? "",
+    kind: s.doc?.kind ?? "",
+    doc1: s.doc?.lines[0] ?? "",
+    doc2: s.doc?.lines[1] ?? "",
+    doc3: s.doc?.lines[2] ?? "",
+  },
+});
+
+/** Пісні з адмінки. Нема жодної ввімкненої — грають вбудовані: без пісень гри не буде */
+export function singSongs(items: { id: string; data: SingSongData }[]): SingSong[] {
+  if (!items.length) return SING_SONGS;
+  return items.map(({ id, data: d }) => ({
+    id: id.startsWith(SEED) ? id.slice(SEED.length) : id,
+    lang: d.lang,
+    title: d.title,
+    by: d.by,
+    year: Number(d.year) || undefined,
+    ok: d.ok,
+    who: d.who,
+    tr: d.tr || undefined,
+    say: d.say1 ? [d.say1, d.say2, d.say3] : undefined,
+    doc: d.kind ? { kind: d.kind, lines: [d.doc1, d.doc2, d.doc3] } : undefined,
+  }));
+}

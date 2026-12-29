@@ -1,9 +1,9 @@
-import { getGame, SING, SING_GRADES, SING_POINTS, type SingAct, type SingAward, type SingHit, type SingNoteKind, type SingPhase, type SingPrivate, type SingPublic, type SingWrong } from "@vechirka/shared";
+import { getGame, SING, SING_GRADES, SING_POINTS, type SingAct, type SingAward, type SingHit, type SingNoteKind, type SingPhase, type SingPrivate, type SingPublic, type SingSongData, type SingWrong } from "@vechirka/shared";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { unseen } from "../seen.ts";
 import { cleanText, shuffle } from "../util.ts";
-import { singBones, singMatch, singSound } from "./match.ts";
-import { SING_SONGS, type SingSong } from "./songs.ts";
+import { singArtistsShared, singBones, singIndex, singMatch, singSound, type SingIndex } from "./match.ts";
+import { SING_SONGS, singSongs, type SingSong } from "./songs.ts";
 
 /** Тривалості, мс */
 export const SING_TIMING = {
@@ -51,7 +51,13 @@ interface Stats {
 }
 
 export const singKey = (id: string) => `sing:${id}`;
-const pool = (a: Act) => SING_SONGS.filter((s) => (a.kind === "paper" ? s.doc && (!a.lang || s.lang === a.lang) : s.say && s.lang === (a.kind === "literal" ? "en" : "uk")));
+const fits = (a: Act, s: SingSong) => !!(a.kind === "paper" ? s.doc && (!a.lang || s.lang === a.lang) : s.say && s.lang === (a.kind === "literal" ? "en" : "uk"));
+
+/** Дії вечора: коли для режиму нема жодної ввімкненої пісні (вимкнено всі українські), граємо звичайну програму */
+const planFor = (mode: string, songs: SingSong[]): Act[] => {
+  const plan = PLANS[mode] ?? PLANS.full;
+  return songs.some((s) => plan.some((a) => fits(a, s))) ? plan : PLANS.full;
+};
 const five = (n: number) => Math.round(n / 5) * 5;
 
 export class SingGame implements GameInstance {
@@ -62,12 +68,12 @@ export class SingGame implements GameInstance {
   private over = false;
 
   private ids: string[] = [];
-  private acts: Act[] = [];
+  private acts: (Act & { list: SingSong[] })[] = [];
+  private index: SingIndex = new Map();
   private actAt = 0;
   private inAct = 0;
   private no = 0;
   private song: SingSong | null = null;
-  private dealt = new Set<string>();
   private step = 0;
 
   private hits: SingHit[] = [];
@@ -108,7 +114,7 @@ export class SingGame implements GameInstance {
       this.stats.set(id, { hits: 0, fast: 0, by: 0, miss: 0, sang: 0, clap: 0 });
       this.total[id] = 0;
     }
-    this.acts = PLANS[this.ctx.mode ?? ""] ?? PLANS.full;
+    this.pickSongs();
     this.enter("intro", SING_TIMING.intro, () => this.openAct(0));
   }
 
@@ -116,6 +122,31 @@ export class SingGame implements GameInstance {
     this.over = true;
     this.cancelTimer?.();
     this.side.forEach((f) => f());
+  }
+
+  /** Пісні на весь вечір. Дії добирають по черзі, тож коли ввімкнено мало пісень, кожна дія коротшає, а порожня зникає */
+  private pickSongs() {
+    const songs = singArtistsShared(singSongs(this.ctx.content<SingSongData>()), SING_SONGS);
+    const ids = new Set(songs.map((s) => s.id));
+    this.index = singIndex([...songs, ...SING_SONGS.filter((s) => !ids.has(s.id))]);
+    const acts = planFor(this.ctx.mode ?? "", songs).map((a) => ({ ...a, list: [] as SingSong[] }));
+    const free = new Set(songs);
+    for (let more = true; more; ) {
+      more = false;
+      for (const a of acts) {
+        if (a.list.length >= a.songs) continue;
+        const mine = [...free].filter((s) => fits(a, s));
+        if (!mine.length) continue;
+        // У папірцях чергуємо мови, щоб не пішли підряд лише англійські
+        const last = a.list.at(-1)?.lang;
+        const other = a.kind === "paper" && !a.lang ? mine.filter((s) => s.lang !== last) : mine;
+        const s = shuffle(unseen(this.ctx.usedContent, other.length ? other : mine, 1, this.rnd, (x) => singKey(x.id)), this.rnd)[0];
+        a.list.push(s);
+        free.delete(s);
+        more = true;
+      }
+    }
+    this.acts = acts.filter((a) => a.list.length).map((a) => ({ ...a, songs: a.list.length }));
   }
 
   private openAct(i: number) {
@@ -126,12 +157,7 @@ export class SingGame implements GameInstance {
   }
 
   private deal() {
-    const free = pool(this.act).filter((s) => !this.dealt.has(s.id));
-    // У папірцях чергуємо мови, щоб не пішли підряд лише англійські
-    const last = this.song?.lang;
-    const other = this.act.kind === "paper" && !this.act.lang ? free.filter((s) => s.lang !== last) : free;
-    const s = shuffle(unseen(this.ctx.usedContent, other.length ? other : free, 1, this.rnd, (x) => singKey(x.id)), this.rnd)[0];
-    this.dealt.add(s.id);
+    const s = this.act.list[this.inAct];
     this.ctx.usedContent.add(singKey(s.id));
     this.song = s;
     this.no++;
@@ -166,7 +192,7 @@ export class SingGame implements GameInstance {
           if (this.phase !== "song" || this.no !== song || !this.auto(id) || this.hit(id)) return;
           const r = this.rnd();
           if (r < luck) this.score(id);
-          else if (r < luck + 0.16) this.miss(id, shuffle(SING_SONGS.filter((s) => s.id !== this.song!.id && s.lang === this.song!.lang), this.rnd)[0].title, "miss");
+          else if (r < luck + 0.16) this.miss(id, shuffle(SING_SONGS.filter((s) => s.title !== this.song!.title && s.lang === this.song!.lang), this.rnd)[0].title, "miss");
           else this.next.add(id);
           this.publish();
           this.maybe();
@@ -208,7 +234,7 @@ export class SingGame implements GameInstance {
   private guess(id: string, raw: string) {
     const text = cleanText(raw, SING.guess);
     if (!text || this.ctx.now() < (this.cool.get(id) ?? 0)) return;
-    const v = singMatch(text, this.song!);
+    const v = singMatch(text, this.song!, this.index);
     const got = this.hit(id);
     if (v === "title" && !got) {
       this.score(id);
@@ -435,9 +461,10 @@ export class SingGame implements GameInstance {
 
 export const singGame: GameDefinition = {
   info: getGame("sing")!,
-  library: ({ mode }) => {
-    const acts = PLANS[mode] ?? PLANS.full;
-    return SING_SONGS.filter((s) => acts.some((a) => pool(a).includes(s))).map((s) => singKey(s.id));
+  library: ({ mode, items }) => {
+    const songs = singSongs(items?.<SingSongData>() ?? []);
+    const plan = planFor(mode, songs);
+    return songs.filter((s) => plan.some((a) => fits(a, s))).map((s) => singKey(s.id));
   },
   create: (ctx) => new SingGame(ctx),
 };

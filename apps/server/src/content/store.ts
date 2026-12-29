@@ -17,6 +17,7 @@ import { WG_QUESTIONS, WG_SEED_REVISION } from "../games/wagon/content.ts";
 import { ALIAS_WORDS } from "../games/alias/content.ts";
 import { CLOSER_QUESTIONS, CLOSER_SEED_ADDED, CLOSER_SEED_REVISION } from "../games/closer/content.ts";
 import { WISDOM_SAYINGS } from "../games/wisdom/content.ts";
+import { SING_SONGS, singSeed, type SingSong } from "../games/sing/songs.ts";
 import { bundledImages } from "../games/powerpointer/images.ts";
 import { Seen } from "../games/seen.ts";
 import { ADULT_SEEDS } from "./adult.ts";
@@ -37,6 +38,7 @@ function dedupeKey(game: string, data: Record<string, unknown>): string {
   if (game === "powerpointer") return `img:${String(data.id ?? "")}`;
   // Те саме фото вдруге не додаємо, а два різні фото одного місця — можна
   if (game === "where") return `photo:${String(data.img ?? "")}`;
+  if (game === "sing") return `song:${[data.title, data.by].map((x) => String(x ?? "").toLocaleLowerCase("uk").replace(/[^\p{L}\p{N}]+/gu, " ").trim()).join("|")}`;
   const main = String(game === "bluff" ? data.text : data.text ?? "");
   return main
     .toLocaleLowerCase("uk")
@@ -130,7 +132,18 @@ export class ContentStore {
     const done = (key: string) => !!this.db.prepare("SELECT value FROM meta WHERE key = ?").get(key);
     // Бази до появи покрокового заповнення мали один прапорець для перших двох ігор
     const legacy = done("seeded");
-    const seeds: Record<string, { description: string; fill: (packId: string, now: number) => void }> = {
+    type SeedPack = { title?: string; description: string; fill: (packId: string, now: number) => void };
+    const songs = (lang: SingSong["lang"]) => (packId: string, now: number) => {
+      // Список в адмінці йде від найновіших: додаємо з кінця, щоб порядок був як у файлі
+      for (const s of [...SING_SONGS].reverse()) if (s.lang === lang) this.insertItem(packId, singSeed(s).data, "approved", "seed", singSeed(s).id, now);
+    };
+    const seeds: Record<string, SeedPack & { more?: SeedPack[] }> = {
+      sing: {
+        title: "Світові хіти",
+        description: "Пісні англійською та іншими мовами: у грі звучать кострубатою українською.",
+        fill: songs("en"),
+        more: [{ title: "Українські пісні", description: "Наші пісні: у грі звучать кострубатою англійською.", fill: songs("uk") }],
+      },
       bluff: {
         description: "Стартові питання. Факти варто перевірити перед грою.",
         fill: (packId, now) => {
@@ -207,8 +220,7 @@ export class ContentStore {
         // Вбудовані елементи вже є (база без прапорця) — не дублюємо
         const seeded = this.db.prepare("SELECT 1 FROM items i JOIN packs p ON p.id = i.pack_id WHERE p.game = ? AND i.source = 'seed' AND p.adult = 0 LIMIT 1").get(game);
         if (seeded) return void this.db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)").run(key, String(now));
-        const pack = this.insertPack({ game, title: "Базовий набір", description: seed.description, adult: false, enabled: true });
-        seed.fill(pack.id, now);
+        for (const { title = "Базовий набір", description, fill } of [seed, ...(seed.more ?? [])]) fill(this.insertPack({ game, title, description, adult: false, enabled: true }).id, now);
         this.db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)").run(key, String(now));
       });
     }
@@ -422,7 +434,7 @@ export class ContentStore {
     if (!game) return { ok: false, error: "Набір не знайдено" };
     const v = CONTENT_SPECS[game].validate(raw);
     if (!v.ok) return v;
-    if (this.findDuplicate(game, dedupeKey(game, v.data))) return { ok: false, error: "Таке питання вже є" };
+    if (this.findDuplicate(game, dedupeKey(game, v.data))) return { ok: false, error: game === "sing" ? "Така пісня вже є" : "Таке питання вже є" };
     const id = this.insertItem(packId, v.data, status, source);
     return { ok: true, item: this.getItem(id)! };
   }
@@ -435,7 +447,7 @@ export class ContentStore {
     if (patch.data) {
       const v = CONTENT_SPECS[game].validate(patch.data);
       if (!v.ok) return v;
-      if (this.findDuplicate(game, dedupeKey(game, v.data), id)) return { ok: false, error: "Таке питання вже є" };
+      if (this.findDuplicate(game, dedupeKey(game, v.data), id)) return { ok: false, error: game === "sing" ? "Така пісня вже є" : "Таке питання вже є" };
       data = v.data;
     }
     const status = patch.status ?? cur.status;
@@ -495,7 +507,8 @@ export class ContentStore {
    * тож звичайних беремо щонайбільше половину від кількості дорослих, щоб 18+ справді відчувалося.
    */
   gameContent<T>(game: string, adult: boolean, random: () => number = Math.random, fresh?: (id: string) => boolean): ContentItem<T>[] {
-    if (!adult) return this.approvedContent<T>(game, false);
+    // Пісні 18+ просто додаються до решти: інакше маленький набір лишив би гру без програми
+    if (!adult || game === "sing") return this.approvedContent<T>(game, adult);
     const rows = this.db
       .prepare(
         `SELECT i.id, i.data, p.adult FROM items i JOIN packs p ON p.id = i.pack_id

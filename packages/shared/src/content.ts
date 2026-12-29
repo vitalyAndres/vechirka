@@ -8,6 +8,7 @@ import { QUIZ_OPTION_MAX, type QuizQuestionData } from "./quiz";
 import { normalizeGuess, stemOf, type AliasLevel, type AliasWordData } from "./alias";
 import { parseNumber, type CloserQuestionData } from "./closer";
 import type { WisdomSayingData } from "./wisdom";
+import type { SingSongData } from "./sing";
 import { WHERE, WHERE_PHOTO_ID, type WherePhotoData } from "./where";
 import { PP_IMAGE_ID, type PPImageData } from "./powerpointer";
 
@@ -54,6 +55,11 @@ export interface GameContentSpec<T = Record<string, unknown>> {
   game: string;
   /** «питання», «промпт» — для текстів адмінки */
   itemName: string;
+  /** «пісню» — для «Додати …»; «Нова пісня» — заголовок форми. Порожньо, якщо збігається з itemName і середній рід */
+  itemAcc?: string;
+  itemNew?: string;
+  /** Підказка над списком елементів */
+  tip?: string;
   fields: ContentField[];
   /** Колонки CSV у порядку; списки — через «|» */
   csvColumns: string[];
@@ -367,6 +373,8 @@ export const trimSayingStart = (s: string) => s.replace(/[\s.,…—–-]+$/u, "
 export const wisdomSpec: GameContentSpec<WisdomSayingData> = {
   game: "wisdom",
   itemName: "приказка",
+  itemAcc: "приказку",
+  itemNew: "Нова приказка",
   fields: [
     { key: "start", label: "Початок", type: "text", required: true, max: 90, placeholder: "Краще синиця в руці, ніж", hint: "Без трьох крапок — гра додасть їх сама" },
     { key: "ending", label: "Справжнє закінчення", type: "text", required: true, max: 80, placeholder: "журавель у небі", hint: "Показується після голосування" },
@@ -385,6 +393,78 @@ export const wisdomSpec: GameContentSpec<WisdomSayingData> = {
     return { ok: true, data: { start, ending, note } };
   },
   summary: (d) => `${d.start}… ${d.ending}`,
+};
+
+// ---------- «Ду ю сінг інгліш?» ----------
+
+const SING_LINE_MAX = 118;
+const SING_SAY = ["say1", "say2", "say3"] as const;
+const SING_DOC = ["doc1", "doc2", "doc3"] as const;
+
+export const singSpec: GameContentSpec<SingSongData> = {
+  game: "sing",
+  itemName: "пісня",
+  itemAcc: "пісню",
+  itemNew: "Нова пісня",
+  tip: "У грі звучать лише схвалені пісні з увімкнених наборів. Щоб прибрати пісню з гри, натисніть 📝 (вона чекатиме в чернетках), щоб повернути — ✅. Зміни діють із наступної гри.",
+  fields: [
+    {
+      key: "lang",
+      label: "Мова оригіналу",
+      type: "select",
+      required: true,
+      options: [
+        { value: "en", label: "Англійська чи інша — переклад буде українською" },
+        { value: "uk", label: "Українська — переклад буде англійською" },
+      ],
+    },
+    { key: "title", label: "Назва, як в оригіналі", type: "text", required: true, max: 60, placeholder: "Bohemian Rhapsody" },
+    { key: "by", label: "Виконавець", type: "text", max: 60, placeholder: "Queen", hint: "Порожньо — народна" },
+    { key: "year", label: "Рік", type: "text", max: 4, placeholder: "1975" },
+    { key: "ok", label: "Також правильна назва", type: "list", hint: "Як ще напишуть, зокрема на слух: богеміан рапсоді | рапсодія. Дрібні описки гра пробачає й так" },
+    { key: "who", label: "Також правильний виконавець", type: "list", hint: "квін | квіни" },
+    { key: "tr", label: "Переклад назви", type: "text", max: 60, hint: "Хто напише його замість оригіналу, тому телефон підкаже, що треба назва мовою оригіналу" },
+    { key: "say1", label: "Переклад: перша фраза (найтемніша)", type: "text", max: SING_LINE_MAX, hint: "Перекажіть рядок пісні своїми словами, кострубато й без назви" },
+    { key: "say2", label: "Переклад: друга фраза", type: "text", max: SING_LINE_MAX },
+    { key: "say3", label: "Переклад: третя фраза (найлегша, приспів)", type: "text", max: SING_LINE_MAX },
+    { key: "kind", label: "Папірець: що це за документ", type: "text", max: 60, placeholder: "Протокол допиту", hint: "Для останньої дії. Можна заповнити лише переклад, лише папірець або все разом" },
+    { key: "doc1", label: "Папірець: перший рядок", type: "text", max: SING_LINE_MAX, hint: "Завжди українською: про що пісня, ніби це папірець з установи" },
+    { key: "doc2", label: "Папірець: другий рядок", type: "text", max: SING_LINE_MAX },
+    { key: "doc3", label: "Папірець: третій рядок", type: "text", max: SING_LINE_MAX },
+  ],
+  csvColumns: ["lang", "title", "by", "year", "ok", "who", "tr", ...SING_SAY, "kind", ...SING_DOC],
+  validate(raw) {
+    const langRaw = str(raw.lang).toLowerCase();
+    const lang = langRaw === "uk" || langRaw === "ua" ? "uk" : langRaw === "en" ? "en" : null;
+    const title = str(raw.title);
+    const by = str(raw.by);
+    const year = str(raw.year);
+    const tr = str(raw.tr);
+    const kind = str(raw.kind);
+    const ok = toList(raw.ok).filter((x) => !same(x, title));
+    const who = toList(raw.who).filter((x) => !same(x, by));
+    const say = SING_SAY.map((k) => str(raw[k]));
+    const doc = SING_DOC.map((k) => str(raw[k]));
+    if (!lang) return { ok: false, error: "Мова оригіналу: en або uk" };
+    if (!title) return { ok: false, error: "Вкажіть назву пісні" };
+    for (const [what, v] of [["Назва", title], ["Виконавець", by], ["Переклад назви", tr], ["Назва документа", kind]] as const)
+      if (v.length > 60) return { ok: false, error: `${what}: до 60 символів` };
+    if (year && !/^(1[5-9]|20)\d\d$/.test(year)) return { ok: false, error: "Рік — чотири цифри, наприклад 1975" };
+    if ([...ok, ...who].some((x) => x.length > 60) || ok.length > 12 || who.length > 12) return { ok: false, error: "Інші написання: до 12 варіантів, кожен до 60 символів" };
+    const said = say.filter(Boolean).length;
+    const told = doc.filter(Boolean).length + (kind ? 1 : 0);
+    if (said && said < 3) return { ok: false, error: "Фраз перекладу має бути три (або жодної, якщо є папірець)" };
+    if (told && told < 4) return { ok: false, error: "Для папірця потрібні назва документа й три рядки" };
+    if (!said && !told) return { ok: false, error: "Додайте три фрази перекладу або папірець: інакше гравцям нема чого вгадувати" };
+    if ([...say, ...doc].some((l) => l.length > SING_LINE_MAX)) return { ok: false, error: `Рядок задовгий (до ${SING_LINE_MAX} символів)` };
+    // Цілими словами: «Олені» в «неголені» — не підказка
+    const words = (s: string) => ` ${s.toLocaleLowerCase("uk").replace(/[^\p{L}\p{N}'’]+/gu, " ").trim()} `;
+    if (title.length >= 5 && words(title).trim() && [...say, ...doc].some((l) => words(l).includes(words(title)))) return { ok: false, error: "Один із рядків містить назву пісні" };
+    const [say1, say2, say3] = say;
+    const [doc1, doc2, doc3] = doc;
+    return { ok: true, data: { lang, title, by, year, ok, who, tr, say1, say2, say3, kind, doc1, doc2, doc3 } };
+  },
+  summary: (d) => `${d.title}${d.by ? ` — ${d.by}` : ""}${d.year ? `, ${d.year}` : ""}`,
 };
 
 // ---------- «Паверпоінтер»: картинки ----------
@@ -450,6 +530,7 @@ export const CONTENT_SPECS: Record<string, GameContentSpec<any>> = {
   alias: aliasSpec,
   closer: closerSpec,
   wisdom: wisdomSpec,
+  sing: singSpec,
   powerpointer: ppImageSpec,
   where: whereSpec,
 };

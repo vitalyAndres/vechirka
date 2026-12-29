@@ -1,4 +1,4 @@
-import { formatWithUnit, ppCredit, type ItemView, type PPImageData } from "@vechirka/shared";
+import { formatWithUnit, ppCredit, type ItemView, type PPImageData, type SingSongData } from "@vechirka/shared";
 import { adminApi } from "./api";
 import { QuestionText } from "../components/Question";
 
@@ -97,6 +97,24 @@ export function ItemPreview({ game, item }: { game: string; item: ItemView }) {
           ))}
         </ol>
         {d.note ? <div className="truncate text-xs text-cream/45">📎 {String(d.note)}</div> : null}
+      </div>
+    );
+  }
+  if (game === "sing") {
+    const s = d as unknown as SingSongData;
+    const say = [s.say1, s.say2, s.say3].filter(Boolean);
+    return (
+      <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <b className="text-mint">{s.title}</b>
+          <span className="text-sm text-cream/70">{[s.by || "народна", s.year].filter(Boolean).join(", ")}</span>
+        </div>
+        {say.length > 0 && <div className="text-sm text-cream/80">{say.join(" / ")}</div>}
+        {s.kind && (
+          <div className="text-sm text-cream/60">
+            <b>{s.kind}.</b> {[s.doc1, s.doc2, s.doc3].join(" ")}
+          </div>
+        )}
       </div>
     );
   }

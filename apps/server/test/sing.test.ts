@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SING, SING_POINTS, type SingPrivate, type SingPublic } from "@vechirka/shared";
+import { SING, SING_POINTS, singSpec, type SingPrivate, type SingPublic, type SingSongData } from "@vechirka/shared";
+import { ContentStore } from "../src/content/store.ts";
 import { singArtists, singBones, singMatch, singTitles } from "../src/games/sing/match.ts";
 import { SING_TIMING, SingGame, singGame } from "../src/games/sing/SingGame.ts";
-import { SING_SONGS } from "../src/games/sing/songs.ts";
+import { SING_SONGS, singSeed, singSongs, type SingSong } from "../src/games/sing/songs.ts";
 import { fakeContext } from "./fakeContext.ts";
 
 const song = (id: string) => SING_SONGS.find((s) => s.id === id)!;
@@ -199,6 +200,107 @@ for (const mode of ["full", "short", "en", "uk"])
     const lib = singGame.library!({ mode, adult: false, stored: () => [] });
     for (const k of c.ctx.usedContent) assert.ok(lib.includes(k), k);
   });
+
+const data = (o: Partial<SingSongData>): SingSongData => ({ ...singSeed(SING_SONGS[0]).data, ok: [], who: [], tr: "", ...o });
+const lone = (id: string, o: Partial<SingSongData>) => ({ id, data: data({ title: `Пісня ${id}`, by: "", ...o }) });
+
+test("набори адмінки: вбудовані пісні проходять перевірку й повертаються без втрат", () => {
+  const items = SING_SONGS.map((s) => {
+    const { id, data } = singSeed(s);
+    const v = singSpec.validate(data as unknown as Record<string, unknown>);
+    assert.ok(v.ok, `${s.id}: ${v.ok ? "" : v.error}`);
+    return { id, data: v.data };
+  });
+  const back = singSongs(items);
+  const flat = (s: SingSong) => JSON.stringify(singSeed(s).data);
+  back.forEach((s, i) => {
+    assert.equal(s.id, SING_SONGS[i].id);
+    for (const t of singTitles(SING_SONGS[i])) assert.equal(singMatch(t, s), "title", s.id);
+    assert.equal(flat(s).slice(0, 60), flat(SING_SONGS[i]).slice(0, 60));
+    assert.deepEqual([s.say, s.doc], [SING_SONGS[i].say, SING_SONGS[i].doc]);
+  });
+  assert.equal(singSongs([]), SING_SONGS);
+});
+
+test("перевірка пісні: чого бракує, те й названо", () => {
+  const bad = (o: object) => {
+    const v = singSpec.validate({ ...data({}), ...o } as Record<string, unknown>);
+    return v.ok ? "" : v.error;
+  };
+  assert.equal(bad({}), "");
+  assert.match(bad({ lang: "fr" }), /Мова/);
+  assert.match(bad({ title: " " }), /назву/);
+  assert.match(bad({ year: "75" }), /Рік/);
+  assert.match(bad({ say2: "" }), /три/);
+  assert.match(bad({ doc3: "" }), /папірця/);
+  assert.match(bad({ say1: "", say2: "", say3: "", kind: "", doc1: "", doc2: "", doc3: "" }), /нема чого/);
+  assert.match(bad({ say3: "І тут bohemian rhapsody лунає на все горло" }), /містить назву/);
+  assert.equal(bad({ kind: "", doc1: "", doc2: "", doc3: "" }), "");
+});
+
+test("гра бере лише пісні з адмінки; мало пісень — коротша програма без порожніх дій", () => {
+  const run = (items: { id: string; data: SingSongData }[], mode: string) => {
+    const c = fakeContext<SingPublic, SingPrivate>(["А", "Б"], items);
+    c.ctx.mode = mode;
+    c.players.forEach((p) => (p.bot = true));
+    new SingGame(c.ctx).start();
+    const titles = new Set<string>();
+    const acts = new Set<string>();
+    for (let i = 0; i < 9000 && c.pub.phase !== "final"; i++) {
+      c.advance(250);
+      if (c.pub.answer) titles.add(c.pub.answer.title);
+      if (c.pub.phase === "song") acts.add(c.pub.act);
+    }
+    assert.equal(c.pub.phase, "final");
+    assert.equal(c.pub.song, c.pub.songs);
+    assert.equal(titles.size, c.pub.songs);
+    return { titles, acts: [...acts], songs: c.pub.songs, c };
+  };
+  const own = Array.from({ length: 5 }, (_, i) => lone(`own${i}`, {}));
+  // П'ять світових: на дві дії, українська зникає
+  const few = run(own, "full");
+  assert.deepEqual(few.acts, ["literal", "paper"]);
+  assert.equal(few.songs, 5);
+  assert.ok([...few.titles].every((t) => own.some((o) => o.data.title === t)));
+  // Режим «українські», а ввімкнено лише світові: граємо те, що є
+  assert.equal(run(own, "uk").songs, 5);
+  assert.equal(run([lone("one", { kind: "", doc1: "", doc2: "", doc3: "" })], "short").songs, 1);
+  const lib = singGame.library!({ mode: "uk", adult: false, stored: () => [], items: <T,>() => own as { id: string; data: T }[] });
+  assert.deepEqual(lib, own.map((o) => `sing:${o.id}`));
+});
+
+test("власна пісня відомого гурту: виконавця впізнають і кирилицею", () => {
+  const c = fakeContext<SingPublic, SingPrivate>(["А", "Б"], [lone("rgg", { title: "Radio Ga Ga", by: "Queen" })]);
+  const g = new SingGame(c.ctx);
+  g.start();
+  c.until("song");
+  g.onAction("p0", { t: "guess", n: 1, v: "квін" });
+  assert.equal(c.priv.p0.by, true);
+  g.onAction("p1", { t: "guess", n: 1, v: "bohemian rhapsody" });
+  assert.equal(c.priv.p1.note!.kind, "miss");
+  g.onAction("p0", { t: "guess", n: 1, v: "радіо ґа ґа" });
+  assert.ok(c.priv.p0.got);
+});
+
+test("сховище: два набори, вимкнений набір і чернетка в гру не йдуть", () => {
+  const s = new ContentStore(":memory:");
+  const [world, ours] = s.listPacks("sing");
+  assert.deepEqual([world.title, ours.title], ["Світові хіти", "Українські пісні"]);
+  assert.equal(world.counts.approved + ours.counts.approved, SING_SONGS.length);
+  s.updatePack(ours.id, { enabled: false });
+  s.setStatus(["sg-bohemian"], "draft");
+  const live = singSongs(s.gameContent<SingSongData>("sing", false));
+  assert.equal(live.length, world.counts.approved - 1);
+  assert.ok(live.every((x) => x.lang === "en" && x.id !== "bohemian"));
+  const dup = s.createItem(world.id, data({ title: "bohemian  rhapsody!", by: "QUEEN" }) as unknown as Record<string, unknown>, "approved", "manual");
+  assert.deepEqual(dup, { ok: false, error: "Така пісня вже є" });
+  // Маленький набір 18+ не витісняє решти
+  const night = s.createPack({ game: "sing", title: "18+", adult: true });
+  assert.ok(s.createItem(night.id, data({ title: "Своя", by: "Ми" }) as unknown as Record<string, unknown>, "approved", "manual").ok);
+  assert.equal(s.gameContent("sing", true).length, live.length + 1);
+  assert.equal(s.gameContent("sing", false).length, live.length);
+  s.close();
+});
 
 test("хто вийшов, того не чекаємо", () => {
   const { c, g, now, guess, act } = setup(3);

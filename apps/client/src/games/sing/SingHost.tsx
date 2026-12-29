@@ -86,7 +86,7 @@ function Intro({ g }: { g: SingPublic }) {
           </div>
         </div>
       ))}
-      {g.mode === "short" && <p className="text-center text-xl font-bold text-[#c9d3ee]">Сьогодні попурі: шість пісень</p>}
+      {g.mode === "short" && <p className="text-center text-xl font-bold text-[#c9d3ee]">Сьогодні попурі, пісень: {g.songs}</p>}
     </motion.div>
   );
 }

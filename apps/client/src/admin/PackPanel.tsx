@@ -116,7 +116,7 @@ export function PackPanel({
         ) : (
           <>
             <button className="btn-sm bg-sun text-ink" onClick={() => setDialog({ kind: "edit", item: null })}>
-              ＋ Додати {spec.itemName}
+              ＋ Додати {spec.itemAcc ?? spec.itemName}
             </button>
             {!spec.photo && (
               <button className="btn-sm bg-sky text-ink" onClick={() => setDialog({ kind: "import" })}>
@@ -160,6 +160,8 @@ export function PackPanel({
         </div>
         <input className="field max-w-xs flex-1 py-1.5" placeholder="🔎 Пошук…" value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
+
+      {spec.tip && <p className="text-sm text-cream/60">{spec.tip}</p>}
 
       <ErrorBox error={error} />
 

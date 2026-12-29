@@ -271,7 +271,7 @@ test("API: вхід, захист маршрутів, CSRF", async () => {
 
 test("API: набори, елементи, масові дії", async () => {
   const meta = await api("/meta");
-  assert.deepEqual(meta.body.games.map((g: { id: string }) => g.id), ["bluff", "duel", "quiz", "alias", "closer", "wisdom", "wagon", "powerpointer", "where"]);
+  assert.deepEqual(meta.body.games.map((g: { id: string }) => g.id), ["bluff", "duel", "quiz", "alias", "closer", "wisdom", "wagon", "powerpointer", "sing", "where"]);
   const { body: pack } = await api("/packs", { method: "POST", json: { game: "duel", title: "Офіс", adult: true } });
   assert.equal(pack.adult, true);
   const bad = await api(`/packs/${pack.id}/items`, { method: "POST", json: { data: { text: "", kind: "duel" } } });

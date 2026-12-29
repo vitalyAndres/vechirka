@@ -10,6 +10,24 @@ export const SING = {
   guess: 60,
 } as const;
 
+/** Пісня в наборі адмінки. Порожні say — пісня лише для папірців, порожні doc — лише для перекладу */
+export interface SingSongData {
+  lang: "en" | "uk";
+  title: string;
+  by: string;
+  year: string;
+  ok: string[];
+  who: string[];
+  tr: string;
+  say1: string;
+  say2: string;
+  say3: string;
+  kind: string;
+  doc1: string;
+  doc2: string;
+  doc3: string;
+}
+
 /** Бали за сходинкою, на якій вгадано: перша фраза, друга, третя, скелет назви */
 export const SING_POINTS = { steps: [400, 300, 200, 100], first: 50, by: 50, sing: 150 } as const;
 

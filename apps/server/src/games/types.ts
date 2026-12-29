@@ -84,6 +84,6 @@ export interface GameInstance {
 export interface GameDefinition {
   info: GameInfo;
   /** Ключі всього, що гра може показати в цьому режимі (ті самі, що йдуть в usedContent): лобі рахує, скільки ще нового */
-  library?(q: { mode: string; adult: boolean; stored: () => string[] }): string[];
+  library?(q: { mode: string; adult: boolean; stored: () => string[]; items?: <T>() => { id: string; data: T }[] }): string[];
   create(ctx: GameContext<any, any>): GameInstance;
 }

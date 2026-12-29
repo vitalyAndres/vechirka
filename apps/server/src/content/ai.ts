@@ -66,6 +66,27 @@ const WisdomSchema = z.object({
   items: z.array(z.object({ start: z.string(), ending: z.string(), note: z.string() })),
 });
 
+const SingSchema = z.object({
+  items: z.array(
+    z.object({
+      lang: z.enum(["en", "uk"]),
+      title: z.string(),
+      by: z.string(),
+      year: z.string(),
+      ok: z.array(z.string()),
+      who: z.array(z.string()),
+      tr: z.string(),
+      say1: z.string(),
+      say2: z.string(),
+      say3: z.string(),
+      kind: z.string(),
+      doc1: z.string(),
+      doc2: z.string(),
+      doc3: z.string(),
+    }),
+  ),
+});
+
 const QuizSchema = z.object({
   items: z.array(
     z.object({
@@ -222,6 +243,24 @@ ${audience(input.pack)}`;
   return { system, schema: WisdomSchema };
 }
 
+function singPrompt(input: GenerateInput) {
+  const system = `${COMMON}
+
+Game "Ду ю сінг інгліш?" (guess the song). A goat host reads three clumsy paraphrased lines of a world-famous song in the OTHER language, one by one; players type the original title on their phones.
+
+What makes a great item:
+- A real mega-hit that practically every Ukrainian adult knows by ear. Never invent songs, artists or years.
+- "lang": language of the original — "en" for English and other foreign songs, "uk" for Ukrainian songs. If the pack title or description names one language, use only that one.
+- "title": the exact original title (at most 60 characters). "by": the best-known performer, empty for folk songs. "year": four digits, or empty if you are not sure.
+- "ok": 1–4 other spellings players may type, including the title written in Ukrainian letters by ear. "who": the performer in Ukrainian letters by ear.
+- "tr": for "en" songs, the literal Ukrainian translation of the title; empty for "uk" songs.
+- "say1", "say2", "say3": your OWN clumsy, funny paraphrase of what the song says, from the most obscure moment to the most recognizable one; at most 100 characters each. For "en" songs write them in Ukrainian, for "uk" songs in English. Paraphrase only: never quote the original lyrics or an existing translation, and never include the title.
+- "kind", "doc1", "doc2", "doc3": the same song retold in Ukrainian as a dry official paper ("Протокол допиту", "Скарга сусідів"): the kind of paper and three short sentences, at most 100 characters each, without the title. Leave all four empty if it does not come out funny.
+
+${audience(input.pack)}`;
+  return { system, schema: SingSchema };
+}
+
 function userMessage(input: GenerateInput) {
   const parts = [`Write ${input.count} new items for the pack "${input.pack.title}".`];
   if (input.pack.description) parts.push(`Pack description: ${input.pack.description}`);
@@ -245,6 +284,7 @@ export const claudeGenerator: DraftGenerator = async (input) => {
     alias: aliasPrompt,
     closer: closerPrompt,
     wisdom: wisdomPrompt,
+    sing: singPrompt,
     duel: duelPrompt,
   };
   const { system, schema } = (prompts[input.pack.game] ?? duelPrompt)(input);

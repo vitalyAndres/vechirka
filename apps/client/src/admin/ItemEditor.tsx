@@ -52,7 +52,7 @@ export function ItemEditor({
   }
 
   return (
-    <Modal title={item ? `Редагувати ${spec.itemName}` : `Нове ${spec.itemName}`} onClose={onClose}>
+    <Modal title={item ? `Редагувати ${spec.itemAcc ?? spec.itemName}` : (spec.itemNew ?? `Нове ${spec.itemName}`)} onClose={onClose}>
       <form onSubmit={submit} className="flex flex-col gap-4">
         {spec.fields.map((f, i) => (
           <label key={f.key} className="flex flex-col gap-1">

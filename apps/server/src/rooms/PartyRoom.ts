@@ -606,9 +606,10 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     const id = this.state.selectedGame;
     const store = contentStore();
     const adult = this.state.adult;
-    const stored = () => store.approvedContent(id, adult).map((c) => c.id);
+    const items = <T,>() => store.approvedContent<T>(id, adult);
+    const stored = () => items().map((c) => c.id);
     const mode = resolveMode(getGame(id), this.state.gameMode);
-    const keys = new Set(GAME_DEFINITIONS[id]?.library?.({ mode, adult, stored }) ?? []);
+    const keys = new Set(GAME_DEFINITIONS[id]?.library?.({ mode, adult, stored, items }) ?? []);
     const seen = store.seen(id);
     const view: MemoryView = { fresh: [...keys].filter((k) => !seen.has(k)).length, total: keys.size };
     this.state.memory = view.fresh < view.total ? JSON.stringify(view) : "";
