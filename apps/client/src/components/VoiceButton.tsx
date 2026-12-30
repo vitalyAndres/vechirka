@@ -24,14 +24,21 @@ export function VoiceButton() {
   const on = available && settings.on;
   const current = voices.find((v) => v.voiceURI === settings.voice) ?? voices[0];
   const server = engines.find((e) => e.id === active);
+  const stMissing = !engines.some((e) => e.id === "supertonic");
   const piperMissing = !engines.some((e) => e.id === "piper");
   // Рушії, з яких можна вибрати: браузер — якщо має український голос, серверні — якщо сервер їх віддає
   const choices: { id: EngineId; label: string; hint: string; disabled?: boolean }[] = [
     { id: "auto", label: "Авто", hint: "Найкращий доступний голос" },
-    { id: "browser", label: "Браузер", hint: "Голос із системи цього пристрою", disabled: !(supported && voices.length) },
+    {
+      id: "supertonic",
+      label: "Supertonic ✨",
+      hint: stMissing ? "Десять голосів без інтернету. Встановіть: pnpm tts:supertonic і перезапустіть сервер" : "Десять голосів: кожен персонаж говорить своїм. Працює без інтернету",
+      disabled: stMissing,
+    },
     { id: "edge", label: "Edge ✨", hint: "Нейронні Остап і Поліна від Microsoft, безкоштовно, потрібен інтернет", disabled: !engines.some((e) => e.id === "edge") },
     { id: "piper", label: "Piper", hint: piperMissing ? "Офлайн-голоси. Встановіть: pnpm tts:piper і перезапустіть сервер" : "Офлайн-голоси на комп'ютері з грою, без інтернету", disabled: piperMissing },
     { id: "google", label: "Google", hint: "Голос Google Перекладача, безкоштовно, потрібен інтернет", disabled: !engines.some((e) => e.id === "google") },
+    { id: "browser", label: "Браузер", hint: "Голос із системи цього пристрою", disabled: !(supported && voices.length) },
   ];
   const chosen = choices.find((c) => c.id === settings.engine) ?? choices[0];
   const try_ = () => setTimeout(() => speak(sample(), { force: true }), 50);
@@ -121,7 +128,7 @@ export function VoiceButton() {
                 </div>
                 <div className="flex flex-col gap-1 text-sm font-bold text-cream/70">
                   Звідки голос
-                  <div className="grid grid-cols-5 gap-1" role="radiogroup">
+                  <div className="grid grid-cols-3 gap-1" role="radiogroup">
                     {choices.map((c) => (
                       <button
                         key={c.id}
@@ -146,7 +153,7 @@ export function VoiceButton() {
                   </span>
                 </div>
                 <label className="flex flex-col gap-1 text-sm font-bold text-cream/70">
-                  Голос
+                  {active === "supertonic" && settings.cast ? "Голос у лобі (в іграх — персонажі)" : "Голос"}
                   {active === "browser" || !server ? (
                     <select
                       className="rounded-xl border-2 border-ink bg-night-2 px-3 py-2 text-base text-cream"
@@ -196,7 +203,7 @@ export function VoiceButton() {
                 <button className="btn-secondary" onClick={() => speak(sample(), { force: true })}>
                   ▶ Перевірити
                 </button>
-                <p className="text-xs text-cream/50">✨ — нейронний голос, звучить найприродніше. Усі варіанти безкоштовні; Edge і Google потребують інтернету на комп'ютері з грою, Piper працює без нього.</p>
+                <p className="text-xs text-cream/50">✨ — нейронний голос, звучить найприродніше. Усі варіанти безкоштовні; Edge і Google потребують інтернету на комп'ютері з грою, Supertonic і Piper працюють без нього. Усі голоси синтезовані.</p>
               </>
             )}
           </motion.div>

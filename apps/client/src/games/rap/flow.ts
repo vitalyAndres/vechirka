@@ -25,12 +25,12 @@ export function currentBar(p: RapPerformanceView, elapsed: number) {
 
 /** У кожного репера свій тембр: ведучий читає за всіх, але по-різному */
 const VOICES: SpeechStyle[] = [
-  { pitch: 0.9, rate: 1.05, gender: "m", fx: "club" },
-  { pitch: 1.12, rate: 1.05, gender: "f", fx: "club" },
-  { pitch: 1.1, rate: 1.05, gender: "m", size: 1.12, fx: "club" },
-  { pitch: 0.85, rate: 1.05, gender: "f", size: 0.95, fx: "club" },
-  { pitch: 0.85, rate: 1.05, gender: "m", size: 0.86, fx: "club" },
-  { pitch: 1.15, rate: 1.05, gender: "f", size: 1.12, fx: "club" },
+  { pitch: 0.9, rate: 1.05, gender: "m", fx: "club", st: "M3" },
+  { pitch: 1.12, rate: 1.05, gender: "f", fx: "club", st: "F2" },
+  { pitch: 1.1, rate: 1.05, gender: "m", size: 1.12, fx: "club", st: "M1" },
+  { pitch: 0.85, rate: 1.05, gender: "f", size: 0.95, fx: "club", st: "F5" },
+  { pitch: 0.85, rate: 1.05, gender: "m", size: 0.86, fx: "club", st: "M5" },
+  { pitch: 1.15, rate: 1.05, gender: "f", size: 1.12, fx: "club", st: "F4" },
 ];
 
 function styleOf(p: RapPerformanceView, bar: RapBar, i: number): SpeechStyle {

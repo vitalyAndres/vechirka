@@ -3,7 +3,7 @@ import type { VoiceLevel } from "@vechirka/shared";
 import { isMuted } from "./sfx";
 import { flavorParts, getPersona, moodOf, type Mood, type PersonaId } from "./persona";
 import { act } from "./voice/acting";
-import { currentRole, setCastEnabled, type Fx, type SpeechStyle } from "./voice/cast";
+import { currentRole, setCastEnabled, type Fx, type SpeechStyle, type StVoice } from "./voice/cast";
 import { spoken, stripUnspeakable } from "./voice/spoken";
 import { loadTake, mouthNow, playTake, retime, setVoiceVolume, type Playing, type Take } from "./voice/studio";
 
@@ -24,13 +24,15 @@ export type { SpeechStyle } from "./voice/cast";
 
 const KEY = "vk.voice";
 
-export type EngineId = "auto" | "browser" | "edge" | "google" | "piper";
-type ServerEngine = "edge" | "google" | "piper";
+export type EngineId = "auto" | "browser" | "supertonic" | "edge" | "google" | "piper";
+type ServerEngine = "supertonic" | "edge" | "google" | "piper";
 
 export interface ServerEngineInfo {
   id: ServerEngine;
   name: string;
   online: boolean;
+  /** Комп'ютер з грою заслабкий для цього рушія: в «Авто» він лише запасний */
+  slow?: boolean;
   voices: { id: string; name: string }[];
 }
 
@@ -66,7 +68,7 @@ let engines: ServerEngineInfo[] = [];
  * і щойно падали всі — ведучий замовкав назавжди. Тепер рушій «відпочиває» від 30 с до 3 хв і повертається.
  */
 const cooldown = new Map<ServerEngine, { until: number; times: number }>();
-const SERVER_ORDER = ["edge", "piper", "google"] as const;
+const SERVER_ORDER = ["edge", "supertonic", "piper", "google"] as const;
 
 function cooling(id: ServerEngine) {
   return (cooldown.get(id)?.until ?? 0) > Date.now();
@@ -138,7 +140,9 @@ export function activeEngine(skip: readonly string[] = []): Exclude<EngineId, "a
   const server = (id: ServerEngine) => !skip.includes(id) && !!serverEngine(id);
   if (chosen === "browser" && browserOk) return "browser";
   if (chosen !== "auto" && chosen !== "browser" && server(chosen)) return chosen;
-  // Edge через сервер — найкраще: ті самі нейронні голоси, що й у браузері Edge, але їх можна змонтувати й обробити
+  // Supertonic: десять різних голосів і жодної залежності від інтернету
+  if (server("supertonic") && !serverEngine("supertonic")?.slow) return "supertonic";
+  // Edge через сервер: ті самі нейронні голоси, що й у браузері Edge, але їх можна змонтувати й обробити
   if (server("edge")) return "edge";
   if (browserOk && quality(voices[0]) >= 4) return "browser";
   for (const id of SERVER_ORDER) if (server(id)) return id;
@@ -207,7 +211,7 @@ function currentVoice() {
   return voices.find((v) => v.voiceURI === settings.voice) ?? voices[0] ?? null;
 }
 
-const MALE = /ostap|остап|mykyta|микита|dmytro|дмитро|male|чолов/i;
+const MALE = /ostap|остап|mykyta|микита|dmytro|дмитро|\bmale|чолов/i;
 const FEMALE = /polina|поліна|lesya|леся|lada|лада|tetiana|тетяна|female|жін|google/i;
 /** Чи схоже ім'я голосу на потрібну стать */
 function genderOf(name: string): "m" | "f" | null {
@@ -247,6 +251,7 @@ interface Delivery {
   fx: Fx;
   gender?: "m" | "f";
   lang?: "en";
+  st?: StVoice;
 }
 
 function delivery(style?: SpeechStyle): Delivery {
@@ -254,7 +259,7 @@ function delivery(style?: SpeechStyle): Delivery {
   const p = currentPersona();
   const role = currentRole();
   if (!role) return { pitch: p.pitch, rate: p.rate, size: 1, fx: "dry" };
-  return { pitch: p.pitch * role.pitch, rate: p.rate * role.rate, size: role.size ?? 1, fx: role.fx ?? "dry", gender: role.gender };
+  return { pitch: p.pitch * role.pitch, rate: p.rate * role.rate, size: role.size ?? 1, fx: role.fx ?? "dry", gender: role.gender, st: role.st };
 }
 
 /**
@@ -471,7 +476,11 @@ function plan(engine: ServerEngine, text: string, v: Delivery): Plan {
   let voice = engineVoiceId(engine);
   let size = v.size;
   const nameOf = (id: string) => info?.voices.find((x) => x.id === id)?.name ?? "";
-  if (v.gender && genderOf(nameOf(voice)) !== v.gender) {
+  if (engine === "supertonic" && v.st) {
+    voice = v.st;
+    // Голос і так інший — персонажеві досить половини «зросту»; карикатури (велетень, бурундук) лишаємо як є
+    if (Math.abs(size - 1) <= 0.17) size = 1 + (size - 1) / 2;
+  } else if (v.gender && genderOf(nameOf(voice)) !== v.gender) {
     const other = info?.voices.find((x) => genderOf(x.name) === v.gender)?.id;
     if (other) voice = other;
     // Голос лише один (Google) — «підростаємо» чи «меншаємо», щоб персонажі все одно різнилися
@@ -481,56 +490,99 @@ function plan(engine: ServerEngine, text: string, v: Delivery): Plan {
     if (engine === "edge") voice = genderOf(nameOf(voice)) === "f" ? "en-GB-SoniaNeural" : "en-GB-RyanNeural";
     else if (engine === "google") voice = "en";
   }
-  // Google і Piper не вміють висоти — частину віддаємо зросту
+  // Решта рушіїв не вміє висоти — частину віддаємо зросту
   if (engine !== "edge") size *= Math.sqrt(between(v.pitch, 0.5, 1.6));
   size = between(size, 0.65, 1.5);
   // Менший «зріст» грає повільніше, тож просимо в рушія швидше — і навпаки
   const rate = between((settings.rate * v.rate) / size, 0.5, 2);
+  // Google не вміє темпу зовсім, а Supertonic поза цими межами ковтає склади: решту розтягує студія
+  const asked = engine === "google" ? 1 : engine === "supertonic" ? between(rate, 0.8, 1.5) : rate;
   const q = new URLSearchParams({
     engine,
     voice,
-    rate: (engine === "google" ? 1 : rate).toFixed(2),
+    rate: asked.toFixed(2),
     pitch: (engine === "edge" ? between(v.pitch, 0.5, 1.6) : 1).toFixed(2),
     text,
   });
-  return { url: `/api/tts?${q}`, tempo: engine === "google" ? rate : 1, size };
+  // Supertonic читає англійською тим самим голосом
+  if (engine === "supertonic" && v.lang === "en") q.set("lang", "en");
+  return { url: `/api/tts?${q}`, tempo: rate / asked, size };
 }
 
+interface Loading {
+  take: Promise<Take | null>;
+  stop: AbortController;
+  timer: ReturnType<typeof setTimeout>;
+  /** Ще вантажиться */
+  busy: boolean;
+  /** Не скасовувати, хоч репліки нема в черзі (реп вантажить рядки наперед) */
+  keep: boolean;
+}
 /** Змонтовані й ті, що ще вантажаться */
-const takes = new Map<string, Promise<Take | null>>();
+const takes = new Map<string, Loading>();
+const keyOf = (p: Plan) => `${p.tempo.toFixed(2)}|${p.url}`;
 
-function take(p: Plan): Promise<Take | null> {
-  const key = `${p.tempo.toFixed(2)}|${p.url}`;
-  let t = takes.get(key);
-  if (!t) {
-    const stop = new AbortController();
-    const timer = setTimeout(() => stop.abort(), LOAD_LIMIT);
-    t = loadTake(p.url, { signal: stop.signal, tempo: p.tempo }).finally(() => clearTimeout(timer));
-    t.catch(() => takes.delete(key));
-    takes.set(key, t);
-    if (takes.size > 24) takes.delete(takes.keys().next().value!);
+/** now — репліка вже мала б звучати; ahead — вантажимо наперед (рушій рахує по одній, тож черга може бути довгою); cue — рядок репу */
+function take(p: Plan, why: "now" | "ahead" | "cue"): Promise<Take | null> {
+  const key = keyOf(p);
+  const old = takes.get(key);
+  if (old) {
+    // Настала черга саме цієї: відлік терпіння починаємо спочатку
+    if (old.busy && why === "now") {
+      clearTimeout(old.timer);
+      old.timer = setTimeout(() => old.stop.abort(), LOAD_LIMIT);
+    }
+    return old.take;
   }
-  return t;
+  const stop = new AbortController();
+  const mine: Loading = {
+    stop,
+    timer: setTimeout(() => stop.abort(), why === "now" ? LOAD_LIMIT : AHEAD_LIMIT),
+    keep: why === "cue",
+    busy: true,
+    take: loadTake(p.url, { signal: stop.signal, tempo: p.tempo }).finally(() => {
+      clearTimeout(mine.timer);
+      mine.busy = false;
+    }),
+  };
+  mine.take.catch(() => takes.get(key) === mine && takes.delete(key));
+  takes.set(key, mine);
+  if (takes.size > 24) takes.delete(takes.keys().next().value!);
+  return mine.take;
+}
+
+/** Гра пішла далі: завантаження, яких уже ніхто не чекає, не мають затримувати нову репліку */
+function dropStale(engine: ServerEngine) {
+  const need = new Set([...(currentItem ? [currentItem] : []), ...queue].map((q) => keyOf(plan(engine, q.text, q.voice))));
+  for (const [key, t] of takes)
+    if (t.busy && !t.keep && !need.has(key)) {
+      takes.delete(key);
+      t.stop.abort();
+    }
 }
 
 /** Стільки чекаємо на рушій, а тоді ту саму репліку каже наступний, мс */
 const LOAD_LIMIT = 5500;
+/** Те, що вантажиться наперед, може почекати: перед ним у рушія стоять інші речення, мс */
+const AHEAD_LIMIT = 25_000;
 /** Скільки речень наперед вантажимо, поки звучить поточне */
 const AHEAD = 3;
 
 function preload(engine: ServerEngine) {
-  for (const q of queue.slice(0, AHEAD)) if (!q.skip?.length) take(plan(engine, q.text, q.voice)).catch(() => {});
+  for (const q of queue.slice(0, AHEAD)) if (!q.skip?.length) take(plan(engine, q.text, q.voice), "ahead").catch(() => {});
 }
 
 function speakServer(engine: ServerEngine, next: Pending) {
   const me: Voicing = { voicing: true, playing: null };
   current = me;
   const p = plan(engine, next.text, next.voice);
+  // Спершу поточне речення, потім наступні: Supertonic рахує по одному
+  const mine = take(p, "now");
   preload(engine);
   void (async () => {
     let t: Take | null;
     try {
-      t = await take(p);
+      t = await mine;
     } catch (e) {
       if (current !== me) return;
       strike(engine, (e as Error).name === "AbortError");
@@ -598,7 +650,11 @@ export function speak(text: string, opts: { queue?: boolean; force?: boolean; be
   }
   if (!opts.queue) saved = null;
   if (opts.queue) queue.push(...items);
-  else queue = items;
+  else {
+    queue = items;
+    const engine = activeEngine();
+    if (engine && engine !== "browser") dropStale(engine);
+  }
   pump();
 }
 
@@ -630,7 +686,7 @@ export async function loadCue(text: string, style: SpeechStyle = { pitch: 1, rat
   if (!clean || !engine || voiceKind() !== "server") return null;
   const v = delivery(style);
   const p = plan(engine as ServerEngine, clean, v);
-  const t = await take(p).catch(() => null);
+  const t = await take(p, "cue").catch(() => null);
   if (!t) return null;
   let playing: Playing | null = null;
   let run = 0;

@@ -2,6 +2,7 @@
 // сайфер, батл із дисом і відповіддю; глядачі плескають у долю, кричать «Ого!» і голосують.
 //   PLAYERS=3…8  BOTS=n  VW/VH — розмір ТВ  THEME=paper  ADULT=1  PAUSE=1 (пауза посеред виступу)
 //   LAZY=1 — останній гравець нічого не пише, гра дописує за нього
+//   VOICE=supertonic — справжній голос (рушій має бути встановлений)
 //   VOICE=server — підставний голос із сервера: перевіряємо, як рядки лягають на біт
 // Сервер краще запускати з GAME_SPEED=3 INTRO_HOLD=off.
 const { chromium } = require('playwright');
@@ -44,6 +45,10 @@ function wav(chars, rate = 1) {
       const q = new URL(r.request().url()).searchParams;
       return r.fulfill({ contentType: 'audio/wav', body: wav((q.get('text') ?? '').length, 1.05) });
     });
+  }
+  if (process.env.VOICE === 'supertonic') {
+    await hostCtx.unroute('**/api/tts/engines');
+    await hostCtx.addInitScript(() => localStorage.setItem('vk.voice', JSON.stringify({ on: true, engine: 'supertonic' })));
   }
   const host = await hostCtx.newPage();
   host.on('pageerror', (e) => errors.push('host: ' + e.message));

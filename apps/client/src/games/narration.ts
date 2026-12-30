@@ -1060,8 +1060,8 @@ export function powerpointerLine(g: PPPublic, byId: Names): Line | null {
     case "present":
     case "relay":
       // Поки говорить людина, ведучий мовчить; за ботів читає він
-      if (g.spot) return g.spot.say ? { key: `spot-${g.talk}`, text: g.spot.say, style: { pitch: 1.1, rate: 1, size: 1.12, fx: "hall" } } : null;
-      return g.say ? { key: `say-${g.phase}-${g.talk}-${g.slideIndex}`, text: g.say, style: { pitch: 0.95, rate: 1.05, size: 0.93, fx: "hall" } } : null;
+      if (g.spot) return g.spot.say ? { key: `spot-${g.talk}`, text: g.spot.say, style: { pitch: 1.1, rate: 1, size: 1.12, fx: "hall", st: "M1" } } : null;
+      return g.say ? { key: `say-${g.phase}-${g.talk}-${g.slideIndex}`, text: g.say, style: { pitch: 0.95, rate: 1.05, size: 0.93, fx: "hall", st: "M4" } } : null;
     case "comments":
       return {
         key: `comments-${g.talk}`,

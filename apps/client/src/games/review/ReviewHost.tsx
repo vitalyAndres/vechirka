@@ -376,7 +376,7 @@ function useReviewReading(g: ReviewPublic) {
       const c = g.card!;
       return reviewLines(c).map((l, i) => ({
         text: `${i ? "" : `Відгук на ${REVIEW_GOODS[c.goods].on}. `}${l.label}: ${l.text}`,
-        style: l.who === "shop" ? { pitch: 0.9, rate: 0.97, size: 0.9, gender: "m", fx: "phone" } : undefined,
+        style: l.who === "shop" ? { pitch: 0.9, rate: 0.97, size: 0.9, gender: "m", fx: "phone", st: "M2" } : undefined,
       }));
     },
   });

@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { phaseIn } from "../../lib/phase";
 import { AD_BILL, AD_CASHBACK, AD_PER_AD, AD_SHOW, AD_WALLET, adScript, adShowPlan, adSyllables, getAdVoice, type AdVoiceId, type AdCredit, type AdPublic, type AdResult, type AdView } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
-import type { Fx } from "../../lib/voice/cast";
+import type { Fx, StVoice } from "../../lib/voice/cast";
 import { speak, useNarration } from "../../lib/speech";
 import { useMusicHold } from "../../lib/music";
 import { playJingle } from "../../lib/jingle";
@@ -23,15 +23,15 @@ import { Pack, PackIcon } from "./Pack";
 
 type ById = Map<string, PlayerView>;
 /** Голос кожного диктора: зріст, висота й через що він звучить */
-const AD_TIMBRE: Record<AdVoiceId, { pitch: number; size: number; fx: Fx }> = {
-  trailer: { pitch: 0.8, size: 0.78, fx: "arena" },
-  shop: { pitch: 1.08, size: 1.03, fx: "phone" },
-  chipmunk: { pitch: 1.2, size: 1.38, fx: "dry" },
-  macho: { pitch: 0.85, size: 0.8, fx: "dry" },
-  sleepy: { pitch: 0.85, size: 0.95, fx: "night" },
-  robot: { pitch: 0.8, size: 0.98, fx: "robot" },
-  granny: { pitch: 1.05, size: 1.05, fx: "old" },
-  sport: { pitch: 1.15, size: 1.03, fx: "arena" },
+const AD_TIMBRE: Record<AdVoiceId, { pitch: number; size: number; fx: Fx; st: StVoice }> = {
+  trailer: { pitch: 0.8, size: 0.78, fx: "arena", st: "M5" },
+  shop: { pitch: 1.08, size: 1.03, fx: "phone", st: "F2" },
+  chipmunk: { pitch: 1.2, size: 1.38, fx: "dry", st: "F4" },
+  macho: { pitch: 0.85, size: 0.8, fx: "dry", st: "M2" },
+  sleepy: { pitch: 0.85, size: 0.95, fx: "night", st: "M4" },
+  robot: { pitch: 0.8, size: 0.98, fx: "robot", st: "F1" },
+  granny: { pitch: 1.05, size: 1.05, fx: "old", st: "F5" },
+  sport: { pitch: 1.15, size: 1.03, fx: "arena", st: "M3" },
 };
 
 const ROLE: Record<AdCredit["role"], string> = { problem: "біда", slogan: "порятунок", fine: "дрібний шрифт", author: "автор", client: "замовник" };

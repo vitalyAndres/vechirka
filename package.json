@@ -9,7 +9,8 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "tts:piper": "node apps/server/scripts/piper-setup.mjs"
+    "tts:piper": "node apps/server/scripts/piper-setup.mjs",
+    "tts:supertonic": "node apps/server/scripts/supertonic-setup.mjs"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

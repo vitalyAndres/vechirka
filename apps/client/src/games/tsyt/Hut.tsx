@@ -122,7 +122,7 @@ export function Hut({ room, ...rest }: HutProps) {
     else if (prank.kind === "clock") sfx.toll(3);
     else if (prank.kind === "talk" && prank.text) {
       said.current = { text: prank.text, at: now, on: false };
-      speak(prank.text, { style: { pitch: 0.75, rate: 0.85, gender: "m", size: 0.77, fx: "hall" }, wait: 1500 });
+      speak(prank.text, { style: { pitch: 0.75, rate: 0.85, gender: "m", size: 0.77, fx: "hall", st: "M5" }, wait: 1500 });
     }
   }, [prank]);
   useEffect(() => {
