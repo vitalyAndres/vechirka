@@ -74,7 +74,7 @@ export function Goat({ talk, mood = "calm", className = "" }: { talk?: boolean; 
         <path d="M112 84C104 66 122 58 130 66C142 54 158 68 148 86C140 98 120 98 112 84Z" fill="#fff" />
         {/* Рот і борода */}
         <path d="M108 218C112 262 122 282 132 288C140 280 150 262 152 218Z" fill="#fff" />
-        <g className={talk ? "ka-talk" : ""} style={{ transformOrigin: "130px 206px" }}>
+        <g key={talk ? "talk" : "calm"} data-mouth={talk ? "0.6 2.3" : undefined} style={{ transformOrigin: "130px 206px" }}>
           <path d="M110 204Q130 226 150 204Q130 212 110 204Z" fill="#7d2433" strokeWidth="5" />
         </g>
         <path d="M118 182L130 190L142 182" fill="none" strokeWidth="5" />

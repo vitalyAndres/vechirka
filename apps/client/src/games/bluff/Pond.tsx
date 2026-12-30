@@ -169,7 +169,7 @@ export function Catfish({ mood = "calm", className }: { mood?: CatMood; classNam
         </g>
         <path d={LIDS[mood][0]} fill="none" strokeWidth="13" />
         <path d={LIDS[mood][1]} fill="none" strokeWidth="13" />
-        <g className={talk ? "bf-talk" : undefined}>{talk && mood !== "laugh" ? MOUTHS.shock : MOUTHS[mood]}</g>
+        <g key={talk ? "talk" : "calm"} className={talk ? "bf-talk" : undefined} data-mouth={talk && mood !== "laugh" ? "0.2 1.15" : undefined}>{talk && mood !== "laugh" ? MOUTHS.shock : MOUTHS[mood]}</g>
         {/* Вуса */}
         <path d="M202 186q-40-20-84 6 30 24 84 8 54 16 84-8-44-26-84-6z" fill="#3e5548" strokeWidth="6" />
       </g>

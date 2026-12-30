@@ -174,7 +174,7 @@ export function Goose({ mood = "calm", w = 30, mic = true }: { mood?: GooseMood;
       </g>
       <g className="tz-head">
         <g stroke={INK} strokeWidth="6" strokeLinejoin="round" strokeLinecap="round">
-          <path className="tz-beak" d="M146 86Q176 88 202 96 178 112 146 104z" fill="#d9722b" />
+          <path key={talk ? "talk" : "calm"} className="tz-beak" data-mouth={talk ? "0 21 deg" : undefined} d="M146 86Q176 88 202 96 178 112 146 104z" fill="#d9722b" />
           <path d="M146 68Q186 66 212 88 178 98 146 94z" fill="#f79b3e" />
           <path d="M84 40H160M98 38V6Q122 -4 146 6V38z" fill="#2f2230" strokeWidth="9" />
           <path d="M98 29H146" stroke="#c22f45" strokeWidth="9" strokeLinecap="butt" />

@@ -93,7 +93,7 @@ export function Cat({ mood }: { mood: CatMood }) {
             </g>
           )}
           <path d="M100 146h20l-10 10z" fill="#e88a9a" />
-          {mood === "talk" ? <path className="sk-jaw" d="M92 164Q110 158 128 164 126 188 110 188 94 188 92 164Z" fill="#8a2f36" /> : <path d="M110 156v6q-10 12-22 4M110 162q10 12 22 4" fill="none" strokeWidth="4" />}
+          {mood === "talk" ? <path className="sk-jaw" data-mouth="0.18 1.15" d="M92 164Q110 158 128 164 126 188 110 188 94 188 92 164Z" fill="#8a2f36" /> : <path d="M110 156v6q-10 12-22 4M110 162q10 12 22 4" fill="none" strokeWidth="4" />}
           <path d="M58 158L22 150M58 170L22 176M162 158L198 150M162 170L198 176" fill="none" strokeWidth="3" />
         </g>
         {mood === "lost" && <path className="sk-scratch" d="M170 268Q212 220 184 76" fill="none" strokeWidth="26" />}

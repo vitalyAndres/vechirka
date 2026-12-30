@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { audioFromFrame, longVoiceName, secMsGec, ssmlMessage } from "../src/tts/edge.ts";
+import { ClipCache } from "../src/tts/cache.ts";
+import { audioFromFrame, hedge, longVoiceName, secMsGec, ssmlMessage } from "../src/tts/edge.ts";
 import { googleChunks } from "../src/tts/google.ts";
 import { piperSpeak, piperVoices, wav } from "../src/tts/piper.ts";
 
@@ -25,7 +26,7 @@ test("edge: SSML екранує текст і задає швидкість і �
   assert.match(m, /Path:ssml\r\n\r\n<speak/);
   assert.ok(m.includes("Том &amp; &quot;Джері&quot; &lt;3"));
   assert.ok(m.includes("rate='+20%'"));
-  assert.ok(m.includes("pitch='-6Hz'"));
+  assert.ok(m.includes("pitch='-15Hz'"));
   assert.ok(m.includes("(uk-UA, PolinaNeural)"));
 });
 
@@ -93,4 +94,33 @@ test("piper: голоси з папки і синтез через програ�
     assert.equal(out.toString("ascii", 44), "abcd");
   }
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("edge: друга спроба після помилки або затримки, перемагає перша вдала", async () => {
+  let n = 0;
+  assert.equal(await hedge(async () => { if (++n === 1) throw new Error("403"); return n; }, 1000), 2);
+  n = 0;
+  // Перша застрягла — відповідає друга
+  assert.equal(await hedge(() => (++n === 1 ? new Promise<number>((r) => setTimeout(() => r(1), 500)) : Promise.resolve(2)), 20), 2);
+  n = 0;
+  await assert.rejects(hedge(async () => { n++; throw new Error("нема"); }, 1000), /нема/);
+  assert.equal(n, 2);
+});
+
+test("кеш на диску: репліка переживає перезапуск, найдавніші видаляються", async () => {
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "tts-")), "tts-cache");
+  const a = new ClipCache(dir, 250);
+  assert.equal(await a.get("x"), null);
+  await a.put("x", { body: Buffer.alloc(100, 1), type: "audio/mpeg" });
+  await a.put("y", { body: Buffer.alloc(100, 2), type: "audio/wav" });
+  const b = new ClipCache(dir, 250);
+  assert.deepEqual(await b.get("y"), { body: Buffer.alloc(100, 2), type: "audio/wav" });
+  const old = new Date(Date.now() - 86_400_000);
+  for (const f of fs.readdirSync(dir)) if (f.endsWith(".mp3")) fs.utimesSync(path.join(dir, f), old, old);
+  await b.put("z", { body: Buffer.alloc(100, 3), type: "audio/mpeg" });
+  await b.prune();
+  assert.equal(await b.get("x"), null);
+  assert.ok(await b.get("z"));
+  assert.ok(fs.readdirSync(dir).every((f) => !f.endsWith(".tmp")));
+  fs.rmSync(path.dirname(dir), { recursive: true, force: true });
 });

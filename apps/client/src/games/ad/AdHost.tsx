@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { phaseIn } from "../../lib/phase";
-import { AD_BILL, AD_CASHBACK, AD_PER_AD, AD_SHOW, AD_WALLET, adScript, adShowPlan, adSyllables, getAdVoice, type AdCredit, type AdPublic, type AdResult, type AdView } from "@vechirka/shared";
+import { AD_BILL, AD_CASHBACK, AD_PER_AD, AD_SHOW, AD_WALLET, adScript, adShowPlan, adSyllables, getAdVoice, type AdVoiceId, type AdCredit, type AdPublic, type AdResult, type AdView } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
+import type { Fx } from "../../lib/voice/cast";
 import { speak, useNarration } from "../../lib/speech";
 import { useMusicHold } from "../../lib/music";
 import { playJingle } from "../../lib/jingle";
@@ -21,6 +22,18 @@ import { Film } from "./Film";
 import { Pack, PackIcon } from "./Pack";
 
 type ById = Map<string, PlayerView>;
+/** Голос кожного диктора: зріст, висота й через що він звучить */
+const AD_TIMBRE: Record<AdVoiceId, { pitch: number; size: number; fx: Fx }> = {
+  trailer: { pitch: 0.8, size: 0.78, fx: "arena" },
+  shop: { pitch: 1.08, size: 1.03, fx: "phone" },
+  chipmunk: { pitch: 1.2, size: 1.38, fx: "dry" },
+  macho: { pitch: 0.85, size: 0.8, fx: "dry" },
+  sleepy: { pitch: 0.85, size: 0.95, fx: "night" },
+  robot: { pitch: 0.8, size: 0.98, fx: "robot" },
+  granny: { pitch: 1.05, size: 1.05, fx: "old" },
+  sport: { pitch: 1.15, size: 1.03, fx: "arena" },
+};
+
 const ROLE: Record<AdCredit["role"], string> = { problem: "біда", slogan: "порятунок", fine: "дрібний шрифт", author: "автор", client: "замовник" };
 const money = (bills: number) => `${(bills * AD_BILL).toLocaleString("uk")} ₴`;
 
@@ -275,7 +288,7 @@ function Show({ g, byId }: { g: AdPublic; byId: ById }) {
       stop = playJingle(ad.music, `${ad.product}|${ad.slogan}`, { speechAt: plan.speechAt - elapsed, outroAt: plan.outroAt - elapsed, end: plan.end - elapsed }, adSyllables(ad.product).length);
       const v = getAdVoice(ad.voice);
       const s = adScript(ad);
-      const style = { pitch: v.pitch, rate: v.rate, gender: v.gender };
+      const style = { ...AD_TIMBRE[ad.voice], rate: v.rate, gender: v.gender };
       at(plan.speechAt, () => {
         speak(`${s.problem} ${s.product} ${s.slogan}`, { style });
         if (s.fine) speak(s.fine, { queue: true, style: { ...style, rate: v.rate * AD_SHOW.fineRate } });

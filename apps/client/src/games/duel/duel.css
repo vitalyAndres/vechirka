@@ -52,8 +52,6 @@
 .tz-head { transform-origin: 118px 130px; animation: tz-peck 2.8s ease-in-out infinite alternate; }
 @keyframes tz-peck { from { transform: rotate(-3deg); } to { transform: rotate(4deg) translateY(3px); } }
 .tz-beak { transform-origin: 148px 92px; }
-.tz-goose[data-talk="true"] .tz-beak { animation: tz-beak .16s ease-in-out infinite alternate; }
-@keyframes tz-beak { to { transform: rotate(17deg); } }
 .tz-goose[data-mood="laugh"] .tz-head { animation: tz-ha .17s ease-in-out infinite alternate; }
 @keyframes tz-ha { from { transform: rotate(-9deg); } to { transform: rotate(-3deg) translateY(5px); } }
 .tz-goose[data-mood="laugh"] .tz-beak, .tz-goose[data-mood="shock"] .tz-beak { transform: rotate(20deg); }

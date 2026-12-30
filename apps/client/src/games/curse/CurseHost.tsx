@@ -1,6 +1,7 @@
+import type { Fx } from "../../lib/voice/cast";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import { CURSE_FX, CURSE_MANNERS, CURSE_NPC, CURSE_POINTS, CURSE_THEMES, type CurseFighter, type CursePublic } from "@vechirka/shared";
+import { CURSE_FX, CURSE_MANNERS, CURSE_NPC, CURSE_POINTS, CURSE_THEMES, type CurseFighter, type CurseManner, type CursePublic } from "@vechirka/shared";
 import { Avatar } from "../../components/Avatar";
 import { burst } from "../../lib/confetti";
 import { phaseIn } from "../../lib/phase";
@@ -218,7 +219,14 @@ function Prepare({ g, byId }: { g: CursePublic; byId: ById }) {
 }
 
 /** Після левітації голос пищить, хоч би яку манеру обрано */
-const voiceOf = (f: CurseFighter) => (f.hex === "float" ? { ...CURSE_MANNERS[f.manner], pitch: 1.95, rate: 1.15 } : CURSE_MANNERS[f.manner]);
+const TIMBRE: Record<CurseManner, { pitch: number; size: number; fx: Fx }> = {
+  market: { pitch: 1.2, size: 1.05, fx: "yard" },
+  otaman: { pitch: 0.85, size: 0.8, fx: "yard" },
+  news: { pitch: 1, size: 1, fx: "radio" },
+  love: { pitch: 1.05, size: 0.96, fx: "night" },
+};
+/** Під «левітацією» голос стає тоненьким, як від гелію */
+const voiceOf = (f: CurseFighter) => ({ ...CURSE_MANNERS[f.manner], ...TIMBRE[f.manner], ...(f.hex === "float" && { pitch: 1.2, size: 1.45, rate: 1.1 }) });
 
 function Stage({ g, byId, players, u }: { g: CursePublic; byId: ById; players: PlayerView[]; u: number }) {
   const d = g.duels[g.duel];

@@ -107,7 +107,7 @@ function CloudFace({ mood }: { mood: CloudMood }) {
       </g>
       <path d={BROWS[mood]} fill="none" strokeWidth={15} />
       {talk && mood !== "glee" ? (
-        <ellipse className="qz-talk" cx="150" cy="216" rx="25" ry="17" fill="#7a1f3d" />
+        <ellipse className="qz-talk" data-mouth="0.2 1.3" cx="150" cy="216" rx="25" ry="17" fill="#7a1f3d" />
       ) : (
         MOUTHS[mood]
       )}

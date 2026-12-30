@@ -30,6 +30,9 @@ import { AlbatrossLayer } from "../components/Albatross";
 import { HallTv } from "../components/Hall";
 import { setRoster } from "../lib/roast";
 import { loadEngines } from "../lib/speech";
+import { setVoiceGame } from "../lib/voice/cast";
+import { moveLips } from "../lib/voice/lips";
+import { Captions } from "../components/Captions";
 import { useHostThemeSync, useRoomTheme, useStrict } from "../lib/theme";
 import { ThemeButton } from "../components/ThemeButton";
 import { ExplainReport } from "../components/Explain";
@@ -68,6 +71,8 @@ export default function Host() {
   useWakeLock(true);
   useBackgroundMusic();
   useMusicMood(moodOf(state?.phase === "playing" ? state.selectedGame : null));
+  // Кожна гра говорить голосом свого персонажа; ще до того, як гра на екрані скаже перше слово
+  setVoiceGame(state?.phase === "playing" ? state.selectedGame : null);
   useRoomTheme(state?.theme);
   useHostThemeSync(room, state?.theme);
 
@@ -98,6 +103,7 @@ export default function Host() {
 
   // Які голоси має сервер гри (Edge, Google, Piper)
   useEffect(() => void loadEngines(), []);
+  useEffect(() => moveLips(), []);
   // Ведучому — хто в кімнаті й скільки має балів, щоб підколювати адресно
   useEffect(() => setRoster(players, !!state?.adult), [players, state?.adult]);
 
@@ -167,6 +173,7 @@ export default function Host() {
           <HallTv state={state} players={players} />
           <PauseOverlay room={room} paused={!!state.paused} mode="tv" canControl />
           <GameBumper run={bumperRun} state={state} players={players} mode="tv" />
+          <Captions />
           <Toast text={toast} />
         </div>
       </AdultRoom.Provider>
@@ -204,6 +211,7 @@ export default function Host() {
           />
         </div>
         <AnimatePresence>{state.showEvening && evening && <EveningHost key="evening" summary={evening} room={room} />}</AnimatePresence>
+        <Captions />
         <Toast text={toast} place="top" />
       </Lobby>
     </AdultRoom.Provider>

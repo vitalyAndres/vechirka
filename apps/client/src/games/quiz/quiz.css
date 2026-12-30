@@ -48,8 +48,7 @@
 @keyframes qz-blink { 0%, 95%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.08); } }
 .qz-look { animation: qz-look 4.4s ease-in-out infinite; }
 @keyframes qz-look { 0%, 20% { transform: translateX(-9px); } 45%, 70% { transform: translateX(10px); } 100% { transform: translateX(-9px); } }
-.qz-talk { transform-box: fill-box; transform-origin: center; animation: qz-talk .26s ease-in-out infinite alternate; }
-@keyframes qz-talk { from { transform: scale(1.08, .35); } to { transform: scale(.9, 1.2); } }
+.qz-talk { transform-box: fill-box; transform-origin: center; }
 
 /* Табличка на ланцюжках ліворуч від хмари */
 .qz-side { position: absolute; right: 100%; top: 14%; width: calc(var(--u) * 26); margin-right: calc(var(--u) * 1); display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1); text-align: center; }
@@ -181,7 +180,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .qz-shaky { animation: none; }
-  .qz-drift, .qz-rain i, .qz-blink, .qz-look, .qz-talk, .qz-fig, .qz-smoke, .qz-kite > svg, .qz-house .qz-sign { animation: none !important; }
+  .qz-drift, .qz-rain i, .qz-blink, .qz-look, .qz-fig, .qz-smoke, .qz-kite > svg, .qz-house .qz-sign { animation: none !important; }
 }
 }
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { currentPersona, setVoiceSettings, speak, useVoice, type EngineId } from "../lib/speech";
 import { PERSONAS } from "../lib/persona";
+import { currentRole } from "../lib/voice/cast";
 import { BarIcon } from "./BarIcon";
 
 const sample = () => currentPersona().sample;
@@ -18,6 +19,7 @@ export function VoiceButton() {
     return () => document.removeEventListener("pointerdown", close);
   }, [open]);
 
+  const role = currentRole();
   const available = active !== null;
   const on = available && settings.on;
   const current = voices.find((v) => v.voiceURI === settings.voice) ?? voices[0];
@@ -51,7 +53,7 @@ export function VoiceButton() {
             initial={{ opacity: 0, y: -6, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6 }}
-            className="card absolute top-14 right-0 z-50 flex w-[340px] flex-col gap-3 p-4 text-left"
+            className="card absolute top-14 right-0 z-50 flex max-h-[calc(100dvh-6rem)] w-[360px] flex-col gap-3 overflow-y-auto p-4 text-left"
           >
             <div className="font-display text-xl font-black">🗣️ Озвучка ведучого</div>
             {!available ? (
@@ -65,6 +67,33 @@ export function VoiceButton() {
                 <label className="flex items-center justify-between gap-3 font-bold">
                   Читати питання й оголошення
                   <input type="checkbox" className="h-5 w-5 accent-sun" checked={settings.on} onChange={(e) => setVoiceSettings({ on: e.target.checked })} />
+                </label>
+                <label className="flex items-center justify-between gap-3 font-bold">
+                  <span>
+                    У кожній грі свій персонаж
+                    <span className="block text-xs font-normal text-cream/60" data-testid="voice-role">
+                      {role ? `Зараз говорить: ${role.who}` : settings.cast ? "Сом, Хмара, Домовик та інші" : "Скрізь той самий голос"}
+                    </span>
+                  </span>
+                  <input type="checkbox" className="h-5 w-5 shrink-0 accent-sun" checked={settings.cast} data-testid="voice-cast" onChange={(e) => setVoiceSettings({ cast: e.target.checked })} />
+                </label>
+                <label className="flex items-center justify-between gap-3 font-bold">
+                  Титри на екрані
+                  <input type="checkbox" className="h-5 w-5 shrink-0 accent-sun" checked={settings.captions} data-testid="voice-captions" onChange={(e) => setVoiceSettings({ captions: e.target.checked })} />
+                </label>
+                <label className="flex flex-col gap-1 text-sm font-bold text-cream/70">
+                  Гучність голосу: {Math.round(settings.volume * 100)}%
+                  <input
+                    type="range"
+                    min={0.1}
+                    max={1}
+                    step={0.05}
+                    value={settings.volume}
+                    data-testid="voice-volume"
+                    onChange={(e) => setVoiceSettings({ volume: Number(e.target.value) })}
+                    onPointerUp={try_}
+                    className="accent-sun"
+                  />
                 </label>
                 <div className="flex flex-col gap-1 text-sm font-bold text-cream/70">
                   Характер ведучого

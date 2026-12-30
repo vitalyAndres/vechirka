@@ -50,10 +50,13 @@ export function longVoiceName(id: string) {
   return m ? `Microsoft Server Speech Text to Speech Voice (${m[1]}, ${m[2]})` : id;
 }
 
+/** Скільки герц у кожного голосу дає подвоєння висоти: жіночі вищі, тож і крок більший */
+const pitchStep = (voice: string) => (/Polina|Sonia/.test(voice) ? 150 : 85);
+
 /** SSML-повідомлення; rate — множник швидкості (1 — звичайна), pitch — множник висоти */
 export function ssmlMessage(text: string, voice: string, rate: number, pitch: number, requestId = randomUUID().replace(/-/g, "")) {
   const r = Math.round((rate - 1) * 100);
-  const p = Math.round((pitch - 1) * 60);
+  const p = Math.round((pitch - 1) * pitchStep(voice));
   const ssml =
     `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'>` +
     `<voice name='${longVoiceName(voice)}'><prosody pitch='${p >= 0 ? "+" : ""}${p}Hz' rate='${r >= 0 ? "+" : ""}${r}%' volume='+0%'>` +
@@ -122,12 +125,37 @@ function once(text: string, voice: string, rate: number, pitch: number, timeoutM
   });
 }
 
-/** mp3 (24 кГц) для тексту; одна повторна спроба після 403 з поправкою годинника */
-export async function edgeSpeak(text: string, voice: string, rate = 1, pitch = 1, timeoutMs = 12_000): Promise<Buffer> {
-  try {
-    return await once(text, voice, rate, pitch, timeoutMs);
-  } catch (e) {
-    if ((e as { status?: number }).status === 403) return once(text, voice, rate, pitch, timeoutMs);
-    throw e;
-  }
+/** Edge інколи задумується на десять секунд. Не відповів за стільки — питаємо вдруге й беремо того, хто встиг, мс */
+const HEDGE_MS = 2500;
+
+/** mp3 (24 кГц) для тексту. Після помилки чи затримки — ще одна спроба (після 403 — вже з поправленим годинником) */
+export function edgeSpeak(text: string, voice: string, rate = 1, pitch = 1, timeoutMs = 12_000): Promise<Buffer> {
+  return hedge(() => once(text, voice, rate, pitch, timeoutMs), HEDGE_MS);
+}
+
+/** Запускає роботу; якщо вона впала або не вклалася в delay — запускає ще раз. Перемагає перша вдала */
+export function hedge<T>(work: () => Promise<T>, delay: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    let started = 0;
+    let failed = 0;
+    const run = () => {
+      if (started >= 2) return;
+      started++;
+      work().then(
+        (v) => {
+          clearTimeout(timer);
+          resolve(v);
+        },
+        (e) => {
+          failed++;
+          if (started < 2) {
+            clearTimeout(timer);
+            run();
+          } else if (failed === 2) reject(e);
+        },
+      );
+    };
+    const timer = setTimeout(run, delay);
+    run();
+  });
 }

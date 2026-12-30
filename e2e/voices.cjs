@@ -12,13 +12,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const hostCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   // Браузерних голосів нема зовсім — лишаються тільки серверні
   await hostCtx.addInitScript((engine) => {
-    localStorage.setItem('vk.voice', JSON.stringify({ on: true, engine, rate: 1.4 }));
+    localStorage.setItem('vk.voice', JSON.stringify({ on: true, engine, rate: 1.4, captions: true }));
+    // Титри з'являються лише тоді, коли репліка справді зазвучала
     window.__played = [];
-    const play = HTMLMediaElement.prototype.play;
-    HTMLMediaElement.prototype.play = function () {
-      window.__played.push(decodeURIComponent((this.src.split('text=')[1] ?? '').replace(/\+/g, ' ')));
-      return play.call(this);
-    };
+    window.__open = 0;
+    setInterval(() => {
+      const t = document.querySelector('[data-testid=captions]')?.textContent;
+      if (t && t !== window.__played.at(-1)) window.__played.push(t);
+      for (const el of document.querySelectorAll('[data-mouth]')) window.__open = Math.max(window.__open, Number(/[\d.]+/.exec(el.style.transform)?.[0] ?? 0));
+    }, 60);
   }, ENGINE);
   const host = await hostCtx.newPage();
   const tts = [];
@@ -40,7 +42,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   }
   await phones[0].click('text=Бліц-квіз');
   await phones[0].click('text=Всі в зборі');
-  await sleep(15000);
+  await sleep(9000);
+  await host.screenshot({ path: `${OUT}/voices-game-${ENGINE}.png` });
+  await sleep(6000);
   await host.click('button:has-text("Голос")');
   await sleep(800);
   await host.screenshot({ path: `${OUT}/voices-menu-${ENGINE}.png` });
@@ -49,6 +53,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   console.log('tts responses:', tts.length, [...new Set(tts)].join(', '));
   console.log('played:', played.length);
   for (const t of played.slice(0, 6)) console.log('  ·', t);
+  console.log('рот персонажа, найширше:', await host.evaluate(() => window.__open), '·', await host.locator('[data-testid=voice-role]').textContent());
   console.log('errors:', errors.length ? errors : 'none');
   await browser.close();
   // В «Авто» Edge може відмовити (нема інтернету) — тоді досить, що далі заговорив інший рушій

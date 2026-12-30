@@ -1,7 +1,13 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import type { VoiceLevel } from "@vechirka/shared";
 import { isMuted } from "./sfx";
-import { flavorParts, getPersona, type PersonaId } from "./persona";
+import { flavorParts, getPersona, moodOf, type Mood, type PersonaId } from "./persona";
+import { act } from "./voice/acting";
+import { currentRole, setCastEnabled, type Fx, type SpeechStyle } from "./voice/cast";
+import { spoken, stripUnspeakable } from "./voice/spoken";
+import { loadTake, mouthNow, playTake, retime, setVoiceVolume, type Playing, type Take } from "./voice/studio";
+
+export type { SpeechStyle } from "./voice/cast";
 
 /**
  * Озвучка ведучого. Рушії (усі безкоштовні):
@@ -11,6 +17,9 @@ import { flavorParts, getPersona, type PersonaId } from "./persona";
  *  - piper — офлайн-голоси Лада, Микита, Тетяна на комп'ютері з сервером (після `pnpm tts:piper`).
  * auto — найкраще доступне; якщо серверний рушій не відповів, переходимо на наступний.
  * Браузер дозволяє звук лише після першого кліку на сторінці.
+ *
+ * Шлях репліки: акторська гра (voice/acting) → вимова (voice/spoken) → рушій → студія (voice/studio):
+ * монтаж без зайвої тиші, рівна гучність і голос персонажа поточної гри (voice/cast).
  */
 
 const KEY = "vk.voice";
@@ -35,7 +44,16 @@ export interface VoiceSettings {
   rate: number;
   /** Характер ведучого */
   persona: PersonaId;
+  /** Повзунок гучності 0…1; 0,7 — звична */
+  volume: number;
+  /** У кожній грі говорить її персонаж */
+  cast: boolean;
+  /** Показувати на ТВ те, що каже ведучий */
+  captions: boolean;
 }
+
+const gainOf = (v: number) => (v / 0.7) ** 2;
+const clamp01 = (v: number) => Math.min(1, Math.max(0, Number(v) || 0));
 
 const synth: SpeechSynthesis | null = typeof window !== "undefined" && "speechSynthesis" in window ? window.speechSynthesis : null;
 
@@ -64,6 +82,8 @@ function rest(id: ServerEngine) {
   setTimeout(emit, ms + 50);
 }
 const listeners = new Set<() => void>();
+setVoiceVolume(gainOf(settings.volume));
+setCastEnabled(settings.cast);
 let snapshot = { settings, voices, engines, active: "browser" as Exclude<EngineId, "auto"> | null, supported: !!synth };
 
 function load(): VoiceSettings {
@@ -77,9 +97,12 @@ function load(): VoiceSettings {
       voice: raw?.voice ?? null,
       rate: clampRate(raw?.rate ?? 1.05),
       persona: getPersona(raw?.persona).id,
+      volume: clamp01(raw?.volume ?? 0.7),
+      cast: raw?.cast ?? true,
+      captions: raw?.captions ?? false,
     };
   } catch {
-    return { on: true, engine: "auto", engineVoice: {}, voice: null, rate: 1.05, persona: "classic" };
+    return { on: true, engine: "auto", engineVoice: {}, voice: null, rate: 1.05, persona: "classic", volume: 0.7, cast: true, captions: false };
   }
 }
 
@@ -108,24 +131,23 @@ function serverEngine(id: ServerEngine) {
   return engines.find((e) => e.id === id && !cooling(id)) ?? null;
 }
 
-/** Рушій, яким говоримо зараз; null — нема чим */
-export function activeEngine(): Exclude<EngineId, "auto"> | null {
-  const browserOk = !!synth && voices.length > 0;
+/** Рушій, яким говоримо зараз; null — нема чим. skip — рушії, що вже не впоралися з цією реплікою */
+export function activeEngine(skip: readonly string[] = []): Exclude<EngineId, "auto"> | null {
+  const browserOk = !!synth && voices.length > 0 && !skip.includes("browser");
   const chosen = settings.engine;
-  if (chosen === "browser") return browserOk ? "browser" : fallback();
-  if (chosen !== "auto") return serverEngine(chosen) ? chosen : fallback();
-  // Авто: нейронний голос браузера (Edge) — найкраще і без затримки; далі сервер
+  const server = (id: ServerEngine) => !skip.includes(id) && !!serverEngine(id);
+  if (chosen === "browser" && browserOk) return "browser";
+  if (chosen !== "auto" && chosen !== "browser" && server(chosen)) return chosen;
+  // Edge через сервер — найкраще: ті самі нейронні голоси, що й у браузері Edge, але їх можна змонтувати й обробити
+  if (server("edge")) return "edge";
   if (browserOk && quality(voices[0]) >= 4) return "browser";
-  return fallback();
-  function fallback() {
-    for (const id of SERVER_ORDER) if (serverEngine(id)) return id;
-    if (browserOk) return "browser";
-    // Усі серверні рушії відпочивають, а голосу в браузері нема: краще спробувати ще раз, ніж мовчати
-    const soonest = SERVER_ORDER.filter((id) => engines.some((e) => e.id === id)).sort(
-      (a, b) => (cooldown.get(a)?.until ?? 0) - (cooldown.get(b)?.until ?? 0),
-    )[0];
-    return soonest ?? null;
-  }
+  for (const id of SERVER_ORDER) if (server(id)) return id;
+  if (browserOk) return "browser";
+  // Усі серверні рушії відпочивають, а голосу в браузері нема: краще спробувати ще раз, ніж мовчати
+  const soonest = SERVER_ORDER.filter((id) => !skip.includes(id) && engines.some((e) => e.id === id)).sort(
+    (a, b) => (cooldown.get(a)?.until ?? 0) - (cooldown.get(b)?.until ?? 0),
+  )[0];
+  return soonest ?? null;
 }
 
 function refreshVoices() {
@@ -160,6 +182,8 @@ export function setVoiceSettings(patch: Partial<VoiceSettings>) {
   // Ручний вибір рушія — даємо йому ще один шанс
   if (patch.engine && patch.engine !== "auto" && patch.engine !== "browser") cooldown.delete(patch.engine);
   localStorage.setItem(KEY, JSON.stringify(settings));
+  setVoiceVolume(gainOf(settings.volume));
+  setCastEnabled(settings.cast);
   if (!settings.on) stopSpeech();
   emit();
 }
@@ -192,7 +216,7 @@ function genderOf(name: string): "m" | "f" | null {
 
 const isEnglish = (v: SpeechSynthesisVoice) => v.lang.toLowerCase().startsWith("en");
 
-function browserVoiceFor(style?: SpeechStyle) {
+function browserVoiceFor(style?: { lang?: "en"; gender?: "m" | "f" }) {
   const base = currentVoice();
   if (style?.lang === "en") {
     const list = (synth?.getVoices() ?? []).filter(isEnglish).sort((a, b) => quality(b) - quality(a));
@@ -215,34 +239,22 @@ function engineVoiceId(id: ServerEngine) {
   return info?.voices.find((v) => v.id === want)?.id ?? info?.voices[0]?.id ?? "";
 }
 
-/** Текст для читання вголос: без емодзі, пропуски — словом */
-export function cleanForSpeech(text: string) {
-  return text
-    .replace(/_{2,}/g, " пропуск ")
-    .replace(/(\d)\s*[×x*]\s*(\d)/g, "$1 помножити на $2")
-    .replace(/(\d)\s*\+\s*(\d)/g, "$1 плюс $2")
-    .replace(/км\/год/g, "кілометрів на годину")
-    .replace(/км\/с/g, "кілометрів за секунду")
-    .replace(/(\d)\s*%/g, "$1 відсотків")
-    .replace(/°C/g, " градусів")
-    .replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{FE0F}\u{200D}]/gu, "")
-    .replace(/[«»"]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+/** Як саме прочитати: стиль рядка, а без нього — персонаж гри в характері ведучого */
+interface Delivery {
+  pitch: number;
+  rate: number;
+  size: number;
+  fx: Fx;
+  gender?: "m" | "f";
+  lang?: "en";
 }
 
-/** Розбиваємо на речення: довгі репліки Chrome інколи обриває на півслові */
-function chunks(text: string) {
-  const parts = text.match(/[^.!?…]+[.!?…]*/g) ?? [text];
-  const out: string[] = [];
-  for (const p of parts) {
-    const s = p.trim();
-    if (!s) continue;
-    // Короткі шматки: нова репліка гри чекає щонайбільше кінця поточного речення
-    if (out.length && out[out.length - 1].length + s.length < 90) out[out.length - 1] += " " + s;
-    else out.push(s);
-  }
-  return out;
+function delivery(style?: SpeechStyle): Delivery {
+  if (style) return { ...style, size: style.size ?? 1, fx: style.fx ?? "dry" };
+  const p = currentPersona();
+  const role = currentRole();
+  if (!role) return { pitch: p.pitch, rate: p.rate, size: 1, fx: "dry" };
+  return { pitch: p.pitch * role.pitch, rate: p.rate * role.rate, size: role.size ?? 1, fx: role.fx ?? "dry", gender: role.gender };
 }
 
 /**
@@ -254,32 +266,39 @@ function chunks(text: string) {
  *  - speak() одразу після cancel() інколи ковтає початок — після cancel() чекаємо трохи;
  *  - onend інколи не приходить зовсім — страхуємося таймером.
  */
-/** Особливий голос для однієї фрази (диктор реклами): висота, темп, чоловічий чи жіночий тембр */
-export interface SpeechStyle {
-  pitch: number;
-  rate: number;
-  gender?: "m" | "f";
-  /** Рядок англійською: читає англійський голос тієї ж статі */
-  lang?: "en";
-}
-
 interface Pending {
+  /** Що сказати (числа вже словами) */
   text: string;
-  style?: SpeechStyle;
+  /** Те саме для титрів — як на екрані */
+  caption: string;
+  voice: Delivery;
+  /** Хто говорить — для титрів */
+  who: string | null;
+  gain: number;
+  /** Пауза після, мс */
+  pause: number;
   /** Коментар ведучого: його можна обірвати, щойно гра каже щось нове */
   comment?: boolean;
   /** Після цього моменту репліка вже неактуальна */
   expires: number;
-  /** Скільки разів репліка вже не прозвучала через збій рушія */
-  tries?: number;
+  /** Рушії, які вже не впоралися з цією реплікою */
+  skip?: string[];
+  /** onStart уже спрацював */
+  begun?: boolean;
   /** Репліка зазвучала (для титрів у такт голосу) */
   onStart?: () => void;
+}
+
+/** Репліка серверного рушія: від запиту до останнього звуку */
+interface Voicing {
+  voicing: true;
+  playing: Playing | null;
 }
 
 /** Скільки репліка може чекати своєї черги, мс */
 const MAX_WAIT = 6000;
 let queue: Pending[] = [];
-let current: SpeechSynthesisUtterance | HTMLAudioElement | null = null;
+let current: SpeechSynthesisUtterance | Voicing | null = null;
 /** Репліка, що звучить зараз, — щоб після паузи прочитати її речення ще раз */
 let currentItem: Pending | null = null;
 /** Недочитане на момент паузи */
@@ -315,17 +334,49 @@ function updateLevel() {
   for (const cb of levelListeners) cb(level);
 }
 
+export interface Caption {
+  text: string;
+  /** Хто говорить; null — просто ведучий */
+  who: string | null;
+}
+const captionListeners = new Set<(c: Caption | null) => void>();
+/** Титри: що ведучий каже просто зараз */
+export function onCaption(cb: (c: Caption | null) => void) {
+  captionListeners.add(cb);
+  return () => void captionListeners.delete(cb);
+}
+
+/** Репліка справді зазвучала */
+function begin(item: Pending) {
+  setSpeaking(true);
+  for (const cb of captionListeners) cb({ text: item.caption, who: item.who });
+  if (item.begun) return;
+  item.begun = true;
+  item.onStart?.();
+}
+
+/** Наскільки відкритий рот персонажа просто зараз, 0…1 (для рухів у такт голосу) */
+export function mouth(): number {
+  if (!speakingNow) return 0;
+  // Браузерний голос не послухати — рот просто ритмічно рухається
+  if (current && !("voicing" in current)) return Math.abs(Math.sin(performance.now() / 95)) * (0.55 + 0.45 * Math.sin(performance.now() / 310));
+  return mouthNow();
+}
+
 function setSpeaking(on: boolean) {
   if (on === speakingNow) return;
   speakingNow = on;
   for (const cb of speakingListeners) cb(on);
+  if (!on) for (const cb of captionListeners) cb(null);
 }
 
-function finish(u: SpeechSynthesisUtterance | HTMLAudioElement) {
+function finish(u: SpeechSynthesisUtterance | Voicing) {
   if (current !== u) return;
   current = null;
   if (watchdog) clearTimeout(watchdog);
   watchdog = null;
+  // Подих між реченнями: його тривалість вирішує акторська гра, а не тиша в кінці запису
+  if (queue.length && currentItem) resumeAt = Math.max(resumeAt, Date.now() + currentItem.pause / settings.rate);
   pump();
 }
 
@@ -343,9 +394,10 @@ function pumpQueue() {
   }
   queue = queue.filter((q) => q.expires > now);
   const next = queue.shift();
-  let engine = activeEngine();
+  let engine = next ? activeEngine(next.skip) : null;
   // Piper знає лише українську: англійський рядок читає браузер, якщо вміє
-  if (engine === "piper" && next?.style?.lang === "en" && synth?.getVoices().some(isEnglish)) engine = "browser";
+  if (engine === "piper" && next?.voice.lang === "en" && synth?.getVoices().some(isEnglish)) engine = "browser";
+  if (next && !engine && queue.length) return pumpQueue();
   if (!next || !engine) {
     setSpeaking(false);
     if (keepAlive) clearInterval(keepAlive);
@@ -354,24 +406,23 @@ function pumpQueue() {
   }
   currentIsComment = !!next.comment;
   currentItem = next;
-  if (!next.tries) next.onStart?.();
   if (engine === "browser") speakBrowser(next);
   else speakServer(engine, next);
 }
 
 function speakBrowser(next: Pending) {
-  const voice = browserVoiceFor(next.style);
+  const voice = browserVoiceFor(next.voice);
   if (!synth || !voice) return;
   const u = new SpeechSynthesisUtterance(next.text);
   u.voice = voice;
   u.lang = voice.lang;
-  const persona = currentPersona();
-  u.rate = Math.min(2, Math.max(0.5, settings.rate * (next.style?.rate ?? persona.rate)));
-  u.pitch = Math.min(2, Math.max(0, next.style?.pitch ?? persona.pitch));
+  u.rate = Math.min(2, Math.max(0.5, settings.rate * next.voice.rate));
+  u.pitch = Math.min(2, Math.max(0, next.voice.pitch * next.voice.size));
+  u.volume = Math.min(1, gainOf(settings.volume));
   u.onend = () => finish(u);
   u.onerror = () => finish(u);
   current = u;
-  setSpeaking(true);
+  begin(next);
   synth.speak(u);
   // Якщо onend так і не прийде — не зависаємо назавжди
   const estimate = (next.text.length * 110) / settings.rate + 4000;
@@ -395,100 +446,143 @@ function speakBrowser(next: Pending) {
 // ---------- Серверні голоси ----------
 
 const strikes = new Map<ServerEngine, number>();
-const preloaded = new Map<string, HTMLAudioElement>();
 
-function styledRate(style?: SpeechStyle) {
-  return Math.min(2, Math.max(0.5, settings.rate * (style?.rate ?? currentPersona().rate)));
+/** Рушій не відповів; двічі поспіль або завис — відпочиває */
+function strike(engine: ServerEngine, hung: boolean) {
+  const n = (strikes.get(engine) ?? 0) + (hung ? 2 : 1);
+  strikes.set(engine, n);
+  if (n < 2) return;
+  strikes.delete(engine);
+  rest(engine);
 }
 
-function ttsUrl(engine: ServerEngine, text: string, style?: SpeechStyle) {
-  const persona = currentPersona();
-  // Google не вміє швидкість — її робить сам плеєр
-  const rate = engine === "google" ? 1 : styledRate(style);
+interface Plan {
+  url: string;
+  /** Швидкість, яку рушій не вміє сам, — робить студія */
+  tempo: number;
+  size: number;
+}
+
+const between = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
+
+/** Що просити в рушія, а що доробити в студії */
+function plan(engine: ServerEngine, text: string, v: Delivery): Plan {
+  const info = engines.find((e) => e.id === engine);
   let voice = engineVoiceId(engine);
-  if (style?.gender) {
-    const info = engines.find((e) => e.id === engine);
-    const cur = info?.voices.find((v) => v.id === voice);
-    if (cur && genderOf(cur.name) !== style.gender) voice = info?.voices.find((v) => genderOf(v.name) === style.gender)?.id ?? voice;
+  let size = v.size;
+  const nameOf = (id: string) => info?.voices.find((x) => x.id === id)?.name ?? "";
+  if (v.gender && genderOf(nameOf(voice)) !== v.gender) {
+    const other = info?.voices.find((x) => genderOf(x.name) === v.gender)?.id;
+    if (other) voice = other;
+    // Голос лише один (Google) — «підростаємо» чи «меншаємо», щоб персонажі все одно різнилися
+    else size *= v.gender === "m" ? 0.84 : 1.12;
   }
-  if (style?.lang === "en") {
-    const cur = engines.find((e) => e.id === engine)?.voices.find((v) => v.id === voice);
-    if (engine === "edge") voice = genderOf(cur?.name ?? "") === "f" ? "en-GB-SoniaNeural" : "en-GB-RyanNeural";
+  if (v.lang === "en") {
+    if (engine === "edge") voice = genderOf(nameOf(voice)) === "f" ? "en-GB-SoniaNeural" : "en-GB-RyanNeural";
     else if (engine === "google") voice = "en";
   }
-  const pitch = Math.min(1.5, Math.max(0.5, style?.pitch ?? persona.pitch));
-  const q = new URLSearchParams({ engine, voice, rate: rate.toFixed(2), pitch: String(pitch), text });
-  return `/api/tts?${q}`;
+  // Google і Piper не вміють висоти — частину віддаємо зросту
+  if (engine !== "edge") size *= Math.sqrt(between(v.pitch, 0.5, 1.6));
+  size = between(size, 0.65, 1.5);
+  // Менший «зріст» грає повільніше, тож просимо в рушія швидше — і навпаки
+  const rate = between((settings.rate * v.rate) / size, 0.5, 2);
+  const q = new URLSearchParams({
+    engine,
+    voice,
+    rate: (engine === "google" ? 1 : rate).toFixed(2),
+    pitch: (engine === "edge" ? between(v.pitch, 0.5, 1.6) : 1).toFixed(2),
+    text,
+  });
+  return { url: `/api/tts?${q}`, tempo: engine === "google" ? rate : 1, size };
 }
 
-/** Наступне речення вантажимо, поки звучить поточне, — без пауз між ними */
-function preloadNext(engine: ServerEngine) {
-  const next = queue[0];
-  if (!next) return;
-  const url = ttsUrl(engine, next.text, next.style);
-  if (preloaded.has(url)) return;
-  const a = new Audio();
-  a.preload = "auto";
-  a.src = url;
-  preloaded.set(url, a);
-  if (preloaded.size > 4) preloaded.delete(preloaded.keys().next().value!);
+/** Змонтовані й ті, що ще вантажаться */
+const takes = new Map<string, Promise<Take | null>>();
+
+function take(p: Plan): Promise<Take | null> {
+  const key = `${p.tempo.toFixed(2)}|${p.url}`;
+  let t = takes.get(key);
+  if (!t) {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), LOAD_LIMIT);
+    t = loadTake(p.url, { signal: stop.signal, tempo: p.tempo }).finally(() => clearTimeout(timer));
+    t.catch(() => takes.delete(key));
+    takes.set(key, t);
+    if (takes.size > 24) takes.delete(takes.keys().next().value!);
+  }
+  return t;
+}
+
+/** Стільки чекаємо на рушій, а тоді ту саму репліку каже наступний, мс */
+const LOAD_LIMIT = 5500;
+/** Скільки речень наперед вантажимо, поки звучить поточне */
+const AHEAD = 3;
+
+function preload(engine: ServerEngine) {
+  for (const q of queue.slice(0, AHEAD)) if (!q.skip?.length) take(plan(engine, q.text, q.voice)).catch(() => {});
 }
 
 function speakServer(engine: ServerEngine, next: Pending) {
-  const url = ttsUrl(engine, next.text, next.style);
-  const a = preloaded.get(url) ?? new Audio(url);
-  preloaded.delete(url);
-  if (engine === "google") a.playbackRate = styledRate(next.style);
-  a.onended = () => {
+  const me: Voicing = { voicing: true, playing: null };
+  current = me;
+  const p = plan(engine, next.text, next.voice);
+  preload(engine);
+  void (async () => {
+    let t: Take | null;
+    try {
+      t = await take(p);
+    } catch (e) {
+      if (current !== me) return;
+      strike(engine, (e as Error).name === "AbortError");
+      // Ту саму репліку одразу каже інший рушій
+      queue.unshift({ ...next, expires: Math.max(next.expires, Date.now() + 4000), skip: [...(next.skip ?? []), engine] });
+      current = null;
+      pump();
+      return;
+    }
+    if (current !== me) return;
     strikes.delete(engine);
     cooldown.delete(engine);
-    finish(a);
-  };
-  a.onerror = () => {
-    if (current !== a) return;
-    // Двічі поспіль не відповів — рушій відпочиває, говоримо іншим. Репліку повторюємо лише раз,
-    // щоб рушій, який не відповідає, не засипав сервер повторами
-    const n = (strikes.get(engine) ?? 0) + 1;
-    strikes.set(engine, n);
-    if (n >= 2) {
-      strikes.delete(engine);
-      rest(engine);
-    }
-    if ((next.tries ?? 0) < 1) queue.unshift({ ...next, tries: (next.tries ?? 0) + 1 });
-    finish(a);
-  };
-  current = a;
-  setSpeaking(true);
-  // Браузер ще не дозволив звук (не було кліку) — мовчки пропускаємо
-  a.play().catch((e: Error) => e.name === "NotAllowedError" && finish(a));
-  const estimate = (next.text.length * 110) / settings.rate + 10_000;
-  watchdog = setTimeout(() => {
-    if (current !== a) return;
-    a.pause();
-    // Звук так і не почався — рушій завис; це такий самий збій, як помилка
-    if (a.currentTime === 0) {
-      const n = (strikes.get(engine) ?? 0) + 1;
-      strikes.set(engine, n);
-      if (n >= 2) {
-        strikes.delete(engine);
-        rest(engine);
-      }
-    }
-    finish(a);
-  }, estimate * 1.6);
-  preloadNext(engine);
+    if (!t) return finish(me);
+    const playing = await playTake(t, { fx: next.voice.fx, size: p.size, gain: next.gain, onEnd: () => finish(me) });
+    if (current !== me) return playing?.stop();
+    // Браузер ще не дозволив звук (не було кліку) — мовчки пропускаємо
+    if (!playing) return finish(me);
+    me.playing = playing;
+    begin(next);
+    // Якщо подія кінця не прийде — не зависаємо назавжди
+    watchdog = setTimeout(() => {
+      if (current !== me) return;
+      playing.stop();
+      finish(me);
+    }, (t.buffer.duration / p.size) * 1000 + 2500);
+  })();
 }
 
 /**
  * Сказати фразу. Поточне речення договорюється, а все, що ще чекало, замінюємо новою фразою
- * (гра вже пішла далі). queue: true — додати в кінець черги (wait — скільки там можна чекати, мс). force: перебити одразу (кнопка «Перевірити голос»).
+ * (гра вже пішла далі). queue: true — додати в кінець черги (wait — скільки там можна чекати, мс). tight: без подихів між реченнями (реп). force: перебити одразу (кнопка «Перевірити голос»).
  */
-export function speak(text: string, opts: { queue?: boolean; force?: boolean; before?: string | null; after?: string | null; style?: SpeechStyle; wait?: number; onStart?: () => void } = {}) {
+export function speak(text: string, opts: { queue?: boolean; force?: boolean; before?: string | null; after?: string | null; style?: SpeechStyle; wait?: number; mood?: Mood | null; tight?: boolean; onStart?: () => void } = {}) {
   if (!activeEngine() || (!opts.force && (!settings.on || isMuted()))) return;
   const now = Date.now();
   const part = (t: string | null | undefined, comment: boolean, wait: number): Pending[] => {
-    const clean = t ? cleanForSpeech(t) : "";
-    return clean ? chunks(clean).map((c, i) => ({ text: c, comment, expires: now + wait + i * 15000, style: comment ? undefined : opts.style })) : [];
+    if (!t) return [];
+    const style = comment ? undefined : opts.style;
+    const voice = delivery(style);
+    const who = style ? null : (currentRole()?.who ?? null);
+    return act(t, comment ? null : (opts.mood ?? null))
+      .map((b) => ({
+        text: style?.lang === "en" ? stripUnspeakable(b.text) : spoken(b.text),
+        caption: b.text,
+        voice: { ...voice, rate: voice.rate * b.rate, pitch: voice.pitch * b.pitch },
+        who,
+        gain: b.gain,
+        pause: opts.tight ? 0 : b.pause,
+        comment,
+      }))
+      .filter((b) => /[\p{L}\d]/u.test(b.text))
+      .map((b, i) => ({ ...b, expires: now + wait + i * 15000 }));
   };
   const main = part(text, false, opts.wait ?? MAX_WAIT);
   if (!main.length) return;
@@ -510,11 +604,13 @@ export function speak(text: string, opts: { queue?: boolean; force?: boolean; be
 
 /** Фраза, завантажена наперед: її можна запустити точно на долю біту */
 export interface Cue {
-  audio: HTMLAudioElement;
-  /** Де в записі починається голос, с */
-  lead: number;
-  /** Скільки він звучить без тиші по краях, с */
+  /** Скільки звучить без пришвидшення, с */
   length: number;
+  /** Запустити: tempo — пришвидшення, skip — скільки секунд репліки пропустити */
+  play: (tempo: number, skip?: number) => void;
+  stop: () => void;
+  /** Чи ще звучить */
+  busy: () => boolean;
 }
 
 /** Чи голос зараз узагалі звучить і яким способом */
@@ -525,30 +621,41 @@ export function voiceKind(): "server" | "browser" | null {
 }
 
 /**
- * Готує фразу серверного голосу для читання під біт: вантажить запис і знаходить, де в ньому справді говорять
- * (рушії лишають тишу на початку й у кінці, і рядок з'їжджав би з долі). null — голосу нема або рушій не відповів.
+ * Готує фразу серверного голосу для читання під біт: запис змонтовано впритул до першого звуку, тож рядок
+ * стартує точно на своїй долі. null — голосу нема або рушій не відповів.
  */
-export async function loadCue(text: string, style?: SpeechStyle): Promise<Cue | null> {
+export async function loadCue(text: string, style: SpeechStyle = { pitch: 1, rate: 1 }): Promise<Cue | null> {
   const engine = activeEngine();
-  const clean = cleanForSpeech(text);
+  const clean = style.lang === "en" ? stripUnspeakable(text) : spoken(text);
   if (!clean || !engine || voiceKind() !== "server") return null;
-  try {
-    const res = await fetch(ttsUrl(engine as ServerEngine, clean, style));
-    if (!res.ok) return null;
-    const blob = await res.blob();
-    const wave = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await blob.arrayBuffer());
-    const d = wave.getChannelData(0);
-    let from = 0;
-    let to = d.length - 1;
-    while (from < to && Math.abs(d[from]) < 0.02) from++;
-    while (to > from && Math.abs(d[to]) < 0.02) to--;
-    const audio = new Audio(URL.createObjectURL(blob));
-    audio.preload = "auto";
-    const lead = Math.max(0, from / wave.sampleRate - 0.02);
-    return { audio, lead, length: Math.max(0.2, to / wave.sampleRate - lead) };
-  } catch {
-    return null;
-  }
+  const v = delivery(style);
+  const p = plan(engine as ServerEngine, clean, v);
+  const t = await take(p).catch(() => null);
+  if (!t) return null;
+  let playing: Playing | null = null;
+  let run = 0;
+  let busy = false;
+  const stop = () => {
+    run++;
+    busy = false;
+    playing?.stop();
+    playing = null;
+  };
+  return {
+    length: t.buffer.duration / p.size,
+    busy: () => busy,
+    stop,
+    play: (tempo, skip = 0) => {
+      stop();
+      const mine = run;
+      busy = true;
+      void playTake(retime(t, tempo), { fx: v.fx, size: p.size, gain: 1, skip: (skip * p.size) / tempo, onEnd: () => mine === run && (busy = false) }).then((x) => {
+        if (mine !== run) x?.stop();
+        else if (x) playing = x;
+        else busy = false;
+      });
+    },
+  };
 }
 
 /** Обірвати лише те, що звучить зараз (черга лишається) */
@@ -558,11 +665,8 @@ function interruptCurrent() {
   currentIsComment = false;
   if (watchdog) clearTimeout(watchdog);
   watchdog = null;
-  if (u instanceof HTMLAudioElement) {
-    u.onended = null;
-    u.onerror = null;
-    u.pause();
-  } else if (u) {
+  if (u && "voicing" in u) u.playing?.stop();
+  else if (u) {
     u.onend = null;
     u.onerror = null;
     synth?.cancel();
@@ -578,11 +682,8 @@ function hardStop() {
   current = null;
   if (watchdog) clearTimeout(watchdog);
   watchdog = null;
-  if (u instanceof HTMLAudioElement) {
-    u.onended = null;
-    u.onerror = null;
-    u.pause();
-  } else if (u) {
+  if (u && "voicing" in u) u.playing?.stop();
+  else if (u) {
     u.onend = null;
     u.onerror = null;
   }
@@ -643,7 +744,7 @@ export function useNarration(line: { key: string; text: string; style?: SpeechSt
     if (!line?.key || line.key === last.current) return;
     last.current = line.key;
     const f = flavorParts(currentPersona(), line.key, line.text);
-    speak(f.main, { before: f.before, after: f.after, style: line.style });
+    speak(f.main, { before: f.before, after: f.after, style: line.style, mood: moodOf(line.key, line.text) });
   }, [line?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useStopSpeechOnUnmount();
 }

@@ -25,18 +25,18 @@ export function currentBar(p: RapPerformanceView, elapsed: number) {
 
 /** У кожного репера свій тембр: ведучий читає за всіх, але по-різному */
 const VOICES: SpeechStyle[] = [
-  { pitch: 0.9, rate: 1.05, gender: "m" },
-  { pitch: 1.12, rate: 1.05, gender: "f" },
-  { pitch: 1.3, rate: 1.05, gender: "m" },
-  { pitch: 0.85, rate: 1.05, gender: "f" },
-  { pitch: 0.7, rate: 1.05, gender: "m" },
-  { pitch: 1.35, rate: 1.05, gender: "f" },
+  { pitch: 0.9, rate: 1.05, gender: "m", fx: "club" },
+  { pitch: 1.12, rate: 1.05, gender: "f", fx: "club" },
+  { pitch: 1.1, rate: 1.05, gender: "m", size: 1.12, fx: "club" },
+  { pitch: 0.85, rate: 1.05, gender: "f", size: 0.95, fx: "club" },
+  { pitch: 0.85, rate: 1.05, gender: "m", size: 0.86, fx: "club" },
+  { pitch: 1.15, rate: 1.05, gender: "f", size: 1.12, fx: "club" },
 ];
 
 function styleOf(p: RapPerformanceView, bar: RapBar, i: number): SpeechStyle {
   if (p.kind === "blind") return VOICES[(p.index - 1) % VOICES.length];
   if (p.kind === "battle") return VOICES[Math.max(0, p.performers.indexOf(bar.by ?? "")) % VOICES.length];
-  return bar.role === "setup" ? { pitch: 1, rate: 1.05 } : VOICES[(i - 1) % VOICES.length];
+  return bar.role === "setup" ? { pitch: 1, rate: 1.05, fx: "club" } : VOICES[(i - 1) % VOICES.length];
 }
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
@@ -61,11 +61,7 @@ export function usePerformance(g: RapPublic, p: RapPerformanceView | null, elaps
       if (b.mode === "tts") void loadCue(b.say, styleOf(p, b, i)).then((c) => (mine.list[i] = c));
     });
     return () => {
-      for (const c of mine.list) {
-        if (!c) continue;
-        c.audio.pause();
-        URL.revokeObjectURL(c.audio.src);
-      }
+      for (const c of mine.list) c?.stop();
     };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -73,7 +69,7 @@ export function usePerformance(g: RapPublic, p: RapPerformanceView | null, elaps
     if (!on || !p) return;
     const log = ((window as unknown as { __flow?: object[] }).__flow ??= []) as { i: number; late: number; rate: number; how: string }[];
     const stopBeat = startRapBeat({ beat: p.beat, beatMs: p.beatMs, elapsed, end: p.duration, hype: () => hype.current });
-    let playing: HTMLAudioElement | null = null;
+    let playing: Cue | null = null;
     // Після паузи продовжуємо з того рядка, на якому стали
     let next = p.bars.findIndex((b) => b.at + b.ms * 0.8 > elapsed());
     if (next < 0) next = p.bars.length;
@@ -81,22 +77,20 @@ export function usePerformance(g: RapPublic, p: RapPerformanceView | null, elaps
       const b = p.bars[next];
       const t = elapsed();
       if (!b || t < b.at - 15) return;
-      if (playing && !playing.ended && !playing.paused && t < b.at + 1500) return;
+      if (playing?.busy() && t < b.at + 1500) return;
       const i = next++;
       if (b.mode !== "tts") return;
       const cue = cues.current.key === key ? cues.current.list[i] : null;
       const late = Math.round(t - b.at);
       if (cue) {
         const rate = clamp((cue.length * 1000) / Math.max(400, b.ms - 90 - (late > 120 ? late : 0)), 0.92, 1.55);
-        cue.audio.playbackRate = rate;
-        cue.audio.currentTime = cue.lead + (late > 700 ? (late / 1000) * rate : 0);
-        playing?.pause();
-        playing = cue.audio;
-        void cue.audio.play().catch(() => {});
+        playing?.stop();
+        playing = cue;
+        cue.play(rate, late > 700 ? (late / 1000) * rate : 0);
         log.push({ i, late, rate: +rate.toFixed(2), how: "cue" });
       } else if (voiceKind()) {
         const s = styleOf(p, b, i);
-        speak(b.say, { queue: true, wait: 2500, style: { ...s, rate: clamp((b.say.length * 62) / b.ms, 0.95, 1.6) } });
+        speak(b.say, { queue: true, wait: 2500, tight: true, style: { ...s, rate: clamp((b.say.length * 62) / b.ms, 0.95, 1.6) } });
         log.push({ i, late, rate: 0, how: "speak" });
       }
     };
@@ -105,7 +99,7 @@ export function usePerformance(g: RapPublic, p: RapPerformanceView | null, elaps
     return () => {
       clearInterval(id);
       stopBeat();
-      playing?.pause();
+      playing?.stop();
       // Обриваємо рядок лише на паузі; фаза скінчилась — хай договорить
       if (elapsed() < p.duration - 300) stopSpeech();
     };

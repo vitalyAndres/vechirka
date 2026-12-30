@@ -16,7 +16,7 @@
 .sk-tail { transform-origin: 168px 308px; animation: sk-wave 2.6s ease-in-out infinite alternate; }
 .sk-nod { transform-origin: 110px 200px; animation: sk-nod 1.3s ease-in-out infinite alternate; }
 .sk-doze { transform-origin: 110px 210px; animation: sk-doze 2.8s ease-in-out infinite alternate; }
-.sk-jaw { transform-origin: 110px 162px; animation: sk-jaw 0.19s ease-in-out infinite alternate; }
+.sk-jaw { transform-origin: 110px 162px; transform: scaleY(0.3); }
 .sk-blink { transform-origin: 110px 118px; animation: sk-blink 4.6s infinite; }
 .sk-scratch { transform-origin: 170px 268px; animation: sk-wave 0.24s ease-in-out infinite alternate; }
 .sk-puff { animation: sk-puff 1.6s ease-in-out infinite alternate; }
@@ -26,7 +26,6 @@
 @keyframes sk-wave { from { transform: rotate(-4deg); } to { transform: rotate(5deg); } }
 @keyframes sk-nod { from { transform: rotate(-2.5deg); } to { transform: rotate(2.5deg) translateY(-3px); } }
 @keyframes sk-doze { from { transform: rotate(2deg); } to { transform: rotate(7deg) translateY(7px); } }
-@keyframes sk-jaw { from { transform: scaleY(0.35); } to { transform: scaleY(1); } }
 @keyframes sk-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.08); } }
 @keyframes sk-puff { from { transform: translateY(5px); } to { transform: translateY(-6px); } }
 @keyframes sk-fire { from { transform: scale(1, 0.92); } to { transform: scale(0.94, 1.06) skewX(3deg); } }

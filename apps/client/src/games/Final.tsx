@@ -115,7 +115,7 @@ export function FinalHost({ players, room, awards = [], teams }: { players: Play
       sfx.victory();
       setTimeout(() => celebrate(3000), 1300);
       const said = prizes.map((a) => `Нагорода «${a.title}» — ${a.p.name}.`).join(" ");
-      setTimeout(() => speak(`${lead} ${title}! ${said}`), 1300);
+      setTimeout(() => speak(`${lead}… ${title}! ${said}`, { mood: "final" }), 1300);
     });
   }, [list]);
 

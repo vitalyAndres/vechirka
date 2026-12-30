@@ -1,4 +1,6 @@
 import { Router } from "express";
+import path from "node:path";
+import { ClipCache } from "./cache.ts";
 import { EDGE_ENGLISH, EDGE_VOICES, edgeSpeak } from "./edge.ts";
 import { GOOGLE_VOICES, googleSpeak } from "./google.ts";
 import { piperDir, piperSpeak, piperVoices } from "./piper.ts";
@@ -6,7 +8,7 @@ import { piperDir, piperSpeak, piperVoices } from "./piper.ts";
 /**
  * Серверна озвучка ведучого. ТВ просить /tts?engine=…&voice=…&text=… і грає mp3/wav.
  * Усі рушії безкоштовні: Edge (нейронні Остап і Поліна, інтернет), Google Перекладач (інтернет),
- * Piper (офлайн на цьому комп'ютері, після `pnpm tts:piper`). Готове аудіо кешується в пам'яті.
+ * Piper (офлайн на цьому комп'ютері, після `pnpm tts:piper`). Готове аудіо кешується в пам'яті й на диску (cache.ts).
  */
 
 export type TtsEngineId = "edge" | "google" | "piper";
@@ -32,6 +34,7 @@ const inflight = new Map<string, Promise<{ body: Buffer; type: string }>>();
 export function ttsRouter({ dataDir }: { dataDir: string }) {
   const router = Router();
   const dir = piperDir(dataDir);
+  const disk = new ClipCache(path.join(dataDir, "tts-cache"));
 
   router.get("/engines", (_req, res) => {
     res.json({
@@ -56,7 +59,12 @@ export function ttsRouter({ dataDir }: { dataDir: string }) {
       if (!hit) {
         let job = inflight.get(key);
         if (!job) {
-          job = synth(engine, voice, text, rate, pitch, dir);
+          job = disk.get(key).then(async (saved) => {
+            if (saved) return saved;
+            const fresh = await synth(engine, voice, text, rate, pitch, dir);
+            void disk.put(key, fresh);
+            return fresh;
+          });
           inflight.set(key, job);
           job.finally(() => inflight.delete(key)).catch(() => {});
         }

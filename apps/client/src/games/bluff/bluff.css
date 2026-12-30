@@ -44,8 +44,7 @@
 @keyframes bf-whisk { from { transform: rotate(-3deg); } to { transform: rotate(5deg); } }
 .bf-look { animation: bf-look 6s ease-in-out infinite; }
 @keyframes bf-look { 0%, 30% { transform: translateX(-7px); } 45%, 75% { transform: translateX(9px); } 100% { transform: translateX(-7px); } }
-.bf-talk { transform-box: fill-box; transform-origin: center; animation: bf-talk .26s ease-in-out infinite alternate; }
-@keyframes bf-talk { from { transform: scale(1.1, .35); } to { transform: scale(.9, 1.1); } }
+.bf-talk { transform-box: fill-box; transform-origin: center; }
 .bf-say { position: absolute; padding: .5em .8em .55em; border: calc(var(--u) * .5) solid var(--ink); border-radius: calc(var(--u) * 2.4); background: var(--paper); color: var(--ink); line-height: 1.16; text-wrap: balance; }
 .bf-say::after { content: ""; position: absolute; width: calc(var(--u) * 2.6); height: calc(var(--u) * 2.6); border: inherit; border-width: 0 calc(var(--u) * .5) calc(var(--u) * .5) 0; background: inherit; }
 .bf-say[data-tail="left"]::after { left: calc(var(--u) * -1.7); bottom: 26%; rotate: 135deg; }
@@ -173,7 +172,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .bf-pond { transition: none; }
-  .bf-rays, .bf-glint, .bf-weeds, .bf-bubble, .bf-cat > g, .bf-whisk, .bf-look, .bf-talk, .bf-fish .bf-fbody, .bf-tail, .bf-fisher, .bf-float, .bf-sway, .bf-clock { animation: none !important; }
+  .bf-rays, .bf-glint, .bf-weeds, .bf-bubble, .bf-cat > g, .bf-whisk, .bf-look, .bf-fish .bf-fbody, .bf-tail, .bf-fisher, .bf-float, .bf-sway, .bf-clock { animation: none !important; }
   .bf-fish[data-state="hooked"] .bf-fbody { transform: translate(-.3em, -.55em) rotate(-90deg); }
 }
 }

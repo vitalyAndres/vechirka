@@ -3,6 +3,8 @@
 module.exports.mockVoice = async (context) => {
   // THEME=paper node e2e/<гра>.cjs — прогнати будь-яку перевірку в обраній темі
   if (process.env.THEME) await context.addInitScript((t) => localStorage.setItem('vk.theme', t), process.env.THEME);
+  // Серверних голосів «нема»: інакше ведучий у режимі «Авто» говорив би ними, а не підміною
+  await context.route('**/api/tts/engines', (r) => r.fulfill({ json: { engines: [] } }));
   await context.addInitScript(() => {
     const voice = { name: 'Microsoft Ostap Online (Natural) - Ukrainian (Ukraine)', lang: 'uk-UA', voiceURI: 'ostap', localService: false, default: false };
     window.__spoken = [];

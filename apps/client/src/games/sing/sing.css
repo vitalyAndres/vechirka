@@ -13,7 +13,6 @@
 .ka-seat { border: 3px solid #1b1624; border-radius: 10px; background: #f6e7bd; color: #1b1624; }
 .ka-seat[data-hit="true"] { background: #a9d79a; }
 .ka-chip { border: 3px solid #1b1624; border-radius: 999px; background: #f6e7bd; color: #1b1624; }
-.ka-talk { animation: ka-talk 0.24s ease-in-out infinite alternate; }
 .ka-nod { animation: ka-nod 0.9s ease-in-out infinite alternate; transform-origin: 130px 320px; }
 .ka-blink { animation: ka-blink 4.2s infinite; transform-origin: 130px 141px; }
 .ka-disc { animation: ka-disc 0.6s 0.2s cubic-bezier(0.2, 1.2, 0.5, 1) both; }
@@ -22,7 +21,6 @@
 .ka-beam { animation: ka-beam 3s ease-in-out infinite alternate; transform-origin: 640px -20px; }
 .ka-shake { animation: ka-shake 0.35s; }
 @keyframes ka-hop { from { transform: none; } to { transform: translateY(-13px); } }
-@keyframes ka-talk { from { transform: scaleY(0.7); } to { transform: scaleY(2.1); } }
 @keyframes ka-nod { from { transform: rotate(-1.4deg); } to { transform: rotate(1.6deg) translateY(2px); } }
 @keyframes ka-blink { 0%, 94%, 100% { transform: none; } 97% { transform: scaleY(0.1); } }
 @keyframes ka-disc { from { transform: translateX(-130px); } }
@@ -31,5 +29,5 @@
 @keyframes ka-beam { from { transform: rotate(-2.5deg); } to { transform: rotate(2.5deg); } }
 @keyframes ka-shake { 25% { transform: translateX(-7px); } 60% { transform: translateX(6px); } }
 @media (prefers-reduced-motion: reduce) {
-  .ka-ball, .ka-ball > i, .ka-talk, .ka-nod, .ka-blink, .ka-disc, .ka-spin, .ka-bar, .ka-beam, .ka-shake { animation: none; transition: none; }
+  .ka-ball, .ka-ball > i, .ka-nod, .ka-blink, .ka-disc, .ka-spin, .ka-bar, .ka-beam, .ka-shake { animation: none; transition: none; }
 }

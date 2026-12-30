@@ -37,6 +37,8 @@ function wav(chars, rate = 1) {
   const hostCtx = await browser.newContext({ viewport: { width: VW, height: VH } });
   await mockVoice(hostCtx);
   if (process.env.VOICE === 'server') {
+    // Тут голос справді «з сервера», хоч і підставний
+    await hostCtx.unroute('**/api/tts/engines');
     await hostCtx.addInitScript(() => localStorage.setItem('vk.voice', JSON.stringify({ on: true, engine: 'edge' })));
     await hostCtx.route('**/api/tts?*', (r) => {
       const q = new URL(r.request().url()).searchParams;
