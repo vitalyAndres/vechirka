@@ -29,7 +29,8 @@ import { ReactionLayer } from "../components/Reactions";
 import { AlbatrossLayer } from "../components/Albatross";
 import { HallTv } from "../components/Hall";
 import { setRoster } from "../lib/roast";
-import { loadEngines } from "../lib/speech";
+import { setSaidNames } from "../lib/voice/names";
+import { loadEngines, speak } from "../lib/speech";
 import { setVoiceGame } from "../lib/voice/cast";
 import { moveLips } from "../lib/voice/lips";
 import { Captions } from "../components/Captions";
@@ -106,6 +107,15 @@ export default function Host() {
   useEffect(() => moveLips(), []);
   // Ведучому — хто в кімнаті й скільки має балів, щоб підколювати адресно
   useEffect(() => setRoster(players, !!state?.adult), [players, state?.adult]);
+
+  // Хтось виправив вимову свого імені — ведучий одразу пробує нову
+  const says = useRef(new Map<string, string>());
+  useEffect(() => {
+    setSaidNames(players);
+    const changed = players.find((p) => (says.current.get(p.id) ?? "") !== (p.say ?? ""));
+    says.current = new Map(players.map((p) => [p.id, p.say ?? ""]));
+    if (changed && state?.phase === "lobby") speak(`${changed.name}!`);
+  }, [players, state?.phase]);
 
   // Оголошуємо нових гравців у лобі
   const known = useRef<Set<string> | null>(null);

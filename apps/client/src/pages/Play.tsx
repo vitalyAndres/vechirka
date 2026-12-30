@@ -1,3 +1,4 @@
+import { SayName } from "../components/SayName";
 import { AdultRoom, faceOf } from "../lib/face";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -212,6 +213,8 @@ export default function Play() {
                 </div>
               </motion.section>
             )}
+
+            {!showAvatars && <SayName key={room!.roomId} room={room!} me={me} />}
 
             <div className="flex flex-wrap justify-center gap-2">
               {players.map((p) => (

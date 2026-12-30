@@ -4,6 +4,7 @@ import { ClipCache } from "./cache.ts";
 import { EDGE_ENGLISH, EDGE_VOICES, edgeSpeak } from "./edge.ts";
 import { GOOGLE_VOICES, googleSpeak } from "./google.ts";
 import { piperDir, piperSpeak, piperVoices } from "./piper.ts";
+import { stressed, unstressed } from "./stress.ts";
 import { Supertonic, SUPERTONIC_VOICES, supertonicDir, supertonicInstalled } from "./supertonic.ts";
 
 /**
@@ -57,11 +58,14 @@ export function ttsRouter({ dataDir }: { dataDir: string }) {
   router.get("/", async (req, res) => {
     const engine = String(req.query.engine ?? "") as TtsEngineId;
     const voice = String(req.query.voice ?? "");
-    const text = String(req.query.text ?? "").trim().slice(0, MAX_TEXT);
+    const raw = String(req.query.text ?? "").normalize("NFC").trim().slice(0, MAX_TEXT);
+    const english = req.query.lang === "en";
+    // Наголоси — частина ключа кешу: оновився словник — фразу скажемо наново
+    const text = engine !== "supertonic" ? unstressed(raw) : english ? raw : stressed(raw);
     const rate = Math.min(2, Math.max(0.5, Number(req.query.rate) || 1));
     const pitch = Math.min(1.5, Math.max(0.5, Number(req.query.pitch) || 1));
     if (!text) return void res.status(400).json({ error: "Порожній текст" });
-    const key = `${engine}|${voice}|${rate.toFixed(2)}|${pitch.toFixed(2)}|${text}${req.query.lang === "en" ? "|en" : ""}`;
+    const key = `${engine}|${voice}|${rate.toFixed(2)}|${pitch.toFixed(2)}|${text}${english ? "|en" : ""}`;
     try {
       let hit = cache.get(key);
       if (!hit) {
@@ -71,7 +75,7 @@ export function ttsRouter({ dataDir }: { dataDir: string }) {
           const stop = new AbortController();
           const job = disk.get(key).then(async (saved) => {
             if (saved) return saved;
-            const fresh = await synth(engine, voice, text, rate, pitch, dir, supertonic, req.query.lang === "en" ? "en" : "uk", stop.signal);
+            const fresh = await synth(engine, voice, text, rate, pitch, dir, supertonic, english ? "en" : "uk", stop.signal);
             void disk.put(key, fresh);
             return fresh;
           });

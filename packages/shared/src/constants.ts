@@ -25,6 +25,8 @@ export type Phase = "lobby" | "playing";
 /** Повідомлення клієнт → сервер */
 export const Msg = {
   SetAvatar: "setAvatar",
+  /** Як ведучому вимовляти ім'я гравця (рядок з наголосом; порожній — як завжди) */
+  SetSay: "setSay",
   SelectGame: "selectGame",
   StartGame: "startGame",
   Kick: "kick",

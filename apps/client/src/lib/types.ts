@@ -7,6 +7,8 @@ export interface PlayerView {
   connected: boolean;
   score: number;
   joinedAt: number;
+  /** Як вимовляти ім'я; порожньо — ведучий вирішує сам */
+  say?: string;
   /** Бот з лобі */
   bot?: boolean;
 }

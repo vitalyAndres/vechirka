@@ -260,3 +260,19 @@ test("гри лише для 18+ не обрати без перемикача, 
   await until(() => !host.state.adult);
   assert.equal(host.state.selectedGame, "");
 });
+
+test("гравець каже, як вимовляти ім'я; нісенітницю сервер не приймає", async () => {
+  const host = await sdk().create("party", { role: "host" });
+  await until(() => !!host.state?.code);
+  const p = await sdk().joinById(host.roomId, { role: "player", name: "Олег", playerId: "say-1" });
+  const say = () => host.state.players.get("say-1")?.say;
+  await until(() => say() === "");
+  p.send(Msg.SetSay, "Оле́г");
+  await until(() => say() === "Оле́г");
+  p.send(Msg.SetSay, "<script>");
+  p.send(Msg.SetSay, 7);
+  await wait(150);
+  assert.equal(say(), "Оле́г");
+  p.send(Msg.SetSay, "");
+  await until(() => say() === "");
+});

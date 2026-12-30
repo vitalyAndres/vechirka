@@ -9,6 +9,8 @@ export const Player = schema(
     connected: t.boolean(),
     score: t.number(),
     joinedAt: t.number(),
+    /** Як вимовляти ім'я («Оле́г»); порожньо — ведучий вирішує сам */
+    say: t.string(),
     /** Бот, доданий у лобі: грає сам, без телефона */
     bot: t.boolean(),
   },

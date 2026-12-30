@@ -35,6 +35,18 @@ export const lastName = {
   set: (n: string) => localStorage.setItem("vk.name", n),
 };
 
+/** Як вимовляти це ім'я — щоб не налаштовувати щоразу */
+export const lastSay = {
+  get(): { name: string; say: string } | null {
+    try {
+      return JSON.parse(localStorage.getItem("vk.say") ?? "null");
+    } catch {
+      return null;
+    }
+  },
+  set: (s: { name: string; say: string }) => localStorage.setItem("vk.say", JSON.stringify(s)),
+};
+
 export interface HostSession {
   code: string;
   hostKey: string;

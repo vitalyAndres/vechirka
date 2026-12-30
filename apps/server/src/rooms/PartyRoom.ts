@@ -7,6 +7,7 @@ import {
   GameMsg,
   JoinError,
   Msg,
+  normalizeSay,
   REACTIONS,
   ServerMsg,
   canStart,
@@ -120,6 +121,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     this.refreshAdultAvailable();
 
     this.onMessage(Msg.SetAvatar, (client, avatar: number) => this.handleSetAvatar(client, avatar));
+    this.onMessage(Msg.SetSay, (client, say: unknown) => this.handleSetSay(client, say));
     this.onMessage(Msg.SetAdult, (client, on: unknown) => {
       if (!this.canControl(client) || this.state.phase !== "lobby") return;
       this.refreshAdultAvailable();
@@ -259,7 +261,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     const hasVip = [...this.state.players.values()].some((p) => p.isVip);
     this.state.players.set(
       playerId,
-      new Player({ id: playerId, name, avatar, isVip: !hasVip, connected: true, score: 0, joinedAt: Date.now(), bot: false }),
+      new Player({ id: playerId, name, avatar, isVip: !hasVip, connected: true, score: 0, joinedAt: Date.now(), say: "", bot: false }),
     );
     this.sessions.set(playerId, client.sessionId);
     client.userData = { role: "player", playerId };
@@ -395,6 +397,13 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
     player.avatar = avatar;
   }
 
+  /** Фаза не важлива: на гру вимова імені не впливає */
+  private handleSetSay(client: Client<{ userData: UserData }>, raw: unknown) {
+    const player = this.playerOf(client);
+    const say = normalizeSay(raw);
+    if (player && say !== null) player.say = say === player.name ? "" : say;
+  }
+
   private handleSelectGame(client: Client<{ userData: UserData }>, gameId: string) {
     if (!this.canControl(client) || this.state.phase !== "lobby") return;
     if (gameId !== "" && !gamesFor(this.state.adult).some((g) => g.id === gameId)) return;
@@ -422,6 +431,7 @@ export class PartyRoom extends Room<{ state: PartyState; client: Client<{ userDa
         connected: true,
         score: 0,
         joinedAt: Date.now(),
+        say: "",
         bot: true,
       }),
     );

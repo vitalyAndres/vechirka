@@ -4,6 +4,7 @@ import { isMuted } from "./sfx";
 import { flavorParts, getPersona, moodOf, type Mood, type PersonaId } from "./persona";
 import { act } from "./voice/acting";
 import { currentRole, setCastEnabled, type Fx, type SpeechStyle, type StVoice } from "./voice/cast";
+import { sayNames } from "./voice/names";
 import { spoken, stripUnspeakable } from "./voice/spoken";
 import { loadTake, mouthNow, playTake, retime, setVoiceVolume, type Playing, type Take } from "./voice/studio";
 
@@ -418,7 +419,7 @@ function pumpQueue() {
 function speakBrowser(next: Pending) {
   const voice = browserVoiceFor(next.voice);
   if (!synth || !voice) return;
-  const u = new SpeechSynthesisUtterance(next.text);
+  const u = new SpeechSynthesisUtterance(next.text.replaceAll("\u0301", ""));
   u.voice = voice;
   u.lang = voice.lang;
   u.rate = Math.min(2, Math.max(0.5, settings.rate * next.voice.rate));
@@ -502,7 +503,8 @@ function plan(engine: ServerEngine, text: string, v: Delivery): Plan {
     voice,
     rate: asked.toFixed(2),
     pitch: (engine === "edge" ? between(v.pitch, 0.5, 1.6) : 1).toFixed(2),
-    text,
+    // Знак наголосу розуміє лише Supertonic; Edge на ньому ковтає голосну
+    text: engine === "supertonic" ? text : text.replaceAll("\u0301", ""),
   });
   // Supertonic читає англійською тим самим голосом
   if (engine === "supertonic" && v.lang === "en") q.set("lang", "en");
@@ -625,8 +627,8 @@ export function speak(text: string, opts: { queue?: boolean; force?: boolean; be
     const who = style ? null : (currentRole()?.who ?? null);
     return act(t, comment ? null : (opts.mood ?? null))
       .map((b) => ({
-        text: style?.lang === "en" ? stripUnspeakable(b.text) : spoken(b.text),
-        caption: b.text,
+        text: style?.lang === "en" ? stripUnspeakable(b.text) : spoken(sayNames(b.text)),
+        caption: b.text.replaceAll("\u0301", ""),
         voice: { ...voice, rate: voice.rate * b.rate, pitch: voice.pitch * b.pitch },
         who,
         gain: b.gain,
@@ -682,7 +684,7 @@ export function voiceKind(): "server" | "browser" | null {
  */
 export async function loadCue(text: string, style: SpeechStyle = { pitch: 1, rate: 1 }): Promise<Cue | null> {
   const engine = activeEngine();
-  const clean = style.lang === "en" ? stripUnspeakable(text) : spoken(text);
+  const clean = style.lang === "en" ? stripUnspeakable(text) : spoken(sayNames(text));
   if (!clean || !engine || voiceKind() !== "server") return null;
   const v = delivery(style);
   const p = plan(engine as ServerEngine, clean, v);

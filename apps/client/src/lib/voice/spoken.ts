@@ -252,8 +252,29 @@ export function stripUnspeakable(text: string) {
   return text.replace(/_{2,}/g, " ").replace(EMOJI, (m) => (/[©®™#*0-9]/.test(m) ? m : "")).replace(/[«»"“”„]/g, "").replace(/\s+/g, " ").trim();
 }
 
-/** Текст для читання вголос */
+const ACUTE = "\u0301";
+const STRESSED = /[\p{L}'’]*\p{L}\u0301[\p{L}'’\u0301]*/gu;
+const places = (text: string, word: string) => [...text.toLowerCase().matchAll(new RegExp(`(?<![\\p{L}'’])${word}(?![\\p{L}'’])`, "gu"))].map((m) => m.index);
+
+/** Текст для читання вголос. Знаки наголосу лишаються на своїх місцях (їх розуміє лише Supertonic — див. speech.ts) */
 export function spoken(text: string): string {
+  const plain = text.replaceAll(ACUTE, "");
+  let out = clean(plain);
+  if (plain === text) return out;
+  // Правила вимови працюють зі словами без знаків, тож знаки повертаємо наприкінці — тому самому за ліком слову
+  for (const m of [...text.matchAll(STRESSED)].reverse()) {
+    const word = m[0].replaceAll(ACUTE, "").toLowerCase();
+    const nth = places(text.slice(0, m.index).replaceAll(ACUTE, ""), word).length;
+    const at = places(out.replaceAll(ACUTE, ""), word)[nth];
+    if (at === undefined) continue;
+    // Знаки, вже повернені раніше, стоять правіше — місця ліворуч не зсунулися
+    const to = at + m[0].indexOf(ACUTE);
+    out = out.slice(0, to) + ACUTE + out.slice(to);
+  }
+  return out;
+}
+
+function clean(text: string): string {
   let t = text
     .replace(/_{2,}/g, " пропуск ")
     .replace(EMOJI, (m) => (/[©®™#*0-9]/.test(m) ? "" : " "))
@@ -261,7 +282,6 @@ export function spoken(text: string): string {
     .replace(/(?<![\p{L}\d])[xXхХ]{2,3}(?=_)|(?<=_)[xXхХ]{2,3}(?![\p{L}\d])/gu, "")
     .replace(/_/g, " ")
     .replace(/[«»"“”„‹›]/g, "")
-    .replace(/\u0301/g, "")
     // Смайлики з розділових знаків
     .replace(/(?<=\s|^|[.!?…])[:;]-?[)(DPР]+/g, "")
     .replace(/[~^|\\<>{}[\]#@•·]/g, " ")
