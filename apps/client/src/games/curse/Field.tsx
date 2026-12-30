@@ -43,6 +43,8 @@ export function Duelist({
   px,
   magic,
   fx = null,
+  hatless,
+  sooty,
 }: {
   p: PlayerView | undefined;
   id: string;
@@ -53,10 +55,14 @@ export function Duelist({
   magic?: boolean;
   /** Яке заклинання зараз діє на цю постать */
   fx?: CurseFx | null;
+  /** Капелюх здуло */
+  hatless?: boolean;
+  /** Щойно вибухнуло в руках */
+  sooty?: boolean;
 }) {
   const right = side === "right";
   return (
-    <div className="cu-man" data-side={side} data-state={state} data-magic={magic} data-fx={fx ?? undefined} style={{ "--flip": right ? -1 : 1 } as CSSProperties} data-testid={`duelist-${side}`}>
+    <div className="cu-man" data-side={side} data-state={state} data-magic={magic} data-fx={fx ?? undefined} data-hatless={hatless} data-soot={sooty} style={{ "--flip": right ? -1 : 1 } as CSSProperties} data-testid={`duelist-${side}`}>
       <div className="cu-man-in">
         {fx === "toad" || fx === "doom" ? (
           <Beast fx={fx} />

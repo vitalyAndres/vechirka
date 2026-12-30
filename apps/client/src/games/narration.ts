@@ -1720,7 +1720,8 @@ const PIE_HUNGRY = ["{n}, тобі їсти кілька шматків посп
 /** Як pick, але двічі поспіль того самого не скаже: у цій грі події часто повторюються */
 const lastSaid = new Map<string[], string>();
 function fresh(lines: string[]) {
-  const line = pick(lines.filter((l) => l !== lastSaid.get(lines)));
+  // Єдину репліку доводиться повторювати
+  const line = lines.length > 1 ? pick(lines.filter((l) => l !== lastSaid.get(lines))) : lines[0];
   lastSaid.set(lines, line);
   return line;
 }
@@ -2665,14 +2666,25 @@ export function smsLine(g: SmsPublic, byId: Names): Line | null {
 
 // ---------- «Матюкальна дуель» ----------
 
-const CURSE_WRITE = [
-  "Набирайте повітря й бруду. Час складати прокляття.",
-  "Обирайте слова. Мама не чує, сусіди вже звикли.",
-  "Шукайте в руці щось таке, від чого в'яне фікус.",
+const CURSE_DIRT = [
+  "Здавайте компромат! Пишіть одне про одного чесно, а де не вистачить правди, прибрешіть.",
+  "Настав час ганебних секретів. У кожного на екрані двоє друзів, яких можна здати з тельбухами.",
 ];
+const CURSE_WRITE = [
+  "Набирайте повітря й бруду. Прокляття самі себе не напишуть.",
+  "Пишіть самі, від душі. Порожньо в голові? Тисніть «Іскру», але бонусу за чуже не буде.",
+  "Компромат лежить у вас на екрані. Гріх не скористатись.",
+];
+const CURSE_POISON = ["Підкиньте супернику слово, з яким доведеться щось робити. Чим дурніше, тим краще.", "Одне слово для суперника. Без нього до бар'єра не пустять. Не шкодуйте."];
+const CURSE_SNAP = [
+  "І що, оце так і проковтнути? Відгавкуйтесь! Зала, шепочіть підказки.",
+  "Швидше, поки не охололо! Хто перший відгавкнеться, той виграє нічию.",
+  "Відповідь де? Собака під вікном і та вже щось сказала б!",
+];
+const CURSE_MUTE = ["Обоє мовчать. Навіть ворона відвернулась.", "Тиша. Таке прокляття нічим було крити."];
 const CURSE_VOTE = [
   "Зала, хто влучив болючіше?",
-  "Чиє прокляття ви б записали на обкладинку паспорта? Голосуйте!",
+  "Чиї слова ви б викарбували на під'їзді? Голосуйте!",
   "Секунданти, ваше слово. Хто вистояв, а кому нести лопату?",
 ];
 const CURSE_DOWN = [
@@ -2686,9 +2698,19 @@ const CURSE_BOTH = [
   "Обоє полягли! Ворона вже кличе родичів.",
   "Лягли синхронно. Хоч на олімпіаду, якби там за таке давали медалі.",
 ];
-const CURSE_WEAK = [
-  "Голоси порівну, але одне слово влучило в болюче. Лежить {b}.",
-  "Зала вагалась, а болюче місце ні. {b} падає.",
+const CURSE_FAST = [
+  "Голоси порівну, але {a} має швидший язик. {b} лягає.",
+  "Зала вагалась, а {b} довго думає. От і лежить.",
+];
+const CURSE_BOMB = [
+  "Динаміт запалено! {a} і {b}, перша літера {l}. Лайтеся, доки не бахнуло!",
+  "{a} і {b}, гніт уже горить. Почнемо з літери {l}, а далі як пощастить.",
+];
+const CURSE_BOOM = [
+  "Бабах! {b} тепер шматочками. {a} струшує попіл.",
+  "Вибух! {b}, треба було лаятись швидше. Капелюх знайшли в сусідньому селі.",
+  "Гніт скінчився, словниковий запас теж. {b} димить, {a} прикурює.",
+  "Оце бахнуло! {b}, від тебе лишились тільки черевики й образа.",
 ];
 
 /** «Магічна дуель»: що сталося з тим, у кого влучило. {a} — чиї чари, {b} — кому дісталось */
@@ -2703,62 +2725,68 @@ const MAGIC_DOWN: Record<CurseFx, string[]> = {
   doom: ["{b} тепер привид. Комуналку все одно платити.", "Гаплик. {b} проходить крізь стіни, але не крізь співбесіди."],
   goose: ["{b} тікає від гусака. Гусак срібний, а щипає по-справжньому.", "Патронус обрав жертву! {b}, прикривай тили."],
 };
-const MAGIC_WRITE = ["Складайте закляття. Наголос хоч де, аби від душі.", "Одне заклинання, решта лайка. Паличкою в око не тицяти.", "Чаклуйте. Міністерство магії сьогодні п'яне, штрафів не буде."];
+const MAGIC_WRITE = ["Вигадайте назву закляття, а до неї добірної лайки. Паличкою в око не тицяти.", "Чаклуйте своїми словами. Міністерство магії сьогодні п'яне, штрафів не буде."];
+const MAGIC_CLASH = ["Промені зіткнулись! Обводьте руни, хто точніше й швидше. Зала, підживлюйте своїх!", "Паличка на паличку! Малюйте руни, поки не засмажило!"];
 const MAGIC_VOTE = ["Зала, чиї чари дужчі?", "Обоє вже красиві. Кого лишаємо зачаклованим?", "Голосуйте! Комусь ходити так до наступної ночі."];
 const MAGIC_BOTH = ["Дістали обоє! Лікарня магічних травм каже, що місць нема.", "Нічия. Обоє зачакловані, обоє самі винні."];
+const MAGIC_BOMB = [
+  "Зілля закипає! {a} і {b}, перша літера {l}. Лайтеся, доки не рвонуло!",
+  "{a} і {b}, колба вже гаряча. Почнемо з літери {l}, а далі як забулькає.",
+];
+const MAGIC_BOOM = ["Рвонуло! {b} у зеленому слизі, а {a} й мантію не забруднює.", "Зілля рвонуло, а в руках його тримає {b}. Відмиватись до наступної повні."];
+
+/** Як назвати літеру вголос */
+const LETTER: Record<string, string> = { б: "бе", в: "ве", г: "ге", д: "де", ж: "же", з: "зе", к: "ка", л: "ел", м: "ем", н: "ен", о: "о", п: "пе", р: "ер", с: "ес", т: "те", у: "у", х: "ха", ц: "це", ч: "че", ш: "ша" };
 
 export function curseLine(g: CursePublic, byId: Names): Line | null {
   const who = (id: string | undefined) => (id === CURSE_NPC ? CURSE_NPC_NAME : name(byId, id));
-  if (g.magic) {
-    const at = `m-${g.phase}-${g.round}-${g.duel}`;
-    if (g.phase === "intro")
-      return {
-        key: "intro",
-        text: "Магічна дуель! Та сама галявина, тільки опівночі, і замість рупорів чарівні палички. Обираєте одне заклинання, додаєте добірної лайки й цілите в болюче місце суперника. Зала вирішує, чиї чари дужчі. А хто програв, той цілу наступну ніч квакатиме, цокотітиме зубами або вибачатиметься. Прямо посеред прокляття.",
-      };
-    if (g.phase === "roundIntro") {
-      const cursed = g.duels.flatMap((d) => [d.a, d.b]).filter((f) => f.hex);
-      return {
-        key: at,
-        text: `${`Ніч ${["перша", "друга", "третя"][g.round - 1] ?? g.round}. `}${g.multiplier > 1 ? "Остання, бали подвоєно. " : ""}${g.poison ? "Спершу підкиньте супернику отруєне слово. " : "Дивіться, хто ваша пара й де в неї болить. "}${cursed.length ? `Ще не відпустило: ${cursed.map((f) => who(f.id)).join(", ")}.` : ""}`,
-      };
-    }
-    if (g.phase === "write") return { key: at, text: fresh(MAGIC_WRITE) };
-    if (g.phase === "vote") return { key: at, text: fresh(MAGIC_VOTE) };
-    if (g.phase === "fall" && g.fall && g.duels[g.duel]) {
-      const { a, b } = g.duels[g.duel];
-      if (g.fall.down.length > 1) return { key: at, text: fresh(MAGIC_BOTH) };
-      const [up, down] = g.fall.down[0] === a.id ? [b, a] : [a, b];
-      if (up.spell) return { key: at, text: `${g.fall.byWeak ? "Голоси порівну, вирішило болюче місце. " : ""}${fresh(MAGIC_DOWN[up.spell.fx]).replaceAll("{a}", who(up.id)).replaceAll("{b}", who(down.id))}` };
-    }
-  }
+  const at = `${g.phase}-${g.round}-${g.duel}`;
+  const d = g.duels[g.duel];
+  const fill = (s: string, a: string | undefined, b: string | undefined) => s.replaceAll("{a}", who(a)).replaceAll("{b}", who(b));
   switch (g.phase) {
     case "intro":
       return {
         key: "intro",
-        text: "Матюкальна дуель! Світанок, туман, двоє у фраках. Замість пістолетів рупори. У телефоні роздача добірної лайки: складаєте з неї прокляття для суперника. У кожного є болюче місце, цільтесь туди. Самі обираєте, яким голосом я це виголошу. А хто поліг, вирішує зала.",
+        text: g.magic
+          ? "Магічна дуель! Та сама галявина, тільки опівночі. Самі вигадуєте закляття й самі пишете прокляття, а друзі зливають вам компромат на суперника. Потім промені схрещуються: хто точніше обведе руни, той і дужчий. Хто програє, цілу наступну ніч квакатиме або цокотітиме зубами."
+          : g.totalRounds === 3 && g.kind === "bomb"
+            ? "Матюкальна дуель, самий динаміт! Гніт горить, на екрані літера. Пишете лайку на цю літеру, і динаміт уже в руках суперника. Коли вибухне, не знає ніхто."
+            : "Матюкальна дуель! Світанок, туман, двоє у фраках. Друзі зливають компромат на суперника, а прокляття ви пишете самі. Поки вас клянуть, тримайте капелюх. Потім відгавкуйтесь, а зала шепоче підказки. А наостанок по руках піде динаміт.",
       };
-    case "roundIntro":
-      return {
-        key: `round-${g.round}`,
-        text: `${g.totalRounds > 1 ? `Світанок ${["перший", "другий", "третій"][g.round - 1] ?? g.round}. ` : ""}${g.multiplier > 1 ? "Останній, бали подвоєно. " : ""}${g.poison ? "Спершу підкиньте супернику отруєне слово: без нього до бар'єра не випустять." : "Для розминки просто облайте одне одного."}`,
-      };
+    case "dirt":
+      return { key: "dirt", text: fresh(CURSE_DIRT) };
+    case "roundIntro": {
+      const cursed = g.duels.flatMap((x) => [x.a, x.b]).filter((f) => f.hex);
+      const no = g.magic ? `Ніч ${["перша", "друга", "третя"][g.round - 1] ?? g.round}.` : g.totalRounds > 1 ? `Світанок ${["перший", "другий", "третій"][g.round - 1] ?? g.round}.` : "";
+      const what = {
+        write: "Дивіться, хто ваша пара й чого ця людина соромиться.",
+        poison: "Спершу підкиньте супернику слово. Без нього до бар'єра не випустять.",
+        bomb: g.magic ? "Сьогодні в руках кипить зілля. Лайка на літеру, і воно вже в суперника." : "Сьогодні з динамітом. Лайка на літеру, і він уже в руках суперника.",
+      }[g.kind];
+      return { key: at, text: [no, g.multiplier > 1 ? "Останній раунд, бали подвоєно." : "", what, cursed.length ? `Ще не відпустило: ${cursed.map((f) => who(f.id)).join(", ")}.` : ""].filter(Boolean).join(" ") };
+    }
     case "poison":
-      return { key: `poison-${g.round}`, text: "Оберіть слово, з яким суперник має щось робити. Чим дурніше, тим краще." };
+      return { key: at, text: fresh(CURSE_POISON) };
     case "write":
-      return { key: `write-${g.round}`, text: fresh(CURSE_WRITE) };
+      return { key: at, text: fresh(g.magic ? MAGIC_WRITE : CURSE_WRITE) };
+    case "snap":
+      return { key: at, text: fresh(CURSE_SNAP) };
+    case "clash":
+      return g.clash?.winner === null ? { key: at, text: fresh(MAGIC_CLASH) } : null;
     case "vote":
-      return { key: `vote-${g.round}-${g.duel}`, text: fresh(CURSE_VOTE) };
+      return { key: at, text: `${!g.magic && d && !d.a.snap && !d.b.snap ? `${fresh(CURSE_MUTE)} ` : ""}${fresh(g.magic ? MAGIC_VOTE : CURSE_VOTE)}` };
+    case "bomb":
+      return d && g.bomb && !g.bomb.lines.length ? { key: at, text: fill(fresh(g.magic ? MAGIC_BOMB : CURSE_BOMB), d.a.id, d.b.id).replace("{l}", LETTER[g.bomb.letter] ?? g.bomb.letter) } : null;
     case "fall": {
-      const d = g.duels[g.duel];
       if (!g.fall || !d) return null;
-      const down = g.fall.down;
-      const up = [d.a.id, d.b.id].find((id) => !down.includes(id));
-      const lines = down.length > 1 ? CURSE_BOTH : g.fall.byWeak ? CURSE_WEAK : CURSE_DOWN;
-      return { key: `fall-${g.round}-${g.duel}`, text: fresh(lines).replaceAll("{a}", who(up)).replaceAll("{b}", who(down[0])) };
+      if (g.fall.down.length > 1) return { key: at, text: fresh(g.magic ? MAGIC_BOTH : CURSE_BOTH) };
+      const [up, down] = g.fall.down[0] === d.a.id ? [d.b, d.a] : [d.a, d.b];
+      if (g.fall.by === "bomb") return { key: at, text: fill(fresh(g.magic ? MAGIC_BOOM : CURSE_BOOM), up.id, down.id) };
+      if (up.spell) return { key: at, text: `${g.fall.by === "clash" ? "Голоси порівну, вирішив дужчий промінь. " : ""}${fill(fresh(MAGIC_DOWN[up.spell.fx]), up.id, down.id)}` };
+      return { key: at, text: fill(fresh(g.fall.by === "snap" ? CURSE_FAST : CURSE_DOWN), up.id, down.id) };
     }
     default:
-      return null; // Прокляття виголошує сам екран
+      return null; // Прокляття й відповіді виголошує сам екран
   }
 }
 

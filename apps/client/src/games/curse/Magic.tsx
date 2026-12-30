@@ -127,9 +127,9 @@ export function Robe({ right, bare, cast }: { right: boolean; bare?: boolean; ca
   );
 }
 
-export function WizardHat({ right }: { right: boolean }) {
+export function WizardHat({ right, plain }: { right: boolean; plain?: boolean }) {
   return (
-    <svg viewBox="0 0 120 104" className="cu-hat" aria-hidden>
+    <svg viewBox="0 0 120 104" className={plain ? "" : "cu-hat"} aria-hidden>
       <g {...st}>
         <path d="M28 86Q44 40 50 14 62-2 92 20q-18 2-20 10 10 30 20 56z" fill={ROBE[right ? 1 : 0]} />
         <path d="M31 74q30 10 58 0l4 13q-34 10-66 0z" fill="#ffd34d" strokeWidth={4} />

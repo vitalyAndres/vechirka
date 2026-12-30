@@ -34,12 +34,12 @@ import { chapaevBotShot } from "../games/chapaev/bot.ts";
 import { golfBotShot } from "../games/golf/bot.ts";
 import { mafiaBotClaim, mafiaBotPick, mafiaBotPoint, mafiaBotVote, mafiaSuspicion, type MafiaBotView } from "../games/mafia/bot.ts";
 import { maskTitle } from "../games/emoji/EmojiGame.ts";
-import { PP_CHOSEN } from "@vechirka/shared";
+import { PP_CHOSEN, curseBombProblem } from "@vechirka/shared";
 import { PP_QUESTIONS } from "../games/powerpointer/content.ts";
 import { EMOJI_TITLES, EMOJI_TITLES_ADULT } from "../games/emoji/content.ts";
 import { WHO_PEOPLE, WHO_THINGS, deckAnswer, type WhoCard } from "../games/whoami/content.ts";
 import { whoMatches } from "../games/whoami/WhoamiGame.ts";
-import { autoCurse } from "../games/curse/content.ts";
+import { BARKS, DIRT, POISON, SNAPS, autoCurse } from "../games/curse/content.ts";
 import { GM_BOT_TEXT } from "../games/gradus/content.ts";
 import { REVIEW_NIGHTS, REVIEW_REPLIES } from "../games/review/content.ts";
 import { MANUAL_PROBLEMS, MANUAL_PROBLEMS_ADULT, MANUAL_SECRETS, MANUAL_SECRETS_ADULT, MANUAL_SOLUTIONS, MANUAL_SOLUTIONS_ADULT } from "../games/manual/content.ts";
@@ -551,12 +551,52 @@ export const BRAINS: Record<string, Brain> = {
   curse(v) {
     const { pub, priv } = v;
     if (!priv) return null;
-    if (pub.phase === "poison" && !priv.poisoned && priv.poison.length && ready(v, 0.1, 0.4)) return { t: "poison", id: pick(v, priv.poison as { id: string }[])?.id };
-    if (pub.phase === "write" && !priv.ready && ready(v, 0.15, 0.5)) return { t: "ready", ids: autoCurse(priv.hand, v.rnd, priv.weak).map((c) => c.id), manner: pick(v, ["market", "otaman", "news", "love"]) };
-    if (pub.phase === "vote" && !priv.vote && pub.actors.includes(v.me) && ready(v, 0.1, 0.4)) {
-      const d = pub.duels[pub.duel];
-      return { t: "vote", on: pick(v, [d.a.id, d.b.id]) };
+    const d = pub.duels[pub.duel];
+    const mine = d && [d.a.id, d.b.id].includes(v.me);
+    if (pub.phase === "dirt" && !priv.dirtDone && ready(v, 0.15, 0.45)) {
+      const q = (priv.dirt as { id: number; q: string; text: string }[]).find((x) => !x.text);
+      return q ? { t: "dirt", id: q.id, text: pick(v, DIRT.find((x) => x.q === q.q)?.bots ?? []) } : { t: "dirtDone" };
     }
+    if (pub.phase === "poison" && !priv.poisoned && ready(v, 0.1, 0.4)) return { t: "poison", text: pick(v, POISON) };
+    if (pub.phase === "write" && !priv.ready && ready(v, 0.15, 0.5)) return { t: "ready", ...autoCurse(v.rnd, priv), manner: pick(v, ["market", "otaman", "news", "love"]) };
+    if (pub.phase === "fight" && mine) {
+      if (d.a.id === v.me ? v.rnd() < 0.05 : v.rnd() < 0.03) return { t: "gust" };
+      const own = d.a.id === v.me ? d.a : d.b;
+      if (own.hat && ready(v, 0.4, 1.6)) return { t: "hat" };
+    }
+    if (pub.phase === "snap" && mine && !priv.snapDone && ready(v, 0.25, 0.75)) {
+      const w = pick(v, priv.whispers as { text: string }[]);
+      return { t: "snap", text: w && v.rnd() < 0.6 ? w.text : fresh(v, SNAPS) };
+    }
+    if (pub.phase === "snap" && !mine && !priv.whispered && ready(v, 0.1, 0.5) && v.rnd() < 0.5) return { t: "whisper", on: pick(v, [d.a.id, d.b.id]), text: fresh(v, SNAPS) };
+    if (pub.phase === "clash" && mine && pub.clash.winner === null) {
+      const n = pub.clash.runes[d.a.id === v.me ? 0 : 1] as number;
+      const key = `${pub.round}-${pub.duel}-${n}`;
+      if (v.mem.runeKey !== key) {
+        v.mem.runeKey = key;
+        v.mem.runeAt = v.now + 1700 + v.rnd() * 1600;
+      }
+      return v.now >= v.mem.runeAt ? { t: "rune", n, acc: 0.5 + v.rnd() * 0.45 } : null;
+    }
+    if (pub.phase === "bomb") {
+      const b = pub.bomb as { holder: string; letter: string; lines: { text: string }[]; gas: string[] };
+      if (b.holder === v.me) {
+        const key = `${pub.round}-${pub.duel}-${b.lines.length}-${b.letter}`;
+        if (v.mem.barkKey !== key) {
+          v.mem.barkKey = key;
+          v.mem.barkAt = v.now + 3500 + v.rnd() * 5500;
+        }
+        if (v.now < v.mem.barkAt) return null;
+        const free = BARKS[b.letter].filter((x) => !curseBombProblem(x, b.letter, b.lines.map((l) => l.text)));
+        return free.length ? { t: "bomb", text: pick(v, free) } : { t: "letter" };
+      }
+      if (mine) return null;
+      const n = b.lines.length - 1;
+      if (n >= 0 && once(v, `hit-${pub.round}-${pub.duel}-${n}`) && v.rnd() < 0.45) return { t: "react", n, good: true };
+      if (!b.gas.includes(v.me) && v.rnd() < 0.008) return { t: "gas" };
+      return null;
+    }
+    if (pub.phase === "vote" && !priv.vote && pub.actors.includes(v.me) && ready(v, 0.1, 0.4)) return { t: "vote", on: pick(v, [d.a.id, d.b.id]) };
     return null;
   },
 
