@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { brotliDecompressSync } from "node:zlib";
-import { AFTER_PREPOSITION, FIXES, GENITIVE } from "./stressFixes.ts";
+import { AFTER_PREPOSITION, FIXES, GENITIVE, LOCATIVE } from "./stressFixes.ts";
 
 /**
  * Наголоси для Supertonic: без підказки модель хибно наголошує приблизно кожне шосте слово (140 окремих слів: 83 % правильно, зі знаком — 91 %), а знак
@@ -86,6 +86,7 @@ const pairs = (list: string[]) =>
 const FIXED = new Map(FIXES.map(bare));
 const BY_CASE = pairs(GENITIVE);
 const BY_PREP = pairs(AFTER_PREPOSITION);
+const BY_PLACE = pairs(LOCATIVE);
 
 const PREPOSITION = /^(?:до|без|від|од|біля|з|із|зі|зо|для|після|крім|окрім|проти|замість|навколо|посеред|серед|поза|повз|коло|у|в|на|о|об|по|при|через|про|за|над|під|перед|між|щодо)$/;
 const NEEDS_GENITIVE = /^(?:до|без|від|од|біля|з|із|зі|для|після|крім|окрім|проти|замість|навколо|посеред|серед|поза|коло|немає|нема|нету|пів|півтора|півтори|два|дві|три|чотири|обидва|обидві)$|(?<!^(?:й|нь|к))ого$|(?<!^(?:м|тв|св))ої$|єї$/;
@@ -100,6 +101,8 @@ function byContext(low: string, before: string): number {
   if (low === "назви" && !before) return 5;
   const c = BY_CASE.get(low);
   if (c) return c[NEEDS_GENITIVE.test(before) ? 0 : 1];
+  const l = BY_PLACE.get(low);
+  if (l) return l[/^(?:на|у|в|по)$/.test(before) ? 0 : 1];
   const p = BY_PREP.get(low);
   return p ? p[PREPOSITION.test(before) ? 0 : 1] : -1;
 }

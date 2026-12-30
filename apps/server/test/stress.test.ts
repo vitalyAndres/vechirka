@@ -4,7 +4,7 @@ import { normalizeSay } from "@vechirka/shared";
 import { sayNames, setSaidNames } from "../../client/src/lib/voice/names.ts";
 import { spoken } from "../../client/src/lib/voice/spoken.ts";
 import { ACUTE, lookup, stressed, unstressed } from "../src/tts/stress.ts";
-import { AFTER_PREPOSITION, FIXES, GENITIVE } from "../src/tts/stressFixes.ts";
+import { AFTER_PREPOSITION, FIXES, GENITIVE, LOCATIVE } from "../src/tts/stressFixes.ts";
 
 test("наголоси: словник, регістр, апострофи, дефіси; незнайоме й односкладове лишаються як є", () => {
   assert.equal(lookup("холодильник"), 2);
@@ -23,6 +23,10 @@ test("наголоси: словник, регістр, апострофи, де
     "Пі́сля то́го я не ба́чу того́",
     "Та са́ма вона́ впа́ла сама́",
     "Назви́ мі́сто. Краси́ві на́зви",
+    // Очки, а не танці
+    "Ба́ли! П'ять ба́лів, два ба́ли, з ба́лами, пів ба́ла",
+    "Ма́буть, ді́вчина ма́є два ро́ки на та́нець",
+    "На льоду́, без льо́ду, госпо́дар до сто́лу",
     "Одне́ о́дного — одного́ ра́зу",
   ];
   for (const c of cases) assert.equal(stressed(unstressed(c)), c);
@@ -31,7 +35,7 @@ test("наголоси: словник, регістр, апострофи, де
 });
 
 test("наголоси: у власному списку знак завжди стоїть після голосної", () => {
-  for (const w of [...FIXES, ...[...GENITIVE, ...AFTER_PREPOSITION].flatMap((p) => p.split("/"))]) assert.match(w, /^[^\u0301]*[аеєиіїоуюя]\u0301[^\u0301]*$/, w);
+  for (const w of [...FIXES, ...[...GENITIVE, ...AFTER_PREPOSITION, ...LOCATIVE].flatMap((p) => p.split("/"))]) assert.match(w, /^[^\u0301]*[аеєиіїоуюя]\u0301[^\u0301]*$/, w);
   assert.equal(new Set(FIXES.map(unstressed)).size, FIXES.length);
 });
 
