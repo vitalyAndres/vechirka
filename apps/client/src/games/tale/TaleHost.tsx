@@ -1,347 +1,461 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import { phaseIn } from "../../lib/phase";
-import type { TaleLineResult, TalePublic, TaleStoryView } from "@vechirka/shared";
+import { TALE_POINTS, type TaleBookView, type TaleCard, type TaleKind, type TalePublic } from "@vechirka/shared";
 import { useGamePublic } from "../../lib/useGame";
-import { speak, useNarration } from "../../lib/speech";
-import { taleLine } from "../narration";
+import { onSpeaking, useNarration } from "../../lib/speech";
+import { useReading, type ReadLine } from "../../lib/reading";
+import { phaseIn } from "../../lib/phase";
+import { once } from "../../lib/once";
+import { sfx } from "../../lib/sfx";
+import { burst } from "../../lib/confetti";
 import type { PlayerView } from "../../lib/types";
 import { Avatar } from "../../components/Avatar";
-import { Timer, TimerBar } from "../../components/Timer";
-import { sfx } from "../../lib/sfx";
-import { burst, celebrate } from "../../lib/confetti";
-import { once } from "../../lib/once";
+import { TvStage } from "../../components/TvStage";
+import { CutSvg, cutById, findCuts } from "../../components/cutouts";
 import { FinalHost } from "../Final";
-import { Chip, DoneRow, RotatingHint, Scores } from "../common";
+import { Row, Side, Spread, Tally, fitSize } from "../pages";
+import { TALE_KINDS, taleLine } from "../narration";
 import type { HostGameProps } from "../types";
+import { Cat, Hut, type CatMood } from "./hut";
+import { Pop } from "./Pop";
+import "./tale.css";
 
-type ById = Map<string, PlayerView>;
+type Get = (id: string | null | undefined) => PlayerView | undefined;
+interface Props {
+  g: TalePublic;
+  who: Get;
+}
 
-/** Кольори обкладинок казок */
-const COVERS = ["var(--color-pink)", "var(--color-sky)", "var(--color-mint)", "var(--color-sun)"];
+const pts = (n: number) => `+${n.toLocaleString("uk")}`;
 
 export function TaleHost({ room, state, players }: HostGameProps) {
   const g = useGamePublic<TalePublic>(state);
-  const byId: ById = new Map(players.map((p) => [p.id, p]));
+  const byId = new Map(players.map((p) => [p.id, p]));
+  const [talk, setTalk] = useState(false);
   useNarration(g ? taleLine(g, byId) : null);
+  useSounds(g);
+  useEffect(() => {
+    const off = onSpeaking(setTalk);
+    return () => void off();
+  }, []);
+
+  const book = g?.books[g.bookIndex] ?? g?.books[0];
+  const reading = g?.phase === "read" || g?.phase === "show";
+  const read = useReading({
+    on: !!g && reading,
+    id: g ? `${g.phase}-${g.round}-${g.bookIndex}` : "",
+    timer: g?.timer ?? null,
+    serverNow: g?.serverNow ?? 0,
+    lineAt: g?.lineAt ?? [],
+    lines: () => (g && book ? spoken(g, book) : []),
+    onBegin: () => (g?.phase === "show" ? sfx.drumroll() : sfx.chime(2)),
+  });
+
   if (!g) return null;
+  if (g.phase === "final") return <FinalHost players={players} room={room} awards={g.awards} />;
+  const who: Get = (id) => (id ? byId.get(id) : undefined);
+  const lost = g.kind === "ending" && (g.phase === "roundIntro" || g.phase === "write");
+  const mood: CatMood = talk ? "talk" : lost ? "lost" : g.phase === "write" || g.phase === "cast" ? "nap" : reading ? "talk" : "calm";
+  const p: Props = { g, who };
 
   return (
-    <div className="flex flex-1 flex-col gap-5">
-      {!["intro", "final", "roundIntro"].includes(g.phase) && (
-        <div className="flex items-center gap-3">
-          <Chip>
-            Раунд {g.round}/{g.totalRounds}
-          </Chip>
-          {g.multiplier > 1 && <Chip className="-rotate-3 bg-buoy text-white">🔥 Очки ×{g.multiplier}</Chip>}
-        </div>
-      )}
-      <motion.div key={`${g.phase}-${g.round}-${g.phase === "read" ? g.readIndex : ""}`} {...phaseIn} className="flex flex-1 flex-col">
-        {g.phase === "intro" && <Intro g={g} />}
-        {g.phase === "roundIntro" && <RoundIntro g={g} />}
-        {g.phase === "write" && <Write g={g} players={players} />}
-        {g.phase === "read" && <Read g={g} />}
-        {g.phase === "vote" && <Vote g={g} players={players} />}
-        {g.phase === "result" && <Result g={g} byId={byId} />}
-        {g.phase === "scores" && <Scores gained={g.gained} players={players} title={`Рахунок після раунду ${g.round} 📊`} />}
-        {g.phase === "final" && <FinalHost players={players} room={room} awards={g.awards} />}
-      </motion.div>
-    </div>
+    <TvStage name="tale" scene={<Hut />}>
+      <div className="absolute top-[100px] left-0 h-[322px] w-[212px]">
+        <Cat mood={mood} />
+      </div>
+      <div className="sk-book top-[14px] left-[218px] h-[490px] w-[878px]" data-testid="tale-book">
+        <motion.div key={`${g.phase === "show" || g.phase === "read" ? "read" : g.phase}-${g.round}-${g.phase === "read" ? g.bookIndex : ""}`} {...phaseIn} className="sk-pages">
+          {g.phase === "intro" && <Intro g={g} />}
+          {g.phase === "cast" && <Cast />}
+          {g.phase === "roundIntro" && <RoundIntro g={g} />}
+          {g.phase === "write" && (g.kind === "blind" ? <WriteBlind g={g} /> : book && <Told g={g} book={book} read={99} />)}
+          {g.phase === "read" && book && <Told g={g} book={book} read={read} />}
+          {g.phase === "show" && book && <Show g={g} book={book} read={read} />}
+          {g.phase === "vote" && <Vote {...p} />}
+          {g.phase === "result" && <Result {...p} />}
+          {g.phase === "judge" && <Goals {...p} />}
+          {g.phase === "verdict" && <Goals {...p} open />}
+          {g.phase === "scores" && <Tally title="Хто як набрехав" gained={g.gained} players={players} className="sk-wide" />}
+        </motion.div>
+      </div>
+      <Side timer={["read", "show"].includes(g.phase) ? null : g.timer} serverNow={g.serverNow} sound={["cast", "write", "vote", "judge"].includes(g.phase)} plan={g.plan.map((k) => TALE_KINDS[k].short)} round={g.round} />
+      <Row actors={g.actors} done={g.done} players={players} />
+    </TvStage>
   );
 }
+
+const end = (t: string) => (/[.!?…»]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`);
+
+/** Що і як читає кіт */
+function spoken(g: TalePublic, book: TaleBookView): ReadLine[] {
+  if (g.phase === "show") return g.cards.map((c) => ({ text: end(c.text) }));
+  return [{ text: `Казка «${book.title}». ${end(book.opener)}` }, ...book.lines.map((l) => ({ text: end(l.text) }))];
+}
+
+const Page = ({ children, className = "" }: { children: ReactNode; className?: string }) => <div className={`sk-page flex flex-col ${className}`}>{children}</div>;
+const H = ({ children, size = 34 }: { children: ReactNode; size?: number }) => (
+  <h2 className="pg-h" style={{ fontSize: size }}>
+    {children}
+  </h2>
+);
+const Cuts = ({ ids, className = "" }: { ids: string; className?: string }) => (
+  <div className={`flex items-end justify-center ${className}`}>
+    {ids.split(" ").map((id) => (
+      <CutSvg key={id} cut={cutById(id)!} className="min-w-0 flex-1" />
+    ))}
+  </div>
+);
 
 function Intro({ g }: { g: TalePublic }) {
-  useEffect(() => once(`tale-intro-${g.serverNow}`, sfx.gong), [g.serverNow]);
-  const rules = [
-    ["📖", "Кілька казок пишуться одночасно. У кожної — свій зачин", "var(--color-sun)", -3],
-    ["👀", "Ти бачиш лише попереднє речення — і дописуєш одне своє", "var(--color-pink)", 2],
-    ["🎙️", "Ведучий урочисто читає казки від початку до кінця", "var(--color-mint)", -1.5],
-    ["🗳️", "Голосуйте за найкращий рядок (за свій не можна)", "var(--color-sky)", 2.5],
-  ] as const;
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-10 text-center">
-      <motion.div initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: -3 }} transition={{ type: "spring", damping: 9 }}>
-        <div className="animate-wiggle inline-block text-8xl">📖</div>
-        <h1 className="font-display text-outline mt-2 text-8xl font-black text-sun">Склади казку</h1>
-      </motion.div>
-      <div className="grid max-w-6xl grid-cols-4 gap-6">
-        {rules.map(([emoji, text, color, tilt], i) => (
-          <motion.div
-            key={i}
-            initial={{ y: 80, opacity: 0, rotate: 0 }}
-            animate={{ y: 0, opacity: 1, rotate: tilt }}
-            transition={{ delay: 0.4 + i * 0.35, type: "spring", damping: 12 }}
-            className="sticker relative p-5 text-xl font-bold text-ink"
-            style={{ background: color }}
-          >
-            <div className="mb-3 text-6xl">{emoji}</div>
-            {text}
-          </motion.div>
+    <>
+      <Page className="justify-center gap-4 text-center">
+        <Cuts ids="grandpa hen granny" className="mx-auto h-[150px] w-[330px]" />
+        <H size={52}>Склади казку</H>
+        <p className="text-[23px] leading-snug font-bold">Кіт читає, ви вигадуєте. Про що напишете, те й виросте на сторінці</p>
+      </Page>
+      <Page className="justify-center gap-3.5">
+        {g.plan.map((k, i) => (
+          <div key={i} className="pg-card items-start" data-testid="tale-chapter">
+            <span className="pg-num">{i + 1}</span>
+            <div>
+              <div className="text-[24px] leading-tight font-black">{TALE_KINDS[k].title}</div>
+              <p className="text-[19px] leading-snug font-semibold">{TALE_KINDS[k].text}</p>
+            </div>
+          </div>
         ))}
-      </div>
-      <div className="flex gap-4 text-2xl font-black">
-        <span className="sticker-sm rotate-2 bg-cream px-4 py-2 text-ink">✍️ +100 за речення</span>
-        <span className="sticker-sm -rotate-1 bg-sun px-4 py-2 text-ink">🗳️ +400 за голос</span>
-        <span className="sticker-sm -rotate-2 bg-buoy px-4 py-2 text-white">👑 +300 найкращому рядку</span>
-        <span className="sticker-sm rotate-1 bg-grape px-4 py-2 text-cream">🔥 Раунд 2 — ×2</span>
-      </div>
-      <div className="w-full max-w-xl">
-        <TimerBar timer={g.timer} serverNow={g.serverNow} />
-      </div>
-    </div>
+      </Page>
+    </>
   );
 }
 
-function RoundIntro({ g }: { g: TalePublic }) {
-  useEffect(() => once(`tale-round-${g.round}-${g.serverNow}`, sfx.whoosh), [g.round, g.serverNow]);
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-8 text-center">
-      <div className="font-display text-3xl font-black text-cream/60">
-        Раунд {g.round} з {g.totalRounds}
-        {g.multiplier > 1 ? ` · очки ×${g.multiplier}` : ""}
-      </div>
-      <h2 className="font-display text-outline text-7xl font-black text-sun">Відкриваємо книжки 📚</h2>
-      <div className="flex flex-wrap justify-center gap-6">
-        {g.stories.map((s, i) => (
-          <Cover key={s.index} story={s} i={i} delay={0.2 + i * 0.25} />
-        ))}
-      </div>
-      <p className="text-3xl font-bold">У кожну казку — {g.totalTurns} речень від вас</p>
-    </div>
-  );
-}
-
-/** Обкладинка казки */
-function Cover({ story, i, delay = 0, children }: { story: TaleStoryView; i: number; delay?: number; children?: React.ReactNode }) {
-  return (
-    <motion.div
-      initial={{ rotateY: -90, opacity: 0 }}
-      animate={{ rotateY: 0, opacity: 1, rotate: i % 2 ? 2 : -2 }}
-      transition={{ delay, type: "spring", damping: 12 }}
-      className="sticker relative flex w-72 flex-col items-center gap-2 overflow-hidden px-5 pt-6 pb-5 text-center text-ink"
-      style={{ background: COVERS[i % COVERS.length] }}
-    >
-      {/* Корінець книжки */}
-      <div className="absolute inset-y-0 left-0 w-3 bg-ink/25" />
-      <div className="text-7xl drop-shadow">{story.emoji}</div>
-      <div className="font-display text-2xl leading-tight font-black">{story.title}</div>
-      {children}
-    </motion.div>
-  );
-}
-
-const WRITE_HINTS = [
-  "Попереднього речення досить. Решту казки побачите, коли її читатиме ведучий",
-  "Підказка-поворот на телефоні — лише ідея, її можна ігнорувати",
-  "Останнє речення — фінал казки. Мораль вітається",
-  "Хто не пише, підкидає річ у наступне речення. Вплетуть — бонус обом",
-  "Хто не встигне — за того допише гра. Нудно",
-  "Пишіть, як справжній казкар: «І тоді…», «Аж ось…»",
+const EXAMPLES: [string, string, string][] = [
+  ["horse", "кінь у пальті", "це двоє козлів"],
+  ["vacuum", "робот-пилосос", "закоханий у пральну машину"],
+  ["granny", "бабця Параска", "веде блог про криптовалюту"],
+  ["ghost", "привид бухгалтера", "досі шукає одну копійку"],
 ];
 
-function Write({ g, players }: { g: TalePublic; players: PlayerView[] }) {
-  const last = g.turn === g.totalTurns - 1;
-  return (
-    <div className="flex flex-1 flex-col gap-8">
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="text-2xl font-bold text-cream/60">Пишемо казки ✍️</div>
-          <h2 className="font-display text-outline text-6xl font-black text-sun">
-            {last ? "Фінальне речення!" : `Речення ${g.turn + 1} з ${g.totalTurns}`}
-          </h2>
-        </div>
-        <Timer timer={g.timer} serverNow={g.serverNow} size={120} sound />
-      </div>
-      <div className="flex flex-wrap justify-center gap-6">
-        {g.stories.map((s, i) => (
-          <Cover key={s.index} story={s} i={i}>
-            <div className="mt-2 flex gap-1.5">
-              {Array.from({ length: g.totalTurns }, (_, k) => (
-                <span
-                  key={k}
-                  className={`grid h-8 w-8 place-items-center rounded-full border-[3px] border-ink text-sm font-black ${k < g.turn ? "bg-ink text-cream" : k === g.turn ? "animate-pulse bg-cream" : "bg-cream/40"}`}
-                >
-                  {k < g.turn ? "✓" : k === g.turn ? "✍️" : ""}
-                </span>
-              ))}
-            </div>
-          </Cover>
-        ))}
-      </div>
-      <RotatingHint lines={WRITE_HINTS} />
-      <DoneRow done={g.done} players={players.filter((p) => g.actors.includes(p.id))} label="Дописали:" />
-    </div>
-  );
-}
-
-/** Сторінка книжки з казкою */
-function Page({ story, i, visible, current, big }: { story: TaleStoryView; i: number; visible: number; current: number; big?: boolean }) {
-  const lines = story.lines.slice(0, Math.max(0, visible - 1));
-  const first = story.opener.charAt(0);
-  return (
-    <div className="sticker relative overflow-hidden bg-cream px-12 py-8 text-ink" data-testid="tale-page">
-      <div className="absolute inset-y-0 left-0 w-4" style={{ background: COVERS[i % COVERS.length] }} />
-      <div className="absolute top-3 right-5 text-6xl opacity-80">{story.emoji}</div>
-      <div className="mb-1 text-sm font-black tracking-[0.3em] text-ink/50 uppercase">Казка</div>
-      <div className="font-display mb-4 pr-16 text-5xl font-black">{story.title}</div>
-      <div className={`${big ? "text-[1.7rem] leading-snug" : "text-xl"} font-bold`}>
-        <motion.p initial={{ opacity: 0 }} animate={{ opacity: current <= 0 ? 1 : 0.55 }} className="italic">
-          <span
-            className="sticker-sm font-display float-left mt-1 mr-3 grid h-14 w-14 place-items-center text-4xl leading-none font-black not-italic"
-            style={{ background: COVERS[i % COVERS.length] }}
-          >
-            {first}
-          </span>
-          {story.opener.slice(1)}
-        </motion.p>
-        {lines.map((l, k) => (
-          <motion.p
-            key={l.id}
-            initial={{ x: -30, opacity: 0 }}
-            animate={{ x: 0, opacity: k + 1 === current ? 1 : 0.55 }}
-            className={`mt-2 ${k + 1 === current ? "rounded-xl bg-sun/40 px-2 -mx-2" : ""}`}
-          >
-            {l.text}
-          </motion.p>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Read({ g }: { g: TalePublic }) {
-  const story = g.stories[g.readIndex];
-  const startLocal = useRef(0);
-  const [, tick] = useState(0);
+function Cast() {
+  const [i, setI] = useState(0);
   useEffect(() => {
-    const startServer = g.timer ? g.timer.endsAt - g.timer.duration : g.serverNow;
-    startLocal.current = Date.now() - (g.serverNow - startServer);
-    once(`tale-read-${g.round}-${g.readIndex}`, () => {
-      if (!story) return;
-      if (g.readIndex === 0) sfx.drumroll();
-      else sfx.whoosh();
-      const end = (t: string) => (/[.!?…»]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`);
-      speak(`Казка «${story.title}». ${end(story.opener)} ${story.lines.map((l) => end(l.text)).join(" ")}`);
-    });
-    const t = setInterval(() => tick((x) => x + 1), 200);
-    return () => clearInterval(t);
-  }, [g.round, g.readIndex]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!story) return null;
-  const elapsed = Date.now() - startLocal.current;
-  const visible = g.lineAt.filter((t) => elapsed >= t).length;
+    const id = setInterval(() => setI((x) => x + 1), 5500);
+    return () => clearInterval(id);
+  }, []);
+  const [cut, name, secret] = EXAMPLES[i % EXAMPLES.length];
   return (
-    <div className="flex flex-1 flex-col justify-center gap-5">
-      <div className="flex items-center gap-3 text-xl font-bold text-cream/70">
-        📚 Казка {g.readIndex + 1} з {g.stories.length}
-      </div>
-      <Page story={story} i={g.readIndex} visible={visible} current={visible - 1} big />
-      <TimerBar timer={g.timer} serverNow={g.serverNow} />
-    </div>
-  );
-}
-
-/** Усі казки дрібно — для голосування й результатів */
-function Shelf({ g, extra }: { g: TalePublic; extra?: (id: number) => React.ReactNode }) {
-  const cols = g.stories.length === 4 ? "grid-cols-2" : g.stories.length === 3 ? "grid-cols-3" : "grid-cols-2";
-  const small = g.stories.length >= 3;
-  return (
-    <div className={`grid ${cols} gap-4`}>
-      {g.stories.map((s, i) => (
-        <div key={s.index} className="sticker relative overflow-hidden bg-cream py-3 pr-3 pl-6 text-ink">
-          <div className="absolute inset-y-0 left-0 w-2.5" style={{ background: COVERS[i % COVERS.length] }} />
-          <div className="font-display mb-1 text-xl font-black">
-            {s.emoji} {s.title}
-          </div>
-          <div className={`mb-1 italic text-ink/55 ${small ? "text-sm" : "text-base"}`}>{s.opener}</div>
-          <ol className={`flex flex-col gap-1 ${small ? "text-sm" : "text-base"} font-bold`}>
-            {s.lines.map((l) => (
-              <li key={l.id} className={`flex items-start gap-2 ${l.auto ? "text-ink/45" : ""}`}>
-                <span className="flex-1">{l.text}</span>
-                {extra?.(l.id)}
-              </li>
-            ))}
-          </ol>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function Vote({ g, players }: { g: TalePublic; players: PlayerView[] }) {
-  return (
-    <div className="flex flex-1 flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="font-display text-outline text-5xl font-black text-sun">Найкращий рядок? 🗳️</h2>
-          <p className="mt-1 text-xl font-bold text-cream/70">
-            {g.votesEach > 1 ? `У кожного ${g.votesEach} голоси` : "Один голос"} · голосуйте на телефонах · за свій не можна
-          </p>
-        </div>
-        <Timer timer={g.timer} serverNow={g.serverNow} size={100} sound />
-      </div>
-      <Shelf g={g} />
-      <DoneRow done={g.done} players={players.filter((p) => g.actors.includes(p.id))} label="Проголосували:" />
-    </div>
-  );
-}
-
-function Result({ g, byId }: { g: TalePublic; byId: ById }) {
-  useEffect(
-    () =>
-      once(`tale-result-${g.round}`, () => {
-        sfx.fanfare();
-        if (g.results.some((r) => r.best)) celebrate(1500);
-      }),
-    [g.round], // eslint-disable-line react-hooks/exhaustive-deps
-  );
-  const byLine = new Map<number, TaleLineResult>(g.results.map((r) => [r.id, r]));
-  const best = g.results.filter((r) => r.best);
-  return (
-    <div className="flex flex-1 flex-col gap-4">
-      {best.length > 0 && (
-        <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="flex flex-col items-center gap-2 text-center">
-          <div className="font-display text-outline text-4xl font-black text-sun">👑 Золотий рядок</div>
-          {best.slice(0, 2).map((r) => {
-            const a = r.author ? byId.get(r.author) : null;
-            return (
-              <div key={r.id} className="sticker-sm flex max-w-5xl items-center gap-3 bg-sun px-5 py-2 text-left text-2xl font-black text-ink">
-                «{r.text}»
-                {a && (
-                  <span className="flex shrink-0 items-center gap-1 text-lg">
-                    — <Avatar avatar={a.avatar} size={32} seed={a.joinedAt} /> {a.name}
-                  </span>
-                )}
-              </div>
-            );
-          })}
+    <>
+      <Page className="justify-center gap-5">
+        <H size={42}>Вигадайте героя</H>
+        <p className="text-[25px] leading-snug font-bold">Хто це і яка в нього таємниця. Пишіть на телефонах</p>
+        <p className="text-[21px] leading-snug font-semibold">Герої розійдуться по казках. У чию потрапить ваш, не знає навіть кіт</p>
+      </Page>
+      <Page className="items-center justify-center gap-3 text-center">
+        <motion.div key={i} {...phaseIn} className="flex flex-col items-center">
+          <CutSvg cut={cutById(cut)!} className="h-[230px]" />
+          <div className="mt-1 text-[28px] leading-tight font-black">{name}</div>
+          <div className="mt-1 text-[21px] font-bold text-[#a8281c]">Таємниця: {secret}</div>
         </motion.div>
-      )}
-      <Shelf
-        g={g}
-        extra={(id) => {
-          const r = byLine.get(id);
-          if (!r) return null;
-          const a = r.author ? byId.get(r.author) : null;
+      </Page>
+    </>
+  );
+}
+
+const PAY: Record<TaleKind, (g: TalePublic) => [string, number][]> = {
+  blind: () => [
+    ["кожен голос за рядок", TALE_POINTS.vote.blind],
+    ["найкращий рядок казки", TALE_POINTS.best.blind],
+    ["підкинуту річ вплели (обом)", TALE_POINTS.item],
+  ],
+  ending: () => [
+    ["кожен голос за кінець", TALE_POINTS.vote.ending],
+    ["кінець, який піде в книжку", TALE_POINTS.best.ending],
+  ],
+  open: () => [
+    ["ваше речення стало в казку", TALE_POINTS.best.open],
+    ["кожен голос", TALE_POINTS.vote.open],
+    ["таємне бажання справдилось", TALE_POINTS.goal],
+  ],
+};
+const PICS: Record<TaleKind, string> = { blind: "book key cat", ending: "door ghost clock", open: "fish crown pants" };
+
+function RoundIntro({ g }: { g: TalePublic }) {
+  const k = TALE_KINDS[g.kind];
+  return (
+    <>
+      <Page className="justify-center gap-4">
+        <p className="text-[21px] font-bold text-[#8a7355]">
+          Розділ {g.round} з {g.totalRounds}
+        </p>
+        <H size={44}>{k.title}</H>
+        <p className="text-[25px] leading-snug font-bold">{k.rule}</p>
+      </Page>
+      <Page className="justify-center gap-5">
+        <Cuts ids={PICS[g.kind]} className="h-[130px] px-4" />
+        <div className="flex flex-col gap-2.5">
+          {PAY[g.kind](g).map(([t, n]) => (
+            <div key={t} className="pg-card items-center justify-between py-2">
+              <span className="text-[20px] leading-tight font-bold">{t}</span>
+              <span className="text-[24px] font-black text-[#a8281c]">{pts(n)}</span>
+            </div>
+          ))}
+        </div>
+      </Page>
+    </>
+  );
+}
+
+const HINTS = ["Видно лише попереднє речення. Решту почуєте, коли читатиме кіт", "Хто вільний, підкидає річ у наступне речення. Вплетуть — бонус обом", "Хто не встигне, за того допише кіт. Він пише нудно", "Останнє речення — кінець казки. Мораль вітається"];
+
+function WriteBlind({ g }: { g: TalePublic }) {
+  const [i, setI] = useState(g.turn);
+  useEffect(() => {
+    const id = setInterval(() => setI((x) => x + 1), 8000);
+    return () => clearInterval(id);
+  }, []);
+  const many = g.books.length > 2;
+  return (
+    <>
+      <Page className="justify-center gap-6">
+        <H size={40}>{g.turn === g.totalTurns - 1 ? "Останнє речення" : `Речення ${g.turn + 1} з ${g.totalTurns}`}</H>
+        <motion.p key={i} {...phaseIn} className="min-h-[104px] text-[25px] leading-snug font-bold">
+          {HINTS[i % HINTS.length]}
+        </motion.p>
+        <div className="flex gap-3">
+          {Array.from({ length: g.totalTurns }, (_, k) => (
+            <span key={k} className="h-4 flex-1 rounded-sm border-3 border-[#2a1a12]" style={{ background: k < g.turn ? "#a8281c" : k === g.turn ? "#ffc72e" : "#fffaf0" }} />
+          ))}
+        </div>
+      </Page>
+      <Page className={`justify-center ${many ? "" : "px-12"}`}>
+        <div className={`grid gap-3 ${many ? "grid-cols-2" : "grid-cols-1"}`} data-testid="tale-covers">
+          {g.books.map((b) => (
+            <div key={b.index} className="pg-card flex-col items-center gap-1 text-center" style={{ height: many ? 206 : 190 }}>
+              <CutSvg cut={findCuts(b.title, 1)[0] ?? findCuts(b.opener, 1)[0] ?? cutById("book")!} className="min-h-0 flex-1" />
+              <div className="line-clamp-2 text-[18px] leading-tight font-black text-balance">{b.title}</div>
+              <div className="line-clamp-2 text-[15px] leading-tight font-bold text-[#a8281c]">і {b.heroes.join(", ")}</div>
+            </div>
+          ))}
+        </div>
+      </Page>
+    </>
+  );
+}
+
+/** Рядки казки, які вже прозвучали, для сцени */
+const told = (book: TaleBookView, n = 99) => [`${book.title}. ${book.opener}`, ...book.lines.slice(0, Math.max(0, n - 1)).map((l) => l.text)];
+
+/** Ліворуч текст, праворуч сцена. read — скільки рядків уже прозвучало (1 — зачин) */
+function Told({ g, book, read }: { g: TalePublic; book: TaleBookView; read: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const lines = book.lines.slice(0, Math.max(0, read - 1));
+  const writing = g.phase === "write";
+  const now = lines.length;
+  useEffect(() => {
+    if (box.current) box.current.scrollTop = box.current.scrollHeight;
+  }, [now]);
+  const shown = told(book, read);
+  return (
+    <>
+      <Page className="gap-1">
+        <H size={book.title.length > 26 ? 23 : 27}>{book.title}</H>
+        <div ref={box} className="sk-scroll text-[24px] leading-snug font-bold" data-testid="tale-text">
+          {read > 0 && (
+            <p className="sk-line" data-now={now === 0}>
+              {book.opener}
+            </p>
+          )}
+          {lines.map((l, i) => (
+            <p key={l.id} className="sk-line mt-2" data-now={i + 1 === now}>
+              {i + 1 === now && !writing ? <mark>{l.text}</mark> : l.text}
+            </p>
+          ))}
+        </div>
+        {writing && (
+          <p className="mt-2 border-t-3 border-[#2a1a12] pt-2 text-[22px] leading-tight font-black text-[#a8281c]">
+            {g.kind === "ending" ? "А далі кіт не пам'ятає. Чим усе скінчилося?" : g.turn === g.totalTurns - 1 ? "Лишилось останнє речення" : `Речення ${g.turn + 1} з ${g.totalTurns}: що далі?`}
+          </p>
+        )}
+      </Page>
+      <Page className="items-center justify-center !p-3 !pl-6">
+        <Pop texts={read > 0 ? shown : [book.title]} heroes={book.heroes} className="h-full w-full" />
+      </Page>
+    </>
+  );
+}
+
+/** Кіт приміряє до казки кінець за кінцем */
+function Show({ g, book, read }: { g: TalePublic; book: TaleBookView; read: number }) {
+  const i = Math.min(g.cards.length, read) - 1;
+  const c = g.cards[i];
+  const last = book.lines.at(-1)?.text ?? book.opener;
+  return (
+    <>
+      <Page className="justify-between gap-3">
+        <p className="text-[20px] leading-snug font-bold text-[#8a7355]">{last}</p>
+        {c ? (
+          <motion.p key={c.id} {...phaseIn} className="font-black" style={{ fontSize: c.text.length > 100 ? 27 : 32, lineHeight: 1.22, overflowWrap: "anywhere" }} data-testid="tale-ending">
+            {c.text}
+          </motion.p>
+        ) : (
+          <H>Кінців вигадано: {g.cards.length}</H>
+        )}
+        <div className="flex gap-2">
+          {g.cards.map((x, k) => (
+            <span key={x.id} className="pg-num" style={k === i ? undefined : { background: k < i ? "#8a6a45" : "#e2d2a6", color: k < i ? "#fff" : "#2a1a12" }}>
+              {k + 1}
+            </span>
+          ))}
+        </div>
+      </Page>
+      <Page className="items-center justify-center !p-3 !pl-6">
+        <Pop texts={[`${book.title}. ${book.opener}`, last, ...(c ? [c.text] : [])]} heroes={book.heroes} className="h-full w-full" />
+      </Page>
+    </>
+  );
+}
+
+const ASK: Record<TaleKind, string> = { blind: "Який рядок найкращий?", ending: "Чим скінчиться казка?", open: "Яке речення беремо в казку?" };
+
+function Vote({ g }: Props) {
+  const n = g.cards.length;
+  const texts = g.cards.map((c) => c.text);
+  const half = Math.ceil(n / 2);
+  const size = fitSize([texts.slice(0, half), texts.slice(half)], 286, 372, 25);
+  return (
+    <div className="sk-wide flex min-h-0 flex-col gap-2" data-testid="tale-vote">
+      <div className="grid grid-cols-2 items-baseline gap-14">
+        <H size={23}>{ASK[g.kind]}</H>
+        <span className="text-right text-[19px] font-bold">{g.votesEach > 1 ? "По два голоси, за себе не можна" : "Один голос, за себе не можна"}</span>
+      </div>
+      <Spread n={n}>
+        {(i) => {
+          const c = g.cards[i];
           return (
-            <motion.span
-              initial={{ scale: 0 }}
-              animate={{ scale: 1 }}
-              transition={{ delay: 0.3 + (id % 12) * 0.08 }}
-              onAnimationComplete={() => r.best && burst({ power: 0.3 })}
-              className="flex shrink-0 items-center gap-1 text-xs"
-            >
-              {r.voters.length > 0 && <span className="sticker-sm bg-sun px-1.5 font-black">🗳️ {r.voters.length}</span>}
-              {r.best && <span className="text-lg">👑</span>}
-              {r.item && (
-                <span className={`sticker-sm flex items-center gap-1 px-1.5 font-black ${r.item.used ? "bg-mint" : "bg-cream text-ink/45 line-through"}`} title="Підкинута річ">
-                  🎁 {r.item.word}
-                </span>
-              )}
-              {a ? <Avatar avatar={a.avatar} size={22} seed={a.joinedAt} /> : <span className="font-black text-ink/40">🤖</span>}
-            </motion.span>
+            <div key={c.id} className="pg-card" data-auto={c.auto} data-alb={`opt-${i}`}>
+              <span className="pg-num">{i + 1}</span>
+              <p className="min-w-0 self-center leading-[1.2] font-bold" style={{ fontSize: size, overflowWrap: "anywhere" }}>
+                {c.text}
+              </p>
+            </div>
           );
         }}
-      />
+      </Spread>
     </div>
   );
 }
+
+const TITLE: Record<TaleKind, string> = { blind: "Золотий рядок", ending: "Отак воно й скінчилося", open: "Так і запишемо" };
+
+function Item({ c, who }: { c: TaleCard; who: Get }) {
+  if (!c.item) return null;
+  return (
+    <span className="text-[16px] leading-tight font-bold">
+      {who(c.item.giver)?.name} підкидає: {c.item.word}. {c.item.used ? <b className="text-[#3f7a35]">Вплетено, {pts(TALE_POINTS.item)} обом</b> : "Не вплетено"}
+    </span>
+  );
+}
+
+function Result({ g, who }: Props) {
+  const best = g.cards.filter((c) => c.best);
+  const top = best.length ? best.slice(0, 2) : [];
+  const rest = g.cards.filter((c) => !top.includes(c)).sort((a, b) => b.points - a.points);
+  const long = Math.max(0, ...top.map((c) => c.text.length));
+  return (
+    <>
+      <Page className="justify-center gap-4">
+        <H size={top.length > 1 ? 26 : 34}>{top.length ? TITLE[g.kind] : "Жодного голосу"}</H>
+        {!top.length && <p className="text-[24px] leading-snug font-bold">Кіт вдає, що все сподобалось. Виходить погано</p>}
+        {top.map((c) => (
+          <div key={c.id} className="flex flex-col gap-2.5" data-testid="tale-best">
+            <p className="font-black" style={{ fontSize: top.length > 1 ? (long > 110 ? 18.5 : long > 80 ? 21 : 24) : long > 90 ? 27 : 32, lineHeight: 1.2, overflowWrap: "anywhere" }}>
+              {c.text}
+            </p>
+            {c.author ? (
+              <div className="flex items-center gap-3">
+                <Avatar avatar={who(c.author)?.avatar ?? 0} size={top.length > 1 ? 46 : 60} />
+                <span className="min-w-0 truncate text-[25px] font-black">{who(c.author)?.name}</span>
+                <span className="pg-stamp ml-auto text-[30px] font-black text-[#a8281c]">{pts(c.points)}</span>
+              </div>
+            ) : (
+              <span className="text-[21px] font-bold">Автор — кіт. Бали з'їдено</span>
+            )}
+            {top.length === 1 && <Item c={c} who={who} />}
+          </div>
+        ))}
+      </Page>
+      <Page className="justify-center gap-2">
+        {rest.length ? (
+          rest.map((c) => (
+            <div key={c.id} className="pg-card items-center !py-1.5" data-auto={c.auto}>
+              {c.author && <Avatar avatar={who(c.author)?.avatar ?? 0} size={40} />}
+              <div className="flex min-w-0 flex-1 flex-col">
+                <p className="line-clamp-2 text-[17px] leading-[1.18] font-bold">{c.text}</p>
+                {rest.length <= 4 && <Item c={c} who={who} />}
+              </div>
+              <span className="text-[19px] font-black text-[#a8281c]">{c.author ? pts(c.points) : "кіт"}</span>
+            </div>
+          ))
+        ) : (
+          <Cuts ids="cat book" className="mx-auto h-[190px] w-[300px]" />
+        )}
+      </Page>
+    </>
+  );
+}
+
+function Goals({ g, who, open }: Props & { open?: boolean }) {
+  const n = g.goals.length;
+  return (
+    <div className="sk-wide flex min-h-0 flex-col gap-2" data-testid={open ? "tale-verdict" : "tale-judge"}>
+      <div className="grid grid-cols-2 items-baseline gap-14">
+        <H size={22}>{open ? "Чиє бажання справдилось" : "Хто чого хотів"}</H>
+        <span className="text-right text-[20px] font-bold">{open ? `Справдилось — ${pts(TALE_POINTS.goal)}` : "Розсудіть на телефонах: було чи ні"}</span>
+      </div>
+      <Spread n={n}>
+        {(i) => {
+          const t = g.goals[i];
+          const p = who(t.playerId);
+          return (
+            <div key={t.playerId} className="pg-card items-center" data-best={open && t.ok}>
+              <Avatar avatar={p?.avatar ?? 0} size={n > 6 ? 54 : 64} />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[17px] font-bold text-[#8a7355]">{p?.name}</div>
+                <div className="leading-[1.15] font-black" style={{ fontSize: n > 6 ? 20 : 23 }}>
+                  {t.text}
+                </div>
+              </div>
+              {open && (
+                <div className={`text-right ${t.ok ? "pg-stamp" : ""}`} style={{ animationDelay: `${0.3 + i * 0.25}s` }}>
+                  <div className={`text-[21px] leading-tight font-black ${t.ok ? "text-[#3f7a35]" : "text-[#a8281c]"}`}>{t.ok ? "Було!" : "Ні"}</div>
+                  <div className="text-[15px] font-bold">
+                    {t.yes.length} за, {t.no.length} проти
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        }}
+      </Spread>
+    </div>
+  );
+}
+
+function useSounds(g: TalePublic | null) {
+  useEffect(() => {
+    if (!g) return;
+    const id = `tale-${g.phase}-${g.round}-${g.turn}-${g.bookIndex}-${g.timer?.endsAt}`;
+    once(id, () => {
+      if (g.phase === "intro") sfx.gong();
+      else if (g.phase === "roundIntro") sfx.whoosh();
+      else if (g.phase === "write") sfx.pencil();
+      else if (g.phase === "vote" || g.phase === "judge") sfx.card();
+      else if (g.phase === "result") {
+        const hit = g.cards.some((c) => c.best && c.author);
+        (hit ? sfx.fanfare : sfx.trombone)();
+        if (hit && g.kind !== "open") burst({ x: 0.45, y: 0.35, power: 0.7 });
+      } else if (g.phase === "verdict") g.goals.some((t) => t.ok) ? sfx.victory() : sfx.trombone();
+    });
+  }, [g?.phase, g?.round, g?.turn, g?.bookIndex]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+

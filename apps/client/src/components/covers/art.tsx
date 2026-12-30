@@ -1,5 +1,7 @@
 import { SHAPES } from "../../games/danetki/shapes";
 import type { ReactNode } from "react";
+import { Dummy } from "../../games/manual/Tolik";
+import { CutArt, cutById } from "../cutouts";
 
 /**
  * Обкладинки ігор: плакатні ілюстрації, намальовані кодом (без картинок і без емодзі).
@@ -390,65 +392,70 @@ export const COVERS: Record<string, CoverArt> = {
     ),
   },
 
-  // Абсурдна інструкція — креслення тостера з крилами
+  // Абсурдна інструкція — манекен Толік летить на ракеті за кресленням
   manual: {
-    bg: "#1c55c4",
-    bg2: "#2f69d9",
-    deep: "#07215c",
+    bg: "#2c7f93",
+    bg2: "#3a92a7",
+    deep: "#0d3440",
     pattern: "grid",
     art: (
-      <g fill="none" stroke="#fff" strokeWidth={6} strokeLinejoin="round" strokeLinecap="round">
-        <g className="cv-float">
-          <path d="M116 156q0-22 22-22h124q22 0 22 22v88q0 14-14 14H130q-14 0-14-14z" fill="#ff5c7a" stroke={INK} strokeWidth={7} />
-          <path d="M140 136V92q0-18 20-18h20q20 0 20 18v44zM204 136V84q0-18 20-18h16q20 0 20 18v52z" fill="#f2b05e" stroke={INK} strokeWidth={7} />
-          <path d="M136 256v20M264 256v20" stroke={INK} strokeWidth={14} />
-          <circle cx="172" cy="188" r="13" fill="#fff" stroke={INK} strokeWidth={6} />
-          <circle cx="228" cy="188" r="13" fill="#fff" stroke={INK} strokeWidth={6} />
-          <path d="M176 222q24 18 48 0" stroke={INK} strokeWidth={7} />
-          <g className="cv-flap" style={{ transformOrigin: "116px 180px" }}>
-            <path d="M116 180C84 150 60 140 38 146c4 20 14 30 26 34-10 6-14 14-12 24 24 8 44 4 64-10z" fill="#fff" stroke={INK} strokeWidth={7} />
+      <O>
+        <path d="M0 268H400V300H0z" fill="#ffcf3a" />
+        <path d="M10 268h30l-22 32h-30zM74 268h30l-22 32H52zM138 268h30l-22 32h-30zM202 268h30l-22 32h-30zM266 268h30l-22 32h-30zM330 268h30l-22 32h-30zM394 268h30l-22 32h-30z" fill={INK} strokeWidth={0} />
+        <g transform="rotate(-5 250 130)">
+          <path d="M176 34H352V232H176z" fill="#fdfbf3" />
+          <path d="M176 34H214V68H176z" fill={INK} />
+          <Letter x={195} y={62} ch="1" size={28} fill="#fff" />
+          <path d="M196 206H330M196 190H300" fill="none" strokeWidth={5} />
+          <g transform="translate(262 172) scale(1.04) translate(-50 -98)" strokeWidth={4}>
+            <CutArt cut={cutById("toilet")!} />
           </g>
-          <g className="cv-flap cv-rev" style={{ transformOrigin: "284px 180px" }}>
-            <path d="M284 180c32-30 56-40 78-34-4 20-14 30-26 34 10 6 14 14 12 24-24 8-44 4-64-10z" fill="#fff" stroke={INK} strokeWidth={7} />
+          <path d="M300 58q30 6 28 40M328 98l-10-10M328 98l9-11" fill="none" stroke="#d1361f" strokeWidth={6} />
+        </g>
+        <g className="cv-float">
+          <g transform="translate(34 66) scale(1.82)" strokeWidth={0}>
+            <Dummy pose="hold" hurt={2} />
           </g>
         </g>
-        <path d="M92 296h216M92 286v20M308 286v20" strokeWidth={4} />
-        <path d="M300 92l34-34h28" strokeWidth={4} />
-        <circle cx="300" cy="92" r="4" fill="#fff" />
-        <path d="M86 84l-26-26H34" strokeWidth={4} />
-        <circle cx="86" cy="84" r="4" fill="#fff" />
-        <Letter x={76} y={40} ch="1" size={26} fill="#ffd23f" />
-        <Letter x={330} y={38} ch="2" size={26} fill="#ffd23f" />
-      </g>
+      </O>
     ),
   },
 
-  // Склади казку — замок із книжки
+  // Склади казку — кіт у окулярах читає книжку, з якої лізуть герої
   tale: {
-    bg: "#7a3fd0",
-    bg2: "#8d55e0",
-    deep: "#2b0d5c",
+    bg: "#a8281c",
+    bg2: "#bd3a2a",
+    deep: "#3a0d08",
     pattern: "dots",
     art: (
       <O>
-        <circle cx="284" cy="78" r="34" fill="#ffe9a3" />
+        <path d="M112 236Q96 150 200 138 304 150 288 236z" fill="#6f7687" />
+        <path d="M134 78L118 6 176 36M266 78L282 6 224 36" fill="#6f7687" />
+        <path d="M138 58l-4-26 24 14M262 58l4-26-24 14" fill="#f3b7c2" strokeWidth={4} />
+        <path d="M200 28q84 0 84 74 0 70-84 74-84-4-84-74 0-74 84-74z" fill="#7d8597" />
+        <path d="M182 32v22M200 30v28M218 32v22" stroke="#4f5566" strokeWidth={8} />
+        <path d="M200 116q44-2 48 30-10 28-48 30-38-2-48-30 4-32 48-30z" fill="#fffaf0" strokeWidth={5} />
+        <circle cx="164" cy="98" r="27" fill="#fff" />
+        <circle cx="236" cy="98" r="27" fill="#fff" />
+        <path d="M191 96q9-6 18 0" fill="none" stroke="#ffcf3a" strokeWidth={7} />
+        <g fill={INK} strokeWidth={0}>
+          <ellipse cx="168" cy="106" rx="9" ry="12" />
+          <ellipse cx="232" cy="106" rx="9" ry="12" />
+        </g>
+        <path d="M190 128h20l-10 10z" fill="#e88a9a" strokeWidth={4} />
+        <path d="M182 148q18-6 36 0-2 22-18 22t-18-22z" fill="#8a2f36" strokeWidth={5} />
         <g className="cv-rise">
-          <path d="M126 236v-96h34v96zM240 236v-96h34v96z" fill="#ff9ec4" />
-          <path d="M118 142l25-52 25 52zM232 142l25-52 25 52z" fill="#43d9c8" />
-          <path d="M160 236v-122h80v122z" fill="#ffc7dd" />
-          <path d="M150 118l50-72 50 72z" fill="#ff5c7a" />
-          <path d="M200 46V22l24 9-24 9" fill="#ffd23f" />
-          <path d="M184 236v-34q16-20 32 0v34z" fill="#5b2a14" />
-          <path d="M194 150h12v18h-12zM138 160h10v14h-10zM252 160h10v14h-10z" fill="#5a2aa0" />
+          <g transform="translate(74 232) scale(.92) translate(-50 -98)" strokeWidth={4}>
+            <CutArt cut={cutById("dragon")!} />
+          </g>
+          <g transform="translate(328 232) scale(.9) translate(-50 -98)" strokeWidth={4}>
+            <CutArt cut={cutById("knight")!} />
+          </g>
         </g>
-        <path d="M200 252c-40-26-96-30-154-18v62c58-12 114-8 154 18z" fill="#fff" />
-        <path d="M200 252c40-26 96-30 154-18v62c-58-12-114-8-154 18z" fill={CREAM} />
-        <path d="M70 254c36-4 72 0 104 14M330 254c-36-4-72 0-104 14M70 274c36-4 72 0 104 14M330 274c-36-4-72 0-104 14" fill="none" strokeWidth={4} opacity={0.55} />
-        <g fill="#ffd23f" className="cv-twinkle">
-          <path d={star(76, 92, 20, 7, 4)} />
-          <path d={star(326, 176, 16, 6, 4)} />
-          <path d={star(96, 184, 13, 5, 4)} />
-        </g>
+        <path d="M200 224c-46-26-106-30-170-16v66c64-14 124-8 170 20z" fill="#fff" />
+        <path d="M200 224c46-26 106-30 170-16v66c-64-14-124-8-170 20z" fill={CREAM} />
+        <path d="M54 232c42-6 84-2 122 14M346 232c-42-6-84-2-122 14M54 252c42-6 84-2 122 14M346 252c-42-6-84-2-122 14" fill="none" strokeWidth={4} opacity={0.55} />
+        <path d="M150 220q-4-24 16-26 20 0 22 28zM250 220q4-24-16-26-20 0-22 28z" fill="#fff" />
       </O>
     ),
   },

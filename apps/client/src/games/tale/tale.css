@@ -1,0 +1,35 @@
+/* Склади казку: книжка, паперові фігурки, кіт на печі */
+.sk-book { position: absolute; background: #6b2a24; border: 5px solid #2a1a12; border-radius: 12px; padding: 9px 10px 14px; box-shadow: 0 14px 0 -4px rgb(0 0 0 / 0.28); color: #2a1a12; font-family: "Rubik Variable", sans-serif; }
+.sk-pages { position: relative; display: grid; grid-template-columns: 1fr 1fr; height: 100%; background: #fdf3da; border: 3px solid #2a1a12; border-radius: 5px; box-shadow: 0 4px 0 #e2d2a6, 0 6px 0 #2a1a12; }
+.sk-pages::after { content: ""; position: absolute; inset: 0 calc(50% - 26px); background: linear-gradient(90deg, transparent, rgb(120 84 40 / 0.32) 48%, rgb(80 50 20 / 0.5) 50%, rgb(120 84 40 / 0.32) 52%, transparent); pointer-events: none; }
+.sk-page { position: relative; min-width: 0; min-height: 0; padding: 16px 30px 14px 24px; }
+.sk-page + .sk-page { padding: 16px 24px 14px 30px; }
+.sk-wide { grid-column: 1 / -1; padding: 14px 24px; }
+.sk-scroll { min-height: 0; flex: 1; overflow: hidden; scroll-behavior: smooth; mask-image: linear-gradient(transparent, #000 26px); padding-top: 14px; }
+.sk-line { transition: color 0.3s; color: #8a7355; }
+.sk-line[data-now="true"] { color: #2a1a12; }
+.sk-line mark { background: #ffe08a; color: inherit; }
+
+.sk-pop { transform-origin: 0 0; animation: sk-pop 0.55s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+.sk-wig { transform-origin: 0 0; animation: sk-wig 0.5s 0.5s ease-in-out 3 alternate; }
+.sk-tail { transform-origin: 168px 308px; animation: sk-wave 2.6s ease-in-out infinite alternate; }
+.sk-nod { transform-origin: 110px 200px; animation: sk-nod 1.3s ease-in-out infinite alternate; }
+.sk-doze { transform-origin: 110px 210px; animation: sk-doze 2.8s ease-in-out infinite alternate; }
+.sk-jaw { transform-origin: 110px 162px; animation: sk-jaw 0.19s ease-in-out infinite alternate; }
+.sk-blink { transform-origin: 110px 118px; animation: sk-blink 4.6s infinite; }
+.sk-scratch { transform-origin: 170px 268px; animation: sk-wave 0.24s ease-in-out infinite alternate; }
+.sk-puff { animation: sk-puff 1.6s ease-in-out infinite alternate; }
+.sk-fire { transform-origin: 104px 640px; animation: sk-fire 0.45s ease-in-out infinite alternate; }
+@keyframes sk-pop { from { transform: scaleY(0) skewX(24deg); } }
+@keyframes sk-wig { from { transform: rotate(-4deg); } to { transform: rotate(4deg) scale(1.05); } }
+@keyframes sk-wave { from { transform: rotate(-4deg); } to { transform: rotate(5deg); } }
+@keyframes sk-nod { from { transform: rotate(-2.5deg); } to { transform: rotate(2.5deg) translateY(-3px); } }
+@keyframes sk-doze { from { transform: rotate(2deg); } to { transform: rotate(7deg) translateY(7px); } }
+@keyframes sk-jaw { from { transform: scaleY(0.35); } to { transform: scaleY(1); } }
+@keyframes sk-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.08); } }
+@keyframes sk-puff { from { transform: translateY(5px); } to { transform: translateY(-6px); } }
+@keyframes sk-fire { from { transform: scale(1, 0.92); } to { transform: scale(0.94, 1.06) skewX(3deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .sk-pop, .sk-wig, .sk-tail, .sk-nod, .sk-doze, .sk-blink, .sk-scratch, .sk-puff, .sk-fire { animation: none; }
+  .sk-scroll { scroll-behavior: auto; }
+}

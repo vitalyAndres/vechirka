@@ -1,0 +1,22 @@
+/* Спільне для ігор з книжкою чи аркушем посеред екрана: картки, закладки розділів, ряд гравців (games/pages.tsx) */
+.pg-h { font-family: "Unbounded Variable", "Rubik Variable", sans-serif; font-weight: 900; line-height: 1.12; color: var(--pg-hot, #a8281c); text-wrap: balance; overflow-wrap: anywhere; }
+.pg-card { position: relative; display: flex; gap: 10px; background: var(--pg-card, #fffaf0); border: 3px solid var(--pg-ink, #2a1a12); border-radius: 6px; padding: 8px 12px; min-height: 0; min-width: 0; }
+.pg-card[data-best="true"] { background: var(--pg-best, #ffe08a); }
+.pg-card[data-auto="true"] { opacity: 0.6; border-style: dashed; }
+.pg-num { flex: none; align-self: flex-start; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--pg-hot, #a8281c); color: #fff; font-weight: 900; font-size: 18px; }
+.pg-mark { position: relative; width: 148px; padding: 8px 12px 8px 24px; border: 3px solid var(--pg-ink, #2a1a12); border-right: 0; font-weight: 900; font-size: 17px; line-height: 1.1; background: var(--pg-tab, #d9c294); color: var(--pg-ink, #2a1a12); clip-path: polygon(0 50%, 10% 0, 100% 0, 100% 100%, 10% 100%); }
+.pg-mark[data-on="now"] { background: #ffc72e; }
+.pg-mark[data-on="past"] { background: var(--pg-past, #8a6a45); color: var(--pg-paper, #f0dfba); }
+.pg-seat { position: relative; display: flex; min-width: 0; flex: 1; flex-direction: column; align-items: center; max-width: 150px; }
+.pg-seat b { max-width: 100%; position: relative; margin-top: -5px; padding: 1px 10px; background: var(--pg-paper, #fdf3da); border: 3px solid var(--pg-ink, #2a1a12); border-radius: 6px; color: var(--pg-ink, #2a1a12); font: 800 17px/1.2 "Rubik Variable", sans-serif; }
+.pg-seat[data-state="idle"] { opacity: 0.62; }
+.pg-seat[data-state="done"] > :first-child { transform: translateY(-9px); }
+.pg-seat > :first-child { transition: transform 0.25s; }
+.pg-quill { position: absolute; top: -22px; right: 8px; width: 34px; animation: pg-write 0.7s ease-in-out infinite alternate; }
+.pg-tick { position: absolute; top: -16px; right: 14px; width: 30px; }
+.pg-stamp { animation: pg-stamp 0.35s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+@keyframes pg-write { from { transform: rotate(-12deg); } to { transform: rotate(10deg) translateX(-7px); } }
+@keyframes pg-stamp { from { transform: scale(2.4) rotate(-24deg); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .pg-quill, .pg-stamp { animation: none; }
+}

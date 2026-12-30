@@ -596,3 +596,45 @@
   --st-code-num: #1f5a5c;
 }
 :root[data-stage="powerpointer"] .tv-tools > div.tv-code.sticker-sm { border: 2.5px solid #1c1a17; border-radius: 0.4em; background: linear-gradient(#1f5a5c, #1f5a5c) top / 100% 0.35em no-repeat, #fffdf5; }
+
+/* Склади казку: зруб, піч, книжка в червоній палітурці */
+:root[data-stage="tale"] {
+  --st-fg: #fdf3da;
+  --st-hot: #ffc72e;
+  --st-shade: #2e1c10;
+  --st-cover: 72%;
+  --st-dim: 0.75;
+  --st-pen: #2a1a12;
+  --st-ink: #3a2415;
+  --st-ink-2: #4f3320;
+  --st-ink-3: #6b472d;
+  --st-edge: #dba83f;
+  --st-line: #96683f;
+  --st-acc: #a8281c;
+  --st-radius: 6px;
+  --st-code: #fdf3da;
+  --st-code-fg: #2a1a12;
+  --st-code-num: #a8281c;
+}
+:root[data-stage="tale"] .tv-tools > div.tv-code.sticker-sm { border: 2.5px solid #2a1a12; border-radius: 0.35em; background: linear-gradient(#a8281c, #a8281c) left / 0.4em 100% no-repeat, #fdf3da; }
+
+/* Абсурдна інструкція: випробувальний цех, міліметрівка, штамп */
+:root[data-stage="manual"] {
+  --st-fg: #f4f1e6;
+  --st-hot: #ffcf3a;
+  --st-shade: #17303a;
+  --st-cover: 72%;
+  --st-dim: 0.75;
+  --st-pen: #1b1b1f;
+  --st-ink: #1f4350;
+  --st-ink-2: #295767;
+  --st-ink-3: #3a7081;
+  --st-edge: #ffcf3a;
+  --st-line: #5f8f9d;
+  --st-acc: #d1361f;
+  --st-radius: 3px;
+  --st-code: #fdfbf3;
+  --st-code-fg: #1b1b1f;
+  --st-code-num: #d1361f;
+}
+:root[data-stage="manual"] .tv-tools > div.tv-code.sticker-sm { border: 2.5px solid #1b1b1f; border-radius: 0.1em; background: repeating-linear-gradient(-45deg, #ffcf3a 0 0.4em, #1b1b1f 0.4em 0.8em) top / 100% 0.3em no-repeat, #fdfbf3; }

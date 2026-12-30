@@ -1,0 +1,28 @@
+/* Абсурдна інструкція: аркуш на дошці в цеху, Толік, картинки кроків */
+.ab { --pg-hot: #d1361f; --pg-card: #fff; --pg-best: #ffe89a; --pg-ink: #1b1b1f; --pg-paper: #fdfbf3; --pg-tab: #dfe5e0; --pg-past: #5c7a83; }
+.ab .pg-card { border-radius: 2px; }
+.ab .pg-seat b { border-radius: 2px; }
+.ab .pg-h { font-weight: 800; color: #1b1b1f; letter-spacing: -0.01em; }
+.ab-board { position: absolute; padding: 12px; background: #b98a55; border: 5px solid #1b1b1f; border-radius: 6px; box-shadow: 0 14px 0 -4px rgb(0 0 0 / 0.28); }
+.ab-board::before, .ab-board::after { content: ""; position: absolute; z-index: 2; top: 3px; width: 86px; height: 24px; background: rgb(255 228 140 / 0.88); border: 2px solid rgb(27 27 31 / 0.35); }
+.ab-board::before { left: -14px; transform: rotate(-32deg); }
+.ab-board::after { right: -14px; transform: rotate(32deg); }
+.ab-sheet { position: relative; display: flex; height: 100%; flex-direction: column; background: linear-gradient(rgb(63 128 150 / 0.1) 1px, transparent 1px) 0 0 / 100% 22px, linear-gradient(90deg, rgb(63 128 150 / 0.1) 1px, transparent 1px) 0 0 / 22px 100%, #fdfbf3; border: 3px solid #1b1b1f; padding: 16px 26px 12px; color: #1b1b1f; font-family: "Rubik Variable", sans-serif; }
+.ab-cell { position: relative; display: flex; min-width: 0; min-height: 0; flex-direction: column; background: #fff; border: 3px solid #1b1b1f; }
+.ab-cell[data-best="true"] { background: #ffe89a; }
+.ab-cell[data-auto="true"] { border-style: dashed; opacity: 0.72; }
+.ab-no { position: absolute; z-index: 1; top: -3px; left: -3px; min-width: 34px; padding: 1px 8px 2px; background: #1b1b1f; color: #fff; font-weight: 900; font-size: 20px; text-align: center; }
+.ab-word { background: #ffcf3a; padding: 0 7px; font-weight: 900; white-space: nowrap; }
+.ab-stamp { display: inline-block; border: 4px solid #d1361f; border-radius: 5px; padding: 2px 14px; color: #d1361f; font-weight: 900; text-transform: uppercase; letter-spacing: 0.05em; transform: rotate(-5deg); animation: ab-stamp 0.35s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+.ab-miss { animation: ab-miss 0.3s ease-out both; }
+.ab-talk { transform-origin: 50px 106px; animation: ab-talk 0.5s ease-in-out infinite alternate; }
+.ab-idle { transform-origin: 50px 106px; animation: ab-idle 2.4s ease-in-out infinite alternate; }
+.ab-draw { animation: ab-draw 0.35s cubic-bezier(0.3, 1.3, 0.5, 1) both; }
+@keyframes ab-stamp { from { transform: scale(2.6) rotate(-22deg); opacity: 0; } }
+@keyframes ab-miss { from { transform: translateY(14px); opacity: 0; } }
+@keyframes ab-talk { from { transform: rotate(-2deg); } to { transform: rotate(2deg) scaleY(1.02); } }
+@keyframes ab-idle { from { transform: rotate(-0.8deg); } to { transform: rotate(0.8deg); } }
+@keyframes ab-draw { from { transform: scale(0.86); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ab-stamp, .ab-miss, .ab-talk, .ab-idle, .ab-draw { animation: none; }
+}

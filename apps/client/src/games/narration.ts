@@ -57,7 +57,9 @@ import {
   type WordsPublic,
   type SeaPublic,
   SEA_EVENTS,
+  type ManualKind,
   type ManualPublic,
+  type TaleKind,
   type TalePublic,
   type WhoamiPublic,
   WHO_VERDICT_TEXT,
@@ -646,29 +648,80 @@ export function emojiLine(g: EmojiPublic, byId: Names): Line | null {
 
 // ---------- «Абсурдна інструкція» ----------
 
+export const MANUAL_KINDS: Record<ManualKind, { short: string; title: string; text: string; rule: string }> = {
+  steps: {
+    short: "Кроки",
+    title: "Кроки наосліп",
+    text: "Кожен пише свій крок і не бачить чужих. Слово, яке треба вплести, підкидає сусід",
+    rule: "Пишіть свої кроки, не знаючи чужих. І вплетіть слово, яке підкинув сусід",
+  },
+  faults: {
+    short: "Аварії",
+    title: "Можливі несправності",
+    text: "Один вигадує, що зламалося, інший пояснює, як лагодити",
+    rule: "Щось пішло не так. Вигадайте біду, а ремонтувати її буде хтось інший",
+  },
+  secret: {
+    short: "Без назви",
+    title: "Прилад без назви",
+    text: "Опишіть звичайну річ мовою інструкцій. Решта вгадує, що це",
+    rule: "Опишіть звичайну річ трьома кроками, без заборонених слів. Решта вгадує",
+  },
+};
+
 export function manualLine(g: ManualPublic, byId: Names): Line | null {
   switch (g.phase) {
     case "intro":
       return {
         key: "intro",
-        text: "Абсурдна інструкція! Кожен пише свій крок і не бачить інших. Вплетіть секретне слово — і отримаєте бонус. Потім я урочисто все зачитаю.",
+        text: "Абсурдна інструкція! Ласкаво просимо до випробувального цеху. Ви пишете інструкції, а манекен Толік їх виконує. Толік уже підписав згоду. Не дивився, що саме.",
       };
     case "roundIntro":
-      return g.topic ? { key: `round-${g.round}`, text: `Раунд ${g.round}. Тема: ${g.topic.title}.${g.multiplier > 1 ? " Очки подвоюються!" : ""}` } : null;
+      return {
+        key: `round-${g.round}`,
+        text: {
+          steps: `Розділ ${g.round}. ${g.topic?.title ?? ""}. Кожен пише свої кроки наосліп, ще й зі словом від сусіда.`,
+          faults: `Розділ ${g.round}. Можливі несправності. Зібрали? Тепер воно зламалося. Вигадайте, що саме, а лагодити буде хтось інший.`,
+          secret: `Розділ ${g.round}. Прилад без назви. Опишіть звичайну річ трьома кроками, щоб інші здогадалися, що це.`,
+        }[g.kind],
+      };
     case "gift":
-      return { key: `gift-${g.round}`, text: pick(["Час підкласти свиню! Оберіть слово, з яким мучитиметься хтось інший.", "Підкиньте комусь слово. Чим незручніше, тим краще."]) };
+      return { key: `gift-${g.round}`, text: pick(["Час підкласти свиню! Оберіть слово, з яким мучитиметься сусід.", "Підкиньте сусідові слово. Чим незручніше, тим краще.", "Подаруйте комусь слово. Такий подарунок не повернеш."]) };
     case "write":
-      return { key: `write-${g.round}`, text: pick(["Пишіть свої кроки!", "Беремося за інструкцію. Серйозно, як справжні технологи."]) };
+      return { key: `write-${g.round}`, text: pick(["Пишіть кроки! Толік нервує, але тримається.", "Беремося за інструкцію. Серйозно, як люди, які нічого не тямлять.", "Пишіть. Якщо не знаєте як, то ви в ідеальній компанії."]) };
+    case "problem":
+      return { key: `problem-${g.round}`, text: pick(["Що могло зламатися? Дивіться на свої кроки: та все.", "Вигадуйте біду. Чужу, не з життя."]) };
+    case "solution":
+      return { key: `solution-${g.round}`, text: pick(["А тепер лагодьте чужу біду. Порада «викинути» теж рахується.", "Час ремонту. Головне говорити впевнено, як усі майстри."]) };
+    case "describe":
+      return { key: `describe-${g.round}`, text: pick(["Опишіть свою річ. Без назви, без підказок і без совісті.", "Три кроки, жодного забороненого слова. Уявіть, що пояснюєте прибульцеві."]) };
     case "read":
-      return null; // Інструкцію читає сам екран — крок за кроком
+      return null; // Читає сам екран — крок за кроком
+    case "guess": {
+      const x = g.secret;
+      if (!x) return null;
+      const n = x.steps.length;
+      return { key: `guess-${g.round}-${x.index}-${n}`, text: n === 1 ? `Прилад номер ${x.index + 1}. ${x.steps[0]}` : `${n === 2 ? "Далі" : "І наостанок"}. ${x.steps[n - 1]}` };
+    }
+    case "reveal": {
+      const s = g.secret;
+      if (!s?.answer) return null;
+      const n = s.guessed.length;
+      return {
+        key: `reveal-${g.round}-${s.index}`,
+        text: `Це ${s.answer}! ${n === 0 ? pick(["Не здогадався ніхто. Або опис геніальний, або зовсім ні.", "Нуль відгадок. Чудова робота, марна, але чудова.", "Ніхто. Соромно має бути всім."]) : n === s.total - 1 ? pick(["Упізнали всі. Мабуть, надто особистий досвід.", "Здогадалися всі, навіть Толік."]) : pick(["Хтось цим явно користується щодня.", "Решті раджу частіше виходити з дому."])}`,
+      };
+    }
     case "vote":
-      return { key: `vote-${g.round}`, text: "Який крок найбезглуздіший? Голосуйте!" };
+      return { key: `vote-${g.round}`, text: g.kind === "faults" ? "Який ремонт найгірший? Голосуйте, поки ще щось ціле!" : pick(["Який крок найбезглуздіший? Конкуренція страшна.", "Голосуйте за найгіршу пораду. Свою хвалити не можна."]) };
     case "result": {
-      const best = g.results.filter((r) => r.best && r.author).map((r) => name(byId, r.author));
-      return { key: `result-${g.round}`, text: best.length ? `Найабсурдніший крок! Автор — ${best.join(" і ")}.` : "Голосів немає. Інструкція ідеальна!" };
+      const rows = g.kind === "faults" ? g.faults.filter((r) => r.best).flatMap((r) => [r.problemBy, r.solutionBy]) : g.steps.filter((r) => r.best).map((r) => r.author);
+      const best = [...new Set(rows.filter((x): x is string => !!x))].map((x) => name(byId, x));
+      if (!best.length) return { key: `result-${g.round}`, text: "Голосів немає. Навіть Толік розчарований, а він манекен." };
+      return { key: `result-${g.round}`, text: g.kind === "faults" ? `Найкраща аварія вечора! Ламали й лагодили: ${best.join(" і ")}. До техніки їх не підпускати.` : `Затверджено найабсурдніший крок! Автор — ${best.join(" і ")}. Нормальна людина такого не порадить.` };
     }
     case "final":
-      return { key: "final", text: "Інструкції написано! Перевіряти їх на практиці не радимо." };
+      return { key: "final", text: "Інструкцію затверджено! Перевіряти її на практиці не радимо. Толік пробував." };
     default:
       return null;
   }
@@ -676,29 +729,76 @@ export function manualLine(g: ManualPublic, byId: Names): Line | null {
 
 // ---------- «Склади казку» ----------
 
+export const TALE_KINDS: Record<TaleKind, { short: string; title: string; text: string; rule: string }> = {
+  blind: {
+    short: "Наосліп",
+    title: "Наосліп",
+    text: "Дописуєте казки по реченню, а бачите тільки попереднє",
+    rule: "Допишіть казку по реченню. Видно лише попереднє, решту почуєте від кота",
+  },
+  ending: {
+    short: "Кінець",
+    title: "Кіт забув кінець",
+    text: "Казка обривається на найцікавішому. Кінець вигадує кожен",
+    rule: "Кіт прочитає казку й замовкне на найцікавішому. Кожен пише свій кінець, а оберете один",
+  },
+  open: {
+    short: "Бажання",
+    title: "Золота рибка",
+    text: "Одна казка на всіх. І в кожного таємне бажання, що в ній має статися",
+    rule: "Одна казка на всіх, за кожне речення голосуєте. А тягніть до свого: у кожного на телефоні таємне бажання",
+  },
+};
+
 export function taleLine(g: TalePublic, byId: Names): Line | null {
   switch (g.phase) {
     case "intro":
       return {
         key: "intro",
-        text: "Склади казку! Кожен дописує по реченню, але бачить лише попереднє. Що вийшло — дізнаємося, коли я урочисто прочитаю казки вголос.",
+        text: "Склади казку! На печі кіт, на колінах книжка, а в книжці порожньо. Вигадувати доведеться вам. Кіт лише читає й засуджує.",
       };
+    case "cast":
+      return { key: "cast", text: pick(["Спершу герої! Хто це і яка в нього таємниця? Пишіть, соромно буде потім.", "Вигадайте героя з таємницею. Своїх друзів можна, але тоді не ображайтесь."]) };
     case "roundIntro":
-      return { key: `round-${g.round}`, text: `Раунд ${g.round}. Казок: ${g.stories.length}.${g.multiplier > 1 ? " Очки подвоюються!" : ""} Беріть пера!` };
+      return {
+        key: `round-${g.round}`,
+        text: {
+          blind: `Розділ ${g.round}. Наосліп! Дописуєте казки по реченню, а бачите лише попереднє.`,
+          ending: `Розділ ${g.round}. Кіт забув кінець. Так, знову. Послухайте казку і врятуйте її, бо більше нікому.`,
+          open: `Розділ ${g.round}. Золота рибка! Одна казка на всіх, і в кожного своє таємне бажання. Тягніть казку до себе, тільки не попадіться.`,
+        }[g.kind],
+      };
     case "write":
-      if (g.turn === 0) return { key: `write-${g.round}`, text: pick(["Жили-були… а далі пишете ви!", "Пишіть перше речення. Сміливо!"]) };
-      if (g.turn === g.totalTurns - 1) return { key: `last-${g.round}`, text: pick(["Останнє речення! Час для фіналу й моралі.", "Фінал! Закінчуйте казки — і не забудьте мораль."]) };
+      if (g.kind === "ending") return { key: `write-${g.round}`, text: pick(["А далі… а далі я не пам'ятаю. Дописуйте!", "І тут… гм. Сторінку хтось з'їв. Чим усе скінчилося?"]) };
+      if (g.turn === 0) return { key: `write-${g.round}`, text: g.kind === "open" ? "Перше речення! Своє бажання бачить лише той, у кого телефон." : pick(["Жили-були… а далі пишете ви!", "Пишіть перше речення. Гірше, ніж мовчання, не буде. Хоча…"]) };
+      if (g.turn === g.totalTurns - 1) return { key: `last-${g.round}`, text: pick(["Останнє речення! Мораль вітається, хоч звідки їй тут узятися.", "Закінчуйте! Казка й так страждає."]) };
       return null;
     case "read":
+    case "show":
       return null; // Казку читає сам екран — речення за реченням
     case "vote":
-      return { key: `vote-${g.round}`, text: "Який рядок найкращий? Голосуйте!" };
+      return {
+        key: `vote-${g.round}-${g.turn}-${g.bookIndex}`,
+        text: { blind: "Який рядок найкращий? Голосуйте!", ending: "Який кінець беремо? Іншого шансу в казки не буде.", open: g.turn === 0 ? "Яке речення йде в казку?" : "Голосуємо!" }[g.kind],
+      };
     case "result": {
-      const best = [...new Set(g.results.filter((r) => r.best && r.author).map((r) => name(byId, r.author)))];
-      return { key: `result-${g.round}`, text: best.length ? `Золотий рядок! Автор — ${best.join(" і ")}.` : "Голосів немає. Казки ідеальні!" };
+      const best = [...new Set(g.cards.filter((r) => r.best && r.author).map((r) => name(byId, r.author)))];
+      const key = `result-${g.round}-${g.turn}-${g.bookIndex}`;
+      if (g.kind === "open") {
+        const c = g.cards.find((r) => r.best);
+        return c ? { key, text: c.text } : null;
+      }
+      if (!best.length) return { key, text: pick(["Жодного голосу. Кіт теж утримався.", "Тиша. Казка вийшла настільки сильна."]) };
+      return { key, text: g.kind === "ending" ? `Отак воно й скінчилося! На чиїй це совісті? ${best.join(" і ")}.` : pick([`Золотий рядок! Автор — ${best.join(" і ")}. Решта теж старалася, але не так.`, `Найкраще набрехано! Автор — ${best.join(" і ")}.`]) };
+    }
+    case "judge":
+      return { key: `judge-${g.round}`, text: "Маски зірвано! Ось хто чого хотів. Судіть чесно: сталося це в казці чи ні?" };
+    case "verdict": {
+      const n = g.goals.filter((t) => t.ok).length;
+      return { key: `verdict-${g.round}`, text: n ? `Бажань справдилось: ${n}. Решті рибка передає співчуття.` : "Не справдилося нічиє. Рибка звільняється." };
     }
     case "final":
-      return { key: "final", text: "Казці кінець, а хто слухав — молодець! Видавати цю збірку не радимо." };
+      return { key: "final", text: "Казці кінець! Мораль у ній була, але її з'їв кіт." };
     default:
       return null;
   }
