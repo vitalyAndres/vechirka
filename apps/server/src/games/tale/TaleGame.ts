@@ -1,38 +1,61 @@
 import { albOptionSteal, albWordSteal } from "../albatross.ts";
 import type { AlbPlan } from "@vechirka/shared";
 import {
-  TALE_BEST_BONUS,
+  TALE_HERO_MAX,
   TALE_ITEM_MAX,
-  TALE_ITEM_POINTS,
   TALE_LINE_MAX,
-  TALE_LINE_POINTS,
-  TALE_VOTE_POINTS,
+  TALE_POINTS,
+  TALE_SECRET_MAX,
   getGame,
   type TaleAction,
   type TaleAward,
-  type TaleLineResult,
+  type TaleCard,
+  type TaleGoalView,
+  type TaleHero,
+  type TaleKind,
   type TaleLineView,
   type TalePhase,
   type TalePrivate,
   type TalePublic,
-  type TaleStart,
+  type TaleTask,
   type TaleToss,
 } from "@vechirka/shared";
 import type { GameContext, GameDefinition, GameInstance } from "../types.ts";
 import { cleanText, shuffle, withAdult } from "../util.ts";
-import { TALE_FILLERS, TALE_FILLERS_ADULT, TALE_FIRST, TALE_LAST, TALE_STARTS, TALE_STARTS_ADULT, TALE_TWISTS } from "./content.ts";
+import {
+  TALE_CLIFFS,
+  TALE_CLIFFS_ADULT,
+  TALE_ENDINGS,
+  TALE_ENDINGS_ADULT,
+  TALE_FILLERS,
+  TALE_FILLERS_ADULT,
+  TALE_FIRST,
+  TALE_GOALS,
+  TALE_GOALS_ADULT,
+  TALE_HEROES,
+  TALE_HEROES_ADULT,
+  TALE_LAST,
+  TALE_OPEN,
+  TALE_OPEN_ADULT,
+  TALE_STARTS,
+  TALE_STARTS_ADULT,
+  TALE_TWISTS,
+} from "./content.ts";
 import { MANUAL_WORDS, MANUAL_WORDS_ADULT } from "../manual/content.ts";
 import { usesWord } from "../manual/ManualGame.ts";
 import { unseen } from "../seen.ts";
 
 /** Тривалості фаз, мс */
 export const TALE_TIMING = {
-  intro: 12_000,
-  roundIntro: 5000,
+  intro: 13_000,
+  cast: 45_000,
+  roundIntro: 7000,
   /** На одне речення */
-  write: 50_000,
-  vote: 40_000,
-  result: 12_000,
+  write: { blind: 50_000, ending: 55_000, open: 45_000 } as Record<TaleKind, number>,
+  vote: { blind: 18_000, ending: 25_000, open: 22_000 } as Record<TaleKind, number>,
+  result: { blind: 6500, ending: 10_000, open: 8000 } as Record<TaleKind, number>,
+  judge: 35_000,
+  verdict: 11_000,
   scores: 6000,
   allDoneGrace: 800,
   tossGrace: 6000,
@@ -40,16 +63,24 @@ export const TALE_TIMING = {
   readLead: 1200,
   readGap: 900,
   readPerChar: 70,
-  readTail: 2500,
+  readTail: 1800,
 };
 
 const speed = Number(process.env.GAME_SPEED) || 1;
-if (speed !== 1) for (const k of Object.keys(TALE_TIMING) as (keyof typeof TALE_TIMING)[]) TALE_TIMING[k] /= speed;
+if (speed !== 1)
+  for (const [k, v] of Object.entries(TALE_TIMING)) {
+    if (typeof v === "number") (TALE_TIMING as Record<string, unknown>)[k] = v / speed;
+    else for (const kind of Object.keys(v) as TaleKind[]) v[kind] /= speed;
+  }
 
-export const TALE_ROUNDS = 2;
 /** Скільки речень гравці дописують у кожну казку */
-export const TALE_TURNS = Number(process.env.TALE_TURNS) || 5;
-const MULTIPLIERS = [1, 2];
+export const TALE_TURNS = Number(process.env.TALE_TURNS) || 4;
+
+export const TALE_PLANS: Record<string, { plan: TaleKind[]; turns: number }> = {
+  main: { plan: ["blind", "ending", "open"], turns: TALE_TURNS },
+  blind: { plan: ["blind", "blind"], turns: TALE_TURNS },
+  short: { plan: ["blind", "open"], turns: Math.min(3, TALE_TURNS) },
+};
 
 /** Скільки казок пишеться одночасно: до 4 гравців — кожен веде свою, далі — вдвічі менше казок */
 export function taleCount(players: number) {
@@ -66,44 +97,59 @@ export function taleWriter(story: number, turn: number, stories: number, players
 
 interface Line {
   id: number;
-  story: number;
-  turn: number;
-  author: string;
+  author: string | null;
   prompt: string;
   text: string | null;
   auto: boolean;
   item: { word: string; giver: string } | null;
 }
 
-interface Story {
-  start: TaleStart;
+interface Book {
+  title: string;
+  opener: string;
+  heroes: string[];
   lines: Line[];
 }
 
 export class TaleGame implements GameInstance {
   private phase: TalePhase = "intro";
+  private plan: TaleKind[];
+  private turns: number;
   private round = 0;
   private turn = 0;
-  private starts: TaleStart[] | null = null;
   private timer: { endsAt: number; duration: number } | null = null;
   private cancelTimer: (() => void) | null = null;
+  private nextId = 0;
 
-  private stories: Story[] = [];
-  private readIndex = 0;
+  private heroes = new Map<string, TaleHero>();
+  /** Герої по черзі виходять у казки, щоб пригодилися всі */
+  private castQueue: TaleHero[] = [];
+  private books: Book[] = [];
+  private bookIndex = 0;
   private lineAt: number[] = [];
+  /** За що голосують зараз */
+  private cards: TaleCard[] = [];
+  /** Чернетки розв'язок і наступних речень: у кожного своя */
+  private drafts = new Map<string, Line>();
   private votes = new Map<string, number[]>();
-  private results: TaleLineResult[] = [];
+  private goals = new Map<string, string>();
+  private judged = new Map<string, Record<string, boolean>>();
+  private verdicts: TaleGoalView[] = [];
   private gained: Record<string, number> = {};
   /** Річ, яку гравець підкидає цього ходу: у яку казку і з яких варіантів */
   private tosses = new Map<string, { story: number; options: string[]; picked: string | null }>();
   private errors = new Map<string, string>();
-  private stats = new Map<string, { votes: number; best: number; chars: number }>();
+  private stats = new Map<string, { votes: number; best: number; goal: number; item: number }>();
   private awards: TaleAward[] = [];
 
-  constructor(private ctx: GameContext<TalePublic, TalePrivate>) {}
+  constructor(private ctx: GameContext<TalePublic, TalePrivate>) {
+    const p = TALE_PLANS[ctx.mode ?? ""] ?? TALE_PLANS.main;
+    this.plan = p.plan;
+    this.turns = p.turns;
+  }
 
   start() {
-    this.enter("intro", TALE_TIMING.intro, () => this.startRound(1));
+    this.enter("intro", TALE_TIMING.intro, () => this.enter("cast", TALE_TIMING.cast, () => this.endCast()));
   }
 
   dispose() {
@@ -120,88 +166,164 @@ export class TaleGame implements GameInstance {
       this.cancelTimer = this.ctx.schedule(duration, onTimeout);
     } else this.timer = null;
     this.publish();
+    // Бот або хтось спритний міг упоратись ще до початку фази
+    this.checkAllDone();
   }
 
-  private get multiplier() {
-    return MULTIPLIERS[this.round - 1] ?? 1;
+  private get kind(): TaleKind {
+    return this.plan[Math.max(0, this.round - 1)];
   }
 
-  private takeStarts(n: number): TaleStart[] {
-    const all = (this.starts ??= withAdult(TALE_STARTS, TALE_STARTS_ADULT, this.ctx.adult, this.ctx.random, (t) => !this.ctx.usedContent.has(t.id)));
-    const picked: TaleStart[] = [];
+  private rnd<T>(list: readonly T[]): T {
+    return list[Math.floor(this.ctx.random() * list.length)];
+  }
+
+  /** Вбудований матеріал, якого компанія ще не бачила */
+  private take<T extends { id: string }>(regular: T[], grown: T[], n: number): T[] {
+    const all = withAdult(regular, grown, this.ctx.adult, this.ctx.random, (t) => !this.ctx.usedContent.has(t.id));
+    const picked: T[] = [];
     for (let i = 0; i < n; i++) {
       const fresh = unseen(this.ctx.usedContent, all.filter((t) => !picked.includes(t)), 1, this.ctx.random);
-      const t = fresh[Math.floor(this.ctx.random() * fresh.length)];
+      const t = this.rnd(fresh);
       this.ctx.usedContent.add(t.id);
       picked.push(t);
     }
     return picked;
   }
 
+  // ---------- Герої ----------
+
+  private setHero(playerId: string, rawName: string, rawSecret: string) {
+    if (this.phase !== "cast") return;
+    const name = cleanText(rawName, TALE_HERO_MAX).replace(/[.!?…,;:]+$/u, "");
+    const secret = cleanText(rawSecret, TALE_SECRET_MAX).replace(/[.!?…,;:]+$/u, "");
+    if (name.length < 2) this.errors.set(playerId, "Героєві потрібне ім'я");
+    else if (secret.length < 2) this.errors.set(playerId, "А яка в героя таємниця?");
+    else {
+      this.errors.delete(playerId);
+      this.heroes.set(playerId, { name, secret });
+    }
+    this.publish();
+    this.checkAllDone();
+  }
+
+  private endCast() {
+    const taken = new Set([...this.heroes.values()].map((h) => h.name));
+    const spare = shuffle(withAdult(TALE_HEROES, TALE_HEROES_ADULT, this.ctx.adult, this.ctx.random), this.ctx.random).filter((h) => !taken.has(h.name));
+    this.castQueue = [
+      ...shuffle([...this.heroes.values()], this.ctx.random),
+      // Удвох у казці веселіше, ніж самому: якщо своїх героїв бракує, приходять чужі
+      ...spare.slice(0, Math.max(0, Math.max(2, this.ctx.players().length) - this.heroes.size)),
+    ];
+    this.startRound(1);
+  }
+
+  private nextHero(): TaleHero {
+    const h = this.castQueue.shift()!;
+    this.castQueue.push(h);
+    return h;
+  }
+
   // ---------- Раунд ----------
+
+  private line(author: string | null, prompt = "", text: string | null = null): Line {
+    return { id: this.nextId++, author, prompt, text, auto: author === null, item: null };
+  }
 
   private startRound(round: number) {
     this.round = round;
+    this.turn = 0;
     this.gained = {};
-    this.results = [];
+    this.cards = [];
     this.votes.clear();
     this.errors.clear();
+    this.goals.clear();
+    this.judged.clear();
+    this.verdicts = [];
+    this.drafts.clear();
+    this.tosses.clear();
+    this.bookIndex = 0;
+    this.nextId = 0;
+    const kind = this.kind;
+    if (kind === "blind") this.setupBlind();
+    else {
+      const [a, b] = [this.nextHero(), this.nextHero()];
+      const src = kind === "ending" ? this.take(TALE_CLIFFS, TALE_CLIFFS_ADULT, 1)[0] : this.take(TALE_OPEN, TALE_OPEN_ADULT, 1)[0];
+      const [opener, ...rest] = src.lines.map((l) => l.replace("{a}", a.name).replace("{b}", b.name)).map((l) => l.charAt(0).toLocaleUpperCase("uk") + l.slice(1));
+      this.books = [{ title: src.title, opener, heroes: [a.name, b.name], lines: rest.map((t) => this.line(null, "", t)) }];
+      if (kind === "open") {
+        const goals = shuffle(withAdult(TALE_GOALS, TALE_GOALS_ADULT, this.ctx.adult, this.ctx.random), this.ctx.random);
+        this.ctx.players().forEach((p, i) => this.goals.set(p.id, goals[i % goals.length].text));
+      }
+    }
+    this.enter("roundIntro", TALE_TIMING.roundIntro, () => (kind === "ending" ? this.startRead(0) : this.startTurn(0)));
+  }
+
+  private setupBlind() {
     const players = shuffle(this.ctx.players(), this.ctx.random);
     const n = players.length;
     const count = taleCount(n);
     const twists = shuffle(TALE_TWISTS, this.ctx.random);
     let tw = 0;
-    let id = 0;
-    this.stories = this.takeStarts(count).map((start, story) => ({
-      start,
-      lines: Array.from({ length: TALE_TURNS }, (_, turn) => ({
-        id: id++,
-        story,
-        turn,
-        author: players[taleWriter(story, turn, count, n)].id,
-        prompt:
-          turn === 0
-            ? TALE_FIRST[Math.floor(this.ctx.random() * TALE_FIRST.length)]
-            : turn === TALE_TURNS - 1
-              ? TALE_LAST[Math.floor(this.ctx.random() * TALE_LAST.length)]
-              : twists[tw++ % twists.length],
-        text: null,
-        auto: false,
-        item: null,
-      })),
-    }));
-    this.enter("roundIntro", TALE_TIMING.roundIntro, () => this.startTurn(0));
+    this.books = this.take(TALE_STARTS, TALE_STARTS_ADULT, count).map((start, story) => {
+      const hero = this.nextHero();
+      return {
+        title: start.title,
+        opener: `${start.opener} Аж ось і ще один герой: ${hero.name}. Таємниця героя: ${hero.secret}.`,
+        heroes: [hero.name],
+        lines: Array.from({ length: this.turns }, (_, turn) =>
+          this.line(players[taleWriter(story, turn, count, n)].id, turn === 0 ? this.rnd(TALE_FIRST) : turn === this.turns - 1 ? this.rnd(TALE_LAST) : twists[tw++ % twists.length]),
+        ),
+      };
+    });
   }
 
   private startTurn(turn: number) {
     this.turn = turn;
     this.errors.clear();
-    this.dealTosses();
-    this.enter("write", TALE_TIMING.write, () => this.endTurn());
+    this.votes.clear();
+    this.cards = [];
+    this.drafts.clear();
+    if (this.kind === "blind") this.dealTosses();
+    else {
+      const prompt = this.kind === "ending" ? "" : turn === this.turns - 1 ? "Останнє речення: чим усе скінчилося?" : this.rnd(TALE_TWISTS);
+      for (const p of this.ctx.players()) this.drafts.set(p.id, this.line(p.id, prompt));
+    }
+    this.enter("write", TALE_TIMING.write[this.kind], () => this.endTurn());
   }
 
   private endTurn() {
-    const fillers = shuffle(withAdult(TALE_FILLERS, TALE_FILLERS_ADULT, this.ctx.adult, this.ctx.random), this.ctx.random);
-    let f = 0;
-    for (const s of this.stories) {
-      const l = s.lines[this.turn];
-      if (!l.text) {
-        l.text = fillers[f++ % fillers.length];
-        l.auto = true;
-      }
+    if (this.kind === "blind") {
+      const fillers = shuffle(withAdult(TALE_FILLERS, TALE_FILLERS_ADULT, this.ctx.adult, this.ctx.random), this.ctx.random);
+      this.books.forEach((s, i) => {
+        const l = s.lines[this.turn];
+        if (!l.text) {
+          l.text = fillers[i % fillers.length];
+          l.auto = true;
+        }
+      });
+      if (this.turn + 1 < this.turns) this.startTurn(this.turn + 1);
+      else this.startRead(0);
+      return;
     }
-    if (this.turn + 1 < TALE_TURNS) this.startTurn(this.turn + 1);
-    else this.startRead(0);
+    let lines = [...this.drafts.values()].filter((l) => l.text);
+    if (!lines.length) {
+      const own = this.kind === "ending" ? withAdult(TALE_ENDINGS, TALE_ENDINGS_ADULT, this.ctx.adult, this.ctx.random) : TALE_FILLERS;
+      lines = [this.line(null, "", this.rnd(own))];
+    }
+    this.cards = shuffle(lines, this.ctx.random).map((l) => this.card(l));
+    if (this.kind === "ending") this.startShow();
+    else this.startVote();
   }
 
   /** На кожне наступне речення — одна річ; підкидає хтось інший, спершу ті, хто цього ходу не пише */
   private dealTosses() {
     this.tosses.clear();
-    if (this.turn + 1 >= TALE_TURNS) return;
+    if (this.turn + 1 >= this.turns) return;
     const busy = new Set(this.current().map((l) => l.author));
     const givers = shuffle(this.ctx.players().map((p) => p.id), this.ctx.random).sort((a, b) => Number(busy.has(a)) - Number(busy.has(b)));
     const words = shuffle(withAdult(MANUAL_WORDS, MANUAL_WORDS_ADULT, this.ctx.adult, this.ctx.random), this.ctx.random);
-    this.stories.forEach((s, story) => {
+    this.books.forEach((s, story) => {
       const i = givers.findIndex((id) => id !== s.lines[this.turn + 1].author);
       if (i < 0) return;
       const [giver] = givers.splice(i, 1);
@@ -218,54 +340,74 @@ export class TaleGame implements GameInstance {
     else {
       this.errors.delete(playerId);
       t.picked = word;
-      this.stories[t.story].lines[this.turn + 1].item = { word, giver: playerId };
+      this.books[t.story].lines[this.turn + 1].item = { word, giver: playerId };
     }
     this.publish();
     this.checkAllDone();
   }
 
+  /** Рядки, які пишуться зараз */
+  private current(): Line[] {
+    return this.kind === "blind" ? this.books.map((s) => s.lines[this.turn]) : [...this.drafts.values()];
+  }
+
   /** Під час читання: речення, яке звучить зараз */
   laughable() {
-    if (this.phase !== "read" || !this.timer) return null;
+    if ((this.phase !== "read" && this.phase !== "show") || !this.timer) return null;
     const elapsed = this.ctx.now() - (this.timer.endsAt - this.timer.duration);
-    const line = this.stories[this.readIndex].lines[this.lineAt.filter((t) => elapsed >= t).length - 2];
-    return line && !line.auto ? { key: `tale-${this.round}-${line.id}`, authors: [line.author] } : null;
-  }
-
-  /** Поточні рядки: ті, що пишуться на цьому ході */
-  private current(): Line[] {
-    return this.stories.map((s) => s.lines[this.turn]);
-  }
-
-  private allLines(): Line[] {
-    return this.stories.flatMap((s) => s.lines);
+    const i = this.lineAt.filter((t) => elapsed >= t).length;
+    const line = this.phase === "show" ? this.cards[i - 1] : this.books[this.bookIndex].lines[i - 2];
+    return line && !line.auto && line.author ? { key: `tale-${this.round}-${this.phase}-${line.id}`, authors: [line.author] } : null;
   }
 
   // ---------- Читання ----------
 
+  private chars(t: string) {
+    return (t.length + 8) * TALE_TIMING.readPerChar;
+  }
+
   private startRead(index: number) {
-    this.readIndex = index;
-    const s = this.stories[index];
-    const chars = (t: string) => (t.length + 8) * TALE_TIMING.readPerChar;
+    this.bookIndex = index;
+    this.cards = [];
+    const s = this.books[index];
     this.lineAt = [0];
-    let t = TALE_TIMING.readLead + chars(s.start.title) + chars(s.start.opener);
+    let t = TALE_TIMING.readLead + this.chars(s.title) + this.chars(s.opener);
     for (const l of s.lines) {
       this.lineAt.push(Math.round(t));
-      t += TALE_TIMING.readGap + chars(l.text!);
+      t += TALE_TIMING.readGap + this.chars(l.text!);
     }
-    this.enter("read", Math.round(t + TALE_TIMING.readTail), () => (index + 1 < this.stories.length ? this.startRead(index + 1) : this.startVote()));
+    const next = () => {
+      if (this.kind === "ending") return this.startTurn(0);
+      if (this.kind === "open") return this.startJudge();
+      this.cards = s.lines.map((l) => this.card(l));
+      this.startVote();
+    };
+    this.enter("read", Math.round(t + TALE_TIMING.readTail), next);
+  }
+
+  /** Кіт по черзі зачитує розв'язки */
+  private startShow() {
+    this.lineAt = [];
+    let t = TALE_TIMING.readLead;
+    for (const c of this.cards) {
+      this.lineAt.push(Math.round(t));
+      t += TALE_TIMING.readGap + this.chars(c.text);
+    }
+    this.enter("show", Math.round(t + TALE_TIMING.readTail), () => this.startVote());
   }
 
   // ---------- Голосування ----------
 
+  private card(l: Line): TaleCard {
+    return { id: l.id, text: l.text ?? "", author: l.author, auto: l.auto, item: this.itemOf(l), voters: [], points: 0, best: false };
+  }
+
   private get votesEach() {
-    return this.ctx.players().length >= 5 ? 2 : 1;
+    return this.kind === "ending" && this.ctx.players().length >= 6 ? 2 : 1;
   }
 
   private votable(playerId: string) {
-    return this.allLines()
-      .filter((l) => l.author !== playerId && !l.auto)
-      .map((l) => l.id);
+    return this.cards.filter((c) => c.author !== playerId && !c.auto).map((c) => c.id);
   }
 
   private votesFor(playerId: string) {
@@ -275,49 +417,99 @@ export class TaleGame implements GameInstance {
   private startVote() {
     this.votes.clear();
     if (!this.ctx.players().some((p) => this.votesFor(p.id) > 0)) return this.showResults();
-    this.enter("vote", TALE_TIMING.vote, () => this.showResults());
+    this.enter("vote", TALE_TIMING.vote[this.kind], () => this.showResults());
+  }
+
+  private give(id: string, points: number) {
+    if (points) this.gained[id] = (this.gained[id] ?? 0) + points;
   }
 
   private showResults() {
-    const mult = this.multiplier;
-    const voters = new Map<number, string[]>();
-    for (const [v, list] of this.votes) for (const i of list) voters.set(i, [...(voters.get(i) ?? []), v]);
-    const lines = this.allLines();
-    const max = Math.max(0, ...lines.map((l) => voters.get(l.id)?.length ?? 0));
-    this.results = lines.map((l) => {
-      const vs = voters.get(l.id) ?? [];
-      const best = max > 0 && vs.length === max;
-      const item = this.itemOf(l);
-      const points = l.auto ? 0 : (TALE_LINE_POINTS + vs.length * TALE_VOTE_POINTS + (best ? TALE_BEST_BONUS : 0) + (item?.used ? TALE_ITEM_POINTS : 0)) * mult;
-      if (item?.used) this.gained[item.giver] = (this.gained[item.giver] ?? 0) + TALE_ITEM_POINTS * mult;
-      if (!l.auto) {
-        const st = this.statsOf(l.author);
-        st.votes += vs.length;
-        st.chars += l.text!.length;
-        if (best) st.best++;
-        this.gained[l.author] = (this.gained[l.author] ?? 0) + points;
+    const kind = this.kind;
+    for (const [v, list] of this.votes) for (const i of list) this.cards.find((c) => c.id === i)?.voters.push(v);
+    const max = Math.max(0, ...this.cards.map((c) => c.voters.length));
+    let best = max > 0 ? this.cards.filter((c) => c.voters.length === max) : [];
+    // У спільну казку йде рівно одне речення: якщо голоси порівну (або їх немає), кіт обирає сам
+    if (kind === "open") {
+      const pool = best.length ? best : this.cards.filter((c) => !c.auto);
+      best = [this.rnd(pool.length ? pool : this.cards)];
+    }
+    for (const c of this.cards) {
+      c.best = best.includes(c);
+      if (c.auto || !c.author) continue;
+      const used = !!c.item?.used;
+      c.points = TALE_POINTS.line + c.voters.length * TALE_POINTS.vote[kind] + (c.best ? TALE_POINTS.best[kind] : 0) + (used ? TALE_POINTS.item : 0);
+      this.give(c.author, c.points);
+      if (used) {
+        this.give(c.item!.giver, TALE_POINTS.item);
+        this.statsOf(c.item!.giver).item++;
       }
-      return { ...this.view(l, true), voters: vs, points, best };
+      const st = this.statsOf(c.author);
+      st.votes += c.voters.length;
+      if (c.best) st.best++;
+    }
+    if (kind !== "blind" && best.length) {
+      const c = best[0];
+      this.books[0].lines.push({ id: c.id, author: c.author, prompt: "", text: c.text, auto: c.auto, item: null });
+    }
+    this.enter("result", TALE_TIMING.result[kind] + (kind === "open" ? this.chars(best[0]?.text ?? "") : 0), () => {
+      if (kind === "blind") return this.bookIndex + 1 < this.books.length ? this.startRead(this.bookIndex + 1) : this.showScores();
+      if (kind === "ending") return this.showScores();
+      if (this.turn + 1 < this.turns) return this.startTurn(this.turn + 1);
+      this.startRead(0);
     });
-    this.enter("result", TALE_TIMING.result, () => this.showScores());
+  }
+
+  // ---------- Таємні бажання ----------
+
+  private judges(playerId: string) {
+    return [...this.goals.keys()].filter((id) => id !== playerId && this.ctx.players().some((p) => p.id === id));
+  }
+
+  private startJudge() {
+    this.judged.clear();
+    this.enter("judge", TALE_TIMING.judge, () => this.endJudge());
+  }
+
+  private judge(playerId: string, id: string, ok: boolean) {
+    if (this.phase !== "judge" || !this.judges(playerId).includes(id)) return;
+    this.judged.set(playerId, { ...this.judged.get(playerId), [id]: ok });
+    this.publish();
+    this.checkAllDone();
+  }
+
+  private endJudge() {
+    this.verdicts = this.ctx.players().filter((p) => this.goals.has(p.id)).map((p) => {
+      const by = (ok: boolean) => [...this.judged].filter(([, m]) => m[p.id] === ok).map(([id]) => id);
+      const yes = by(true);
+      const no = by(false);
+      // Порівну — на користь мрійника; ніхто не розсудив — не рахується
+      const ok = yes.length > 0 && yes.length >= no.length;
+      if (ok) {
+        this.give(p.id, TALE_POINTS.goal);
+        this.statsOf(p.id).goal++;
+      }
+      return { playerId: p.id, text: this.goals.get(p.id)!, yes, no, ok };
+    });
+    this.enter("verdict", TALE_TIMING.verdict, () => this.showScores());
   }
 
   private showScores() {
     for (const [id, pts] of Object.entries(this.gained)) this.ctx.addScore(id, pts);
     this.enter("scores", TALE_TIMING.scores, () => {
-      if (this.round < TALE_ROUNDS) this.startRound(this.round + 1);
+      if (this.round < this.plan.length) this.startRound(this.round + 1);
       else this.finish();
     });
   }
 
   private statsOf(id: string) {
     let st = this.stats.get(id);
-    if (!st) this.stats.set(id, (st = { votes: 0, best: 0, chars: 0 }));
+    if (!st) this.stats.set(id, (st = { votes: 0, best: 0, goal: 0, item: 0 }));
     return st;
   }
 
   private finish() {
-    const top = (key: "votes" | "best" | "chars") => {
+    const top = (key: "votes" | "best" | "goal" | "item") => {
       let w: [string, number] | null = null;
       for (const p of this.ctx.players()) {
         const v = this.stats.get(p.id)?.[key] ?? 0;
@@ -330,8 +522,10 @@ export class TaleGame implements GameInstance {
     if (votes) this.awards.push({ id: "votes", emoji: "📖", title: "Казкар вечора", playerId: votes[0], text: `голосів: ${votes[1]}` });
     const best = top("best");
     if (best) this.awards.push({ id: "best", emoji: "🪶", title: "Золоте перо", playerId: best[0], text: `найкращих рядків: ${best[1]}` });
-    const long = top("chars");
-    if (long) this.awards.push({ id: "long", emoji: "🗣️", title: "Невтомний оповідач", playerId: long[0], text: `літер написано: ${long[1]}` });
+    const goal = top("goal");
+    if (goal) this.awards.push({ id: "goal", emoji: "🐟", title: "Золота рибка", playerId: goal[0], text: "таємне бажання справдилось" });
+    const item = top("item");
+    if (item) this.awards.push({ id: "item", emoji: "🎒", title: "Постачальник реквізиту", playerId: item[0], text: `речей у казках: ${item[1]}` });
     this.enter("final", null);
   }
 
@@ -340,9 +534,11 @@ export class TaleGame implements GameInstance {
   onAction(playerId: string, raw: unknown) {
     const a = raw as TaleAction;
     if (!a || typeof a !== "object" || !this.ctx.players().some((p) => p.id === playerId)) return;
-    if (a.type === "line" && typeof a.text === "string") this.write(playerId, a.text);
+    if (a.type === "hero" && typeof a.name === "string" && typeof a.secret === "string") this.setHero(playerId, a.name, a.secret);
+    else if (a.type === "line" && typeof a.text === "string") this.write(playerId, a.text);
     else if (a.type === "toss" && typeof a.word === "string") this.toss(playerId, a.word);
     else if (a.type === "vote" && typeof a.id === "number") this.vote(playerId, a.id);
+    else if (a.type === "judge" && typeof a.id === "string" && typeof a.ok === "boolean") this.judge(playerId, a.id, a.ok);
   }
 
   private write(playerId: string, raw: string) {
@@ -350,7 +546,7 @@ export class TaleGame implements GameInstance {
     const l = this.current().find((x) => x.author === playerId);
     if (!l) return;
     const text = cleanText(raw, TALE_LINE_MAX);
-    if (!text) this.errors.set(playerId, "Напиши хоч щось 🙂");
+    if (!text) this.errors.set(playerId, "Напиши хоч щось");
     else {
       this.errors.delete(playerId);
       l.text = text;
@@ -381,45 +577,53 @@ export class TaleGame implements GameInstance {
     const { actors, done } = this.actorsAndDone();
     const busy = (id: string) => actors.includes(id) && !done.includes(id);
     if (this.phase === "write") return albWordSteal(this.ctx, this.timer, busy);
-    if (this.phase === "vote") {
-      const lines = this.allLines();
+    if (this.phase === "vote")
       return albOptionSteal(
         this.ctx,
         this.timer,
         busy,
-        () => lines.map((l) => l.text ?? ""),
-        (id, i) => this.votable(id).includes(lines[i].id) && !(this.votes.get(id) ?? []).includes(lines[i].id),
+        () => this.cards.map((c) => c.text),
+        (id, i) => this.votable(id).includes(this.cards[i].id) && !(this.votes.get(id) ?? []).includes(this.cards[i].id),
       );
-    }
     return null;
   }
 
-  private actorsAndDone() {
-    const players = this.ctx.players();
-    if (this.phase === "write") {
-      const cur = this.current();
-      const actors = players.filter((p) => cur.some((l) => l.author === p.id)).map((p) => p.id);
-      return { actors, done: actors.filter((id) => cur.every((l) => l.author !== id || l.text)) };
+  private actorsAndDone(): { actors: string[]; done: string[] } {
+    const ids = this.ctx.players().map((p) => p.id);
+    const some = (actors: string[], ok: (id: string) => boolean) => ({ actors, done: actors.filter(ok) });
+    switch (this.phase) {
+      case "cast":
+        return some(ids, (id) => this.heroes.has(id));
+      case "write": {
+        const cur = this.current();
+        return some(ids.filter((id) => cur.some((l) => l.author === id)), (id) => cur.every((l) => l.author !== id || !!l.text));
+      }
+      case "vote":
+        return some(ids.filter((id) => this.votesFor(id) > 0), (id) => (this.votes.get(id)?.length ?? 0) >= this.votesFor(id));
+      case "judge":
+        return some(ids.filter((id) => this.judges(id).length > 0), (id) => this.judges(id).every((x) => this.judged.get(id)?.[x] !== undefined));
+      default:
+        return { actors: [], done: [] };
     }
-    if (this.phase === "vote") {
-      const actors = players.filter((p) => this.votesFor(p.id) > 0).map((p) => p.id);
-      return { actors, done: actors.filter((id) => (this.votes.get(id)?.length ?? 0) >= this.votesFor(id)) };
-    }
-    return { actors: [], done: [] };
   }
 
   private checkAllDone() {
-    const next: Partial<Record<TalePhase, () => void>> = { write: () => this.endTurn(), vote: () => this.showResults() };
+    const next: Partial<Record<TalePhase, () => void>> = {
+      cast: () => this.endCast(),
+      write: () => this.endTurn(),
+      vote: () => this.showResults(),
+      judge: () => this.endJudge(),
+    };
     const go = next[this.phase];
-    if (!go) return;
+    if (!go || !this.timer) return;
     const { actors, done } = this.actorsAndDone();
     const connected = new Set(this.ctx.players().filter((p) => p.connected).map((p) => p.id));
     const active = actors.filter((id) => connected.has(id));
     if (!active.length || !active.every((id) => done.includes(id))) return;
     // Хтось іще обирає річ для наступного речення — трохи зачекаємо
-    const tossing = this.phase === "write" && [...this.tosses].some(([id, t]) => !t.picked && connected.has(id));
+    const tossing = this.phase === "write" && this.kind === "blind" && [...this.tosses].some(([id, t]) => !t.picked && connected.has(id));
     this.cancelTimer?.();
-    this.cancelTimer = this.ctx.schedule(Math.min(tossing ? TALE_TIMING.tossGrace : TALE_TIMING.allDoneGrace, Math.max(0, this.timer!.endsAt - this.ctx.now())), go);
+    this.cancelTimer = this.ctx.schedule(Math.min(tossing ? TALE_TIMING.tossGrace : TALE_TIMING.allDoneGrace, Math.max(0, this.timer.endsAt - this.ctx.now())), go);
   }
 
   // ---------- Стан ----------
@@ -428,82 +632,104 @@ export class TaleGame implements GameInstance {
     return l.item && { ...l.item, used: !l.auto && !!l.text && usesWord(l.text, l.item.word) };
   }
 
-  private view(l: Line, withAuthor: boolean): TaleLineView {
-    return { id: l.id, story: l.story, text: l.text ?? "", author: withAuthor && !l.auto ? l.author : null, auto: l.auto, item: withAuthor ? this.itemOf(l) : null };
+  private view(l: Line, open: boolean): TaleLineView {
+    return { id: l.id, text: l.text ?? "", author: open && !l.auto ? l.author : null, auto: l.auto, item: open ? this.itemOf(l) : null };
+  }
+
+  /** Текст казки на ТВ: наосліп — лише коли дописано; автори — лише там, де їх уже розкрито */
+  private linesOf(book: Book): TaleLineView[] {
+    if (this.kind === "blind") {
+      const index = this.books.indexOf(book);
+      const told = this.phase === "scores" || index < this.bookIndex || (index === this.bookIndex && ["read", "vote", "result"].includes(this.phase));
+      if (!told) return [];
+      return book.lines.map((l) => this.view(l, index < this.bookIndex || this.phase === "result" || this.phase === "scores"));
+    }
+    // Фінал, який щойно обрали, стає в книжку лише після оголошення
+    return book.lines.map((l) => this.view(l, true));
+  }
+
+  private taskOf(id: string): TaleTask | null {
+    if (this.phase !== "write") return null;
+    const l = this.current().find((x) => x.author === id);
+    if (!l) return null;
+    const book = this.kind === "blind" ? this.books.find((b) => b.lines.includes(l))! : this.books[0];
+    const before = this.kind === "blind" ? book.lines.slice(0, this.turn) : book.lines;
+    const prev = before.at(-1)?.text ?? null;
+    return {
+      kind: this.kind,
+      title: book.title,
+      heroes: book.heroes,
+      prev: prev ?? book.opener,
+      prevIsOpener: prev === null,
+      prompt: l.prompt,
+      last: this.kind === "ending" || this.turn === this.turns - 1,
+      text: l.text,
+      item: l.item?.word ?? null,
+    };
   }
 
   private tossView(id: string): TaleToss | null {
-    const t = this.phase === "write" ? this.tosses.get(id) : undefined;
-    if (!t) return null;
-    const { emoji, title } = this.stories[t.story].start;
-    return { emoji, title, options: t.options, picked: t.picked };
+    const t = this.phase === "write" && this.kind === "blind" ? this.tosses.get(id) : undefined;
+    return t ? { title: this.books[t.story].title, options: t.options, picked: t.picked } : null;
   }
 
   private publish() {
     const { actors, done } = this.actorsAndDone();
-    const show = this.phase === "read" || this.phase === "vote" || this.phase === "result";
-    const shown = this.phase === "intro" || this.phase === "final" ? [] : this.stories;
+    const reveal = this.phase === "result";
+    const early = this.phase === "intro" || this.phase === "cast" || this.phase === "final";
     this.ctx.setPublic({
       phase: this.phase,
+      kind: this.kind,
+      plan: this.plan,
       round: this.round,
-      totalRounds: TALE_ROUNDS,
-      multiplier: this.multiplier,
+      totalRounds: this.plan.length,
       timer: this.timer,
       serverNow: this.ctx.now(),
       turn: this.turn,
-      totalTurns: TALE_TURNS,
-      stories: shown.map((s, index) => ({
-        index,
-        emoji: s.start.emoji,
-        title: s.start.title,
-        opener: s.start.opener,
-        // Тексти — лише коли казки дописано; автори — лише в результатах
-        lines: show ? s.lines.map((l) => this.view(l, this.phase === "result")) : [],
-      })),
-      readIndex: this.readIndex,
-      lineAt: this.phase === "read" ? this.lineAt : [],
+      totalTurns: this.kind === "ending" ? 1 : this.turns,
+      books: early ? [] : this.books.map((s, index) => ({ index, title: s.title, opener: s.opener, heroes: s.heroes, lines: this.linesOf(s) })),
+      bookIndex: this.bookIndex,
+      lineAt: this.phase === "read" || this.phase === "show" ? this.lineAt : [],
+      // Автори, голоси й підкинуті речі — лише в результатах
+      cards: ["show", "vote", "result"].includes(this.phase)
+        ? this.cards.map((c) => (reveal ? { ...c, author: c.auto ? null : c.author } : { ...c, author: null, item: null, voters: [], points: 0, best: false }))
+        : [],
+      goals:
+        this.phase === "verdict"
+          ? this.verdicts
+          : this.phase === "judge"
+            ? this.ctx.players().filter((p) => this.goals.has(p.id)).map((p) => ({ playerId: p.id, text: this.goals.get(p.id)!, yes: [], no: [], ok: false }))
+            : [],
       actors,
       done,
       votesEach: this.votesEach,
-      results: this.phase === "result" ? this.results : [],
       gained: this.phase === "scores" ? this.gained : {},
       awards: this.phase === "final" ? this.awards : [],
     });
-    const cur = this.phase === "write" ? this.current() : [];
-    for (const p of this.ctx.players()) {
-      const l = cur.find((x) => x.author === p.id);
-      const s = l ? this.stories[l.story] : null;
-      const prev = l && l.turn > 0 ? s!.lines[l.turn - 1].text : null;
+    for (const p of this.ctx.players())
       this.ctx.setPrivate(p.id, {
-        task:
-          l && s
-            ? {
-                story: l.story,
-                turn: l.turn,
-                totalTurns: TALE_TURNS,
-                emoji: s.start.emoji,
-                title: s.start.title,
-                prev: prev ?? s.start.opener,
-                prevIsOpener: prev === null,
-                prompt: l.prompt,
-                last: l.turn === TALE_TURNS - 1,
-                text: l.text,
-                item: l.item?.word ?? null,
-              }
-            : null,
-        mine: this.allLines()
-          .filter((x) => x.author === p.id)
-          .map((x) => x.id),
+        hero: this.heroes.get(p.id) ?? null,
+        task: this.taskOf(p.id),
+        mine: this.cards.filter((c) => c.author === p.id).map((c) => c.id),
         myVotes: this.votes.get(p.id) ?? [],
         toss: this.tossView(p.id),
+        goal: this.goals.get(p.id) ?? null,
+        judged: this.judged.get(p.id) ?? {},
         error: this.errors.get(p.id) ?? null,
       });
-    }
   }
 }
 
 export const taleGame: GameDefinition = {
   info: getGame("tale")!,
   create: (ctx) => new TaleGame(ctx),
-  library: ({ adult }) => [...TALE_STARTS, ...(adult ? TALE_STARTS_ADULT : [])].map((t) => t.id),
+  library: ({ mode, adult }) => {
+    const plan = (TALE_PLANS[mode] ?? TALE_PLANS.main).plan;
+    return [
+      ...TALE_STARTS,
+      ...(adult ? TALE_STARTS_ADULT : []),
+      ...(plan.includes("ending") ? [...TALE_CLIFFS, ...(adult ? TALE_CLIFFS_ADULT : [])] : []),
+      ...(plan.includes("open") ? [...TALE_OPEN, ...(adult ? TALE_OPEN_ADULT : [])] : []),
+    ].map((t) => t.id);
+  },
 };

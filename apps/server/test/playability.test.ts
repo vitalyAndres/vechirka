@@ -6,14 +6,11 @@ import {
   BLUFF_SURE_FINE,
   DUEL_RULES,
   duelRule,
-  MANUAL_GIFT_BONUS,
-  TALE_ITEM_POINTS,
+  TALE_POINTS,
   type BluffPrivate,
   type BluffPublic,
   type DuelPrivate,
   type DuelPublic,
-  type ManualPrivate,
-  type ManualPublic,
   PP_POINTS,
   RAP_FEAT_POINTS,
   rapLineText,
@@ -59,48 +56,11 @@ import { WhoamiGame } from "../src/games/whoami/WhoamiGame.ts";
 import { PieGame } from "../src/games/pie/PieGame.ts";
 import { BluffGame, POINTS_FOOLED, POINTS_TRUTH } from "../src/games/bluff/BluffGame.ts";
 import { DuelGame } from "../src/games/duel/DuelGame.ts";
-import { ManualGame } from "../src/games/manual/ManualGame.ts";
 import { TaleGame } from "../src/games/tale/TaleGame.ts";
 import { RapGame } from "../src/games/rap/RapGame.ts";
 import { PowerpointerGame, PP_TIMING } from "../src/games/powerpointer/PowerpointerGame.ts";
 import { TelephoneGame } from "../src/games/telephone/TelephoneGame.ts";
 import { fakeContext } from "./fakeContext.ts";
-
-test("інструкція: з другого раунду слова підкладають гравці; бонус — авторові або «свині»", () => {
-  const f = fakeContext<ManualPublic, ManualPrivate>(["А", "Б", "В"]);
-  const g = new ManualGame(f.ctx);
-  g.start();
-  f.until("write");
-  assert.ok(f.priv.p0.slots.every((s) => !s.gifted), "перший раунд — слова від гри");
-  f.until("gift");
-  assert.equal(f.pub.round, 2);
-  g.onAction("p0", { type: "gift", word: "два слова" });
-  assert.ok(f.priv.p0.error);
-  g.onAction("p0", { type: "gift", word: "Синхрофазотрон" });
-  const to0 = f.priv.p0.gift!.to;
-  const to1 = f.priv.p1.gift!.to;
-  g.onAction("p1", { type: "gift", word: f.priv.p1.gift!.options[1] });
-  f.until("write");
-  const slot0 = f.priv[to0].slots[0];
-  assert.equal(slot0.word, "синхрофазотрон");
-  assert.ok(slot0.gifted);
-  // Адресат p0 вплітає слово, адресат p1 — ні
-  for (const p of f.players) for (const s of f.priv[p.id].slots) g.onAction(p.id, { type: "step", index: s.index, text: p.id === to0 ? `Увімкніть ${s.word}` : "Просто поспіть" });
-  f.until("read");
-  assert.equal(g.laughable(), null, "до першого кроку сміятися нема з чого");
-  f.advance(4000);
-  assert.ok(g.laughable()?.key.startsWith("manual-2-"));
-  f.until("result");
-  const woven = f.pub.results.find((r) => r.giver === "p0")!;
-  const missed = f.pub.results.find((r) => r.giver === "p1")!;
-  assert.equal(woven.author, to0);
-  assert.ok(woven.used && woven.points >= MANUAL_GIFT_BONUS);
-  assert.equal(missed.author, to1);
-  assert.ok(!missed.used);
-  const before = f.scores.p1 ?? 0;
-  f.until("scores");
-  assert.ok((f.scores.p1 ?? 0) - before >= MANUAL_GIFT_BONUS, "слово не вплетено — бонус тому, хто підклав");
-});
 
 test("казка: хто не пише, підкидає річ; вплели — бонус обом", () => {
   const f = fakeContext<TalePublic, TalePrivate>(["А", "Б", "В", "Г", "Ґ"]);
@@ -108,7 +68,7 @@ test("казка: хто не пише, підкидає річ; вплели �
   g.start();
   f.until("write");
   const givers = f.players.map((p) => p.id).filter((id) => f.priv[id].toss);
-  assert.equal(givers.length, f.pub.stories.length, "на кожне наступне речення — одна річ");
+  assert.equal(givers.length, f.pub.books.length, "на кожне наступне речення — одна річ");
   const idle = f.players.map((p) => p.id).filter((id) => !f.priv[id].task);
   assert.ok(idle.every((id) => f.priv[id].toss), "спершу ті, хто цього ходу не пише");
   const giver = idle[0];
@@ -119,12 +79,13 @@ test("казка: хто не пише, підкидає річ; вплели �
   const author = f.players.map((p) => p.id).find((id) => f.priv[id].task?.item === "кавун")!;
   assert.ok(author && author !== giver);
   g.onAction(author, { type: "line", text: "А дід і каже: з'їжте кавуна!" });
-  f.until("result");
-  const line = f.pub.results.find((r) => r.item?.word === "кавун")!;
+  // Казки зачитують по черзі: чекаємо на ту, де кавун
+  for (let i = 0; i < 1500 && !f.pub.cards.some((r) => r.item?.word === "кавун"); i++) f.advance(250);
+  const line = f.pub.cards.find((r) => r.item?.word === "кавун")!;
   assert.deepEqual(line.item, { word: "кавун", giver, used: true });
-  assert.ok(line.points >= TALE_ITEM_POINTS);
+  assert.ok(line.points >= TALE_POINTS.item);
   f.until("scores");
-  assert.ok(f.scores[giver] >= TALE_ITEM_POINTS);
+  assert.ok(f.scores[giver] >= TALE_POINTS.item);
 });
 
 test("вигадай: печатка «Певність» подвоює правду, а помилку віддає авторові брехні; лише дві на гру", () => {

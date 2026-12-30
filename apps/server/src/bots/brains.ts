@@ -42,6 +42,8 @@ import { whoMatches } from "../games/whoami/WhoamiGame.ts";
 import { autoCurse } from "../games/curse/content.ts";
 import { GM_BOT_TEXT } from "../games/gradus/content.ts";
 import { REVIEW_NIGHTS, REVIEW_REPLIES } from "../games/review/content.ts";
+import { MANUAL_PROBLEMS, MANUAL_PROBLEMS_ADULT, MANUAL_SECRETS, MANUAL_SECRETS_ADULT, MANUAL_SOLUTIONS, MANUAL_SOLUTIONS_ADULT } from "../games/manual/content.ts";
+import { TALE_ENDINGS, TALE_ENDINGS_ADULT, TALE_GOALS, TALE_GOALS_ADULT, TALE_HEROES, TALE_HEROES_ADULT } from "../games/tale/content.ts";
 import { SMS_BOT } from "../games/sms/content.ts";
 import { normalizeAnswer } from "../games/util.ts";
 import {
@@ -112,6 +114,16 @@ function once(v: BotView, key: string): boolean {
   if (seen.has(key)) return false;
   seen.add(key);
   return true;
+}
+
+/** Рядок, якого цей бот ще не казав; різні боти починають з різних місць списку */
+function fresh(v: BotView, list: readonly string[]): string {
+  const at = Math.floor((v.pub.timer?.endsAt ?? 0) / 1000) + v.players.findIndex((p) => p.id === v.me) * 3;
+  const said: Set<string> = (v.mem.said ??= new Set<string>());
+  let text = list[((at % list.length) + list.length) % list.length];
+  for (let i = 0; i < list.length && said.has(text); i++) text = list[(list.indexOf(text) + 1) % list.length];
+  said.add(text);
+  return text;
 }
 
 // ---------- Словник для «Слів» і «Еліаса» ----------
@@ -413,6 +425,24 @@ export const BRAINS: Record<string, Brain> = {
   tale(v) {
     const { pub, priv } = v;
     if (!priv) return null;
+    if (pub.phase === "cast" && !priv.hero && ready(v, 0.15, 0.45)) {
+      // Спільне зерно — кінець таймера: два боти не вигадають того самого героя
+      const list = v.adult ? [...TALE_HEROES_ADULT, ...TALE_HEROES] : TALE_HEROES;
+      const at = Math.floor((pub.timer?.endsAt ?? 0) / 1000) + v.players.findIndex((p) => p.id === v.me);
+      const h = list[((at % list.length) + list.length) % list.length];
+      return { type: "hero", name: h.name, secret: h.secret };
+    }
+    if (pub.phase === "write" && priv.task && priv.task.text == null && pub.kind !== "blind" && ready(v, 0.15, 0.45)) {
+      const wish = pub.kind === "open" ? [...TALE_GOALS, ...TALE_GOALS_ADULT].find((g) => g.text === priv.goal) : undefined;
+      if (wish && v.rnd() < 0.5) return { type: "line", text: wish.line };
+      const list = pub.kind === "ending" ? (v.adult ? [...TALE_ENDINGS, ...TALE_ENDINGS_ADULT] : TALE_ENDINGS) : BOT_TALE.map(upperFirst);
+      return { type: "line", text: fresh(v, list) };
+    }
+    if (pub.phase === "judge" && !pub.done.includes(v.me) && ready(v, 0.1, 0.4)) {
+      const text = (pub.books[0]?.lines as { text: string }[] | undefined)?.map((l) => l.text.toLocaleLowerCase("uk")).join(" ") ?? "";
+      const g = (pub.goals as { playerId: string; text: string }[]).find((g) => g.playerId !== v.me && priv.judged[g.playerId] === undefined);
+      return g && { type: "judge", id: g.playerId, ok: !![...TALE_GOALS, ...TALE_GOALS_ADULT].find((x) => x.text === g.text)?.key.test(text) };
+    }
     if (pub.phase === "write" && priv.task && priv.task.text == null && ready(v, 0.15, 0.4)) {
       const twist = String(priv.task.prompt ?? "").replace(/[….]+$/u, "").trim();
       const end = pick(v, BOT_TALE)!;
@@ -422,7 +452,7 @@ export const BRAINS: Record<string, Brain> = {
     }
     if (pub.phase === "write" && priv.toss && !priv.toss.picked && !(priv.task && priv.task.text == null) && ready(v, 0.1, 0.5)) return { type: "toss", word: pick(v, priv.toss.options as string[]) };
     if (pub.phase === "vote" && !pub.done.includes(v.me) && priv.myVotes.length < pub.votesEach && ready(v, 0.1, 0.35)) {
-      const lines = (pub.stories as { lines: { id: number; auto: boolean }[] }[]).flatMap((s) => s.lines);
+      const lines = pub.cards as { id: number; auto: boolean }[];
       const l = pick(
         v,
         lines.filter((l) => !l.auto && !priv.mine.includes(l.id) && !priv.myVotes.includes(l.id)),
@@ -555,10 +585,22 @@ export const BRAINS: Record<string, Brain> = {
       const s = (priv.slots as { index: number; word: string; text: string | null }[]).find((s) => s.text == null);
       if (s) return { type: "step", index: s.index, text: pick(v, BOT_STEPS)!.replace("{w}", s.word) };
     }
+    if (pub.phase === "problem" || pub.phase === "solution") {
+      const f = (priv.faults as { index: number; text: string | null }[]).find((f) => f.text == null);
+      if (!f || !ready(v, 0.12, 0.4)) return null;
+      const problem = pub.phase === "problem";
+      const own = problem ? MANUAL_PROBLEMS : MANUAL_SOLUTIONS;
+      const grown = problem ? MANUAL_PROBLEMS_ADULT : MANUAL_SOLUTIONS_ADULT;
+      return { type: "fault", index: f.index, text: fresh(v, v.adult ? [...grown, ...own] : own) };
+    }
+    if (pub.phase === "describe" && priv.secret && !priv.secret.steps && ready(v, 0.15, 0.4)) {
+      const thing = [...MANUAL_SECRETS, ...MANUAL_SECRETS_ADULT].find((x) => x.title === priv.secret.title);
+      return thing && { type: "describe", steps: thing.steps };
+    }
     if (pub.phase === "vote" && !pub.done.includes(v.me) && priv.myVotes.length < pub.votesEach && ready(v, 0.1, 0.35)) {
       const s = pick(
         v,
-        (pub.steps as { index: number; auto: boolean }[]).filter((s) => !s.auto && !priv.mine.includes(s.index) && !priv.myVotes.includes(s.index)),
+        ((pub.kind === "faults" ? pub.faults : pub.steps) as { index: number; auto: boolean }[]).filter((s) => !s.auto && !priv.mine.includes(s.index) && !priv.myVotes.includes(s.index)),
       );
       return s && { type: "vote", index: s.index };
     }
