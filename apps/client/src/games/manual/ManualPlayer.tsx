@@ -149,7 +149,7 @@ function Gift({ g, p, players, send }: Props) {
           if (own.trim()) give(own);
         }}
       >
-        <input className="input min-w-0 flex-1" autoComplete="off" placeholder="…або своє слово" maxLength={MANUAL_GIFT_MAX} value={own} onChange={(e) => setOwn(e.target.value)} data-testid="gift-own" />
+        <input className="input min-w-0 flex-1" autoComplete="off" placeholder="…своє слово" maxLength={MANUAL_GIFT_MAX} value={own} onChange={(e) => setOwn(e.target.value)} data-testid="gift-own" />
         <button className="btn-primary px-3 text-base" disabled={!own.trim()}>
           Підкинути
         </button>
@@ -332,7 +332,7 @@ function Guess({ g, p, me, players, send }: Props) {
   const got = s.guessed.find((x) => x.playerId === me);
   if (s.answer !== null)
     return (
-      <Msg art={s.answer} title={s.answer} text={mine ? (s.authorPoints ? `Відгадали: ${s.guessed.length}` : "Не відгадав ніхто. Зате загадково") : got ? undefined : "Не твій прилад"}>
+      <Msg art={s.answer} title={s.answer} text={mine ? (s.authorPoints ? `Відгадали: ${s.guessed.length}` : "Не відгадав ніхто. Зате загадково") : got ? undefined : "Цього разу повз"}>
         {(mine ? s.authorPoints : got?.points) ? <p className="font-display text-4xl font-black">{pts(mine ? s.authorPoints : got!.points)}</p> : null}
       </Msg>
     );

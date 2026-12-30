@@ -19,7 +19,7 @@ run({
       if (await p.locator('[data-testid=gift-word].bg-sun').count()) return sleep(300);
       await sleep(500);
       if (i === 1 && !(await p.locator('text=Підкинуто:').count())) {
-        await p.fill('[data-testid=gift-own]', 'двоюрідна капуста');
+        await p.fill('[data-testid=gift-own]', 'капуста');
         await tap('button:has-text("Підкинути"):enabled');
       } else if (i !== 1) await tap('[data-testid=gift-word]', any([0, 1, 2]));
       mark('gift');

@@ -64,6 +64,7 @@ export function TaleHost({ room, state, players }: HostGameProps) {
         <Cat mood={mood} />
       </div>
       <div className="sk-book top-[14px] left-[218px] h-[490px] w-[878px]" data-testid="tale-book">
+        <div className="sk-paper">
         <motion.div key={`${g.phase === "show" || g.phase === "read" ? "read" : g.phase}-${g.round}-${g.phase === "read" ? g.bookIndex : ""}`} {...phaseIn} className="sk-pages">
           {g.phase === "intro" && <Intro g={g} />}
           {g.phase === "cast" && <Cast />}
@@ -77,6 +78,7 @@ export function TaleHost({ room, state, players }: HostGameProps) {
           {g.phase === "verdict" && <Goals {...p} open />}
           {g.phase === "scores" && <Tally title="Хто як набрехав" gained={g.gained} players={players} className="sk-wide" />}
         </motion.div>
+        </div>
       </div>
       <Side timer={["read", "show"].includes(g.phase) ? null : g.timer} serverNow={g.serverNow} sound={["cast", "write", "vote", "judge"].includes(g.phase)} plan={g.plan.map((k) => TALE_KINDS[k].short)} round={g.round} />
       <Row actors={g.actors} done={g.done} players={players} />

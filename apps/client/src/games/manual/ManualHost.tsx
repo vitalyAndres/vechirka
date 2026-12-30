@@ -66,7 +66,8 @@ export function ManualHost({ room, state, players }: HostGameProps) {
         <Tolik pose={pose} hurt={hurt} talk={talk} />
       </div>
       <div className="ab-board top-[14px] left-[218px] h-[490px] w-[878px]" data-testid="manual-board">
-        <motion.div key={`${g.phase}-${g.round}-${g.secret?.index ?? ""}`} {...phaseIn} className="ab-sheet">
+        <div className="ab-sheet">
+        <motion.div key={`${g.phase}-${g.round}-${g.secret?.index ?? ""}`} {...phaseIn} className="ab-page">
           {g.phase === "intro" && <Intro g={g} />}
           {g.phase === "roundIntro" && <RoundIntro g={g} />}
           {g.phase === "gift" && <Gift g={g} />}
@@ -78,6 +79,7 @@ export function ManualHost({ room, state, players }: HostGameProps) {
           {(g.phase === "guess" || g.phase === "reveal") && <Guess {...p} />}
           {g.phase === "scores" && <Tally title="Акт виконаних робіт" gained={g.gained} players={players} className="h-full" />}
         </motion.div>
+        </div>
       </div>
       <Side
         timer={g.phase === "read" ? null : g.timer}
@@ -326,9 +328,15 @@ function Grid({ g }: { g: ManualPublic }) {
 }
 
 /** Хто підкинув слово і чи вийшло */
-function Word({ s, who }: { s: ManualStepView; who: Get }) {
+function Word({ s, who, brief }: { s: ManualStepView; who: Get; brief?: boolean }) {
   if (s.auto) return null;
   const n = pts(s.giver ? MANUAL_POINTS.gift : MANUAL_POINTS.word);
+  if (brief)
+    return (
+      <span className="truncate text-[14px] leading-tight font-bold">
+        <span className="ab-word">{s.word}</span> {s.used ? "вплетено" : s.giver ? `мимо, ${n}: ${who(s.giver)?.name}` : "мимо"}
+      </span>
+    );
   return (
     <span className="text-[16px] leading-tight font-bold">
       <span className="ab-word">{s.word}</span> {s.giver ? `підкидає ${who(s.giver)?.name}. ` : ""}
@@ -374,9 +382,9 @@ function StepResult({ g, who }: Props) {
             {s.author && <Avatar avatar={who(s.author)?.avatar ?? 0} size={36} />}
             <div className="flex min-w-0 flex-1 flex-col">
               <p className="line-clamp-2 text-[15.500px] leading-[1.15] font-bold">{s.text}</p>
-              {rest.length <= 5 && <Word s={s} who={who} />}
+              {rest.length <= 5 && <Word s={s} who={who} brief />}
             </div>
-            <span className="text-[18px] font-black text-[#d1361f]">{s.author ? pts(s.points) : "Толік"}</span>
+            <span className="text-[18px] font-black text-[#d1361f]">{s.author ? (s.points ? pts(s.points) : "0") : "Толік"}</span>
           </div>
         ))}
       </div>

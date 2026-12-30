@@ -8,6 +8,7 @@
 .ab-board::before { left: -14px; transform: rotate(-32deg); }
 .ab-board::after { right: -14px; transform: rotate(32deg); }
 .ab-sheet { position: relative; display: flex; height: 100%; flex-direction: column; background: linear-gradient(rgb(63 128 150 / 0.1) 1px, transparent 1px) 0 0 / 100% 22px, linear-gradient(90deg, rgb(63 128 150 / 0.1) 1px, transparent 1px) 0 0 / 22px 100%, #fdfbf3; border: 3px solid #1b1b1f; padding: 16px 26px 12px; color: #1b1b1f; font-family: "Rubik Variable", sans-serif; }
+.ab-page { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 .ab-cell { position: relative; display: flex; min-width: 0; min-height: 0; flex-direction: column; background: #fff; border: 3px solid #1b1b1f; }
 .ab-cell[data-best="true"] { background: #ffe89a; }
 .ab-cell[data-auto="true"] { border-style: dashed; opacity: 0.72; }

@@ -22,6 +22,7 @@ import { FinalPlayer } from "../Final";
 import { MiniScores, Watch } from "../common";
 import { TALE_KINDS } from "../narration";
 import type { PlayerGameProps } from "../types";
+import { Cat } from "./hut";
 import "./tale.css";
 
 interface Props {
@@ -91,7 +92,13 @@ const Pic = ({ cut, className = "h-24" }: { cut: string; className?: string }) =
 function Msg({ cut, title, text, children }: { cut: string; title: string; text?: string; children?: ReactNode }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-      <Pic cut={cut} className="h-32" />
+      {cut === "cat" ? (
+        <div className="h-44">
+          <Cat mood="talk" />
+        </div>
+      ) : (
+        <Pic cut={cut} className="h-32" />
+      )}
       <h2 className="font-display text-3xl leading-tight font-black text-balance">{title}</h2>
       {text && <p className="max-w-[28ch] text-lg leading-snug font-bold text-balance text-cream/80">{text}</p>}
       {children}
@@ -200,7 +207,7 @@ function Toss({ p, toss, send }: Props & { toss: TaleToss }) {
             className={`sticker-sm flex min-h-12 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 text-[13px] leading-tight font-black text-ink active:scale-95 ${toss.picked === w ? "bg-sun" : "bg-cream"} ${toss.picked && toss.picked !== w ? "opacity-45" : ""}`}
           >
             {findCuts(w, 1)[0] && <CutSvg cut={findCuts(w, 1)[0]} className="h-10" />}
-            <span className="max-w-full" style={{ overflowWrap: "anywhere", fontSize: w.length > 12 ? 11 : undefined }}>
+            <span className="max-w-full" style={{ overflowWrap: "anywhere", fontSize: w.length > 13 ? 9.5 : w.length > 11 ? 11 : undefined }}>
               {w}
             </span>
           </button>
