@@ -176,7 +176,7 @@ export class SlobGame implements GameInstance {
     const own = this.me.stack.at(-1);
     return [own, this.drawn ?? undefined].flatMap((card) => {
       if (card === undefined) return [];
-      const to = this.seats.filter((s) => s !== this.me && s.stack.length && slobFits(card, s.stack[s.stack.length - 1])).map((s) => s.id);
+      const to = this.seats.filter((s) => s !== this.me && s.stack.length && slobFits(card, s.stack[s.stack.length - 1], this.mode)).map((s) => s.id);
       return to.length ? [{ card, to }] : [];
     });
   }

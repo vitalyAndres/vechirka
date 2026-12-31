@@ -46,11 +46,30 @@ test("колода: 36 від шістки, 52 від двійки, без по�
   }
 });
 
-test("підкладати: рівно на один старша, масть байдужа; туз нікого не чекає", () => {
-  assert.ok(slobFits(H(8), S(7)));
-  assert.ok(!slobFits(H(9), S(7)));
-  assert.ok(!slobFits(H(7), S(8)));
-  assert.ok(!slobFits(H(6), S(14)));
+test("підкладати: рівно на один старша, масть байдужа; на туза йде наймолодша", () => {
+  assert.ok(slobFits(H(8), S(7), "d36"));
+  assert.ok(!slobFits(H(9), S(7), "d36"));
+  assert.ok(!slobFits(H(7), S(8), "d36"));
+  assert.ok(slobFits(H(6), S(14), "d36"));
+  assert.ok(!slobFits(H(7), S(14), "d36"));
+  assert.ok(!slobFits(H(14), S(6), "d36"));
+  assert.ok(slobFits(H(2), S(14), "d52"));
+  assert.ok(!slobFits(H(6), S(14), "d52"));
+  assert.ok(!slobBeats(H(6), H(14), 2), "у розіграші шістка туза не б'є");
+});
+
+test("роздача: шістка лягає на туза, і стопка росте далі", () => {
+  const t = stacks([[H(12)], [S(14)], [D(9)]], [D(8), S(7), D(6)]);
+  t.act(0, { t: "pull" });
+  assert.deepEqual(t.f.pub.offers, [{ card: D(6), to: [t.id(1)] }]);
+  t.act(0, { t: "give", card: D(6), to: t.id(1) });
+  assert.deepEqual(t.stack(1), [S(14), D(6)]);
+  // Хід перейшов до власника стопки: сімку собі, а вісімка наступного лягає вже на неї
+  t.act(1, { t: "pull" });
+  t.f.advance(SLOB_TIMING.fly + SLOB_TIMING.gap + 20);
+  assert.deepEqual(t.stack(1), [S(14), D(6), S(7)]);
+  t.act(2, { t: "pull" });
+  assert.deepEqual(t.f.pub.offers, [{ card: D(8), to: [t.id(1)] }]);
 });
 
 test("крити: старша тієї ж масті або козир, козир лише старшим козирем", () => {
@@ -135,6 +154,18 @@ test("роздача: кому віддати, вирішує гравець; о
   assert.deepEqual(t.f.pub.offers, [{ card: S(9), to: [t.id(2)] }]);
   t.f.advance(SLOB_TIMING.fly + 200);
   assert.equal(t.f.pub.drawn, S(9));
+});
+
+test("роздача на 52 карти: на туза йде двійка, а не шістка", () => {
+  for (const [card, ok] of [[D(2), true], [D(6), false]] as const) {
+    const { f, g, raw } = start(2, { mode: "d52" });
+    f.until("draw");
+    g.seats.forEach((p, i) => Object.assign(p, { stack: [[H(12)], [S(14)]][i] }));
+    Object.assign(raw, { stock: [D(8), card], at: 0 });
+    raw.toPull();
+    g.onAction(g.seats[0].id, { t: "pull" });
+    assert.deepEqual(f.pub.offers, ok ? [{ card, to: [g.seats[1].id] }] : []);
+  }
 });
 
 test("роздача: «Залишити собі» кладе карту на свою стопку й кінчає хід", () => {

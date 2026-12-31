@@ -123,7 +123,15 @@ const spill = (page) => page.evaluate(() => {
   while (Date.now() < deadline) {
     const g = await pub();
     if (!g) { await sleep(200); continue; }
-    if (g.event && g.event.n !== lastN) { lastN = g.event.n; const k = g.event.after ?? g.event.kind; kinds[k] = (kinds[k] ?? 0) + 1; }
+    if (g.event && g.event.n !== lastN) { lastN = g.event.n; const k = g.event.after ?? g.event.kind; kinds[k] = (kinds[k] ?? 0) + 1;
+      // Наймолодшу карту можна віддати лише на туза
+      const pile = g.seats.find((x) => x.id === g.event.to)?.stack ?? [];
+      if (g.event.kind === 'gift' && g.event.card % 20 === (g.mode === 'd52' ? 2 : 6)) {
+        if (pile.at(-2) % 20 === 14 || pile.at(-1) !== g.event.card) kinds.onAce = (kinds.onAce ?? 0) + 1;
+        else errors.push(`наймолодша лягла не на туза: ${pile.slice(-2)}`);
+        if (process.env.SHOTS && !kinds.aceShot) { kinds.aceShot = 1; await sleep(500); await host.screenshot({ path: `${S}/${TAG}-ace.png` }); }
+      }
+    }
     // Знімок — на кожну фазу, а в етапах іще й що десять подій
     const key = `${g.phase}-${g.phase === 'draw' ? `${Math.floor(g.stock / 10)}${g.drawn !== null}` : g.phase === 'play' ? Math.floor(lastN / 10) : ''}`;
     if (!seen.has(key)) {

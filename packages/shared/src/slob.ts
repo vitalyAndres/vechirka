@@ -20,13 +20,15 @@ const FACES: Record<number, string> = { 11: "В", 12: "Д", 13: "К", 14: "Т" }
 export const slobFace = (c: SlobCard) => FACES[slobRank(c)] ?? String(slobRank(c));
 export const slobName = (c: SlobCard) => slobFace(c) + SLOB_SUITS[slobSuit(c)].sign;
 
+/** Наймолодший номінал колоди */
+export const slobLow = (mode: SlobMode) => (mode === "d52" ? 2 : 6);
 export function slobDeck(mode: SlobMode): SlobCard[] {
-  const from = mode === "d52" ? 2 : 6;
+  const from = slobLow(mode);
   return [0, 1, 2, 3].flatMap((s) => Array.from({ length: 15 - from }, (_, i) => slobCard(s, from + i)));
 }
 
-/** Чи продовжує карта стопку: рівно на один номінал старша, масть байдужа */
-export const slobFits = (c: SlobCard, top: SlobCard) => slobRank(c) === slobRank(top) + 1;
+/** Чи продовжує карта стопку при роздачі: рівно на один номінал старша, масть байдужа. На туза йде наймолодша, і лік починається знову */
+export const slobFits = (c: SlobCard, top: SlobCard, mode: SlobMode) => slobRank(c) === (slobRank(top) === 14 ? slobLow(mode) : slobRank(top) + 1);
 
 /** Чи б'є карта ту, що зверху: старша тієї ж масті або козир. Піку козир не бере: її криє лише старша піка */
 export function slobBeats(c: SlobCard, top: SlobCard, trump: SlobSuit | null): boolean {
